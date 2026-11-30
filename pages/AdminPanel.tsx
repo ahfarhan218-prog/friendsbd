@@ -1,12 +1,67 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+// AdminPanel.tsx — Phase 2 rewrite (2026-12-01).
+//
+// FULL REDESIGN to the standard light-blue identity (bg #f0f7ff, primary
+// #2563eb, navy #1e3a8a, white cards, border #cfe0f5) with the clean white
+// header pattern from the Members / Shouts / Apps / Notifications /
+// Settings redesigns. One shared admin shell for all tabs + quick links
+// to /admin/approvals, /admin/stats and /manage-user/:userId.
+//
+// EVERYTHING HERE IS REAL — Phase 2 removed all of the old panel's fake
+// behaviour:
+//   • Users / shouts / activities now come from the server (mongoService
+//     polling listeners), never from localStorage. The old panel loaded
+//     users/shouts from `friends_bd_users` / `friends_bd_shouts`, so an
+//     admin saw a stale local copy, not the site.
+//   • The fake "Live System Logs" (random log lines on a 3.5s timer) are
+//     GONE. The Logs tab shows only real admin logs (GET /admin-logs).
+//   • The fake 12-hour "Platform Traffic" bars are GONE. The chart is
+//     real new-users-per-day data from GET /api/admin/stats.
+//   • The hardcoded "+12% this week" is GONE. Tile subtitles are real
+//     data (new users today, shouts today, online counts).
+//   • Online Now uses the ONE shared presence rule (services/presence.ts,
+//     5-minute window + bot/ghost rules), not the old 30-minute check
+//     with a missing timestamp counting as online.
+//   • Broadcast actually sends: POST /notifications/:userId (via
+//     mongoService.sendSystemNotice) to every user in the chosen
+//     audience, and reports how many were reached.
+//   • Config (announcement / lockdown / maintenance) is PATCH
+//     /api/site-config on the server, not localStorage keys. The server
+//     enforces lockdown / maintenance on shout + forum posts.
+//   • Delete Shout / Clear All Shouts call DELETE /api/shouts/:id on
+//     the server. The old Pin toggle is REMOVED: there is no server
+//     endpoint to persist a pin (shouts routes have GET/POST/DELETE/
+//     react only), so the old toggle only flipped localStorage.
+//   • Reports Resolve/Dismiss send auth headers (the old Config-tab
+//     calls sent none and 401'd) and send only { status } — resolvedBy
+//     is always the token holder server-side.
+//   • "Reset All Bans" unbans every banned user via admin-update on
+//     the server. The old "Clear Activity Log" button is REMOVED: there
+//     is no server endpoint to wipe activities, so it only cleared a
+//     local copy and lied about it.
+//   • No payment-gateway webhook and no push system are invented here.
+//     Deposits are approved/rejected manually (PATCH
+//     /wallet/deposits/:id) after the admin verifies the
+//     bkash/nagad/rocket payment out of band, exactly as Phase 1 built it.
+//
+// Phase 1 endpoints used (base = API_BASE, admin = Bearer JWT + DB role
+// admin): GET/PATCH /site-config, GET/POST/PATCH/DELETE /word-filters,
+// GET/PATCH /appeals, GET /admin/wallet-overview, PATCH
+// /wallet/deposits/:id, GET /users/premium, POST /users/:id/adjust-balance,
+// POST /users/:id/strike, GET /admin/stats, GET /admin/export/users,
+// GET /admin/login-history, POST /games/:id/spawn|schedule|cancel,
+// GET/PATCH /reports, GET/PATCH /reward-approvals,
+// POST /users/:id/admin-update, POST /users/:id/force-logout,
+// GET /auth/me, GET /admin-logs, GET /users/:id/audit.
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoutEntry, User, ForumCategory } from '../types';
+import { ShoutEntry, User, ForumCategory, ForumThread } from '../types';
 import { syncContextWithSession } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
 import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { isUserOnline, lastSeenLabel } from '../services/presence';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -14,80 +69,340 @@ const ROLES = [
   'content_creator', 'event_organizer', 'support_staff', 'system_bot', 'admin'
 ];
 
+const STAFF_ROLES = ['admin', 'head_moderator', 'senior_moderator', 'moderator', 'junior_moderator', 'support_staff', 'event_organizer', 'system_bot'];
+const isStaffUser = (u: User) => STAFF_ROLES.includes((u as any).user_role || (u as any).role || '');
+
 const TABS = [
-  { id: 'dashboard', label: 'Dashboard', icon: '📊' },
-  { id: 'users',     label: 'Users',     icon: '👥' },
-  { id: 'shouts',    label: 'Shouts',    icon: '📢' },
-  { id: 'forum',     label: 'Forum',     icon: '🗂️' },
-  { id: 'broadcast', label: 'Broadcast', icon: '📡' },
-  { id: 'games',     label: 'Games',     icon: '🎮' },
-  { id: 'config',    label: 'Config',    icon: '⚙️' },
-  { id: 'logs',      label: 'Logs',      icon: '📋' },
+  { id: 'dashboard',  label: 'Dashboard',  icon: '📊' },
+  { id: 'users',      label: 'Users',      icon: '👥' },
+  { id: 'moderation', label: 'Moderation', icon: '🛡️' },
+  { id: 'wallet',     label: 'Wallet & Economy', icon: '💰' },
+  { id: 'broadcast',  label: 'Broadcast',  icon: '📡' },
+  { id: 'shouts',     label: 'Shouts',     icon: '📢' },
+  { id: 'forum',      label: 'Forum',      icon: '🗂️' },
+  { id: 'games',      label: 'Games',      icon: '🎮' },
+  { id: 'config',     label: 'Config',     icon: '⚙️' },
+  { id: 'analytics',  label: 'Analytics',  icon: '📈' },
+  { id: 'system',     label: 'System & Security', icon: '🔐' },
+  { id: 'logs',       label: 'Logs',       icon: '📋' },
+];
+
+const ADJUST_FIELDS = [
+  { value: 'points', label: 'Points (XP)' },
+  { value: 'ap', label: 'AP (also mirrors balance_ap)' },
+  { value: 'plusses', label: 'Plusses' },
+  { value: 'goldenCoins', label: 'Golden Coins' },
+  { value: 'silverPoints', label: 'Silver Points' },
+  { value: 'colorBalls', label: 'Color Balls' },
+  { value: 'balance_ap', label: 'Balance AP' },
+  { value: 'balance_taka', label: 'Balance (Taka)' },
+  { value: 'reputation_points', label: 'Reputation' },
+] as const;
+
+const GAME_IDS = [
+  { type: 'gold' as const, docId: 'golden_coin', label: 'Golden Coin', icon: '🥇' },
+  { type: 'silver' as const, docId: 'silver_coin', label: 'Silver Coin', icon: '🥈' },
+  { type: 'color' as const, docId: 'color_ball', label: 'Color Ball', icon: '🎨' },
 ];
 
 const toast = (msg: string) =>
   triggerToast({ id: 'adm-' + Date.now(), senderId: 'admin', senderName: 'Admin', senderAvatar: '', type: 'SYSTEM', message: msg, timestamp: Date.now(), isRead: false });
 
-const Toggle: React.FC<{ value: boolean; onChange: () => void; color?: string }> = ({ value, onChange, color = 'bg-blue-600' }) => (
-  <button onClick={onChange} className={`w-12 h-6 rounded-full p-1 flex transition-all duration-300 ${value ? `${color} justify-end` : 'bg-white/10 justify-start'}`}>
+const errMsg = (err: any): string => {
+  const m = err?.message || String(err || 'Unknown error');
+  return m.length > 220 ? m.slice(0, 220) + '…' : m;
+};
+
+// Authenticated admin fetch. Throws an Error carrying the HTTP status and
+// the server's message — callers surface it in a toast, never silently.
+async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { headers: getAuthHeaders(), ...init });
+  } catch (e: any) {
+    throw new Error(`Network error on ${path}: ${e?.message || 'Failed to fetch'}`);
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    let detail = text;
+    try { const j = JSON.parse(text); detail = j.error || j.message || text; } catch { /* keep raw text */ }
+    const err: any = new Error(`[${res.status}] ${detail || res.statusText}`);
+    err.status = res.status;
+    throw err;
+  }
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+const fmtDateTime = (ts?: number | null) => {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+const fmtDate = (ts?: number | null) => {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+};
+// datetime-local input helpers (local time, no UTC shift).
+const toLocalInput = (ts?: number | null): string => {
+  if (!ts) return '';
+  const d = new Date(ts);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+const fromLocalInput = (v: string): number | null => {
+  if (!v) return null;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) ? t : null;
+};
+
+const Toggle: React.FC<{ value: boolean; onChange: () => void; color?: string; disabled?: boolean }> = ({ value, onChange, color = 'bg-blue-600', disabled }) => (
+  <button disabled={disabled} onClick={onChange} className={`w-12 h-6 rounded-full p-1 flex transition-all duration-300 shrink-0 disabled:opacity-40 ${value ? `${color} justify-end` : 'bg-slate-300 justify-start'}`}>
     <div className="w-4 h-4 bg-white rounded-full shadow" />
   </button>
 );
 
+const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
+  <div className={`bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 shadow-sm ${className}`}>{children}</div>
+);
+
+const SectionTitle: React.FC<{ children: React.ReactNode; right?: React.ReactNode }> = ({ children, right }) => (
+  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <h3 className="text-sm font-black text-[#1e3a8a] uppercase tracking-widest">{children}</h3>
+    {right}
+  </div>
+);
+
 const StatCard: React.FC<{ icon: string; label: string; value: string | number; sub?: string; color: string }> = ({ icon, label, value, sub, color }) => (
-  <div className={`bg-[#1C1C2E] border border-white/5 rounded-2xl p-4 flex flex-wrap items-center gap-4`}>
+  <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 flex flex-wrap items-center gap-4 shadow-sm">
     <div className={`w-12 h-12 rounded-2xl ${color} flex items-center justify-center text-2xl shrink-0`}>{icon}</div>
     <div className="min-w-0">
-      <p className="text-sm font-black text-white/60 uppercase tracking-widest">{label}</p>
-      <p className="text-xl font-black text-white">{value}</p>
-      {sub && <p className="text-sm text-emerald-400 font-bold mt-0.5">{sub}</p>}
+      <p className="text-xs font-black text-slate-500 uppercase tracking-widest">{label}</p>
+      <p className="text-xl font-black text-[#1e3a8a]">{value}</p>
+      {sub && <p className="text-xs text-slate-500 font-bold mt-0.5">{sub}</p>}
     </div>
   </div>
 );
 
+const inputCls = 'w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-[#2563eb] transition-colors font-medium placeholder-slate-400';
+const btnPrimary = 'bg-[#2563eb] hover:bg-blue-700 text-white font-black text-xs uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-95 transition-all disabled:opacity-40';
+const btnGhost = 'bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-95 transition-all disabled:opacity-40';
+const btnDanger = 'bg-rose-600 hover:bg-rose-500 text-white font-black text-xs uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-95 transition-all disabled:opacity-40';
+const btnGood = 'bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-95 transition-all disabled:opacity-40';
+const chipCls = (active: boolean) => `px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${active ? 'bg-[#2563eb] text-white shadow' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`;
+
+interface SiteConfig {
+  announcement: string;
+  announcementStart: number | null;
+  announcementEnd: number | null;
+  lockdown: boolean;
+  maintenance: boolean;
+  maintenanceMessage: string;
+  announcementActive?: boolean;
+  updatedAt?: number;
+}
+interface AdminStats {
+  usersTotal: number;
+  newUsersPerDay: { date: string; count: number }[];
+  onlineNow: number;
+  onlineUserIds?: string[];
+  shoutsToday: number;
+  topUsersByAp: { id: string; name: string; username: string; avatar: string; ap: number; level: number }[];
+  topUsersByPoints: { id: string; name: string; username: string; avatar: string; ap: number; level: number }[];
+  games: { id: string; active: boolean; spawnTime: number | null; claimedBy: string | null; claimedByName: string | null; nextSpawnTime: number | null }[];
+}
+interface HistoryData {
+  shouts: ShoutEntry[];
+  threads: ForumThread[];
+  activities: any[];
+  audit: any[];
+  reports: any[];
+  deposits: any[];
+}
+
 const AdminPanel: React.FC = () => {
   const navigate = useNavigate();
   const sessionUserId = (() => {
-    try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; }
-    catch { return null; }
+    try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; } catch { return null; }
   })();
+  const adminIdentity = (() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+      return { id: s.id as string | undefined, name: (s.name || s.username || 'Admin') as string };
+    } catch { return { id: undefined, name: 'Admin' }; }
+  })();
+
+  // ── Core data (all from the server) ──────────────────────────────────
+  const [adminVerified, setAdminVerified] = useState(false);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [usersList, setUsersList] = useState<User[]>([]);
+  const [activities, setActivities] = useState<any[]>([]);
+  const [adminLogs, setAdminLogs] = useState<any[]>([]);
+  const [categories, setCategories] = useState<ForumCategory[]>([]);
+  const [threads, setThreads] = useState<ForumThread[]>([]);
+  const [threadsLoaded, setThreadsLoaded] = useState(false);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>({ announcement: '', announcementStart: null, announcementEnd: null, lockdown: false, maintenance: false, maintenanceMessage: '' });
+  const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
+
+  // ── UI state ─────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [clock, setClock] = useState(new Date());
+  const [busy, setBusy] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [userFilter, setUserFilter] = useState<'all' | 'online' | 'premium' | 'staff' | 'banned'>('all');
+  const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
+  const [shoutQuery, setShoutQuery] = useState('');
+  const [logQuery, setLogQuery] = useState('');
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [historyUser, setHistoryUser] = useState<User | null>(null);
+  const [historyData, setHistoryData] = useState<HistoryData | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // ── Games ────────────────────────────────────────────────────────────
   const [goldTimeLeft, setGoldTimeLeft] = useState('--:--');
   const [silverTimeLeft, setSilverTimeLeft] = useState('--:--');
   const [colorTimeLeft, setColorTimeLeft] = useState('--:--');
-  const [spawnTimers, setSpawnTimers] = useState<Record<string, string>>({ gold: '', silver: '', color: '' });
   const [goldInput, setGoldInput] = useState('');
   const [silverInput, setSilverInput] = useState('');
   const [colorInput, setColorInput] = useState('');
-  const [categories, setCategories] = useState<ForumCategory[]>([]);
+
+  // ── Forum category form ──────────────────────────────────────────────
   const [editingCategory, setEditingCategory] = useState<ForumCategory | null>(null);
   const [showCatForm, setShowCatForm] = useState(false);
   const [catFormData, setCatFormData] = useState<Omit<ForumCategory, 'id' | 'subCategories'>>({
     name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin']
   });
-  const [announcement, setAnnouncement] = useState('');
-  const [isLockdown, setIsLockdown] = useState(false);
-  const [isMaintenance, setIsMaintenance] = useState(false);
-  const [activities, setActivities] = useState<any[]>([]);
-  const [editingUser, setEditingUser] = useState<User | null>(null);
+
+  // ── Broadcast / Config ───────────────────────────────────────────────
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastMsg, setBroadcastMsg] = useState('');
-  const [broadcastTarget, setBroadcastTarget] = useState('all');
-  const [clock, setClock] = useState(new Date());
-  const [bannedUsers, setBannedUsers] = useState<string[]>([]);
-  const [logs, setLogs] = useState<{ id: string; type: string; msg: string; time: string }[]>([]);
-  const logEndRef = useRef<HTMLDivElement>(null);
-  const [adminLogs, setAdminLogs] = useState<any[]>([]);
-  // H-8 (defense in depth): the localStorage session proves nothing, so
-  // the panel verifies the role server-side via /auth/me on mount and
-  // redirects non-admins away. The server (admin-update etc.) remains
-  // the real control — this only keeps non-admins out of the UI.
-  const [adminVerified, setAdminVerified] = useState(false);
+  const [broadcastTarget, setBroadcastTarget] = useState<'all' | 'premium' | 'staff' | 'online'>('all');
+  const [broadcastResult, setBroadcastResult] = useState('');
+  const [cfgAnnouncement, setCfgAnnouncement] = useState('');
+  const [cfgAnnStart, setCfgAnnStart] = useState('');
+  const [cfgAnnEnd, setCfgAnnEnd] = useState('');
+  const [cfgLockdown, setCfgLockdown] = useState(false);
+  const [cfgMaintenance, setCfgMaintenance] = useState(false);
+  const [cfgMaintMsg, setCfgMaintMsg] = useState('');
 
+  // ── Moderation ───────────────────────────────────────────────────────
+  const [reports, setReports] = useState<any[]>([]);
+  const [reportFilter, setReportFilter] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('pending');
+  const [reportsLoaded, setReportsLoaded] = useState(false);
+  const [wordFilters, setWordFilters] = useState<any[]>([]);
+  const [wordFiltersLoaded, setWordFiltersLoaded] = useState(false);
+  const [newWord, setNewWord] = useState('');
+  const [newWordAction, setNewWordAction] = useState<'block' | 'flag'>('block');
+  const [appeals, setAppeals] = useState<any[]>([]);
+  const [appealFilter, setAppealFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const [appealsLoaded, setAppealsLoaded] = useState(false);
+
+  // ── Wallet & Economy ─────────────────────────────────────────────────
+  const [walletOverview, setWalletOverview] = useState<any | null>(null);
+  const [walletLoaded, setWalletLoaded] = useState(false);
+  const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
+  const [premiumLoaded, setPremiumLoaded] = useState(false);
+  const [premiumDays, setPremiumDays] = useState('30');
+  const [rewardApprovals, setRewardApprovals] = useState<any[]>([]);
+  const [rewardFilter, setRewardFilter] = useState<'Pending' | 'Approved' | 'Rejected'>('Pending');
+  const [rewardsLoaded, setRewardsLoaded] = useState(false);
+  const [adjustUserId, setAdjustUserId] = useState('');
+  const [adjustField, setAdjustField] = useState<string>('points');
+  const [adjustDelta, setAdjustDelta] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [depositNote, setDepositNote] = useState('');
+
+  // ── System & Security ────────────────────────────────────────────────
+  const [loginHistory, setLoginHistory] = useState<any[]>([]);
+  const [loginHistoryLoaded, setLoginHistoryLoaded] = useState(false);
+
+  const withBusy = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    try { await fn(); } finally { setBusy(null); }
+  };
+  const fail = (label: string, err: any) => {
+    console.warn(label, err);
+    toast(`❌ ${label}: ${errMsg(err)}`);
+  };
+
+  // ── Loaders ──────────────────────────────────────────────────────────
+  const loadAdminLogs = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/admin-logs`, { headers: getAuthHeaders() });
+      if (res.ok) setAdminLogs(await res.json());
+    } catch { /* logs stay empty rather than fake */ }
+  };
+  const loadSiteConfig = async () => {
+    try {
+      const cfg = await adminApi<SiteConfig>('/site-config');
+      setSiteConfig(cfg);
+      setCfgAnnouncement(cfg.announcement || '');
+      setCfgAnnStart(toLocalInput(cfg.announcementStart));
+      setCfgAnnEnd(toLocalInput(cfg.announcementEnd));
+      setCfgLockdown(!!cfg.lockdown);
+      setCfgMaintenance(!!cfg.maintenance);
+      setCfgMaintMsg(cfg.maintenanceMessage || '');
+    } catch (e) { console.warn('Site config load failed:', e); }
+  };
+  const loadAdminStats = async () => {
+    try { setAdminStats(await adminApi<AdminStats>('/admin/stats')); }
+    catch (e) { console.warn('Admin stats load failed:', e); }
+  };
+  const loadForumData = async () => {
+    try { setCategories(await forumService.fetchCategories()); } catch { /* empty */ }
+  };
+  const loadThreads = async () => {
+    const t = await forumService.fetchThreads();
+    setThreads(t);
+    setThreadsLoaded(true);
+  };
+  const loadReports = async () => {
+    const data = await adminApi<any[]>('/reports');
+    setReports(Array.isArray(data) ? data : []);
+    setReportsLoaded(true);
+  };
+  const loadWordFilters = async () => {
+    const data = await adminApi<any[]>('/word-filters');
+    setWordFilters(Array.isArray(data) ? data : []);
+    setWordFiltersLoaded(true);
+  };
+  const loadAppeals = async (status: string) => {
+    const data = await adminApi<any[]>(`/appeals?status=${status}`);
+    setAppeals(Array.isArray(data) ? data : []);
+    setAppealsLoaded(true);
+  };
+  const loadWalletOverview = async () => {
+    const data = await adminApi<any>('/admin/wallet-overview');
+    setWalletOverview(data);
+    setWalletLoaded(true);
+  };
+  const loadPremiumUsers = async () => {
+    const data = await adminApi<any[]>('/users/premium');
+    setPremiumUsers(Array.isArray(data) ? data : []);
+    setPremiumLoaded(true);
+  };
+  const loadRewardApprovals = async (status: string) => {
+    const data = await adminApi<any[]>(`/reward-approvals?status=${status}`);
+    setRewardApprovals(Array.isArray(data) ? data : []);
+    setRewardsLoaded(true);
+  };
+  const loadLoginHistory = async () => {
+    const data = await adminApi<any[]>('/admin/login-history?limit=100');
+    setLoginHistory(Array.isArray(data) ? data : []);
+    setLoginHistoryLoaded(true);
+  };
+  // One-shot user refresh (pollers refresh every 5s anyway).
+  const refreshUsers = async () => {
+    try {
+      const data = await adminApi<User[]>('/users');
+      const now = Date.now();
+      setUsersList((Array.isArray(data) ? data : []).map(u => ({ ...u, isOnline: isUserOnline(u, now) })));
+    } catch { /* poller will retry */ }
+  };
+
+  // ── Mount: verify admin server-side, then load real data ─────────────
+  // H-8: the localStorage session proves nothing — the panel verifies
+  // the role via /auth/me and redirects non-admins away. The server
+  // remains the real control; this only keeps non-admins out of the UI.
   useEffect(() => {
     fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
       .then(async (res) => {
@@ -97,20 +412,16 @@ const AdminPanel: React.FC = () => {
         setAdminVerified(true);
       })
       .catch(() => navigate('/home'));
-    loadShouts();
-    loadUsersList();
+
+    const unsubUsers = mongoService.listenUsers(setUsersList);
+    const unsubShouts = mongoService.listenShouts(setShouts);
+    const unsubActs = mongoService.listenActivities(setActivities);
     loadAdminLogs();
-    const savedAnn = localStorage.getItem('friends_bd_announcement') || '';
-    setAnnouncement(savedAnn);
-    setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
-    setIsMaintenance(localStorage.getItem('friends_bd_maintenance') === 'true');
-    setBannedUsers(JSON.parse(localStorage.getItem('friends_bd_banned') || '[]'));
+    loadSiteConfig();
+    loadAdminStats();
     loadForumData();
-    const savedActs = localStorage.getItem('friends_bd_activities');
-    if (savedActs) setActivities(JSON.parse(savedActs));
 
     const clockTimer = setInterval(() => setClock(new Date()), 1000);
-
     const gameTimer = setInterval(() => {
       const fmt = (next: number | null, active: boolean) => {
         if (!next) return active ? 'ACTIVE' : 'READY';
@@ -124,431 +435,769 @@ const AdminPanel: React.FC = () => {
       setSilverTimeLeft(fmt(gameService.getNextSpawnTime('silver'), gameService.checkActiveCoin('silver')));
       setColorTimeLeft(fmt(gameService.getNextSpawnTime('color'), gameService.checkActiveCoin('color')));
     }, 1000);
-
-    // Simulated live logs
-    const logEvents = [
-      { type: 'INFO', msg: 'Firestore sync: OK (12ms)' },
-      { type: 'INFO', msg: 'User session validated: @shahriar' },
-      { type: 'WARN', msg: 'Rate limit hit on shout endpoint' },
-      { type: 'INFO', msg: 'Forum category cached' },
-      { type: 'DANGER', msg: 'Failed login attempt from unknown IP' },
-      { type: 'SUCCESS', msg: 'Backup completed (512MB)' },
-      { type: 'INFO', msg: 'New user registered' },
-      { type: 'WARN', msg: 'Coin drop timer expired' },
-    ];
-    const logTimer = setInterval(() => {
-      const ev = logEvents[Math.floor(Math.random() * logEvents.length)];
-      setLogs(prev => [...prev.slice(-20), { id: Math.random().toString(36), ...ev, time: new Date().toLocaleTimeString([], { hour12: true }) }]);
-    }, 3500);
-
-    return () => { clearInterval(clockTimer); clearInterval(gameTimer); clearInterval(logTimer); };
+    return () => { unsubUsers(); unsubShouts(); unsubActs(); clearInterval(clockTimer); clearInterval(gameTimer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { logEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [logs]);
+  // Lazy-load tab data on first visit.
+  useEffect(() => {
+    if (!adminVerified) return;
+    if (activeTab === 'moderation' && !reportsLoaded) loadReports().catch(e => fail('Could not load reports', e));
+    if (activeTab === 'moderation' && !wordFiltersLoaded) loadWordFilters().catch(e => fail('Could not load word filters', e));
+    if (activeTab === 'moderation' && !appealsLoaded) loadAppeals(appealFilter).catch(e => fail('Could not load appeals', e));
+    if (activeTab === 'wallet' && !walletLoaded) loadWalletOverview().catch(e => fail('Could not load wallet overview', e));
+    if (activeTab === 'wallet' && !premiumLoaded) loadPremiumUsers().catch(e => fail('Could not load premium users', e));
+    if (activeTab === 'wallet' && !rewardsLoaded) loadRewardApprovals(rewardFilter).catch(e => fail('Could not load reward approvals', e));
+    if (activeTab === 'forum' && !threadsLoaded) loadThreads().catch(() => undefined);
+    if (activeTab === 'system' && !loginHistoryLoaded) loadLoginHistory().catch(e => fail('Could not load login history', e));
+    if (activeTab === 'analytics' || activeTab === 'dashboard') loadAdminStats();
+    if (activeTab === 'logs') loadAdminLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, adminVerified]);
 
-  const loadShouts = () => { const s = localStorage.getItem('friends_bd_shouts'); if (s) setShouts(JSON.parse(s)); };
-  const loadUsersList = () => { const u = localStorage.getItem('friends_bd_users'); if (u) setUsersList(JSON.parse(u)); };
-  const loadForumData = async () => { const cats = await forumService.fetchCategories(); setCategories(cats); };
-  const loadAdminLogs = async () => { try { const res = await fetch(`${API_BASE}/admin-logs`, { headers: getAuthHeaders() }); if (res.ok) setAdminLogs(await res.json()); } catch (e) {} };
-
-  const saveUsersList = (list: User[]) => {
-    setUsersList(list);
-    localStorage.setItem('friends_bd_users', JSON.stringify(list));
-  };
-
-  const saveShouts = (list: ShoutEntry[]) => {
-    setShouts(list);
-    localStorage.setItem('friends_bd_shouts', JSON.stringify(list));
-  };
-
-  const handleUpdateConfig = () => {
-    localStorage.setItem('friends_bd_announcement', announcement);
-    localStorage.setItem('friends_bd_lockdown', String(isLockdown));
-    localStorage.setItem('friends_bd_maintenance', String(isMaintenance));
-    window.dispatchEvent(new Event('storage'));
-    toast('✅ Platform config saved and broadcast.');
-  };
+  // ── User handlers (all via POST /users/:id/admin-update) ─────────────
+  const applyLocalUser = (uid: string, patch: Partial<User>) =>
+    setUsersList(prev => prev.map(u => u.id === uid ? { ...u, ...patch } : u));
 
   const handleUpdateRole = async (uid: string, role: string) => {
-    // H-8: role changes go through POST /users/:id/admin-update (auth
-    // header + DB-role check + audit log). The old mongoService.updateUser
-    // → PATCH /users/:id path is self-only and `role` is not in its
-    // allow-list, so the change silently did nothing. Local state and the
-    // toast only update after the server confirms success.
-    try {
-      await mongoService.adminUpdateUser(uid, { role: role as any, user_role: role as any }, `Role changed to ${role} from Admin Panel`);
-      const list = usersList.map(u => u.id === uid ? { ...u, user_role: role as any, role: role as any } : u);
-      saveUsersList(list);
-      toast(`Role updated to ${role}`);
-    } catch (err) {
-      console.warn('Role update failed:', err);
-      toast('❌ Role update failed — no changes were saved.');
-    }
+    await withBusy(`role-${uid}`, async () => {
+      try {
+        await mongoService.adminUpdateUser(uid, { role: role as any, user_role: role as any }, `Role changed to ${role} from Admin Panel`);
+        applyLocalUser(uid, { role: role as any, user_role: role as any });
+        syncContextWithSession();
+        toast(`Role updated to ${role}`);
+      } catch (e) { fail('Role update failed — no changes were saved', e); }
+    });
   };
 
   const handleToggleVerified = async (uid: string) => {
     const user = usersList.find(u => u.id === uid);
     if (!user) return;
     const newStatus = !user.isVerified;
-    try {
-      await mongoService.adminUpdateUser(uid, { isVerified: newStatus }, `Verification ${newStatus ? 'granted' : 'revoked'} from Admin Panel`);
-      const list = usersList.map(u => u.id === uid ? { ...u, isVerified: newStatus } : u);
-      saveUsersList(list);
-      syncContextWithSession();
-      toast('Verification status updated.');
-    } catch (err) {
-      console.warn('Verification update failed:', err);
-      toast('❌ Verification update failed — no changes were saved.');
-    }
+    await withBusy(`verify-${uid}`, async () => {
+      try {
+        await mongoService.adminUpdateUser(uid, { isVerified: newStatus }, `Verification ${newStatus ? 'granted' : 'revoked'} from Admin Panel`);
+        applyLocalUser(uid, { isVerified: newStatus });
+        syncContextWithSession();
+        toast('Verification status updated.');
+      } catch (e) { fail('Verification update failed — no changes were saved', e); }
+    });
   };
 
   const handleTogglePremium = async (uid: string) => {
     const user = usersList.find(u => u.id === uid);
     if (!user) return;
     const newStatus = !user.isPremium;
-    try {
-      await mongoService.adminUpdateUser(uid, { isPremium: newStatus }, `Premium ${newStatus ? 'granted' : 'revoked'} from Admin Panel`);
-      const list = usersList.map(u => u.id === uid ? { ...u, isPremium: newStatus } : u);
-      saveUsersList(list);
-      syncContextWithSession();
-      toast('Premium status updated.');
-    } catch (err) {
-      console.warn('Premium update failed:', err);
-      toast('❌ Premium update failed — no changes were saved.');
-    }
+    await withBusy(`premium-${uid}`, async () => {
+      try {
+        await mongoService.adminUpdateUser(uid, { isPremium: newStatus }, `Premium ${newStatus ? 'granted' : 'revoked'} from Admin Panel`);
+        applyLocalUser(uid, { isPremium: newStatus });
+        syncContextWithSession();
+        toast('Premium status updated.');
+      } catch (e) { fail('Premium update failed — no changes were saved', e); }
+    });
   };
 
   const handleBanUser = async (uid: string) => {
-    const isBanned = bannedUsers.includes(uid);
-    try {
-      await mongoService.adminUpdateUser(uid, { isBanned: !isBanned }, `${isBanned ? 'Unban' : 'Ban'} from Admin Panel`);
-      const newBanned = isBanned ? bannedUsers.filter(id => id !== uid) : [...bannedUsers, uid];
-      setBannedUsers(newBanned);
-      localStorage.setItem('friends_bd_banned', JSON.stringify(newBanned));
-      toast(isBanned ? '🔓 User unbanned.' : '🚫 User banned.');
-    } catch (err) {
-      console.warn('Ban update failed:', err);
-      toast('❌ Ban update failed — no changes were saved.');
-    }
+    const user = usersList.find(u => u.id === uid);
+    if (!user) return;
+    const newStatus = !(user as any).isBanned;
+    await withBusy(`ban-${uid}`, async () => {
+      try {
+        await mongoService.adminUpdateUser(uid, { isBanned: newStatus }, `${newStatus ? 'Ban' : 'Unban'} from Admin Panel`);
+        applyLocalUser(uid, { isBanned: newStatus } as Partial<User>);
+        toast(newStatus ? '🚫 User banned.' : '🔓 User unbanned.');
+      } catch (e) { fail('Ban update failed — no changes were saved', e); }
+    });
   };
 
   const handleShadowBan = async (uid: string) => {
     const user = usersList.find(u => u.id === uid);
     if (!user) return;
     const newStatus = !(user as any).isShadowBanned;
-    try {
-      await mongoService.adminUpdateUser(uid, { isShadowBanned: newStatus }, `Shadow ban ${newStatus ? 'enabled' : 'disabled'} from Admin Panel`);
-      const list = usersList.map(u => u.id === uid ? { ...u, isShadowBanned: newStatus } : u);
-      saveUsersList(list);
-      toast('👻 Shadow ban toggled.');
-    } catch (err) {
-      console.warn('Shadow-ban update failed:', err);
-      toast('❌ Shadow-ban update failed — no changes were saved.');
-    }
+    await withBusy(`shadow-${uid}`, async () => {
+      try {
+        await mongoService.adminUpdateUser(uid, { isShadowBanned: newStatus }, `Shadow ban ${newStatus ? 'enabled' : 'disabled'} from Admin Panel`);
+        applyLocalUser(uid, { isShadowBanned: newStatus } as Partial<User>);
+        toast('👻 Shadow ban toggled.');
+      } catch (e) { fail('Shadow-ban update failed — no changes were saved', e); }
+    });
   };
 
-  const handleDeleteUser = (uid: string) => {
-    const active = localStorage.getItem('user_session');
-    if (active && JSON.parse(active).id === uid) { alert('Cannot delete your own session.'); return; }
+  const handleDeleteUser = async (uid: string) => {
+    if (uid === sessionUserId) { alert('Cannot delete your own session.'); return; }
     if (!confirm('Delete this user permanently?')) return;
-    saveUsersList(usersList.filter(u => u.id !== uid));
-    mongoService.deleteUser(uid).catch(err => console.warn(err));
-    toast('🗑️ User deleted.');
+    await withBusy(`del-user-${uid}`, async () => {
+      try {
+        await mongoService.deleteUser(uid);
+        setUsersList(prev => prev.filter(u => u.id !== uid));
+        toast('🗑️ User deleted.');
+      } catch (e) { fail('Delete user failed', e); }
+    });
+  };
+
+  const handleStrikeUser = async (uid: string, username: string) => {
+    const reason = prompt(`Strike @${username} — reason (shown to the user):`, 'Violation of community rules');
+    if (reason === null) return;
+    if (!reason.trim()) { toast('⚠️ A strike needs a reason.'); return; }
+    await withBusy(`strike-${uid}`, async () => {
+      const res = await mongoService.issueStrike(uid, reason.trim());
+      if (!res) { toast('❌ Strike failed — the server did not confirm it.'); return; }
+      applyLocalUser(uid, { strikes: res.strikes } as Partial<User>);
+      if (res.banned) applyLocalUser(uid, { isBanned: true } as Partial<User>);
+      toast(res.banned ? `⚠️ Strike ${res.strikes} issued — user auto-banned at 3 strikes.` : `⚠️ Strike ${res.strikes} issued to @${username}.`);
+      loadAdminLogs();
+    });
+  };
+
+  const handleForceLogout = async (uid: string, username: string) => {
+    if (!confirm(`Force-logout @${username}? Their JWT will stop working immediately.`)) return;
+    await withBusy(`logout-${uid}`, async () => {
+      const ok = await mongoService.forceLogoutUser(uid, 'Force logout from Admin Panel', adminIdentity.id || '', adminIdentity.name);
+      toast(ok ? `🔒 @${username} has been logged out on all devices.` : '❌ Force logout failed.');
+    });
   };
 
   const handleSaveUserStats = async () => {
     if (!editingUser) return;
-    // H-8: user-stat edits go through the admin-update endpoint (auth
-    // header + DB-role check + audit log), not the self-only PATCH.
-    // NOTE: the server allow-list only accepts role/user_role, isPremium,
-    // isVerified, level, points, silverPoints, goldenCoins, ap, plusses
-    // (and balance fields) — goldenBalls/colorBalls/magicPoints/
-    // reputation_points/totalAp/stamina/maxStamina in the payload below
-    // are dropped server-side until the allow-list is extended.
-    try {
-      await mongoService.adminUpdateUser(editingUser.id, {
-        goldenCoins: editingUser.goldenCoins,
-        silverPoints: editingUser.silverPoints,
-        colorBalls: editingUser.colorBalls,
-        goldenBalls: editingUser.goldenBalls,
-        magicPoints: editingUser.magicPoints,
-        reputation_points: editingUser.reputation_points,
-        points: editingUser.points,
-        plusses: editingUser.plusses,
-        level: editingUser.level,
-        stamina: editingUser.stamina,
-        maxStamina: editingUser.maxStamina,
-        ap: editingUser.ap,
-        totalAp: editingUser.totalAp,
-        role: editingUser.user_role || editingUser.role,
-        user_role: editingUser.user_role || editingUser.role,
-        isPremium: editingUser.isPremium,
-        isVerified: editingUser.isVerified
-      }, 'User stats edited from Admin Panel');
-      const list = usersList.map(u => u.id === editingUser.id ? { ...u, ...editingUser } : u);
-      saveUsersList(list);
-      if (editingUser.id === sessionUserId) {
-        const sess = JSON.parse(localStorage.getItem('user_session') || '{}');
-        localStorage.setItem('user_session', JSON.stringify({ ...sess, ...editingUser }));
-      }
-      setEditingUser(null);
-      toast('✅ User stats saved.');
-    } catch (err) {
-      console.warn('Admin user stats update failed:', err);
-      toast('❌ User stats update failed — no changes were saved.');
-    }
+    // NOTE: the server admin-update allow-list accepts role/user_role,
+    // isPremium, isVerified, level, points, silverPoints, goldenCoins, ap,
+    // plusses (and balance fields, totalAp, etc.) — fields outside it are
+    // dropped server-side, so a "saved" value the server drops is not
+    // silently trusted here: the list refreshes from the server.
+    await withBusy('save-user-stats', async () => {
+      try {
+        await mongoService.adminUpdateUser(editingUser.id, {
+          goldenCoins: editingUser.goldenCoins,
+          silverPoints: editingUser.silverPoints,
+          colorBalls: editingUser.colorBalls,
+          goldenBalls: editingUser.goldenBalls,
+          magicPoints: editingUser.magicPoints,
+          reputation_points: editingUser.reputation_points,
+          points: editingUser.points,
+          plusses: editingUser.plusses,
+          level: editingUser.level,
+          stamina: editingUser.stamina,
+          ap: editingUser.ap,
+          totalAp: editingUser.totalAp,
+          role: editingUser.user_role || editingUser.role,
+          user_role: editingUser.user_role || editingUser.role,
+          isPremium: editingUser.isPremium,
+          isVerified: editingUser.isVerified
+        }, 'User stats edited from Admin Panel');
+        applyLocalUser(editingUser.id, { ...editingUser });
+        if (editingUser.id === sessionUserId) {
+          const sess = JSON.parse(localStorage.getItem('user_session') || '{}');
+          localStorage.setItem('user_session', JSON.stringify({ ...sess, ...editingUser }));
+        }
+        setEditingUser(null);
+        toast('✅ User stats saved.');
+      } catch (e) { fail('User stats update failed — no changes were saved', e); }
+    });
   };
 
-  const handleDeleteShout = (id: string) => { saveShouts(shouts.filter(s => s.id !== id)); toast('Shout deleted.'); };
-  const handleTogglePinShout = (id: string) => { saveShouts(shouts.map(s => s.id === id ? { ...s, isPinned: !s.isPinned } : s)); };
-  const handleClearAllShouts = () => { if (!confirm('Clear ALL shouts?')) return; saveShouts([]); toast('🗑️ All shouts cleared.'); };
+  // Bulk actions over the selected users (real server calls, counted).
+  const handleBulk = async (action: 'ban' | 'unban' | 'premium' | 'unpremium') => {
+    const ids = [...selectedUsers];
+    if (ids.length === 0) { toast('⚠️ Select at least one user first.'); return; }
+    const label = action === 'ban' ? 'ban' : action === 'unban' ? 'unban' : action === 'premium' ? 'grant Premium to' : 'revoke Premium from';
+    if (!confirm(`${label === 'ban' ? 'Ban' : label === 'unban' ? 'Unban' : label} ${ids.length} selected user(s)?`)) return;
+    await withBusy('bulk', async () => {
+      const updates: Record<string, unknown> =
+        action === 'ban' ? { isBanned: true } : action === 'unban' ? { isBanned: false } :
+        action === 'premium' ? { isPremium: true } : { isPremium: false };
+      const results = await Promise.allSettled(ids.map(id =>
+        mongoService.adminUpdateUser(id, updates, `Bulk ${action} from Admin Panel`)));
+      const ok = results.filter(r => r.status === 'fulfilled').length;
+      const failed = results.length - ok;
+      if (ok > 0) {
+        setUsersList(prev => prev.map(u => selectedUsers.has(u.id) ? { ...u, ...updates } as User : u));
+        setSelectedUsers(new Set());
+      }
+      toast(failed === 0 ? `✅ Bulk ${action}: ${ok} user(s) updated.` : `⚠️ Bulk ${action}: ${ok} succeeded, ${failed} failed — check the logs.`);
+      if (failed > 0) loadAdminLogs();
+    });
+  };
 
+  // ── User history (one place: shouts, forum threads, activities, audit, reports, pending deposits) ──
+  const openHistory = async (user: User) => {
+    setHistoryUser(user);
+    setHistoryData(null);
+    setHistoryLoading(true);
+    try {
+      // Fetch fresh copies here (not the state values, which would be the
+      // stale closure values from before the lazy loads above resolve).
+      const [freshReports, freshThreads, freshOverview, acts, audit] = await Promise.all([
+        (async () => { try { const d = await adminApi<any[]>('/reports'); setReports(Array.isArray(d) ? d : []); setReportsLoaded(true); return Array.isArray(d) ? d : []; } catch { return reports; } })(),
+        (async () => { try { const t = await forumService.fetchThreads(); setThreads(t); setThreadsLoaded(true); return t; } catch { return threads; } })(),
+        (async () => { try { const w = await adminApi<any>('/admin/wallet-overview'); setWalletOverview(w); setWalletLoaded(true); return w; } catch { return walletOverview; } })(),
+        mongoService.getUserActivities(user.username),
+        mongoService.getUserAuditLogs(user.id),
+      ]);
+      setHistoryData({
+        shouts: shouts.filter(s => s.userId === user.id || s.username === user.username),
+        threads: freshThreads.filter(t => t.authorId === user.id || t.authorName === user.name),
+        activities: acts || [],
+        audit: audit || [],
+        reports: freshReports.filter(r => r.targetId === user.id || r.reporterId === user.id || r.targetName === user.name),
+        deposits: (freshOverview?.pending || []).filter((d: any) => d.userId === user.id),
+      });
+    } catch (e) {
+      fail('Could not load full user history', e);
+      setHistoryData({ shouts: [], threads: [], activities: [], audit: [], reports: [], deposits: [] });
+    } finally { setHistoryLoading(false); }
+  };
+
+  // ── Shouts (server-side delete) ──────────────────────────────────────
+  const handleDeleteShout = async (id: string) => {
+    if (!confirm('Delete this shout from the server?')) return;
+    await withBusy(`del-shout-${id}`, async () => {
+      try {
+        await mongoService.deleteShout(id);
+        setShouts(prev => prev.filter(s => s.id !== id));
+        toast('Shout deleted.');
+        loadAdminLogs();
+      } catch (e) { fail('Delete shout failed — it is still live', e); }
+    });
+  };
+
+  const handleClearAllShouts = async () => {
+    if (shouts.length === 0) { toast('No shouts to clear.'); return; }
+    if (!confirm(`Permanently delete ALL ${shouts.length} shouts from the server?`)) return;
+    await withBusy('clear-shouts', async () => {
+      const results = await Promise.allSettled(shouts.map(s => mongoService.deleteShout(s.id)));
+      const ok = results.filter(r => r.status === 'fulfilled').length;
+      const failed = results.length - ok;
+      const failedIds = new Set(shouts.filter((_, i) => results[i]?.status !== 'fulfilled').map(s => s.id));
+      setShouts(prev => prev.filter(s => failedIds.has(s.id)));
+      toast(failed === 0 ? `🗑️ All ${ok} shouts deleted from the server.` : `⚠️ Deleted ${ok}, failed ${failed} — the rest are still live.`);
+      loadAdminLogs();
+    });
+  };
+
+  // Content moderation: delete the bad content, then warn the author.
+  const handleModerateShout = async (shout: ShoutEntry) => {
+    if (!confirm(`Delete this shout by ${shout.user} and issue them a strike?`)) return;
+    await withBusy(`mod-shout-${shout.id}`, async () => {
+      try {
+        await mongoService.deleteShout(shout.id);
+        setShouts(prev => prev.filter(s => s.id !== shout.id));
+      } catch (e) { fail('Delete shout failed — no strike was issued', e); return; }
+      const res = shout.userId ? await mongoService.issueStrike(shout.userId, `Shout removed by moderator: "${(shout.content || '').slice(0, 80)}"`) : null;
+      if (res) toast(`🛡️ Shout deleted. Strike ${res.strikes} issued${res.banned ? ' — user auto-banned at 3 strikes' : ''}.`);
+      else toast('🛡️ Shout deleted. (Author could not be struck — no user id on the shout.)');
+      loadAdminLogs();
+    });
+  };
+
+  // ── Forum ────────────────────────────────────────────────────────────
   const handleDeleteCategory = async (id: string) => {
     if (!confirm('Delete this category?')) return;
-    await forumService.deleteCategory(id);
-    await loadForumData();
-    toast('Category deleted.');
+    await withBusy(`del-cat-${id}`, async () => {
+      try { await forumService.deleteCategory(id); await loadForumData(); toast('Category deleted.'); }
+      catch (e) { fail('Delete category failed', e); }
+    });
   };
 
   const handleSaveCategory = async () => {
-    if (!catFormData.name || !catFormData.slug) return;
-    if (editingCategory) await forumService.updateCategory(editingCategory.id, catFormData);
-    else await forumService.createCategory(catFormData);
-    await loadForumData();
-    setShowCatForm(false);
-    setEditingCategory(null);
-    setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin'] });
-    toast('Forum category saved.');
+    if (!catFormData.name || !catFormData.slug) { toast('⚠️ Category name and slug are required.'); return; }
+    await withBusy('save-cat', async () => {
+      try {
+        if (editingCategory) await forumService.updateCategory(editingCategory.id, catFormData);
+        else await forumService.createCategory(catFormData);
+        await loadForumData();
+        setShowCatForm(false);
+        setEditingCategory(null);
+        setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin'] });
+        toast('Forum category saved.');
+      } catch (e) { fail('Save category failed', e); }
+    });
   };
 
-  const handleSendBroadcast = () => {
-    if (!broadcastTitle.trim() || !broadcastMsg.trim()) return;
-    toast(`📡 Broadcast sent to ${broadcastTarget}: "${broadcastTitle}"`);
-    setBroadcastTitle('');
-    setBroadcastMsg('');
+  const handleDeleteThread = async (thread: ForumThread) => {
+    if (!confirm(`Delete forum thread "${(thread as any).title || thread.id}"?`)) return;
+    await withBusy(`del-thread-${thread.id}`, async () => {
+      try {
+        await forumService.deleteThread(thread.id);
+        setThreads(prev => prev.filter(t => t.id !== thread.id));
+        toast('Thread deleted.');
+      } catch (e) { fail('Delete thread failed — it is still live', e); }
+    });
   };
 
+  const handleDeletePost = async (threadId: string, postId: string) => {
+    if (!confirm('Delete this forum post?')) return;
+    await withBusy(`del-post-${postId}`, async () => {
+      try {
+        await forumService.deletePost(threadId, postId);
+        toast('Post deleted.');
+      } catch (e) { fail('Delete post failed — it is still live', e); }
+    });
+  };
+
+  // ── Broadcast (actually sends, per user, and counts the result) ──────
+  const handleSendBroadcast = async () => {
+    if (!broadcastTitle.trim() || !broadcastMsg.trim()) { toast('⚠️ Broadcast needs a title and a message.'); return; }
+    const now = Date.now();
+    const targets = usersList.filter(u => {
+      if (broadcastTarget === 'all') return true;
+      if (broadcastTarget === 'premium') return !!u.isPremium;
+      if (broadcastTarget === 'staff') return isStaffUser(u);
+      if (broadcastTarget === 'online') return isUserOnline(u, now);
+      return true;
+    });
+    if (targets.length === 0) { toast('⚠️ Nobody matches that audience.'); return; }
+    if (!confirm(`Send "${broadcastTitle}" to ${targets.length} user(s) (${broadcastTarget})?`)) return;
+    await withBusy('broadcast', async () => {
+      const message = `${broadcastTitle}\n${broadcastMsg}`;
+      const results = await Promise.allSettled(targets.map(u => mongoService.sendSystemNotice(u.id, message)));
+      const ok = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
+      const failed = targets.length - ok;
+      setBroadcastResult(`Sent to ${ok} of ${targets.length} (${broadcastTarget})${failed ? ` — ${failed} failed` : ''} · ${new Date().toLocaleTimeString()}`);
+      toast(failed === 0 ? `📡 Broadcast sent to ${ok} user(s).` : `⚠️ Broadcast reached ${ok} of ${targets.length} user(s).`);
+      setBroadcastTitle('');
+      setBroadcastMsg('');
+    });
+  };
+
+  // ── Site config (server-side, enforced by the backend) ───────────────
+  const handleSaveSiteConfig = async () => {
+    await withBusy('save-config', async () => {
+      try {
+        const updated = await adminApi<SiteConfig>('/site-config', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            announcement: cfgAnnouncement,
+            announcementStart: fromLocalInput(cfgAnnStart),
+            announcementEnd: fromLocalInput(cfgAnnEnd),
+            lockdown: cfgLockdown,
+            maintenance: cfgMaintenance,
+            maintenanceMessage: cfgMaintMsg,
+          }),
+        });
+        setSiteConfig(updated);
+        toast(`✅ Config saved on the server${updated.announcementActive ? ' — announcement is live now' : ''}.`);
+        loadAdminLogs();
+      } catch (e) { fail('Config save failed — server config unchanged', e); }
+    });
+  };
+
+  const handleResetAllBans = async () => {
+    const banned = usersList.filter(u => (u as any).isBanned);
+    if (banned.length === 0) { toast('No banned users.'); return; }
+    if (!confirm(`Unban all ${banned.length} banned user(s)?`)) return;
+    await withBusy('reset-bans', async () => {
+      const results = await Promise.allSettled(banned.map(u =>
+        mongoService.adminUpdateUser(u.id, { isBanned: false }, 'All bans reset from Admin Panel')));
+      const ok = results.filter(r => r.status === 'fulfilled').length;
+      setUsersList(prev => prev.map(u => (u as any).isBanned ? { ...u, isBanned: false } as User : u));
+      toast(`🔓 ${ok} of ${banned.length} user(s) unbanned.`);
+    });
+  };
+
+  // ── Moderation: reports / word filters / appeals ─────────────────────
+  const handleDecideReport = async (report: any, status: 'resolved' | 'dismissed') => {
+    await withBusy(`report-${report.id}`, async () => {
+      try {
+        // PATCH body is { status } only — resolvedBy is the token holder.
+        await adminApi(`/reports/${report.id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+        setReports(prev => prev.map(r => r.id === report.id ? { ...r, status } : r));
+        toast(status === 'resolved' ? '✅ Report resolved.' : '⛔ Report dismissed.');
+        loadAdminLogs();
+      } catch (e) { fail('Report update failed', e); }
+    });
+  };
+
+  const handleAddWordFilter = async () => {
+    const word = newWord.trim().toLowerCase();
+    if (!word) { toast('⚠️ Enter a word to filter.'); return; }
+    await withBusy('add-filter', async () => {
+      try {
+        const res = await adminApi<{ success: boolean; filter: any }>('/word-filters', { method: 'POST', body: JSON.stringify({ word, action: newWordAction }) });
+        setWordFilters(prev => [...prev, res.filter]);
+        setNewWord('');
+        toast(`Word filter added: "${word}" (${newWordAction}).`);
+      } catch (e) { fail('Add word filter failed (it may already exist — 409)', e); }
+    });
+  };
+
+  const handleUpdateWordFilter = async (filter: any, action: 'block' | 'flag') => {
+    await withBusy(`filter-${filter.id}`, async () => {
+      try {
+        const res = await adminApi<{ success: boolean; filter: any }>(`/word-filters/${filter.id}`, { method: 'PATCH', body: JSON.stringify({ action }) });
+        setWordFilters(prev => prev.map(f => f.id === filter.id ? res.filter : f));
+        toast('Word filter updated.');
+      } catch (e) { fail('Update word filter failed', e); }
+    });
+  };
+
+  const handleDeleteWordFilter = async (filter: any) => {
+    if (!confirm(`Remove word filter "${filter.word}"?`)) return;
+    await withBusy(`del-filter-${filter.id}`, async () => {
+      try {
+        await adminApi(`/word-filters/${filter.id}`, { method: 'DELETE' });
+        setWordFilters(prev => prev.filter(f => f.id !== filter.id));
+        toast('Word filter removed.');
+      } catch (e) { fail('Delete word filter failed', e); }
+    });
+  };
+
+  const handleDecideAppeal = async (appeal: any, status: 'approved' | 'rejected') => {
+    const note = status === 'rejected' ? (prompt('Rejection note for the user (optional):', '') || undefined) : undefined;
+    await withBusy(`appeal-${appeal.id}`, async () => {
+      try {
+        const res = await adminApi<{ success: boolean; appeal: any }>(`/appeals/${appeal.id}`, { method: 'PATCH', body: JSON.stringify({ status, note }) });
+        setAppeals(prev => prev.map(a => a.id === appeal.id ? res.appeal : a));
+        if (status === 'approved') { toast('✅ Appeal approved — user unbanned, strikes cleared, sessions revoked.'); refreshUsers(); }
+        else toast('Appeal rejected.');
+        loadAdminLogs();
+      } catch (e) { fail('Appeal decision failed', e); }
+    });
+  };
+
+  // ── Wallet & Economy ─────────────────────────────────────────────────
+  const handleDecideDeposit = async (txn: any, status: 'approved' | 'rejected') => {
+    await withBusy(`deposit-${txn.id}`, async () => {
+      try {
+        // Manual admin decision (NOT a gateway webhook): the admin verifies
+        // the bkash/nagad/rocket payment out of band, then approves here.
+        // Approved credits balance_taka exactly once (server guard);
+        // rejected marks the transaction failed with no credit.
+        const res = await adminApi<{ success: boolean; txn: any; newBalanceTaka: number | null }>(`/wallet/deposits/${txn.id}`, {
+          method: 'PATCH', body: JSON.stringify({ status, note: depositNote || undefined }),
+        });
+        setWalletOverview((prev: any) => prev ? {
+          ...prev,
+          pending: prev.pending.filter((p: any) => p.id !== txn.id),
+          totals: { ...prev.totals, pendingCount: Math.max(0, (prev.totals?.pendingCount || 1) - 1), pendingAmount: Math.max(0, (prev.totals?.pendingAmount || 0) - (txn.amount || 0)) },
+        } : prev);
+        setDepositNote('');
+        toast(status === 'approved'
+          ? `✅ Deposit approved — ৳${txn.amount} credited (new balance ৳${res.newBalanceTaka ?? '—'}).`
+          : 'Deposit rejected — no credit was given.');
+        loadAdminLogs();
+      } catch (e) { fail('Deposit decision failed (409 = already decided)', e); }
+    });
+  };
+
+  const handleAdjustBalance = async () => {
+    const delta = parseInt(adjustDelta, 10);
+    if (!adjustUserId) { toast('⚠️ Pick a user first.'); return; }
+    if (!Number.isInteger(delta) || delta === 0) { toast('⚠️ Delta must be a non-zero whole number (use a minus sign to subtract).'); return; }
+    if (!adjustReason.trim()) { toast('⚠️ A reason is required — it is written to the audit log.'); return; }
+    await withBusy('adjust-balance', async () => {
+      try {
+        const res = await adminApi<{ success: boolean; userId: string; field: string; delta: number; balances: any }>(`/users/${adjustUserId}/adjust-balance`, {
+          method: 'POST', body: JSON.stringify({ field: adjustField, delta, reason: adjustReason.trim() }),
+        });
+        const target = usersList.find(u => u.id === adjustUserId);
+        toast(`✅ ${adjustField} ${delta > 0 ? '+' : ''}${delta} for @${target?.username || adjustUserId}. New ${adjustField}: ${res.balances?.[adjustField] ?? '—'}.`);
+        setAdjustDelta('');
+        setAdjustReason('');
+        refreshUsers();
+      } catch (e) { fail('Balance adjustment failed (400 = insufficient balance / bad field)', e); }
+    });
+  };
+
+  const handleExtendPremium = async (user: any) => {
+    const days = parseInt(premiumDays, 10);
+    if (!Number.isInteger(days) || days <= 0) { toast('⚠️ Enter a valid number of days.'); return; }
+    const base = Math.max(Date.now(), user.premiumExpiry || 0);
+    const expiry = base + days * 24 * 60 * 60 * 1000;
+    await withBusy(`extend-${user.id}`, async () => {
+      try {
+        await mongoService.adminUpdateUser(user.id, { isPremium: true, premiumExpiry: expiry }, `Premium extended ${days} day(s) from Admin Panel`);
+        setPremiumUsers(prev => prev.map(p => p.id === user.id ? { ...p, isPremium: true, premiumExpiry: expiry } : p));
+        applyLocalUser(user.id, { isPremium: true, premiumExpiry: expiry });
+        toast(`👑 Premium extended ${days} day(s) for @${user.username} (until ${fmtDate(expiry)}).`);
+      } catch (e) { fail('Premium extension failed', e); }
+    });
+  };
+
+  const handleDecideReward = async (approval: any, status: 'Approved' | 'Rejected') => {
+    await withBusy(`reward-${approval.id}`, async () => {
+      try {
+        const res = await adminApi<{ success: boolean; approval: any; credited: { plusses: number; reputation_points: number } | null }>(`/reward-approvals/${approval.id}`, {
+          method: 'PATCH', body: JSON.stringify({ status }),
+        });
+        setRewardApprovals(prev => prev.map(a => a.id === approval.id ? res.approval : a));
+        toast(status === 'Approved'
+          ? `✅ Reward approved${res.credited ? ` — credited +${res.credited.plusses} plusses, +${res.credited.reputation_points} reputation` : ''}.`
+          : 'Reward rejected.');
+        loadAdminLogs();
+      } catch (e) { fail('Reward decision failed', e); }
+    });
+  };
+
+  // ── Games ────────────────────────────────────────────────────────────
   const handleDropCoin = async (type: 'gold' | 'silver' | 'color') => {
-    try {
-      await gameService.dropCoin(type);
-      toast(`🪙 ${type === 'gold' ? 'Gold' : type === 'silver' ? 'Silver' : 'Color Ball'} dropped manually!`);
-    } catch (err: any) {
-      toast(`❌ Failed to drop: ${err.message || err}`);
-    }
+    await withBusy(`drop-${type}`, async () => {
+      try {
+        await gameService.dropCoin(type);
+        toast(`🪙 ${type === 'gold' ? 'Gold' : type === 'silver' ? 'Silver' : 'Color Ball'} dropped manually!`);
+      } catch (e: any) { fail('Failed to drop coin', e); }
+    });
   };
 
   const handleSetSpawnTimer = async (type: 'gold' | 'silver' | 'color', minsStr: string) => {
     const mins = parseFloat(minsStr);
-    if (isNaN(mins) || mins <= 0) {
-      toast('⚠️ Please enter a valid number of minutes.');
-      return;
-    }
-    try {
-      const targetTime = Date.now() + mins * 60 * 1000;
-      await gameService.setNextSpawnTime(type, targetTime);
-      toast(`⏰ Next spawn set in ${mins} minute(s).`);
-      if (type === 'gold') setGoldInput('');
-      else if (type === 'silver') setSilverInput('');
-      else if (type === 'color') setColorInput('');
-    } catch (err: any) {
-      toast(`❌ Failed to set timer: ${err.message || err}`);
-    }
+    if (isNaN(mins) || mins <= 0) { toast('⚠️ Please enter a valid number of minutes.'); return; }
+    await withBusy(`timer-${type}`, async () => {
+      try {
+        const targetTime = Date.now() + mins * 60 * 1000;
+        await gameService.setNextSpawnTime(type, targetTime);
+        toast(`⏰ Next spawn set in ${mins} minute(s).`);
+        if (type === 'gold') setGoldInput('');
+        else if (type === 'silver') setSilverInput('');
+        else setColorInput('');
+      } catch (e: any) { fail('Failed to set timer', e); }
+    });
   };
 
+  const handleCancelGame = async (docId: string, label: string) => {
+    if (!confirm(`Cancel the active ${label} game?`)) return;
+    await withBusy(`cancel-${docId}`, async () => {
+      try {
+        await adminApi(`/games/${docId}/cancel`, { method: 'POST', body: JSON.stringify({}) });
+        toast(`🛑 ${label} game cancelled.`);
+        loadAdminStats();
+      } catch (e) { fail('Cancel game failed', e); }
+    });
+  };
+
+  // ── System & Security: export ────────────────────────────────────────
+  const handleExportUsers = async () => {
+    await withBusy('export-users', async () => {
+      try {
+        const data = await adminApi<{ exportedAt: number; count: number; users: any[] }>('/admin/export/users');
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `friendsbd-users-export-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast(`⬇️ Exported ${data.count} users (public projection only — no passwords or tokens).`);
+      } catch (e) { fail('Export failed', e); }
+    });
+  };
+
+  // ── Derived stats (real data only) ───────────────────────────────────
+  const now = Date.now();
+  const onlineUsers = useMemo(() => usersList.filter(u => isUserOnline(u, now)), [usersList, now]);
+  const premiumOnline = useMemo(() => usersList.filter(u => u.isPremium && isUserOnline(u, now)), [usersList, now]);
+  const staffOnline = useMemo(() => usersList.filter(u => isStaffUser(u) && isUserOnline(u, now)), [usersList, now]);
+  const bannedCount = usersList.filter(u => (u as any).isBanned).length;
+  const staffCount = usersList.filter(isStaffUser).length;
+  const premiumCount = usersList.filter(u => u.isPremium).length;
+  const newUsersToday = adminStats?.newUsersPerDay?.length ? adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1].count : undefined;
   const stats = useMemo(() => [
-    { icon: '👥', label: 'Total Users',  value: usersList.length,                             sub: '+12% this week',    color: 'bg-blue-500/20 text-blue-300' },
-    { icon: '🟢', label: 'Online Now',   value: usersList.filter(u => u.isOnline && (!u.lastActiveTime || (Date.now() - u.lastActiveTime) <= 30 * 60 * 1000)).length,     sub: 'Live',              color: 'bg-emerald-500/20 text-emerald-300' },
-    { icon: '📢', label: 'Total Shouts', value: shouts.length,                                sub: 'LIVE',              color: 'bg-amber-500/20 text-amber-300' },
-    { icon: '👑', label: 'Premium',      value: usersList.filter(u => u.isPremium).length,    sub: 'Members',           color: 'bg-blue-500/20 text-blue-300' },
-    { icon: '🛡️', label: 'Staff',       value: usersList.filter(u => ['admin', 'head_moderator', 'senior_moderator', 'moderator', 'junior_moderator', 'support_staff', 'event_organizer', 'system_bot'].includes(u.user_role || u.role || '')).length, sub: 'Active',    color: 'bg-blue-500/20 text-blue-300' },
-    { icon: '🚫', label: 'Banned',       value: bannedUsers.length,                           sub: 'Accounts',          color: 'bg-rose-500/20 text-rose-300' },
-  ], [shouts.length, usersList, bannedUsers]);
+    { icon: '👥', label: 'Total Users', value: adminStats?.usersTotal ?? usersList.length, sub: newUsersToday !== undefined ? `+${newUsersToday} today` : 'All accounts', color: 'bg-blue-100 text-blue-700' },
+    { icon: '🟢', label: 'Online Now', value: adminStats?.onlineNow ?? onlineUsers.length, sub: `${staffOnline.length} staff · ${premiumOnline.length} premium online`, color: 'bg-emerald-100 text-emerald-700' },
+    { icon: '📢', label: 'Shouts Today', value: adminStats?.shoutsToday ?? shouts.length, sub: `${shouts.length} shouts loaded`, color: 'bg-amber-100 text-amber-700' },
+    { icon: '👑', label: 'Premium', value: premiumCount, sub: `${premiumOnline.length} premium online now`, color: 'bg-amber-100 text-amber-700' },
+    { icon: '🛡️', label: 'Staff', value: staffCount, sub: `${staffOnline.length} staff online now`, color: 'bg-blue-100 text-blue-700' },
+    { icon: '🚫', label: 'Banned', value: bannedCount, sub: 'Accounts', color: 'bg-rose-100 text-rose-700' },
+  ], [adminStats, usersList.length, onlineUsers.length, premiumOnline.length, staffOnline.length, premiumCount, staffCount, bannedCount, shouts.length, newUsersToday]);
 
-  const filteredUsers = usersList.filter(u =>
-    u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    u.username?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return usersList.filter(u => {
+      if (userFilter === 'online' && !isUserOnline(u, now)) return false;
+      if (userFilter === 'premium' && !u.isPremium) return false;
+      if (userFilter === 'staff' && !isStaffUser(u)) return false;
+      if (userFilter === 'banned' && !(u as any).isBanned) return false;
+      if (!q) return true;
+      return (u.name || '').toLowerCase().includes(q)
+        || (u.username || '').toLowerCase().includes(q)
+        || ((u as any).email || '').toLowerCase().includes(q)
+        || ((u as any).user_role || (u as any).role || '').toLowerCase().includes(q);
+    });
+  }, [usersList, searchQuery, userFilter, now]);
 
-  const inputCls = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500/50 transition-colors font-medium placeholder-white/20';
+  const filteredShouts = useMemo(() => {
+    const q = shoutQuery.trim().toLowerCase();
+    if (!q) return shouts;
+    return shouts.filter(s => (s.content || '').toLowerCase().includes(q) || (s.user || '').toLowerCase().includes(q) || (s.username || '').toLowerCase().includes(q));
+  }, [shouts, shoutQuery]);
+
+  const filteredReports = useMemo(() => {
+    if (reportFilter === 'all') return reports;
+    return reports.filter(r => (r.status || 'pending') === reportFilter);
+  }, [reports, reportFilter]);
+
+  const filteredLogs = useMemo(() => {
+    const q = logQuery.trim().toLowerCase();
+    if (!q) return adminLogs;
+    return adminLogs.filter(l => ((l.action || '') + ' ' + (l.details || '') + ' ' + (l.deletedByName || '') + ' ' + (l.targetId || '')).toLowerCase().includes(q));
+  }, [adminLogs, logQuery]);
+
+  const maxNewUsers = Math.max(1, ...(adminStats?.newUsersPerDay || []).map(d => d.count));
 
   // H-8: do not render any admin UI until /auth/me has confirmed the
   // admin role (see the mount effect above).
   if (!adminVerified) {
     return (
-      <div className="min-h-screen bg-transparent flex items-center justify-center font-inter text-white">
-        <p className="text-sm font-bold text-white/60">Checking admin access…</p>
+      <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center font-inter">
+        <p className="text-sm font-bold text-slate-500">Checking admin access…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-transparent flex font-inter text-white overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter text-slate-900">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
 
-      {/* ── SIDEBAR ── */}
-      <AnimatePresence>
-        {sidebarOpen && (
-          <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 z-[200] backdrop-blur-sm" />
-            <motion.aside initial={{ x: -280 }} animate={{ x: 0 }} exit={{ x: -280 }} transition={{ type: 'spring', damping: 25 }}
-              className="fixed inset-y-0 left-0 w-full max-w-[18rem] sm:w-72 bg-[#12122A] z-[201] flex flex-col border-r border-white/5 shadow-2xl">
-              <div className="p-4 sm:p-6 border-b border-white/5">
-                <div className="flex flex-wrap items-center gap-3 mb-1">
-                  <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-lg">🛡️</div>
-                  <div>
-                    <h2 className="text-sm font-black text-white">Admin Console</h2>
-                    <p className="text-sm text-blue-400/60 font-bold">FriendsBD • v5.0</p>
-                  </div>
-                </div>
-                <p className="text-sm text-white/40 font-mono mt-3">{clock.toLocaleTimeString([], { hour12: true })}</p>
-              </div>
-              <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-                {TABS.map(tab => (
-                  <button key={tab.id} onClick={() => { setActiveTab(tab.id); setSidebarOpen(false); }}
-                    className={`w-full flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl text-sm font-black transition-all ${activeTab === tab.id
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/50'
-                      : 'text-white/40 hover:text-white hover:bg-white/5'}`}>
-                    <span className="text-lg">{tab.icon}</span>
-                    {tab.label}
-                    {tab.id === 'users' && usersList.length > 0 && (
-                      <span className="ml-auto text-sm bg-white/10 px-2 py-0.5 rounded-full font-black">{usersList.length}</span>
-                    )}
-                  </button>
-                ))}
-              </nav>
-              <div className="p-4 border-t border-white/5 space-y-2">
-                <div className={`flex items-center justify-between p-3 rounded-xl ${isLockdown ? 'bg-rose-500/20 border border-rose-500/30' : 'bg-white/5'}`}>
-                  <span className="text-xs sm:text-sm font-black uppercase tracking-widest text-rose-400">🔒 Lockdown</span>
-                  <Toggle value={isLockdown} onChange={() => { setIsLockdown(!isLockdown); }} color="bg-rose-600" />
-                </div>
-                <div className={`flex items-center justify-between p-3 rounded-xl ${isMaintenance ? 'bg-amber-500/20 border border-amber-500/30' : 'bg-white/5'}`}>
-                  <span className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-400">🛠️ Maintenance</span>
-                  <Toggle value={isMaintenance} onChange={() => setIsMaintenance(!isMaintenance)} color="bg-amber-500" />
-                </div>
-              </div>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* ── MAIN CONTENT ── */}
-      <div className="flex-1 flex flex-col min-w-0">
-
-        {/* Top Bar */}
-        <header className="sticky top-0 z-[100] bg-[#0a1628]/95 backdrop-blur-2xl border-b border-white/5 px-4 py-3 flex flex-wrap items-center gap-3">
-          <button onClick={() => setSidebarOpen(true)} className="w-10 h-10 bg-white/5 hover:bg-white/10 rounded-xl flex items-center justify-center border border-white/5 active:scale-90 transition-all">
-            <svg className="w-5 h-5 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 6h16M4 12h16m-7 6h7" />
-            </svg>
-          </button>
-
-          <div className="flex-1 min-w-0">
-            <h1 className="text-sm font-black text-white flex flex-wrap items-center gap-2">
-              {TABS.find(t => t.id === activeTab)?.icon} {TABS.find(t => t.id === activeTab)?.label}
-            </h1>
+        {/* ── Shared admin shell: clean white header ── */}
+        <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="text-xs font-black text-[#2563eb] uppercase tracking-[0.3em] block mb-0.5">Admin Console · FriendsBD</span>
+              <h1 className="text-2xl font-black text-[#1e3a8a]">Admin Panel</h1>
+              <p className="text-sm text-slate-500 font-medium mt-0.5">
+                {TABS.find(t => t.id === activeTab)?.label} · {clock.toLocaleTimeString([], { hour12: true })}
+                {siteConfig.lockdown && <span className="ml-2 text-xs font-black uppercase bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">🔒 Lockdown</span>}
+                {siteConfig.maintenance && <span className="ml-2 text-xs font-black uppercase bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">🛠️ Maintenance</span>}
+                {siteConfig.announcementActive && <span className="ml-2 text-xs font-black uppercase bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">📢 Announcement live</span>}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-black uppercase bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-full">
+                <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" /></span>
+                Live
+              </span>
+              <button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Reward Approvals</button>
+              <button onClick={() => navigate('/admin/stats')} className={btnGhost}>Member Stats</button>
+              <button onClick={() => navigate('/home')} className={btnGhost}>← Home</button>
+            </div>
           </div>
-
-          {/* Quick status pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            {isLockdown && <span className="text-sm font-black uppercase bg-rose-500/20 text-rose-400 px-2 py-1 rounded-full border border-rose-500/30">🔒 LOCKDOWN</span>}
-            {isMaintenance && <span className="text-sm font-black uppercase bg-amber-500/20 text-amber-400 px-2 py-1 rounded-full border border-amber-500/30">🛠️ MAINT</span>}
-            <span className="text-sm font-mono text-white/40 hidden sm:block">{clock.toLocaleTimeString([], { hour12: true })}</span>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 mt-4 pt-3 border-t border-[#cfe0f5] text-sm">
+            <span><b className="text-[#1e3a8a]">{adminStats?.onlineNow ?? onlineUsers.length}</b> <span className="text-slate-500 font-medium">online now</span></span>
+            <span><b className="text-[#1e3a8a]">{adminStats?.usersTotal ?? usersList.length}</b> <span className="text-slate-500 font-medium">total members</span></span>
+            <span><b className="text-[#1e3a8a]">{premiumOnline.length}</b> <span className="text-slate-500 font-medium">premium online</span></span>
+            <span><b className="text-[#1e3a8a]">{adminStats?.shoutsToday ?? '—'}</b> <span className="text-slate-500 font-medium">shouts today</span></span>
+            <span><b className="text-[#1e3a8a]">{reports.filter(r => (r.status || 'pending') === 'pending').length}</b> <span className="text-slate-500 font-medium">pending reports</span></span>
+            <span><b className="text-[#1e3a8a]">{appeals.filter(a => a.status === 'pending').length}</b> <span className="text-slate-500 font-medium">pending appeals</span></span>
           </div>
+        </div>
 
-          <button onClick={() => navigate('/home')} className="w-10 h-10 bg-white/5 hover:bg-white/10 rounded-xl flex items-center justify-center active:scale-90 transition-all text-white/40 hover:text-white">
-            🚪
-          </button>
-        </header>
+        {/* ── Tab nav (sticky) ── */}
+        <div className="sticky top-0 z-40 bg-[#f0f7ff]/95 backdrop-blur py-2">
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {TABS.map(tab => (
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-[#2563eb] text-white shadow' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
+                {tab.icon} {tab.label}
+                {tab.id === 'users' && usersList.length > 0 && <span className="ml-1 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">{usersList.length}</span>}
+                {tab.id === 'moderation' && reports.filter(r => (r.status || 'pending') === 'pending').length > 0 && <span className="ml-1 text-[10px] bg-rose-500 text-white px-1.5 py-0.5 rounded-full">{reports.filter(r => (r.status || 'pending') === 'pending').length}</span>}
+                {tab.id === 'wallet' && (walletOverview?.totals?.pendingCount || 0) > 0 && <span className="ml-1 text-[10px] bg-amber-500 text-white px-1.5 py-0.5 rounded-full">{walletOverview.totals.pendingCount}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
 
-        {/* Tab Content */}
-        <main className="flex-1 p-4 overflow-y-auto">
+        <main>
           <AnimatePresence mode="wait">
 
             {/* ── DASHBOARD ── */}
             {activeTab === 'dashboard' && (
-              <motion.div key="dashboard" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-5">
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-2">
-                  <h3 className="text-xs sm:text-sm font-black text-white/60 uppercase tracking-[0.3em]">📊 Overview Statistics</h3>
-                  <button
-                    onClick={() => navigate('/admin/stats')}
-                    className="w-fit text-xs sm:text-sm font-black uppercase tracking-widest text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-xl transition-all active:scale-95 shadow-sm"
-                  >
-                    View Member Status Engine Stats →
-                  </button>
-                </div>
-
-                {/* Stats Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-3">
+              <motion.div key="dashboard" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {stats.map(s => <StatCard key={s.label} {...s} />)}
                 </div>
 
                 {/* Game Timers */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4">
-                  <h3 className="text-sm font-black text-white/60 uppercase tracking-[0.3em] mb-3">🎮 Game Coin Timers</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-3">
+                <Card>
+                  <SectionTitle>🎮 Game Coin Timers</SectionTitle>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {[
-                      { label: 'Gold Coin', value: goldTimeLeft, color: 'text-amber-400', bg: 'border-amber-500/20', type: 'gold' as const, inputVal: goldInput, setInputVal: setGoldInput },
-                      { label: 'Silver Coin', value: silverTimeLeft, color: 'text-slate-300', bg: 'border-slate-500/20', type: 'silver' as const, inputVal: silverInput, setInputVal: setSilverInput },
-                      { label: 'Color Ball', value: colorTimeLeft, color: 'text-rose-400', bg: 'border-rose-500/20', type: 'color' as const, inputVal: colorInput, setInputVal: setColorInput },
+                      { label: 'Gold Coin', value: goldTimeLeft, color: 'text-amber-600', type: 'gold' as const, inputVal: goldInput, setInputVal: setGoldInput },
+                      { label: 'Silver Coin', value: silverTimeLeft, color: 'text-slate-600', type: 'silver' as const, inputVal: silverInput, setInputVal: setSilverInput },
+                      { label: 'Color Ball', value: colorTimeLeft, color: 'text-rose-600', type: 'color' as const, inputVal: colorInput, setInputVal: setColorInput },
                     ].map(coin => (
-                      <div key={coin.label} className={`bg-white/5 rounded-2xl p-4 text-center border ${coin.bg} flex flex-col justify-between`}>
+                      <div key={coin.label} className="bg-[#f0f7ff] rounded-2xl p-4 text-center border border-[#cfe0f5] flex flex-col justify-between">
                         <div>
-                          <p className="text-sm font-black text-white/60 uppercase tracking-widest mb-1">{coin.label}</p>
+                          <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1">{coin.label}</p>
                           <p className={`text-2xl font-black font-mono ${coin.color} mb-2`}>{coin.value}</p>
                         </div>
-                        <div className="space-y-2.5 mt-3">
-                          <button onClick={() => handleDropCoin(coin.type)}
-                            className="w-full text-sm font-black uppercase tracking-widest bg-white/10 hover:bg-white/20 py-2 rounded-xl transition-all active:scale-90 border border-white/5">
-                            Force Drop
-                          </button>
-                          <div className="flex flex-wrap gap-1">
-                            <input type="number" step="any" placeholder="Mins" value={coin.inputVal} onChange={e => coin.setInputVal(e.target.value)}
-                              className="w-[45%] bg-[#0a1628]/80 border border-white/10 rounded-lg text-xs sm:text-sm text-center font-bold outline-none text-white focus:border-blue-500/50" />
-                            <button onClick={() => handleSetSpawnTimer(coin.type, coin.inputVal)}
-                              className="flex-1 text-sm font-black uppercase tracking-widest bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 py-2 rounded-xl transition-all active:scale-90 border border-blue-500/20">
-                              Set Timer
-                            </button>
+                        <div className="space-y-2 mt-3">
+                          <button disabled={busy === `drop-${coin.type}`} onClick={() => handleDropCoin(coin.type)} className={btnGhost + ' w-full'}>Force Drop</button>
+                          <div className="flex gap-1">
+                            <input type="number" step="any" placeholder="Mins" value={coin.inputVal} onChange={e => coin.setInputVal(e.target.value)} className="w-[45%] bg-white border border-[#cfe0f5] rounded-lg text-sm text-center font-bold outline-none text-slate-900 focus:border-[#2563eb]" />
+                            <button disabled={busy === `timer-${coin.type}`} onClick={() => handleSetSpawnTimer(coin.type, coin.inputVal)} className={btnPrimary + ' flex-1'}>Set Timer</button>
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
-                </div>
+                </Card>
 
-                {/* Traffic Chart */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-sm font-black text-white/60 uppercase tracking-[0.3em]">📈 Platform Traffic</h3>
-                    <span className="text-sm text-white/40 font-bold uppercase">Last 12 hours</span>
-                  </div>
-                  <div className="h-32 flex flex-wrap items-end gap-1.5 border-b border-white/5 px-2 pb-0">
-                    {[20,35,28,60,45,72,55,80,68,92,84,100].map((v, i) => (
-                      <div key={i} className="group relative flex-1">
-                        <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-sm font-bold px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">{v}%</div>
-                        <div className="w-full bg-gradient-to-t from-blue-600/60 to-blue-400/60 rounded-t-lg transition-all hover:from-blue-500 hover:to-blue-300 cursor-pointer" style={{ height: `${v}%` }} />
+                {/* Real new-users chart (was: fake 12h traffic bars) */}
+                <Card>
+                  <SectionTitle right={<span className="text-xs text-slate-500 font-bold">Last 30 days · real signups</span>}>📈 New Users Per Day</SectionTitle>
+                  {adminStats ? (
+                    <>
+                      <div className="h-32 flex items-end gap-1 border-b border-[#cfe0f5] px-1 pb-0">
+                        {adminStats.newUsersPerDay.map((d) => (
+                          <div key={d.date} className="group relative flex-1 h-full flex items-end" title={`${d.date}: ${d.count} new user(s)`}>
+                            <div className="w-full bg-gradient-to-t from-[#2563eb] to-blue-400 rounded-t-md hover:from-blue-700 hover:to-blue-500 cursor-pointer" style={{ height: `${Math.max(d.count === 0 ? 2 : 8, (d.count / maxNewUsers) * 100)}%` }} />
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                  <div className="flex justify-between pt-2 px-2">
-                    {['12p','2a','4a','6a','8a','10a','12p','2p','4p','6p','8p','10p'].map(t => (
-                      <span key={t} className="text-[7px] text-white/40 font-mono">{t}</span>
-                    ))}
-                  </div>
-                </div>
+                      <div className="flex justify-between pt-2 text-[10px] text-slate-400 font-mono">
+                        <span>{adminStats.newUsersPerDay[0]?.date}</span>
+                        <span>{adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1]?.date}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-sm text-slate-500 py-6 text-center">Loading analytics…</p>
+                  )}
+                </Card>
 
-                {/* Recent Activity */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4">
-                  <h3 className="text-sm font-black text-white/60 uppercase tracking-[0.3em] mb-3">🕒 Recent Activity</h3>
+                {/* Recent Activity (real server activities) */}
+                <Card>
+                  <SectionTitle>🕒 Recent Activity</SectionTitle>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {activities.slice(0, 8).map((act, i) => (
-                      <div key={i} className="flex flex-wrap items-start gap-3 p-2.5 bg-white/5 rounded-xl">
-                        <span className="text-sm font-mono text-white/40 bg-white/5 px-2 py-1 rounded-lg shrink-0">{act.time}</span>
-                        <p className="text-sm text-white/50"><span className="font-black text-white/70">@{act.username}</span> {act.msg}</p>
+                      <div key={act.id || i} className="flex flex-wrap items-start gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg shrink-0 border border-[#cfe0f5]">{act.time || fmtDateTime(act.timestamp)}</span>
+                        <p className="text-sm text-slate-600"><span className="font-black text-slate-900">@{act.username}</span> {act.msg}</p>
                       </div>
                     ))}
-                    {activities.length === 0 && <p className="text-center text-white/40 text-sm py-6">No activity yet</p>}
+                    {activities.length === 0 && <p className="text-center text-slate-400 text-sm py-6">No activity yet</p>}
                   </div>
+                </Card>
+
+                {/* Top users (real, from /api/admin/stats) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card>
+                    <SectionTitle>🏆 Top Users by AP</SectionTitle>
+                    <div className="space-y-2">
+                      {(adminStats?.topUsersByAp || []).map((u, i) => (
+                        <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                          <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                          <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                          <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{u.ap} AP · Lv.{u.level}</span>
+                        </div>
+                      ))}
+                      {(!adminStats || adminStats.topUsersByAp.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
+                    </div>
+                  </Card>
+                  <Card>
+                    <SectionTitle>⭐ Top Users by Points</SectionTitle>
+                    <div className="space-y-2">
+                      {(adminStats?.topUsersByPoints || []).map((u, i) => (
+                        <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                          <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                          <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                          <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{u.ap} pts · Lv.{u.level}</span>
+                        </div>
+                      ))}
+                      {(!adminStats || adminStats.topUsersByPoints.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
+                    </div>
+                  </Card>
                 </div>
               </motion.div>
             )}
@@ -556,109 +1205,393 @@ const AdminPanel: React.FC = () => {
             {/* ── USERS ── */}
             {activeTab === 'users' && (
               <motion.div key="users" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-
-                {/* Search + stats row */}
-                <div className="flex flex-wrap gap-3">
-                  <div className="flex flex-wrap-1 bg-[#1C1C2E] border border-white/5 rounded-2xl px-4 flex flex-wrap items-center gap-2 focus-within:border-blue-500/40 transition-colors">
-                    <span className="text-white/60 text-sm">🔍</span>
-                    <input placeholder="Search users..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-                      className="flex-1 bg-transparent border-none text-sm text-white placeholder-white/20 py-3 outline-none font-medium" />
-                  </div>
-                  <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl px-4 flex items-center text-center">
-                    <span className="text-sm font-black text-white">{usersList.length} <span className="text-white/60 font-bold">total</span></span>
-                  </div>
-                </div>
-
-                {/* User list */}
-                <div className="space-y-2">
-                  {filteredUsers.map(u => (
-                    <div key={u.id} className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-3 flex flex-wrap items-center gap-3 hover:border-blue-500/20 transition-colors">
-                      {/* Avatar */}
-                      <div className="relative shrink-0">
-                        <img src={u.avatar} className="w-11 h-11 rounded-xl object-cover border-2 border-white/5" alt="" />
-                        <div className={`absolute -bottom-1 -right-1 w-3 h-3 border-2 border-[#1C1C2E] rounded-full ${u.isOnline ? 'bg-emerald-400' : 'bg-white/20'}`} />
-                      </div>
-
-                      {/* Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-black text-white truncate">{u.name}</span>
-                          {u.isVerified && <span className="text-sm bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded-full font-black">✔ Verified</span>}
-                          {u.isPremium && <span className="text-sm bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded-full font-black">👑</span>}
-                          {bannedUsers.includes(u.id) && <span className="text-sm bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded-full font-black">🚫 BANNED</span>}
-                          {(u as any).isShadowBanned && <span className="text-sm bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded-full font-black">👻</span>}
-                        </div>
-                        <p className="text-sm text-white/60 font-bold mt-0.5">#{(u as any).userId} · @{u.username} · {u.points || 0} pts · Lv.{u.level || 1} · RP: {(u as any).reputation_points || 0} · 🥇: {(u as any).goldenCoins || 0}</p>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                        {/* Role selector */}
-                        <select value={u.user_role || u.role || 'user'} onChange={e => handleUpdateRole(u.id, e.target.value)}
-                          className="bg-white/5 border border-white/10 rounded-lg text-sm font-black text-white/60 py-1.5 px-2 outline-none cursor-pointer appearance-none">
-                          {ROLES.map(r => <option key={r} value={r} className="bg-[#1C1C2E]">{r.replace('_', ' ')}</option>)}
-                        </select>
-
-                        {[
-                          { title: 'Advanced Config', icon: '⚙️', action: () => navigate(`/manage-user/${u.id}`), active: false, activeColor: '' },
-                          { title: 'Edit Stats', icon: '✏️', action: () => setEditingUser(u), active: false, activeColor: '' },
-                          { title: 'Verify', icon: '✔️', action: () => handleToggleVerified(u.id), active: !!u.isVerified, activeColor: 'bg-blue-500/30 border-blue-500/40' },
-                          { title: 'Premium', icon: '👑', action: () => handleTogglePremium(u.id), active: !!u.isPremium, activeColor: 'bg-amber-500/30 border-amber-500/40' },
-                          { title: 'Shadow Ban', icon: '👻', action: () => handleShadowBan(u.id), active: !!(u as any).isShadowBanned, activeColor: 'bg-blue-500/30 border-blue-500/40' },
-                          { title: bannedUsers.includes(u.id) ? 'Unban' : 'Ban', icon: '🚫', action: () => handleBanUser(u.id), active: bannedUsers.includes(u.id), activeColor: 'bg-rose-500/30 border-rose-500/40' },
-                          { title: 'Delete', icon: '🗑️', action: () => handleDeleteUser(u.id), active: false, activeColor: '' },
-                        ].map(btn => (
-                          <button key={btn.title} title={btn.title} onClick={btn.action}
-                            disabled={btn.icon === '🗑️' && u.id === sessionUserId}
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm border transition-all active:scale-90 ${btn.active ? btn.activeColor : 'bg-white/5 border-white/5'} ${btn.icon === '🗑️' ? 'hover:bg-rose-500/20 hover:border-rose-500/30' : 'hover:bg-white/10'} disabled:opacity-20`}>
-                            {btn.icon}
-                          </button>
-                        ))}
-                      </div>
+                <Card>
+                  <div className="flex flex-wrap gap-2">
+                    <div className="flex-1 min-w-[220px] flex items-center gap-2 bg-white border border-[#cfe0f5] rounded-xl px-3 focus-within:border-[#2563eb]">
+                      <span className="text-slate-400 text-sm">🔍</span>
+                      <input placeholder="Search name, username, email, role…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="flex-1 bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 py-2.5 outline-none font-medium" />
                     </div>
-                  ))}
+                    <div className="flex gap-1.5 flex-wrap">
+                      {(['all', 'online', 'premium', 'staff', 'banned'] as const).map(f => (
+                        <button key={f} onClick={() => setUserFilter(f)} className={chipCls(userFilter === f)}>
+                          {f === 'all' ? `All (${usersList.length})` : f === 'online' ? `Online (${onlineUsers.length})` : f === 'premium' ? `Premium (${premiumCount})` : f === 'staff' ? `Staff (${staffCount})` : `Banned (${bannedCount})`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {selectedUsers.size > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 mt-3 p-3 bg-blue-50 border border-blue-200 rounded-xl">
+                      <span className="text-sm font-black text-[#1e3a8a]">{selectedUsers.size} selected</span>
+                      <button disabled={busy === 'bulk'} onClick={() => handleBulk('ban')} className={btnDanger}>Ban</button>
+                      <button disabled={busy === 'bulk'} onClick={() => handleBulk('unban')} className={btnGood}>Unban</button>
+                      <button disabled={busy === 'bulk'} onClick={() => handleBulk('premium')} className={btnPrimary}>Grant Premium</button>
+                      <button disabled={busy === 'bulk'} onClick={() => handleBulk('unpremium')} className={btnGhost}>Revoke Premium</button>
+                      <button onClick={() => setSelectedUsers(new Set())} className="text-xs font-black text-slate-500 underline">Clear selection</button>
+                    </div>
+                  )}
+                </Card>
+
+                <div className="space-y-2">
+                  {filteredUsers.map(u => {
+                    const online = isUserOnline(u, now);
+                    return (
+                      <div key={u.id} className="bg-white border border-[#cfe0f5] rounded-2xl p-3 flex flex-wrap items-center gap-3 hover:border-[#2563eb]/40 transition-colors shadow-sm">
+                        <input type="checkbox" checked={selectedUsers.has(u.id)} onChange={e => {
+                          const next = new Set(selectedUsers);
+                          if (e.target.checked) next.add(u.id); else next.delete(u.id);
+                          setSelectedUsers(next);
+                        }} className="w-4 h-4 accent-[#2563eb] shrink-0" aria-label={`Select ${u.username}`} />
+                        <div className="relative shrink-0">
+                          <img src={u.avatar} className="w-11 h-11 rounded-xl object-cover border-2 border-[#cfe0f5]" alt="" />
+                          <div className={`absolute -bottom-1 -right-1 w-3 h-3 border-2 border-white rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-300'}`} title={online ? 'Online now (5-min rule)' : (lastSeenLabel(u) ? `Last seen ${lastSeenLabel(u)}` : 'Offline')} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button onClick={() => openHistory(u)} className="text-sm font-black text-[#1e3a8a] truncate hover:underline" title="Open full user history">{u.name}</button>
+                            {u.isVerified && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">✔ Verified</span>}
+                            {u.isPremium && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-black">👑 Premium</span>}
+                            {(u as any).isBanned && <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full font-black">🚫 BANNED</span>}
+                            {(u as any).isShadowBanned && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">👻 Shadow</span>}
+                            {(u as any).strikes ? <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-black">⚠️ {(u as any).strikes} strike(s)</span> : null}
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${online ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{online ? 'Online' : (lastSeenLabel(u) || 'Offline')}</span>
+                          </div>
+                          <p className="text-xs text-slate-500 font-bold mt-0.5">#{(u as any).userId} · @{u.username} · {u.points || 0} pts · Lv.{u.level || 1} · RP: {(u as any).reputation_points || 0} · 🥇: {(u as any).goldenCoins || 0} · ৳{(u as any).balance_taka || 0}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                          <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)}
+                            className="bg-white border border-[#cfe0f5] rounded-lg text-xs font-black text-slate-600 py-1.5 px-2 outline-none cursor-pointer">
+                            {ROLES.map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+                          </select>
+                          {[
+                            { title: 'Full history', icon: '📜', action: () => openHistory(u), active: false, activeColor: '' },
+                            { title: 'Advanced Config', icon: '⚙️', action: () => navigate(`/manage-user/${u.id}`), active: false, activeColor: '' },
+                            { title: 'Edit Stats', icon: '✏️', action: () => setEditingUser(u), active: false, activeColor: '' },
+                            { title: 'Strike (auto-ban at 3)', icon: '⚠️', action: () => handleStrikeUser(u.id, u.username), active: false, activeColor: '' },
+                            { title: 'Force logout', icon: '🔒', action: () => handleForceLogout(u.id, u.username), active: false, activeColor: '' },
+                            { title: 'Verify', icon: '✔️', action: () => handleToggleVerified(u.id), active: !!u.isVerified, activeColor: 'bg-blue-100 border-blue-300' },
+                            { title: 'Premium', icon: '👑', action: () => handleTogglePremium(u.id), active: !!u.isPremium, activeColor: 'bg-amber-100 border-amber-300' },
+                            { title: 'Shadow Ban', icon: '👻', action: () => handleShadowBan(u.id), active: !!(u as any).isShadowBanned, activeColor: 'bg-blue-100 border-blue-300' },
+                            { title: (u as any).isBanned ? 'Unban' : 'Ban', icon: '🚫', action: () => handleBanUser(u.id), active: !!(u as any).isBanned, activeColor: 'bg-rose-100 border-rose-300' },
+                            { title: 'Delete', icon: '🗑️', action: () => handleDeleteUser(u.id), active: false, activeColor: '' },
+                          ].map(btn => (
+                            <button key={btn.title} title={btn.title} onClick={btn.action}
+                              disabled={btn.icon === '🗑️' && u.id === sessionUserId}
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm border transition-all active:scale-90 ${btn.active ? btn.activeColor : 'bg-slate-50 border-[#cfe0f5]'} hover:bg-blue-50 disabled:opacity-20`}>
+                              {btn.icon}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                   {filteredUsers.length === 0 && (
-                    <div className="py-16 text-center text-white/40 text-sm font-bold">No users found.</div>
+                    <div className="py-16 text-center text-slate-400 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No users found.</div>
                   )}
                 </div>
+                <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Online = socket-connected or active within 5 minutes (shared presence rule) · Click a name for full history</p>
+              </motion.div>
+            )}
+
+            {/* ── MODERATION ── */}
+            {activeTab === 'moderation' && (
+              <motion.div key="moderation" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadReports().then(() => toast('Reports refreshed.')).catch(e => fail('Could not load reports', e)); }} className={btnGhost}>Refresh</button>}>
+                    🚨 Report Queue ({filteredReports.length})
+                  </SectionTitle>
+                  <div className="flex gap-1.5 flex-wrap mb-3">
+                    {(['pending', 'resolved', 'dismissed', 'all'] as const).map(f => (
+                      <button key={f} onClick={() => setReportFilter(f)} className={chipCls(reportFilter === f)}>{f}</button>
+                    ))}
+                  </div>
+                  <div className="space-y-2 max-h-96 overflow-y-auto">
+                    {filteredReports.map((r: any) => (
+                      <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-50/60 rounded-xl border border-amber-200">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-slate-900 truncate">Report: {r.reason || r.details || 'No reason given'}</p>
+                          <p className="text-xs text-slate-500 font-medium">Target: {r.targetName || r.targetId} ({r.targetType || 'user'}) · by {r.reporterName || r.reporterId || 'unknown'} · {fmtDateTime(r.createdAt || r.timestamp)} · <b>{r.status || 'pending'}</b></p>
+                        </div>
+                        {(r.status || 'pending') === 'pending' && (
+                          <div className="flex gap-1.5 shrink-0">
+                            <button disabled={busy === `report-${r.id}`} onClick={() => handleDecideReport(r, 'resolved')} className={btnGood}>✅ Resolve</button>
+                            <button disabled={busy === `report-${r.id}`} onClick={() => handleDecideReport(r, 'dismissed')} className={btnDanger}>⛔ Dismiss</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {filteredReports.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No {reportFilter === 'all' ? '' : reportFilter + ' '}reports.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={<span className="text-xs text-slate-500 font-bold">block = rejected + strike · flag = allowed, strike logged</span>}>🔤 Word Filters ({wordFilters.length})</SectionTitle>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    <input value={newWord} onChange={e => setNewWord(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleAddWordFilter(); }} className={inputCls + ' flex-1 min-w-[160px]'} placeholder="Word or phrase to filter…" />
+                    <select value={newWordAction} onChange={e => setNewWordAction(e.target.value as 'block' | 'flag')} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 outline-none">
+                      <option value="block">Block</option>
+                      <option value="flag">Flag</option>
+                    </select>
+                    <button disabled={busy === 'add-filter'} onClick={handleAddWordFilter} className={btnPrimary}>+ Add Filter</button>
+                  </div>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {wordFilters.map((f: any) => (
+                      <div key={f.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <span className="text-sm font-black text-slate-900 flex-1">“{f.word}”</span>
+                        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${f.action === 'block' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>{f.action}</span>
+                        <span className="text-xs text-slate-400 font-medium">by {f.createdBy || 'admin'} · {fmtDate(f.createdAt)}</span>
+                        <button disabled={busy === `filter-${f.id}`} onClick={() => handleUpdateWordFilter(f, f.action === 'block' ? 'flag' : 'block')} className={btnGhost}>Switch to {f.action === 'block' ? 'flag' : 'block'}</button>
+                        <button disabled={busy === `del-filter-${f.id}`} onClick={() => handleDeleteWordFilter(f)} className={btnDanger}>Delete</button>
+                      </div>
+                    ))}
+                    {wordFilters.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No word filters yet.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadAppeals(appealFilter).then(() => toast('Appeals refreshed.')).catch(e => fail('Could not load appeals', e)); }} className={btnGhost}>Refresh</button>}>
+                    📝 Ban Appeals ({appeals.length})
+                  </SectionTitle>
+                  <div className="flex gap-1.5 flex-wrap mb-3">
+                    {(['pending', 'approved', 'rejected'] as const).map(f => (
+                      <button key={f} onClick={() => { setAppealFilter(f); loadAppeals(f).catch(e => fail('Could not load appeals', e)); }} className={chipCls(appealFilter === f)}>{f}</button>
+                    ))}
+                  </div>
+                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                    {appeals.map((a: any) => (
+                      <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-slate-900">Appeal from {a.userName || a.username || a.userId}</p>
+                          <p className="text-xs text-slate-500 font-medium truncate">“{a.reason}” · {fmtDateTime(a.createdAt || a.timestamp)} · <b>{a.status}</b>{a.note ? ` · Note: ${a.note}` : ''}</p>
+                        </div>
+                        {a.status === 'pending' && (
+                          <div className="flex gap-1.5 shrink-0">
+                            <button disabled={busy === `appeal-${a.id}`} onClick={() => handleDecideAppeal(a, 'approved')} className={btnGood}>✅ Approve (unban)</button>
+                            <button disabled={busy === `appeal-${a.id}`} onClick={() => handleDecideAppeal(a, 'rejected')} className={btnDanger}>Reject</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {appeals.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No {appealFilter} appeals.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle>🗑️ Content Moderation — Shouts</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Delete a bad shout and warn its author with one click (delete + strike). Full shout list lives on the Shouts tab.</p>
+                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                    {shouts.slice(0, 10).map(s => (
+                      <div key={s.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <img src={s.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-400 font-medium">· {s.time}</span></p>
+                          <p className="text-xs text-slate-500 truncate">{s.content}</p>
+                        </div>
+                        <button disabled={busy === `mod-shout-${s.id}`} onClick={() => handleModerateShout(s)} className={btnDanger}>Delete + Strike</button>
+                        <button disabled={busy === `del-shout-${s.id}`} onClick={() => handleDeleteShout(s.id)} className={btnGhost}>Delete only</button>
+                      </div>
+                    ))}
+                    {shouts.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No shouts.</p>}
+                  </div>
+                </Card>
+              </motion.div>
+            )}
+
+            {/* ── WALLET & ECONOMY ── */}
+            {activeTab === 'wallet' && (
+              <motion.div key="wallet" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadWalletOverview().catch(e => fail('Could not load wallet overview', e)); }} className={btnGhost}>Refresh</button>}>
+                    💰 Wallet Overview — Pending Deposits
+                  </SectionTitle>
+                  {walletOverview ? (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-amber-700">{walletOverview.totals?.pendingCount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Pending</p></div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-amber-700">৳{walletOverview.totals?.pendingAmount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Pending amount</p></div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-emerald-700">{walletOverview.totals?.completedCount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Completed</p></div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-emerald-700">৳{walletOverview.totals?.completedAmount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Completed amount</p></div>
+                      </div>
+                      <p className="text-xs text-slate-500 font-medium mb-3">Manual decisions only — verify the bkash / nagad / rocket payment out of band first, then approve. Approving credits the balance exactly once; rejecting gives no credit. There is no payment-gateway webhook.</p>
+                      <input value={depositNote} onChange={e => setDepositNote(e.target.value)} className={inputCls + ' mb-3'} placeholder="Decision note (optional, saved with the decision)…" />
+                      <div className="space-y-2 max-h-96 overflow-y-auto">
+                        {(walletOverview.pending || []).map((d: any) => (
+                          <div key={d.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-black text-slate-900">৳{d.amount} · {d.method} <span className="text-slate-400 font-bold">· {d.userName || d.username || d.userId}</span></p>
+                              <p className="text-xs text-slate-500 font-medium">Ref: {d.reference || d.id} · balance now ৳{d.currentBalanceTaka ?? '—'} · {fmtDateTime(d.createdAt)}</p>
+                            </div>
+                            <div className="flex gap-1.5 shrink-0">
+                              <button disabled={busy === `deposit-${d.id}`} onClick={() => handleDecideDeposit(d, 'approved')} className={btnGood}>✅ Approve</button>
+                              <button disabled={busy === `deposit-${d.id}`} onClick={() => handleDecideDeposit(d, 'rejected')} className={btnDanger}>Reject</button>
+                            </div>
+                          </div>
+                        ))}
+                        {(walletOverview.pending || []).length === 0 && <p className="text-sm text-slate-400 text-center py-6">No pending deposits.</p>}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-sm text-slate-500 py-6 text-center">Loading wallet overview…</p>
+                  )}
+                </Card>
+
+                <Card>
+                  <SectionTitle>⚖️ Coin / AP Control</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Adjust one balance with a reason (written to the audit log). Negative deltas are rejected if the balance would go below 0. AP also mirrors to balance_ap.</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select value={adjustUserId} onChange={e => setAdjustUserId(e.target.value)} className={inputCls + ' appearance-none cursor-pointer'}>
+                      <option value="">Select user…</option>
+                      {usersList.map(u => <option key={u.id} value={u.id}>@{u.username} — {u.name}</option>)}
+                    </select>
+                    <select value={adjustField} onChange={e => setAdjustField(e.target.value)} className={inputCls + ' appearance-none cursor-pointer'}>
+                      {ADJUST_FIELDS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+                    </select>
+                    <input type="number" step="1" value={adjustDelta} onChange={e => setAdjustDelta(e.target.value)} className={inputCls} placeholder="Delta, e.g. 100 or -50" />
+                    <input value={adjustReason} onChange={e => setAdjustReason(e.target.value)} className={inputCls} placeholder="Reason (required)…" />
+                  </div>
+                  <button disabled={busy === 'adjust-balance'} onClick={handleAdjustBalance} className={btnPrimary + ' w-full mt-3'}>Apply Adjustment</button>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={<button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Open full approvals page →</button>}>
+                    👑 Elite / Premium Manage
+                  </SectionTitle>
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                    <label className="text-xs font-black text-slate-500 uppercase">Extend by</label>
+                    <input type="number" min={1} value={premiumDays} onChange={e => setPremiumDays(e.target.value)} className="w-20 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2 text-sm font-bold outline-none" />
+                    <span className="text-xs font-bold text-slate-500">day(s) from the current expiry (or from today)</span>
+                    <button onClick={() => { loadPremiumUsers().catch(e => fail('Could not load premium users', e)); }} className={btnGhost}>Refresh</button>
+                  </div>
+                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                    {premiumUsers.map((p: any) => (
+                      <div key={p.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <img src={p.avatar} className="w-8 h-8 rounded-lg object-cover shrink-0" alt="" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-black text-slate-900 truncate">{p.name} <span className="text-slate-400 font-bold">@{p.username}</span></p>
+                          <p className="text-xs text-slate-500 font-medium">{p.premiumPlan || 'Premium'} · expires {p.premiumExpiry ? fmtDate(p.premiumExpiry) : 'never'} {p.premiumExpiry && p.premiumExpiry < Date.now() ? '· ⚠️ EXPIRED' : ''}</p>
+                        </div>
+                        <button disabled={busy === `extend-${p.id}`} onClick={() => handleExtendPremium(p)} className={btnPrimary}>Extend +{premiumDays}d</button>
+                        <button onClick={() => navigate(`/manage-user/${p.id}`)} className={btnGhost}>Manage</button>
+                      </div>
+                    ))}
+                    {premiumUsers.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No premium users.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={<button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Open full page →</button>}>
+                    🎁 Reward Approvals (inline)
+                  </SectionTitle>
+                  <div className="flex gap-1.5 flex-wrap mb-3">
+                    {(['Pending', 'Approved', 'Rejected'] as const).map(f => (
+                      <button key={f} onClick={() => { setRewardFilter(f); loadRewardApprovals(f).catch(e => fail('Could not load reward approvals', e)); }} className={chipCls(rewardFilter === f)}>{f}</button>
+                    ))}
+                  </div>
+                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                    {rewardApprovals.map((a: any) => (
+                      <div key={a.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-slate-900">{a.title || a.reason || 'Reward request'}</p>
+                          <p className="text-xs text-slate-500 font-medium">For {a.targetName || a.targetId || a.username} · by {a.requestedByName || a.requestedBy || '—'} · {fmtDateTime(a.createdAt || a.timestamp)} · <b>{a.status}</b></p>
+                        </div>
+                        {a.status === 'Pending' && (
+                          <div className="flex gap-1.5 shrink-0">
+                            <button disabled={busy === `reward-${a.id}`} onClick={() => handleDecideReward(a, 'Approved')} className={btnGood}>✅ Approve &amp; credit</button>
+                            <button disabled={busy === `reward-${a.id}`} onClick={() => handleDecideReward(a, 'Rejected')} className={btnDanger}>Reject</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {rewardApprovals.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
+                  </div>
+                </Card>
+              </motion.div>
+            )}
+
+            {/* ── BROADCAST & NOTICE ── */}
+            {activeTab === 'broadcast' && (
+              <motion.div key="broadcast" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle>📡 Global Broadcast</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Sends a real system notification to every user in the chosen audience (POST /notifications/:userId per user) and reports how many were reached.</p>
+                  <div className="space-y-3">
+                    <input value={broadcastTitle} onChange={e => setBroadcastTitle(e.target.value)} className={inputCls} placeholder="Broadcast title..." />
+                    <textarea value={broadcastMsg} onChange={e => setBroadcastMsg(e.target.value)} className={inputCls + ' resize-none h-28'} placeholder="Message body..." />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Target Audience</p>
+                        <select value={broadcastTarget} onChange={e => setBroadcastTarget(e.target.value as any)} className={inputCls + ' appearance-none cursor-pointer'}>
+                          <option value="all">All Users ({usersList.length})</option>
+                          <option value="premium">Premium Only ({premiumCount})</option>
+                          <option value="staff">Staff Only ({staffCount})</option>
+                          <option value="online">Online Users ({onlineUsers.length})</option>
+                        </select>
+                      </div>
+                      <div className="flex items-end">
+                        <button onClick={handleSendBroadcast} disabled={(!broadcastTitle.trim() || !broadcastMsg.trim()) || busy === 'broadcast'} className={btnPrimary + ' w-full py-3'}>
+                          📡 Send Broadcast
+                        </button>
+                      </div>
+                    </div>
+                    {broadcastResult && <p className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">{broadcastResult}</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={siteConfig.announcementActive ? <span className="text-xs font-black uppercase bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full">Live now</span> : <span className="text-xs font-black uppercase bg-slate-100 text-slate-500 px-2 py-1 rounded-full">Not live</span>}>
+                    📢 Site Announcement Banner
+                  </SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Saved to the server (PATCH /api/site-config). The banner shows only between the start and end times, when both are set.</p>
+                  <div className="space-y-3">
+                    <textarea value={cfgAnnouncement} onChange={e => setCfgAnnouncement(e.target.value)} className={inputCls + ' resize-none h-20'} placeholder="Announcement text for marquee ticker..." />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-black text-slate-500 uppercase block mb-1">Start time (optional)</label>
+                        <input type="datetime-local" value={cfgAnnStart} onChange={e => setCfgAnnStart(e.target.value)} className={inputCls} />
+                      </div>
+                      <div>
+                        <label className="text-xs font-black text-slate-500 uppercase block mb-1">End time (optional)</label>
+                        <input type="datetime-local" value={cfgAnnEnd} onChange={e => setCfgAnnEnd(e.target.value)} className={inputCls} />
+                      </div>
+                    </div>
+                    <button disabled={busy === 'save-config'} onClick={handleSaveSiteConfig} className={btnPrimary + ' w-full py-3'}>Save Announcement</button>
+                  </div>
+                </Card>
               </motion.div>
             )}
 
             {/* ── SHOUTS ── */}
             {activeTab === 'shouts' && (
               <motion.div key="shouts" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs sm:text-sm text-white/60 font-bold uppercase tracking-widest">{shouts.length} total shouts</p>
-                  <button onClick={handleClearAllShouts} className="text-sm font-black uppercase tracking-widest text-rose-400 bg-rose-400/10 border border-rose-400/20 px-4 py-2 rounded-xl hover:bg-rose-400/20 active:scale-90 transition-all">
-                    🗑️ Clear All
-                  </button>
-                </div>
+                <Card>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-white border border-[#cfe0f5] rounded-xl px-3 focus-within:border-[#2563eb]">
+                      <span className="text-slate-400 text-sm">🔍</span>
+                      <input placeholder="Search shouts…" value={shoutQuery} onChange={e => setShoutQuery(e.target.value)} className="flex-1 bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 py-2.5 outline-none font-medium" />
+                    </div>
+                    <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">{filteredShouts.length} of {shouts.length} shouts</p>
+                    <button onClick={handleClearAllShouts} disabled={busy === 'clear-shouts' || shouts.length === 0} className={btnDanger}>🗑️ Clear All (server)</button>
+                  </div>
+                </Card>
                 <div className="space-y-2">
-                  {shouts.map(shout => (
-                    <div key={shout.id} className={`bg-[#1C1C2E] border rounded-2xl p-4 ${shout.isPinned ? 'border-amber-500/30' : 'border-white/5'}`}>
+                  {filteredShouts.map(shout => (
+                    <div key={shout.id} className={`bg-white border rounded-2xl p-4 shadow-sm ${shout.isPinned ? 'border-amber-300' : 'border-[#cfe0f5]'}`}>
                       <div className="flex flex-wrap items-center gap-3 mb-2">
                         <img src={shout.avatar} className="w-8 h-8 rounded-xl object-cover shrink-0" alt="" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-black text-white">{shout.user}</p>
-                          <p className="text-sm text-white/60 font-bold">{shout.time}</p>
+                          <p className="text-sm font-black text-slate-900">{shout.user}</p>
+                          <p className="text-xs text-slate-500 font-bold">{shout.time}</p>
                         </div>
-                        {shout.isPinned && <span className="text-sm font-black text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">📌 Pinned</span>}
+                        {shout.isPinned && <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">📌 Pinned</span>}
                         <div className="flex flex-wrap gap-1.5 shrink-0">
-                          <button onClick={() => handleTogglePinShout(shout.id)}
-                            className={`px-3 py-1.5 rounded-xl text-sm font-black uppercase transition-all active:scale-90 ${shout.isPinned ? 'bg-amber-400/20 text-amber-400 border border-amber-400/30' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}>
-                            {shout.isPinned ? 'Unpin' : 'Pin'}
-                          </button>
-                          <button onClick={() => handleDeleteShout(shout.id)}
-                            className="px-3 py-1.5 rounded-xl text-sm font-black uppercase bg-rose-500/20 text-rose-400 border border-rose-500/20 hover:bg-rose-500/30 active:scale-90 transition-all">
-                            Delete
-                          </button>
+                          <button onClick={() => handleModerateShout(shout)} className={btnDanger}>Delete + Strike</button>
+                          <button disabled={busy === `del-shout-${shout.id}`} onClick={() => handleDeleteShout(shout.id)} className={btnGhost}>Delete</button>
                         </div>
                       </div>
-                      <p className="text-sm text-white/60 font-medium leading-relaxed">{shout.content}</p>
-                      <p className="text-sm text-white/40 font-bold mt-2">{Object.keys(shout.userReactions || {}).length} reactions · {(shout.replies || []).length} replies</p>
+                      <p className="text-sm text-slate-600 font-medium leading-relaxed">{shout.content}</p>
+                      <p className="text-xs text-slate-400 font-bold mt-2">{Object.keys(shout.userReactions || {}).length} reactions · {(shout.replies || []).length} replies</p>
                     </div>
                   ))}
-                  {shouts.length === 0 && <div className="py-16 text-center text-white/40 text-sm font-bold">No shouts.</div>}
+                  {filteredShouts.length === 0 && <div className="py-16 text-center text-slate-400 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No shouts.</div>}
                 </div>
               </motion.div>
             )}
@@ -666,318 +1599,374 @@ const AdminPanel: React.FC = () => {
             {/* ── FORUM ── */}
             {activeTab === 'forum' && (
               <motion.div key="forum" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs sm:text-sm text-white/60 font-bold uppercase tracking-widest">{categories.length} categories</p>
-                  <button onClick={() => { setShowCatForm(true); setEditingCategory(null); setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ROLES }); }}
-                    className="flex flex-wrap items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-black uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-90 transition-all">
-                    + New Category
-                  </button>
-                </div>
-
-                {/* Category form */}
-                <AnimatePresence>
-                  {showCatForm && (
-                    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                      className="bg-[#1C1C2E] border border-blue-500/30 rounded-2xl p-5 space-y-4">
-                      <h4 className="text-sm font-black text-white">{editingCategory ? 'Edit Category' : 'New Category'}</h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
-                        <input value={catFormData.name} onChange={e => setCatFormData({ ...catFormData, name: e.target.value })} className={inputCls} placeholder="Category Name" />
-                        <input value={catFormData.slug} onChange={e => setCatFormData({ ...catFormData, slug: e.target.value })} className={inputCls} placeholder="slug-name" />
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
-                        <input value={catFormData.icon} onChange={e => setCatFormData({ ...catFormData, icon: e.target.value })} className={inputCls} placeholder="Icon emoji" />
-                        <input value={catFormData.color} onChange={e => setCatFormData({ ...catFormData, color: e.target.value })} className={inputCls} placeholder="bg-blue-600" />
-                      </div>
-                      <textarea value={catFormData.description} onChange={e => setCatFormData({ ...catFormData, description: e.target.value })} className={inputCls + ' resize-none h-20'} placeholder="Description" />
-                      <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl">
-                        <span className="text-sm font-black text-white/50">Hidden from Public</span>
-                        <Toggle value={!!catFormData.isHidden} onChange={() => setCatFormData({ ...catFormData, isHidden: !catFormData.isHidden })} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-black text-white/60 uppercase tracking-widest mb-2">Allowed Roles</p>
+                <Card>
+                  <SectionTitle right={<button onClick={() => { setShowCatForm(true); setEditingCategory(null); setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ROLES }); }} className={btnPrimary}>+ New Category</button>}>
+                    🗂️ Forum Categories ({categories.length})
+                  </SectionTitle>
+                  <AnimatePresence>
+                    {showCatForm && (
+                      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="bg-[#f0f7ff] border border-[#2563eb]/30 rounded-2xl p-5 space-y-4 mb-4">
+                        <h4 className="text-sm font-black text-[#1e3a8a]">{editingCategory ? 'Edit Category' : 'New Category'}</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input value={catFormData.name} onChange={e => setCatFormData({ ...catFormData, name: e.target.value })} className={inputCls} placeholder="Category Name" />
+                          <input value={catFormData.slug} onChange={e => setCatFormData({ ...catFormData, slug: e.target.value })} className={inputCls} placeholder="slug-name" />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input value={catFormData.icon} onChange={e => setCatFormData({ ...catFormData, icon: e.target.value })} className={inputCls} placeholder="Icon emoji" />
+                          <input value={catFormData.color} onChange={e => setCatFormData({ ...catFormData, color: e.target.value })} className={inputCls} placeholder="bg-blue-600" />
+                        </div>
+                        <textarea value={catFormData.description} onChange={e => setCatFormData({ ...catFormData, description: e.target.value })} className={inputCls + ' resize-none h-20'} placeholder="Description" />
+                        <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-[#cfe0f5]">
+                          <span className="text-sm font-black text-slate-600">Hidden from Public</span>
+                          <Toggle value={!!catFormData.isHidden} onChange={() => setCatFormData({ ...catFormData, isHidden: !catFormData.isHidden })} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Allowed Roles</p>
+                          <div className="flex flex-wrap gap-2">
+                            {ROLES.map(r => (
+                              <button key={r} onClick={() => setCatFormData(prev => ({ ...prev, allowedRoles: prev.allowedRoles?.includes(r) ? prev.allowedRoles.filter(x => x !== r) : [...(prev.allowedRoles || []), r] }))}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${catFormData.allowedRoles?.includes(r) ? 'bg-[#2563eb] text-white' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
+                                {r}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                         <div className="flex flex-wrap gap-2">
-                          {ROLES.map(r => (
-                            <button key={r} onClick={() => setCatFormData(prev => ({ ...prev, allowedRoles: prev.allowedRoles?.includes(r) ? prev.allowedRoles.filter(x => x !== r) : [...(prev.allowedRoles || []), r] }))}
-                              className={`px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${catFormData.allowedRoles?.includes(r) ? 'bg-blue-600 text-white' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
-                              {r}
-                            </button>
-                          ))}
+                          <button disabled={busy === 'save-cat'} onClick={handleSaveCategory} className={btnPrimary + ' flex-1 py-3'}>Save</button>
+                          <button onClick={() => setShowCatForm(false)} className={btnGhost}>Cancel</button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                  <div className="space-y-2">
+                    {categories.map(cat => (
+                      <div key={cat.id} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-4 flex flex-wrap items-center gap-4">
+                        <div className={`w-12 h-12 rounded-2xl ${cat.color} flex items-center justify-center text-2xl shrink-0`}>{cat.icon}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="text-sm font-black text-slate-900">{cat.name}</h4>
+                            {cat.isHidden && <span className="text-[10px] font-black text-slate-500 bg-white px-1.5 py-0.5 rounded-full uppercase border border-[#cfe0f5]">Hidden</span>}
+                          </div>
+                          <p className="text-xs text-slate-500 font-bold">{cat.allowedRoles?.join(', ') || 'Public'}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 shrink-0">
+                          <button onClick={() => { setEditingCategory(cat); setCatFormData({ name: cat.name, slug: cat.slug, description: cat.description, icon: cat.icon, color: cat.color, isHidden: cat.isHidden, allowedRoles: cat.allowedRoles || [] }); setShowCatForm(true); }} className="w-9 h-9 bg-white hover:bg-blue-50 border border-[#cfe0f5] rounded-xl flex items-center justify-center text-sm active:scale-90 transition-all">✏️</button>
+                          <button disabled={busy === `del-cat-${cat.id}`} onClick={() => handleDeleteCategory(cat.id)} className="w-9 h-9 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl flex items-center justify-center text-sm active:scale-90 transition-all">🗑️</button>
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button onClick={handleSaveCategory} className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest active:scale-95 transition-all">Save</button>
-                        <button onClick={() => setShowCatForm(false)} className="px-3 sm:px-6 bg-white/5 text-white/40 py-3 rounded-xl text-xs sm:text-sm font-black uppercase hover:bg-white/10 transition-all">Cancel</button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Category list */}
-                <div className="space-y-2">
-                  {categories.map(cat => (
-                    <div key={cat.id} className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4 flex flex-wrap items-center gap-4 hover:border-white/10 transition-colors">
-                      <div className={`w-12 h-12 rounded-2xl ${cat.color} flex items-center justify-center text-2xl shrink-0`}>{cat.icon}</div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-sm font-black text-white">{cat.name}</h4>
-                          {cat.isHidden && <span className="text-sm font-black text-white/60 bg-white/5 px-1.5 py-0.5 rounded-full uppercase">Hidden</span>}
-                        </div>
-                        <p className="text-sm text-white/60 font-bold">{cat.allowedRoles?.join(', ') || 'Public'}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-2 shrink-0">
-                        <button onClick={() => { setEditingCategory(cat); setCatFormData({ name: cat.name, slug: cat.slug, description: cat.description, icon: cat.icon, color: cat.color, isHidden: cat.isHidden, allowedRoles: cat.allowedRoles || [] }); setShowCatForm(true); }}
-                          className="w-9 h-9 bg-white/5 hover:bg-white/10 rounded-xl flex items-center justify-center text-sm active:scale-90 transition-all">✏️</button>
-                        <button onClick={() => handleDeleteCategory(cat.id)}
-                          className="w-9 h-9 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-xl flex items-center justify-center text-sm active:scale-90 transition-all">🗑️</button>
-                      </div>
-                    </div>
-                  ))}
-                  {categories.length === 0 && <div className="py-16 text-center text-white/40 text-sm font-bold">No categories yet.</div>}
-                </div>
-              </motion.div>
-            )}
-
-            {/* ── BROADCAST ── */}
-            {activeTab === 'broadcast' && (
-              <motion.div key="broadcast" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-5 space-y-4">
-                  <h3 className="text-sm font-black text-white flex flex-wrap items-center gap-2">📡 Global Broadcast</h3>
-                  <input value={broadcastTitle} onChange={e => setBroadcastTitle(e.target.value)} className={inputCls} placeholder="Broadcast title..." />
-                  <textarea value={broadcastMsg} onChange={e => setBroadcastMsg(e.target.value)} className={inputCls + ' resize-none h-28'} placeholder="Message body..." />
-                  <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
-                    <div>
-                      <p className="text-sm font-black text-white/60 uppercase tracking-widest mb-2">Target Audience</p>
-                      <select value={broadcastTarget} onChange={e => setBroadcastTarget(e.target.value)}
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none appearance-none cursor-pointer">
-                        <option value="all" className="bg-[#1C1C2E]">All Users</option>
-                        <option value="premium" className="bg-[#1C1C2E]">Premium Only</option>
-                        <option value="staff" className="bg-[#1C1C2E]">Staff Only</option>
-                        <option value="online" className="bg-[#1C1C2E]">Online Users</option>
-                      </select>
-                    </div>
-                    <div className="flex items-end">
-                      <button onClick={handleSendBroadcast} disabled={!broadcastTitle.trim() || !broadcastMsg.trim()}
-                        className="w-full flex flex-wrap items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-30 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3 rounded-xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all">
-                        📡 Send Broadcast
-                      </button>
-                    </div>
+                    ))}
+                    {categories.length === 0 && <div className="py-16 text-center text-slate-400 text-sm font-bold">No categories yet.</div>}
                   </div>
-                </div>
+                </Card>
 
-                {/* Announcement Banner */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-5 space-y-3">
-                  <h3 className="text-sm font-black text-white">📢 Site Announcement Ticker</h3>
-                  <textarea value={announcement} onChange={e => setAnnouncement(e.target.value)} className={inputCls + ' resize-none h-20'} placeholder="Announcement text for marquee ticker..." />
-                  <button onClick={handleUpdateConfig} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3 rounded-xl active:scale-95 transition-all">
-                    Update Announcement
-                  </button>
-                </div>
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadThreads().then(() => toast('Threads refreshed.')); }} className={btnGhost}>Refresh</button>}>
+                    🧵 Recent Threads ({threads.length})
+                  </SectionTitle>
+                  <div className="space-y-2 max-h-96 overflow-y-auto">
+                    {threads.slice(0, 30).map(t => (
+                      <div key={t.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">{t.title || t.id}</p>
+                          <p className="text-xs text-slate-500 font-medium">by {t.authorName || 'unknown'} · {fmtDateTime(t.createdAt)}</p>
+                        </div>
+                        <button disabled={busy === `del-thread-${t.id}`} onClick={() => handleDeleteThread(t)} className={btnDanger}>Delete Thread</button>
+                      </div>
+                    ))}
+                    {threads.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No threads loaded yet — open this tab to load them.</p>}
+                  </div>
+                </Card>
               </motion.div>
             )}
 
             {/* ── GAMES ── */}
             {activeTab === 'games' && (
               <motion.div key="games" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-                {[
-                  { type: 'gold' as const, label: 'Golden Coin', color: 'amber', icon: '🥇', timer: goldTimeLeft, inputVal: goldInput, setInputVal: setGoldInput },
-                  { type: 'silver' as const, label: 'Silver Coin', color: 'slate', icon: '🥈', timer: silverTimeLeft, inputVal: silverInput, setInputVal: setSilverInput },
-                  { type: 'color' as const, label: 'Color Ball', color: 'rose', icon: '🎨', timer: colorTimeLeft, inputVal: colorInput, setInputVal: setColorInput },
-                ].map(g => (
-                  <div key={g.type} className={`bg-[#1C1C2E] border border-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-500/20 rounded-2xl p-5`}>
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-3xl">{g.icon}</span>
-                        <div>
-                          <h4 className="text-sm font-black text-white">{g.label} Game</h4>
-                          <p className={`text-sm font-black text-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-400 uppercase tracking-widest`}>Next drop: {g.timer}</p>
+                {GAME_IDS.map(g => {
+                  const timer = g.type === 'gold' ? goldTimeLeft : g.type === 'silver' ? silverTimeLeft : colorTimeLeft;
+                  const inputVal = g.type === 'gold' ? goldInput : g.type === 'silver' ? silverInput : colorInput;
+                  const setInputVal = g.type === 'gold' ? setGoldInput : g.type === 'silver' ? setSilverInput : setColorInput;
+                  const serverGame = adminStats?.games?.find(sg => sg.id === g.docId);
+                  return (
+                    <Card key={g.type}>
+                      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="text-3xl">{g.icon}</span>
+                          <div>
+                            <h4 className="text-sm font-black text-[#1e3a8a]">{g.label} Game</h4>
+                            <p className="text-xs font-black text-slate-500 uppercase tracking-widest">
+                              Next drop: {timer}
+                              {serverGame ? ` · Server: ${serverGame.active ? `ACTIVE${serverGame.claimedByName ? ` — claimed by ${serverGame.claimedByName}` : ''}` : 'idle'}${serverGame.nextSpawnTime ? ` · next ${fmtDateTime(serverGame.nextSpawnTime)}` : ''}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-2xl font-black font-mono text-[#2563eb]">{timer}</div>
+                      </div>
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <button disabled={busy === `drop-${g.type}`} onClick={() => handleDropCoin(g.type)} className={btnPrimary + ' py-3'}>🪙 Force Drop</button>
+                          <button disabled={busy === `cancel-${g.docId}`} onClick={() => handleCancelGame(g.docId, g.label)} className={btnDanger + ' py-3'}>🛑 Cancel Game</button>
+                          <div className="flex flex-wrap items-center gap-2 bg-[#f0f7ff] p-2 rounded-xl border border-[#cfe0f5]">
+                            <span className="text-xs font-bold text-slate-500 shrink-0">Next drop in (mins):</span>
+                            <input type="number" step="any" placeholder="e.g. 0.5" value={inputVal} onChange={e => setInputVal(e.target.value)} className="flex-1 min-w-[70px] bg-white border border-[#cfe0f5] rounded-lg text-sm py-1.5 px-3 outline-none text-slate-900 focus:border-[#2563eb]" />
+                            <button disabled={busy === `timer-${g.type}`} onClick={() => handleSetSpawnTimer(g.type, inputVal)} className={btnPrimary}>Apply</button>
+                          </div>
                         </div>
                       </div>
-                      <div className={`text-2xl font-black font-mono text-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-400`}>{g.timer}</div>
-                    </div>
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
-                        <button onClick={() => handleDropCoin(g.type)}
-                          className={`py-3 bg-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-500/20 border border-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-500/30 text-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-400 font-black text-xs sm:text-sm uppercase tracking-widest rounded-xl hover:bg-${g.type === 'gold' ? 'amber' : g.type === 'silver' ? 'slate' : 'rose'}-500/30 active:scale-95 transition-all`}>
-                          🪙 Force Drop
-                        </button>
-                        <button onClick={() => toast(`${g.label} game ended.`)}
-                          className="py-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 font-black text-xs sm:text-sm uppercase tracking-widest rounded-xl hover:bg-rose-500/20 active:scale-95 transition-all">
-                          🛑 End Game
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
-                        <span className="text-sm font-bold text-white/50 shrink-0">Set Next Drop:</span>
-                        <input type="number" step="any" placeholder="Enter minutes (e.g. 0.5)" value={g.inputVal} onChange={e => g.setInputVal(e.target.value)}
-                          className="flex-1 bg-white/5 border border-white/10 rounded-lg text-sm py-1.5 px-3 outline-none text-white focus:border-blue-500/50" />
-                        <button onClick={() => handleSetSpawnTimer(g.type, g.inputVal)}
-                          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-black uppercase tracking-widest rounded-lg transition-all active:scale-95">
-                          Apply
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                    </Card>
+                  );
+                })}
 
-                {/* Leaderboard quick view */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-5">
-                  <h4 className="text-sm font-black text-white mb-3">🏆 Top Coin Holders</h4>
+                <Card>
+                  <SectionTitle>🏆 Top Coin Holders</SectionTitle>
                   <div className="space-y-2">
                     {[...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map((u, i) => (
-                      <div key={u.id} className="flex flex-wrap items-center gap-3 p-2.5 bg-white/5 rounded-xl">
-                        <span className="text-sm font-black text-white/40 w-5">#{i + 1}</span>
+                      <div key={u.id} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                         <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
-                        <span className="text-sm font-black text-white flex-1">{u.name}</span>
-                        <span className="text-xs sm:text-sm font-black text-amber-400">🥇 {(u as any).goldenCoins || 0}</span>
-                        <span className="text-xs sm:text-sm font-black text-slate-400">🥈 {(u as any).silverPoints || 0}</span>
+                        <span className="text-sm font-black text-slate-900 flex-1">{u.name}</span>
+                        <span className="text-xs font-black text-amber-600">🥇 {(u as any).goldenCoins || 0}</span>
+                        <span className="text-xs font-black text-slate-500">🥈 {(u as any).silverPoints || 0}</span>
                       </div>
                     ))}
-                    {usersList.length === 0 && <p className="text-center text-white/40 text-sm py-4">No data</p>}
+                    {usersList.length === 0 && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
                   </div>
-                </div>
+                </Card>
               </motion.div>
             )}
 
             {/* ── CONFIG ── */}
             {activeTab === 'config' && (
               <motion.div key="config" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-
-                {/* Platform Controls */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-5 space-y-3">
-                  <h3 className="text-sm font-black text-white">🌐 Platform Controls</h3>
-                  {[
-                    { label: '🔒 Global Lockdown', sub: 'Prevent all user posts', value: isLockdown, onChange: () => setIsLockdown(!isLockdown), color: 'bg-rose-600' },
-                    { label: '🛠️ Maintenance Mode', sub: 'Show maintenance page to users', value: isMaintenance, onChange: () => setIsMaintenance(!isMaintenance), color: 'bg-amber-500' },
-                  ].map(item => (
-                    <div key={item.label} className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
-                      <div>
-                        <p className="text-sm font-black text-white">{item.label}</p>
-                        <p className="text-sm text-white/60 font-bold mt-0.5">{item.sub}</p>
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadSiteConfig().then(() => toast('Config reloaded from server.')); }} className={btnGhost}>Reload from server</button>}>
+                    🌐 Platform Controls
+                  </SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Saved to the server (PATCH /api/site-config) and enforced by the backend: while maintenance is on, shout + forum posts return 503 for non-admins; while lockdown is on they return 403. The toggles below only change local form state until you press Save.</p>
+                  <div className="space-y-3">
+                    {[
+                      { label: '🔒 Global Lockdown', sub: 'Prevent all user posts (403 for non-admins)', value: cfgLockdown, onChange: () => setCfgLockdown(!cfgLockdown), color: 'bg-rose-600' },
+                      { label: '🛠️ Maintenance Mode', sub: 'Show maintenance page to users (503 for non-admins)', value: cfgMaintenance, onChange: () => setCfgMaintenance(!cfgMaintenance), color: 'bg-amber-500' },
+                    ].map(item => (
+                      <div key={item.label} className="flex items-center justify-between p-4 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <div>
+                          <p className="text-sm font-black text-slate-900">{item.label}</p>
+                          <p className="text-xs text-slate-500 font-bold mt-0.5">{item.sub}</p>
+                        </div>
+                        <Toggle value={item.value} onChange={item.onChange} color={item.color} />
                       </div>
-                      <Toggle value={item.value} onChange={item.onChange} color={item.color} />
+                    ))}
+                    <div>
+                      <label className="text-xs font-black text-slate-500 uppercase block mb-1">Maintenance message (shown to users)</label>
+                      <input value={cfgMaintMsg} onChange={e => setCfgMaintMsg(e.target.value)} className={inputCls} placeholder="e.g. We are back shortly…" />
                     </div>
-                  ))}
-                  <button onClick={handleUpdateConfig}
-                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3.5 rounded-xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all">
-                    💾 Save & Broadcast Changes
-                  </button>
-                </div>
-
-                {/* Reports Queue */}
-                <div className="bg-[#1C1C2E] border border-amber-500/20 rounded-2xl p-5 space-y-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-sm font-black text-amber-400">🚨 Reports Queue</h3>
-                    <button onClick={async () => {
-                      try { const r = await fetch(`${API_BASE}/reports?status=pending`, { headers: getAuthHeaders() }); if (r.ok) { const reports = await r.json(); localStorage.setItem('friends_bd_reports', JSON.stringify(reports)); toast(`📋 ${reports.length} pending reports`); } } catch {}
-                    }} className="text-sm font-bold text-amber-400/60 hover:text-amber-300 uppercase tracking-widest">Refresh</button>
+                    <button disabled={busy === 'save-config'} onClick={handleSaveSiteConfig} className={btnPrimary + ' w-full py-3.5'}>💾 Save &amp; Apply on Server</button>
+                    <p className="text-xs text-slate-400 font-medium text-center">Server state now: lockdown {siteConfig.lockdown ? 'ON' : 'off'} · maintenance {siteConfig.maintenance ? 'ON' : 'off'}{siteConfig.maintenanceMessage ? ` · “${siteConfig.maintenanceMessage}”` : ''}</p>
                   </div>
-                  {(() => {
-                    const reports = JSON.parse(localStorage.getItem('friends_bd_reports') || '[]');
-                    if (reports.length === 0) return <p className="text-sm text-white/60 text-center py-4">No pending reports</p>;
-                    return reports.slice(0, 5).map((r: any) => (
-                      <div key={r.id} className="flex items-center justify-between p-3 bg-amber-500/5 rounded-xl border border-amber-500/10">
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-white truncate">Report: {r.reason}</p>
-                          <p className="text-sm text-white/60">Target: {r.targetName || r.targetId} · by {r.reporterName}</p>
-                        </div>
-                        <div className="flex flex-wrap gap-1 shrink-0">
-                          <button onClick={async () => { try { await fetch(`${API_BASE}/reports/${r.id}`, { method:'PATCH', headers:{'Content-Type':'application/json', ...getAuthHeaders()}, body:JSON.stringify({status:'resolved', resolvedBy:'admin'}) }); const s=JSON.parse(localStorage.getItem('friends_bd_reports')||'[]'); localStorage.setItem('friends_bd_reports', JSON.stringify(s.filter((x:any)=>x.id!==r.id))); toast('✅ Resolved'); } catch{} }} className="px-2 py-1 bg-emerald-500/20 text-emerald-400 text-sm font-black rounded-lg">✅</button>
-                          <button onClick={async () => { try { await fetch(`${API_BASE}/reports/${r.id}`, { method:'PATCH', headers:{'Content-Type':'application/json', ...getAuthHeaders()}, body:JSON.stringify({status:'dismissed', resolvedBy:'admin'}) }); const s=JSON.parse(localStorage.getItem('friends_bd_reports')||'[]'); localStorage.setItem('friends_bd_reports', JSON.stringify(s.filter((x:any)=>x.id!==r.id))); toast('⛔ Dismissed'); } catch{} }} className="px-2 py-1 bg-rose-500/20 text-rose-400 text-sm font-black rounded-lg">⛔</button>
-                        </div>
-                      </div>
-                    ));
-                  })()}
-                </div>
+                </Card>
 
-                {/* Danger Zone */}
-                <div className="bg-[#1C1C2E] border border-rose-500/20 rounded-2xl p-5 space-y-3">
-                  <h3 className="text-sm font-black text-rose-400">⚠️ Danger Zone</h3>
-                  {[
-                    { label: 'Clear All Shouts', sub: 'Permanently deletes all shouts', action: handleClearAllShouts, icon: '🗑️' },
-                    { label: 'Reset All Bans', sub: 'Unban all banned users', action: () => { setBannedUsers([]); localStorage.setItem('friends_bd_banned', '[]'); toast('All bans reset.'); }, icon: '🔓' },
-                    { label: 'Clear Activity Log', sub: 'Wipe all activity history', action: () => { setActivities([]); localStorage.setItem('friends_bd_activities', '[]'); toast('Activity log cleared.'); }, icon: '📋' },
-                  ].map(item => (
-                    <div key={item.label} className="flex items-center justify-between p-4 bg-rose-500/5 rounded-xl border border-rose-500/10">
-                      <div>
-                        <p className="text-sm font-black text-white">{item.icon} {item.label}</p>
-                        <p className="text-sm text-white/60 font-bold">{item.sub}</p>
+                <Card>
+                  <SectionTitle>⚠️ Danger Zone</SectionTitle>
+                  <div className="space-y-3">
+                    {[
+                      { label: 'Clear All Shouts', sub: `Permanently deletes all ${shouts.length} shouts from the server`, action: handleClearAllShouts, icon: '🗑️', busyKey: 'clear-shouts' },
+                      { label: 'Reset All Bans', sub: `Unban all ${bannedCount} banned user(s) via the server`, action: handleResetAllBans, icon: '🔓', busyKey: 'reset-bans' },
+                    ].map(item => (
+                      <div key={item.label} className="flex items-center justify-between p-4 bg-rose-50 rounded-xl border border-rose-200">
+                        <div>
+                          <p className="text-sm font-black text-slate-900">{item.icon} {item.label}</p>
+                          <p className="text-xs text-slate-500 font-bold">{item.sub}</p>
+                        </div>
+                        <button disabled={busy === item.busyKey} onClick={item.action} className={btnDanger}>Execute</button>
                       </div>
-                      <button onClick={item.action} className="px-4 py-2 bg-rose-500/20 text-rose-400 text-sm font-black uppercase tracking-widest rounded-xl hover:bg-rose-500/30 border border-rose-500/20 active:scale-90 transition-all">
-                        Execute
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                </Card>
               </motion.div>
             )}
 
-            {/* ── LOGS ── */}
-            {activeTab === 'logs' && (
-              <motion.div key="logs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
-                {/* Live system logs */}
-                <div className="bg-[#0a1628] border border-white/5 rounded-2xl overflow-hidden">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="relative flex h-2.5 w-2.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-                      </span>
-                      <span className="text-xs sm:text-sm font-black text-white/40 uppercase tracking-widest">Live System Logs</span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {['bg-rose-500', 'bg-amber-500', 'bg-emerald-500'].map(c => <div key={c} className={`w-2 h-2 rounded-full ${c}`} />)}
-                    </div>
-                  </div>
-                  <div className="p-4 space-y-1.5 h-52 overflow-y-auto font-mono">
-                    {logs.map(log => (
-                      <div key={log.id} className="text-xs sm:text-sm flex flex-wrap items-start gap-2">
-                        <span className="text-white/40 shrink-0">[{log.time}]</span>
-                        <span className={`font-black shrink-0 ${log.type === 'WARN' ? 'text-amber-400' : log.type === 'DANGER' ? 'text-rose-400' : log.type === 'SUCCESS' ? 'text-emerald-400' : 'text-blue-400'}`}>{log.type}:</span>
-                        <span className="text-white/50">{log.msg}</span>
+            {/* ── ANALYTICS ── */}
+            {activeTab === 'analytics' && (
+              <motion.div key="analytics" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadAdminStats(); toast('Analytics refreshed.'); }} className={btnGhost}>Refresh</button>}>
+                    📈 Analytics — GET /api/admin/stats
+                  </SectionTitle>
+                  {adminStats ? (
+                    <div className="space-y-5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{adminStats.usersTotal}</p><p className="text-[11px] font-black text-slate-500 uppercase">Total users</p></div>
+                        <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{adminStats.onlineNow}</p><p className="text-[11px] font-black text-slate-500 uppercase">Online now</p></div>
+                        <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{adminStats.shoutsToday}</p><p className="text-[11px] font-black text-slate-500 uppercase">Shouts today</p></div>
+                        <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{premiumOnline.length}</p><p className="text-[11px] font-black text-slate-500 uppercase">Premium online</p></div>
                       </div>
-                    ))}
-                    {logs.length === 0 && <p className="text-white/40 text-sm">Waiting for events...</p>}
-                    <div ref={logEndRef} />
-                  </div>
-                </div>
-
-                {/* Admin Action Logs */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-black text-white/60 uppercase tracking-[0.3em]">🗑️ Deleted Shout Logs</h3>
-                    <span className="text-sm text-white/40 font-mono">{adminLogs.filter(l => l.action === 'SHOUT_DELETED').length} entries</span>
-                  </div>
-                  <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {adminLogs.filter(l => l.action === 'SHOUT_DELETED').length > 0 ? adminLogs.filter(l => l.action === 'SHOUT_DELETED').map((log, i) => (
-                      <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-3 bg-rose-500/5 rounded-xl hover:bg-rose-500/10 transition-colors border border-rose-500/10">
-                        <span className="text-sm font-mono text-rose-400/60 bg-rose-500/10 px-2 py-1 rounded-lg shrink-0 mt-0.5">{new Date(log.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-rose-300/70 leading-relaxed">
-                            <span className="font-black text-rose-400">{log.deletedByName}</span> deleted {log.details}
-                          </p>
+                      <div>
+                        <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">New users per day — last 30 days</h4>
+                        <div className="h-40 flex items-end gap-1 border-b border-[#cfe0f5] px-1">
+                          {adminStats.newUsersPerDay.map(d => (
+                            <div key={d.date} className="flex-1 h-full flex items-end" title={`${d.date}: ${d.count} new user(s)`}>
+                              <div className="w-full bg-gradient-to-t from-[#2563eb] to-blue-400 rounded-t-md" style={{ height: `${Math.max(d.count === 0 ? 2 : 8, (d.count / maxNewUsers) * 100)}%` }} />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex justify-between pt-2 text-[10px] text-slate-400 font-mono">
+                          <span>{adminStats.newUsersPerDay[0]?.date}</span>
+                          <span>{adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1]?.date}</span>
                         </div>
                       </div>
-                    )) : (
-                      <p className="text-center text-white/40 text-sm py-8">No deletion logs yet.</p>
-                    )}
-                  </div>
-                </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Top users by AP</h4>
+                          <div className="space-y-2">
+                            {adminStats.topUsersByAp.map((u, i) => (
+                              <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                                <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                                <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                                <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
+                                <span className="text-xs font-black text-[#2563eb]">{u.ap} AP</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Top users by Points</h4>
+                          <div className="space-y-2">
+                            {adminStats.topUsersByPoints.map((u, i) => (
+                              <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                                <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                                <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                                <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
+                                <span className="text-xs font-black text-[#2563eb]">{u.ap} pts</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Games — live state</h4>
+                        <div className="space-y-2">
+                          {(adminStats.games || []).map(g => (
+                            <div key={g.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                              <span className="text-sm font-black text-slate-900 flex-1">{g.id}</span>
+                              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${g.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{g.active ? 'Active' : 'Idle'}</span>
+                              <span className="text-xs text-slate-500 font-medium">spawn {g.spawnTime ? fmtDateTime(g.spawnTime) : '—'} · claimed by {g.claimedByName || '—'} · next {g.nextSpawnTime ? fmtDateTime(g.nextSpawnTime) : '—'}</span>
+                            </div>
+                          ))}
+                          {(adminStats.games || []).length === 0 && <p className="text-sm text-slate-400 text-center py-4">No game state returned.</p>}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-500 py-6 text-center">Loading analytics…</p>
+                  )}
+                </Card>
+              </motion.div>
+            )}
 
-                {/* User activity logs */}
-                <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4">
-                  <h3 className="text-sm font-black text-white/60 uppercase tracking-[0.3em] mb-3">👤 User Activity</h3>
+            {/* ── SYSTEM & SECURITY ── */}
+            {activeTab === 'system' && (
+              <motion.div key="system" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle>👥 Role Management</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Admins, moderators and staff. Role changes go through POST /users/:id/admin-update (DB-role-checked, audit-logged) and bump the user's token version, so a demoted admin's JWT stops working.</p>
+                  <div className="space-y-2 max-h-96 overflow-y-auto">
+                    {usersList.filter(isStaffUser).map(u => (
+                      <div key={u.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <img src={u.avatar} className="w-8 h-8 rounded-lg object-cover shrink-0" alt="" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-black text-slate-900 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></p>
+                          <p className="text-xs text-slate-500 font-medium">{(u as any).user_role || (u as any).role} · {isUserOnline(u, now) ? 'Online now' : (lastSeenLabel(u) || 'Offline')}</p>
+                        </div>
+                        <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)} className="bg-white border border-[#cfe0f5] rounded-lg text-xs font-black text-slate-600 py-1.5 px-2 outline-none cursor-pointer">
+                          {ROLES.map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+                        </select>
+                        <button onClick={() => handleForceLogout(u.id, u.username)} className={btnGhost}>Force logout</button>
+                        <button onClick={() => navigate(`/manage-user/${u.id}`)} className={btnGhost}>Manage</button>
+                      </div>
+                    ))}
+                    {usersList.filter(isStaffUser).length === 0 && <p className="text-sm text-slate-400 text-center py-6">No staff users found.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadLoginHistory().catch(e => fail('Could not load login history', e)); }} className={btnGhost}>Refresh</button>}>
+                    🔑 Admin Login History
+                  </SectionTitle>
+                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                    {loginHistory.map((h: any, i: number) => (
+                      <div key={h.id || i} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-[#cfe0f5] shrink-0">{fmtDateTime(h.timestamp)}</span>
+                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{h.adminName || h.adminId || 'Admin'}</span> logged in {h.ip ? `from ${h.ip}` : ''}</p>
+                      </div>
+                    ))}
+                    {loginHistory.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin login history yet.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle>💾 Backup / Export</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Downloads the user list as JSON (GET /api/admin/export/users). The export contains the public projection only — no passwords, tokens or secrets.</p>
+                  <button disabled={busy === 'export-users'} onClick={handleExportUsers} className={btnPrimary}>⬇️ Download Users Export (JSON)</button>
+                </Card>
+
+                <Card>
+                  <SectionTitle right={<button onClick={() => setActiveTab('logs')} className={btnGhost}>Open full logs →</button>}>
+                    🧾 Recent Admin Activity
+                  </SectionTitle>
                   <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {activities.length > 0 ? activities.map((act, i) => (
-                      <div key={i} className="flex flex-wrap items-start gap-3 p-3 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
-                        <span className="text-sm font-mono text-white/40 bg-white/5 px-2 py-1 rounded-lg shrink-0 mt-0.5">{act.time}</span>
-                        <p className="text-sm text-white/50 leading-relaxed">
-                          <span className="font-black text-white/70">@{act.username}</span> {act.msg}
+                    {adminLogs.slice(0, 10).map((log, i) => (
+                      <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-[#cfe0f5] shrink-0">{fmtDateTime(log.timestamp)}</span>
+                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{log.action}</span> {log.details ? `— ${log.details}` : ''} <span className="text-slate-400">({log.deletedByName || log.byName || ''})</span></p>
+                      </div>
+                    ))}
+                    {adminLogs.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin activity logged yet.</p>}
+                  </div>
+                </Card>
+              </motion.div>
+            )}
+
+            {/* ── LOGS (real admin logs only — the fake simulated feed is gone) ── */}
+            {activeTab === 'logs' && (
+              <motion.div key="logs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle right={<button onClick={() => { loadAdminLogs(); toast('Logs refreshed.'); }} className={btnGhost}>Refresh</button>}>
+                    📋 Admin Action Logs ({filteredLogs.length})
+                  </SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Only real server audit entries (GET /admin-logs). There is no simulated feed here — if nothing happened, the list is empty.</p>
+                  <input value={logQuery} onChange={e => setLogQuery(e.target.value)} className={inputCls + ' mb-3'} placeholder="Filter by action, admin, target or details…" />
+                  <div className="space-y-2 max-h-[28rem] overflow-y-auto">
+                    {filteredLogs.map((log, i) => (
+                      <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                        <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-[#cfe0f5] shrink-0 mt-0.5">{fmtDateTime(log.timestamp)}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-slate-600 leading-relaxed">
+                            <span className="font-black text-[#1e3a8a]">{log.action}</span>
+                            {log.details ? ` — ${log.details}` : ''}
+                          </p>
+                          <p className="text-xs text-slate-400 font-medium mt-0.5">by {log.deletedByName || (log as any).byName || 'unknown'}{log.targetId ? ` · target ${log.targetType || ''} ${log.targetId}` : ''}</p>
+                        </div>
+                      </div>
+                    ))}
+                    {filteredLogs.length === 0 && <p className="text-center text-slate-400 text-sm py-8">No admin logs match.</p>}
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionTitle>🗑️ Deleted Shout Logs</SectionTitle>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {adminLogs.filter(l => l.action === 'SHOUT_DELETED').length > 0 ? adminLogs.filter(l => l.action === 'SHOUT_DELETED').map((log, i) => (
+                      <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-3 bg-rose-50 rounded-xl border border-rose-200">
+                        <span className="text-xs font-mono text-rose-500 bg-white px-2 py-1 rounded-lg border border-rose-200 shrink-0 mt-0.5">{fmtDateTime(log.timestamp)}</span>
+                        <p className="text-sm text-rose-900/70 leading-relaxed flex-1 min-w-0">
+                          <span className="font-black text-rose-700">{log.deletedByName}</span> deleted {log.details}
                         </p>
                       </div>
                     )) : (
-                      <p className="text-center text-white/40 text-sm py-8">No activity logged yet.</p>
+                      <p className="text-center text-slate-400 text-sm py-8">No deletion logs yet.</p>
                     )}
                   </div>
-                </div>
+                </Card>
               </motion.div>
             )}
 
@@ -990,64 +1979,114 @@ const AdminPanel: React.FC = () => {
         {editingUser && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setEditingUser(null)} className="fixed inset-0 bg-black/80 z-[300] backdrop-blur-sm" />
+              onClick={() => setEditingUser(null)} className="fixed inset-0 bg-[#1e3a8a]/40 z-[300] backdrop-blur-sm" />
             <div className="fixed inset-0 flex items-center justify-center z-[301] pointer-events-none p-4">
               <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                className="bg-[#1C1C2E] border border-blue-500/20 rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-full max-w-4xl mx-auto px-4 sm:px-6 max-h-[95vh] flex flex-col pointer-events-auto">
-              <div className="flex flex-wrap items-center gap-3 mb-5 pb-4 border-b border-white/5">
-                <img src={editingUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-blue-500/30" alt="" />
-                <div>
-                  <h3 className="text-sm font-black text-white">{editingUser.name}</h3>
-                  <p className="text-xs sm:text-sm text-blue-400/60 font-bold">@{editingUser.username}</p>
-                </div>
-              </div>
-              <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 md:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {[
-                  { label: 'Level',        key: 'level',        type: 'number' },
-                  { label: 'Points (XP)',  key: 'points',       type: 'number' },
-                  { label: 'Plusses',      key: 'plusses',      type: 'number' },
-                  { label: 'Golden Coins', key: 'goldenCoins',  type: 'number' },
-                  { label: 'Silver Points',key: 'silverPoints', type: 'number' },
-                  { label: 'Color Balls',  key: 'colorBalls',   type: 'number' },
-                  { label: 'Golden Balls', key: 'goldenBalls',  type: 'number' },
-                  { label: 'Magic Points', key: 'magicPoints',  type: 'number' },
-                  { label: 'Reputation',   key: 'reputation_points', type: 'number' },
-                  { label: 'Stamina',      key: 'stamina',      type: 'number' },
-                  { label: 'Max Stamina',  key: 'maxStamina',   type: 'number' },
-                  { label: 'Daily AP',     key: 'ap',           type: 'number' },
-                  { label: 'Total AP',     key: 'totalAp',      type: 'number' },
-                ].map(field => (
-                  <div key={field.key}>
-                    <label className="text-sm font-black text-white/60 uppercase tracking-widest block mb-1">{field.label}</label>
-                    <input type={field.type} value={(editingUser as any)[field.key] || 0}
-                      onChange={e => setEditingUser({ ...editingUser, [field.key]: parseInt(e.target.value) || 0 } as User)}
-                      className={inputCls} />
-                  </div>
-                ))}
-                <div>
-                  <label className="text-sm font-black text-white/60 uppercase tracking-widest block mb-1">Role</label>
-                  <select value={editingUser.user_role || editingUser.role || 'user'} onChange={e => setEditingUser({ ...editingUser, user_role: e.target.value as any, role: e.target.value as any })}
-                          className={inputCls + " appearance-none cursor-pointer font-bold"}>
-                    {ROLES.map(r => <option key={r} value={r} className="bg-[#1C1C2E] text-white">{r.replace('_', ' ')}</option>)}
-                  </select>
-                </div>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-                  <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl">
-                    <span className="text-sm font-black text-white/50">Verified Badge</span>
-                    <Toggle value={!!editingUser.isVerified} onChange={() => setEditingUser({ ...editingUser, isVerified: !editingUser.isVerified })} />
-                  </div>
-                  <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl">
-                    <span className="text-sm font-black text-white/50">Premium Status</span>
-                    <Toggle value={!!editingUser.isPremium} onChange={() => setEditingUser({ ...editingUser, isPremium: !editingUser.isPremium })} color="bg-amber-500" />
+                className="bg-white border border-[#cfe0f5] rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-4xl mx-auto max-h-[95vh] flex flex-col pointer-events-auto">
+                <div className="flex flex-wrap items-center gap-3 mb-5 pb-4 border-b border-[#cfe0f5]">
+                  <img src={editingUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" alt="" />
+                  <div>
+                    <h3 className="text-base font-black text-[#1e3a8a]">{editingUser.name}</h3>
+                    <p className="text-xs text-[#2563eb] font-bold">@{editingUser.username}</p>
                   </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-white/5 shrink-0">
-                <button onClick={handleSaveUserStats} className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest active:scale-95 transition-all">Save Changes</button>
-                <button onClick={() => setEditingUser(null)} className="px-3 sm:px-6 bg-white/5 text-white/40 py-3 rounded-xl text-xs sm:text-sm font-black uppercase hover:bg-white/10 transition-all">Cancel</button>
-              </div>
+                <div className="flex-1 overflow-y-auto pr-2 space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                    {[
+                      { label: 'Level', key: 'level' },
+                      { label: 'Points (XP)', key: 'points' },
+                      { label: 'Plusses', key: 'plusses' },
+                      { label: 'Golden Coins', key: 'goldenCoins' },
+                      { label: 'Silver Points', key: 'silverPoints' },
+                      { label: 'Color Balls', key: 'colorBalls' },
+                      { label: 'Golden Balls', key: 'goldenBalls' },
+                      { label: 'Magic Points', key: 'magicPoints' },
+                      { label: 'Reputation', key: 'reputation_points' },
+                      { label: 'Stamina', key: 'stamina' },
+                      { label: 'Daily AP', key: 'ap' },
+                      { label: 'Total AP', key: 'totalAp' },
+                    ].map(field => (
+                      <div key={field.key}>
+                        <label className="text-[11px] font-black text-slate-500 uppercase tracking-widest block mb-1">{field.label}</label>
+                        <input type="number" value={(editingUser as any)[field.key] || 0}
+                          onChange={e => setEditingUser({ ...editingUser, [field.key]: parseInt(e.target.value) || 0 } as User)}
+                          className={inputCls} />
+                      </div>
+                    ))}
+                    <div>
+                      <label className="text-[11px] font-black text-slate-500 uppercase tracking-widest block mb-1">Role</label>
+                      <select value={editingUser.user_role || editingUser.role || 'user'} onChange={e => setEditingUser({ ...editingUser, user_role: e.target.value as any, role: e.target.value as any })}
+                        className={inputCls + ' appearance-none cursor-pointer font-bold'}>
+                        {ROLES.map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                    <div className="flex items-center justify-between p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                      <span className="text-sm font-black text-slate-600">Verified Badge</span>
+                      <Toggle value={!!editingUser.isVerified} onChange={() => setEditingUser({ ...editingUser, isVerified: !editingUser.isVerified })} />
+                    </div>
+                    <div className="flex items-center justify-between p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                      <span className="text-sm font-black text-slate-600">Premium Status</span>
+                      <Toggle value={!!editingUser.isPremium} onChange={() => setEditingUser({ ...editingUser, isPremium: !editingUser.isPremium })} color="bg-amber-500" />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-[#cfe0f5] shrink-0">
+                  <button disabled={busy === 'save-user-stats'} onClick={handleSaveUserStats} className={btnPrimary + ' flex-1 py-3'}>Save Changes</button>
+                  <button onClick={() => setEditingUser(null)} className={btnGhost}>Cancel</button>
+                </div>
+              </motion.div>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* ── USER HISTORY MODAL ── */}
+      <AnimatePresence>
+        {historyUser && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => { setHistoryUser(null); setHistoryData(null); }} className="fixed inset-0 bg-[#1e3a8a]/40 z-[300] backdrop-blur-sm" />
+            <div className="fixed inset-0 flex items-center justify-center z-[301] pointer-events-none p-4">
+              <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                className="bg-white border border-[#cfe0f5] rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-2xl mx-auto max-h-[95vh] flex flex-col pointer-events-auto">
+                <div className="flex flex-wrap items-center gap-3 mb-4 pb-4 border-b border-[#cfe0f5]">
+                  <img src={historyUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" alt="" />
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-base font-black text-[#1e3a8a]">{historyUser.name}</h3>
+                    <p className="text-xs text-[#2563eb] font-bold">@{historyUser.username} · {(historyUser as any).email || 'no email on file'} · {isUserOnline(historyUser, now) ? 'Online now' : (lastSeenLabel(historyUser) || 'Offline')}</p>
+                  </div>
+                  <button onClick={() => navigate(`/manage-user/${historyUser.id}`)} className={btnPrimary}>Manage User →</button>
+                  <button onClick={() => { setHistoryUser(null); setHistoryData(null); }} className={btnGhost}>Close</button>
+                </div>
+                <div className="flex-1 overflow-y-auto pr-2 space-y-4">
+                  {historyLoading && <p className="text-sm text-slate-500 text-center py-8">Loading full history…</p>}
+                  {!historyLoading && historyData && (
+                    <>
+                      {([
+                        { title: `💬 Shouts (${historyData.shouts.length})`, items: historyData.shouts.map(s => `${s.time || fmtDateTime(s.timestamp)} — ${s.content}`) },
+                        { title: `🧵 Forum threads (${historyData.threads.length})`, items: historyData.threads.map(t => (t as any).title || t.id) },
+                        { title: `🕒 Activity (${historyData.activities.length})`, items: historyData.activities.slice(0, 20).map(a => `${a.time || fmtDateTime(a.timestamp)} — ${a.msg}`) },
+                        { title: `🧾 Admin audit (${historyData.audit.length})`, items: historyData.audit.slice(0, 20).map(a => `${fmtDateTime(a.timestamp)} — ${a.action}${a.details ? ` — ${a.details}` : ''}`) },
+                        { title: `🚨 Reports involving user (${historyData.reports.length})`, items: historyData.reports.map(r => `${r.status || 'pending'} — ${r.reason || ''} (target ${r.targetId || ''})`) },
+                        { title: `💰 Pending deposits (${historyData.deposits.length})`, items: historyData.deposits.map(d => `৳${d.amount} via ${d.method} — ${d.status} — ref ${d.reference || d.id}`) },
+                      ] as { title: string; items: string[] }[]).map(sec => (
+                        <div key={sec.title}>
+                          <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">{sec.title}</h4>
+                          {sec.items.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {sec.items.map((it, i) => <p key={i} className="text-sm text-slate-600 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2 break-words">{it}</p>)}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-slate-400 py-1">None.</p>
+                          )}
+                        </div>
+                      ))}
+                      <p className="text-xs text-slate-400 font-medium">Note: wallet transactions can only be read by their owner (GET /wallet/transactions is self-only), so only this user's pending deposits from the wallet overview are shown here.</p>
+                    </>
+                  )}
+                </div>
               </motion.div>
             </div>
           </>
@@ -1058,6 +2097,3 @@ const AdminPanel: React.FC = () => {
 };
 
 export default AdminPanel;
-
-
-
