@@ -5,7 +5,7 @@ import { ShoutEntry, SiteNotification, User } from '../types';
 import ShoutCard from '../components/ShoutCard';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
-import { countOnline } from '../services/presence';
+import { isUserOnline } from '../services/presence';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
 
@@ -34,6 +34,10 @@ const Home: React.FC = () => {
   const [isLockdown, setIsLockdown] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
   const [usersList, setUsersList] = useState<User[]>([]);
+  // Live socket-connected user ids (server truth, GET /users/online,
+  // refreshed every 5s) — passed to the shared presence rule so the
+  // stat tiles agree with the Members page at all times.
+  const [socketOnlineIds, setSocketOnlineIds] = useState<Set<string>>(new Set());
   const [activities, setActivities] = useState<any[]>([]);
   const [photos, setPhotos] = useState<any[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -65,6 +69,16 @@ const Home: React.FC = () => {
     const unsubUsers = mongoService.listenUsers(users => {
       setUsersList(users);
     });
+    // Authoritative live-socket snapshot, polled every 5s (same cadence
+    // as the /users poll). Replaces the whole set each time, so the list
+    // can only contain users whose socket is connected RIGHT NOW.
+    const fetchOnlineIds = () => {
+      mongoService.getOnlineUserIds()
+        .then(ids => setSocketOnlineIds(new Set(ids.map(String))))
+        .catch(() => {});
+    };
+    fetchOnlineIds();
+    const onlineIdsTimer = setInterval(fetchOnlineIds, 5000);
     const unsubShouts = mongoService.listenShouts(s => {
       setShouts(s);
     });
@@ -154,6 +168,7 @@ const Home: React.FC = () => {
       if (socket) { socket.off('shout:updated'); socket.off('shout:deleted'); socket.off('shout:reacted'); }
       clearInterval(cleanupInterval);
       clearInterval(presenceInterval);
+      clearInterval(onlineIdsTimer);
       markOffline();
     };
   }, []);
@@ -357,9 +372,15 @@ const Home: React.FC = () => {
   // offline. The old code used a 30-min window, treated a missing
   // timestamp as online, and forced a minimum of 1 (`|| 1`), so the
   // count showed online users who were not online at all.
-  const totalOnline = countOnline(usersList);
-  const premiumCount = usersList.filter(u => u.isPremium).length;
-  const staffCount = usersList.filter(u => u.role === 'admin' || u.role === 'moderator').length;
+  // Stat tiles show ONLINE counts only — per category, using the ONE
+  // shared presence rule (services/presence.ts: bot always online,
+  // humans socket-connected or active within 5 min). Premium / Staff
+  // used to show TOTAL premium / staff members, including offline ones.
+  const nowMs = currentTime.getTime();
+  const onlineUsers = usersList.filter(u => isUserOnline(u, nowMs, socketOnlineIds));
+  const totalOnline = onlineUsers.length;
+  const premiumOnlineCount = onlineUsers.filter(u => u.isPremium).length;
+  const staffOnlineCount = onlineUsers.filter(u => u.role === 'admin' || u.role === 'moderator').length;
   const newestUser = usersList.length > 0 ? usersList[usersList.length - 1] : activeUser;
   
   const midnight = new Date();
@@ -509,17 +530,22 @@ const Home: React.FC = () => {
           </div>
         </motion.div>
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full">
+        {/* Quick stats — compact tiles, ONLINE counts only, per category.
+            Tap a tile to open the Members page filtered to those online
+            members. */}
+        <div className="grid grid-cols-3 gap-2 w-full">
           {[
             { icon: '🟢', label: 'Online', value: totalOnline, filter: 'online', color: 'bg-emerald-50 border-emerald-200' },
-            { icon: '👑', label: 'Premium', value: premiumCount, filter: 'premium', color: 'bg-amber-50 border-amber-200' },
-            { icon: '🛡️', label: 'Staff', value: staffCount, filter: 'staff', color: 'bg-blue-50 border-blue-200' },
+            { icon: '👑', label: 'Premium', value: premiumOnlineCount, filter: 'premium', color: 'bg-amber-50 border-amber-200' },
+            { icon: '🛡️', label: 'Staff', value: staffOnlineCount, filter: 'staff', color: 'bg-blue-50 border-blue-200' },
           ].map(s => (
             <button key={s.label} onClick={() => navigate(`/members?filter=${s.filter}`)}
-              className={`${s.color} border rounded-xl sm:rounded-2xl p-2 sm:p-3 text-center active:scale-[0.95] transition-all cursor-pointer outline-none min-w-0`}>
-              <span className="text-lg sm:text-xl block mb-0.5">{s.icon}</span>
-              <p className="text-sm sm:text-lg font-black text-slate-900 truncate">{s.value}</p>
-              <p className="text-sm sm:text-xs text-slate-600 font-bold uppercase tracking-wider truncate">{s.label}</p>
+              className={`${s.color} border rounded-xl px-2 py-2 flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer outline-none min-w-0 text-left`}>
+              <span className="text-base shrink-0">{s.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-base font-black text-slate-900 leading-none tabular-nums">{s.value}</span>
+                <span className="block text-[10px] text-slate-500 font-bold uppercase tracking-wider truncate mt-0.5">{s.label} · online</span>
+              </span>
             </button>
           ))}
         </div>
