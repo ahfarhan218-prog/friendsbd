@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Marketplace: React.FC = () => {
   const [items, setItems] = useState<any[]>([]);
@@ -21,7 +21,7 @@ const Marketplace: React.FC = () => {
   const handleCreate = async () => {
     if (!form.title || !form.price || !session) return;
     try {
-      await fetch(`${API_BASE}/marketplace`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, price: Number(form.price), sellerId: session.id, sellerName: session.name }) });
+      await fetch(`${API_BASE}/marketplace`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...form, price: Number(form.price), sellerId: session.id, sellerName: session.name }) });
       setShowForm(false); setForm({ title: '', description: '', price: '', currency: 'goldenCoins', type: 'item' }); loadItems();
     } catch (e) { console.warn(e); }
   };
@@ -29,13 +29,13 @@ const Marketplace: React.FC = () => {
   const handleBuy = async (itemId: string) => {
     if (!session) return;
     try {
-      const res = await fetch(`${API_BASE}/marketplace/${itemId}/buy`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ buyerId: session.id }) });
+      const res = await fetch(`${API_BASE}/marketplace/${itemId}/buy`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ buyerId: session.id }) });
       if (res.ok) loadItems();
     } catch (e) { console.warn(e); }
   };
 
   const handleCancel = async (itemId: string) => {
-    try { await fetch(`${API_BASE}/marketplace/${itemId}`, { method: 'DELETE' }); loadItems(); } catch (e) { console.warn(e); }
+    try { await fetch(`${API_BASE}/marketplace/${itemId}`, { method: 'DELETE', headers: getAuthHeaders() }); loadItems(); } catch (e) { console.warn(e); }
   };
 
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;

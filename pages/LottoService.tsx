@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { mongoService, API_BASE } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import LottoGiftModule from '../components/LottoGiftModule';
 import { User } from '../types';
@@ -68,7 +68,7 @@ const LottoService: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/lotto/subscribe`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser.id })
       });
 
