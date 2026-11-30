@@ -3,6 +3,8 @@ const router = express.Router();
 const { ForumCategory, ForumThread, ForumPost } = require('../models/Forum');
 const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
+const { blockWhenClosed } = require('./siteConfig');
+const { checkTextAgainstFilter, applyStrike } = require('../utils/moderation');
 
 // Admin check, matching the pattern in routes/users.js: verify the role
 // against the DB record, never trust the JWT role claim alone.
@@ -196,7 +198,7 @@ router.get('/threads/:threadId/related', async (req, res) => {
   }
 });
 
-router.post('/threads', authenticateToken, async (req, res) => {
+router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => {
   try {
     // H-4: at most 2 threads per minute per user (creation spam / AP farm).
     if (!allowAction(req.user.id, 'thread:create', 2)) {
@@ -206,6 +208,27 @@ router.post('/threads', authenticateToken, async (req, res) => {
     // The author and the +15 AP award are derived from the token (req.user.id).
     const { thread = {}, firstPost } = req.body;
     if (!thread.title) return res.status(400).json({ error: 'Thread title is required' });
+
+    // Phase 1 word filter (server-side): title + first-post content.
+    // Blocked -> 400 + strike; flagged -> strike, post goes through.
+    for (const text of [thread.title, firstPost?.content]) {
+      if (typeof text === 'string' && text.trim()) {
+        const hit = await checkTextAgainstFilter(text);
+        if (hit) {
+          const strike = await applyStrike(req.user.id, {
+            reason: `Word filter (${hit.action}): "${hit.word}" in forum thread`,
+            by: { id: 'system', name: 'System' },
+          });
+          if (hit.action === 'block') {
+            return res.status(400).json({
+              error: `Your thread contains a prohibited word ("${hit.word}") and was blocked.`,
+              code: 'WORD_FILTER', word: hit.word,
+              strikes: strike?.strikes, banned: strike?.banned,
+            });
+          }
+        }
+      }
+    }
 
     const author = await User.findOne({ id: req.user.id }).lean();
     const now = Date.now();
@@ -433,7 +456,7 @@ router.get('/posts', optionalAuth, async (req, res) => {
   }
 });
 
-router.post('/posts', authenticateToken, async (req, res) => {
+router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
   try {
     // H-4: at most 10 posts per minute per user (reply spam / AP farm).
     if (!allowAction(req.user.id, 'post:create', 10)) {
@@ -444,6 +467,22 @@ router.post('/posts', authenticateToken, async (req, res) => {
     const { threadId, author = {}, content, postType, isHidden, overNum } = req.body;
     if (!threadId) return res.status(400).json({ error: 'threadId is required' });
     if (!content || !String(content).trim()) return res.status(400).json({ error: 'Post content is required' });
+
+    // Phase 1 word filter (server-side). Blocked -> 400 + strike.
+    const hit = await checkTextAgainstFilter(String(content));
+    if (hit) {
+      const strike = await applyStrike(req.user.id, {
+        reason: `Word filter (${hit.action}): "${hit.word}" in forum post`,
+        by: { id: 'system', name: 'System' },
+      });
+      if (hit.action === 'block') {
+        return res.status(400).json({
+          error: `Your post contains a prohibited word ("${hit.word}") and was blocked.`,
+          code: 'WORD_FILTER', word: hit.word,
+          strikes: strike?.strikes, banned: strike?.banned,
+        });
+      }
+    }
 
     const authorUser = await User.findOne({ id: req.user.id }).lean();
     const newPost = {
