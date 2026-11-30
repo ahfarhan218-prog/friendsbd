@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BBCodeParser } from '../components/BBCodeParser';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const BBCodeEditor: React.FC = () => {
   const navigate = useNavigate();
@@ -36,7 +36,7 @@ const BBCodeEditor: React.FC = () => {
     try {
       await fetch(`${API_BASE}/blog`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           authorId: session.id || 'anonymous',
           authorName: session.name || 'Anonymous',

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ConferenceRoom, User } from '../types';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const ConferenceList: React.FC = () => {
   const navigate = useNavigate();
@@ -24,7 +24,7 @@ const ConferenceList: React.FC = () => {
 
     const fetchRooms = async () => {
       try {
-        const res = await fetch(`${API_BASE}/conference/rooms?userId=${currentUser?.id}`);
+        const res = await fetch(`${API_BASE}/conference/rooms?userId=${currentUser?.id}`, { headers: getAuthHeaders() });
         if (res.ok) {
           const data = await res.json();
           setRooms(data);
@@ -44,7 +44,7 @@ const ConferenceList: React.FC = () => {
     try {
       const res = await fetch('${API_BASE}/conference/rooms', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           name: newRoomName,
           creatorId: activeUser.id,

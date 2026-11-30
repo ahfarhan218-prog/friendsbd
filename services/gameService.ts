@@ -384,14 +384,9 @@ export const gameService = {
         return { success: false, msg: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_LIMIT} coins today.`, dailyGrabs: todayGrabs };
       }
 
-      // Claim the coin
-      await updateGameState('golden_coin', {
-        active: false,
-        claimedBy: userId,
-        claimedByName: username,
-        claimedByAvatar: avatar,
-        claimTime: Date.now()
-      });
+      // Claim the coin — claim-coin verifies the spawn against the Game
+      // doc and claims it atomically (active -> false, claimedBy = caller);
+      // no PATCH /games claim happens here anymore (H-4).
 
       // Update user rewards — M6: the server enforces the 5/day limit and
       // grants the +10 AP atomically in this single call. The client-side
@@ -459,13 +454,8 @@ export const gameService = {
         return { success: false, msg: 'Too slow! Already claimed.' };
       }
 
-      await updateGameState('silver_coin', {
-        active: false,
-        claimedBy: userId,
-        claimedByName: username,
-        claimedByAvatar: avatar,
-        claimTime: Date.now()
-      });
+      // Claim-coin verifies the spawn and claims the Game doc atomically
+      // (H-4); no PATCH /games claim happens here anymore.
 
       // +5 AP is granted atomically by claim-coin itself (SILVER_COIN_COLOR_BALL);
       // no separate /ap/adjust call — the server response carries the new balance.
@@ -516,13 +506,8 @@ export const gameService = {
         return { success: false, msg: 'Too slow! Already claimed.' };
       }
 
-      await updateGameState('color_ball', {
-        active: false,
-        claimedBy: userId,
-        claimedByName: username,
-        claimedByAvatar: avatar,
-        claimTime: Date.now()
-      });
+      // Claim-coin verifies the spawn and claims the Game doc atomically
+      // (H-4); no PATCH /games claim happens here anymore.
 
       // +5 AP is granted atomically by claim-coin itself (SILVER_COIN_COLOR_BALL);
       // no separate /ap/adjust call — the server response carries the new balance.

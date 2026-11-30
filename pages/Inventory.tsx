@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Inventory: React.FC = () => {
   const [items, setItems] = useState<any[]>([]);
@@ -9,7 +9,7 @@ const Inventory: React.FC = () => {
   const loadItems = async () => {
     if (!session) return;
     try {
-      const res = await fetch(`${API_BASE}/inventory/${session.id}`);
+      const res = await fetch(`${API_BASE}/inventory/${session.id}`, { headers: getAuthHeaders() });
       if (res.ok) setItems(await res.json());
     } catch (e) { console.warn(e); }
     finally { setLoading(false); }
@@ -18,7 +18,7 @@ const Inventory: React.FC = () => {
   useEffect(() => { loadItems(); }, []);
 
   const handleEquip = async (itemId: string) => {
-    try { await fetch(`${API_BASE}/inventory/${itemId}/equip`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' }); loadItems(); } catch (e) { console.warn(e); }
+    try { await fetch(`${API_BASE}/inventory/${itemId}/equip`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}' }); loadItems(); } catch (e) { console.warn(e); }
   };
 
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;

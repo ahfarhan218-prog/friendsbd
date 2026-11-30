@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { authenticateToken } = require('../middleware/auth');
 
 // Allowlisted streaming domains only
 const ALLOWED_STREAM_DOMAINS = [
@@ -25,7 +26,13 @@ function isAllowedUrl(url) {
 
 const PROXY_TIMEOUT_MS = 10000;
 
-router.get('/stream', async (req, res) => {
+// M-9: authenticated (no more anonymous bandwidth burn through the
+// proxy), host allow-list kept. Non-playlist responses get a FORCED safe
+// Content-Type — the target's Content-Type is never passed through, so
+// content from an allow-listed CDN subdomain cannot be served from the
+// API origin as text/html (stored-XSS vector). Playlists keep their
+// mpegurl type (rewritten to stay on allow-listed hosts).
+router.get('/stream', authenticateToken, async (req, res) => {
   const targetUrl = req.query.url;
   if (!targetUrl) {
     return res.status(400).send('URL is required');
@@ -52,10 +59,11 @@ router.get('/stream', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
 
-    // Copy safe headers from target response
+    // Copy safe headers from target response — never Content-Type (see
+    // below) and never hop-by-hop / length headers.
     proxyRes.headers.forEach((value, key) => {
       const lowerKey = key.toLowerCase();
-      if (!['access-control-allow-origin', 'content-length', 'connection', 'content-encoding'].includes(lowerKey)) {
+      if (!['access-control-allow-origin', 'content-length', 'connection', 'content-encoding', 'content-type'].includes(lowerKey)) {
         res.setHeader(key, value);
       }
     });
@@ -87,7 +95,10 @@ router.get('/stream', async (req, res) => {
       res.setHeader('Content-Type', contentType || 'application/vnd.apple.mpegurl');
       res.status(proxyRes.status).send(modifiedBody);
     } else {
-      // It's a binary segment (.ts), pipe it directly
+      // It's a binary segment (.ts): pipe it with a forced safe
+      // Content-Type so it can never execute as HTML in a browser.
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.status(proxyRes.status);
       if (proxyRes.body) {
         try {

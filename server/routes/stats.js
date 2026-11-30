@@ -54,8 +54,16 @@ router.get('/overview', async (req, res) => {
 router.get('/list', async (req, res) => {
   try {
     const { type, limit = 20, skip = 0 } = req.query;
-    const l = parseInt(limit, 10);
-    const s = parseInt(skip, 10);
+    // M-10: validate the numerics — non-numeric limit/skip used to parse
+    // to NaN and crash the query with a 500. Defaults: limit 20, skip 0;
+    // limit is clamped to 1..100.
+    const lRaw = Number(limit);
+    const sRaw = Number(skip);
+    if (!Number.isFinite(lRaw) || !Number.isFinite(sRaw) || lRaw < 0 || sRaw < 0) {
+      return res.status(400).json({ error: 'limit and skip must be non-negative numbers.' });
+    }
+    const l = Math.min(Math.floor(lRaw) || 20, 100);
+    const s = Math.floor(sRaw);
 
     const userProjection = {
       id: 1, name: 1, username: 1, avatar: 1, isVerified: 1, isPremium: 1, role: 1

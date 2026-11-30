@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Clan: React.FC = () => {
   const [clans, setClans] = useState<any[]>([]);
@@ -18,19 +18,19 @@ const Clan: React.FC = () => {
   const handleCreate = async () => {
     if (!form.name || !form.tag || !session) return;
     try {
-      await fetch(`${API_BASE}/clan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, leaderId: session.id, leaderName: session.name }) });
+      await fetch(`${API_BASE}/clan`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...form, leaderId: session.id, leaderName: session.name }) });
       setShowCreate(false); setForm({ name: '', tag: '', description: '' }); loadClans();
     } catch (e) { console.warn(e); }
   };
 
   const handleJoin = async (clanId: string) => {
     if (!session) return;
-    try { await fetch(`${API_BASE}/clan/${clanId}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: session.id, userName: session.name }) }); loadClans(); } catch (e) { console.warn(e); }
+    try { await fetch(`${API_BASE}/clan/${clanId}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ userId: session.id, userName: session.name }) }); loadClans(); } catch (e) { console.warn(e); }
   };
 
   const handleLeave = async (clanId: string) => {
     if (!session) return;
-    try { await fetch(`${API_BASE}/clan/${clanId}/leave`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: session.id }) }); loadClans(); } catch (e) { console.warn(e); }
+    try { await fetch(`${API_BASE}/clan/${clanId}/leave`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ userId: session.id }) }); loadClans(); } catch (e) { console.warn(e); }
   };
 
   const isMember = (c: any) => c.members?.some((m: any) => m.userId === session?.id);

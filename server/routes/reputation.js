@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const ReputationLog = require('../models/ReputationLog');
+const { authenticateToken } = require('../middleware/auth');
 
 const REPUTATION_RULES = {
   shout_like:     { points: 1,  desc: 'Received a like on shout' },
@@ -24,27 +25,45 @@ router.get('/:userId', async (req, res) => {
   }
 });
 
-// POST /api/reputation/award - Award reputation points
-router.post('/award', async (req, res) => {
+// POST /api/reputation/award - Award reputation points.
+//
+// Security (C-2): authenticated only, and the award is proof-bound:
+// `sourceId` is REQUIRED — it identifies the verifiable server event
+// (the shout/forum post/quiz/game that earned the points) — and an award
+// for the same (userId, action, sourceId) is only ever granted once
+// (existing-log check; the caller cannot re-award by omitting sourceId
+// anymore). A non-admin may only award THEMSELVES for their own event;
+// awarding another user requires a DB-role admin (server-side events
+// should award through their own routes, not this client-callable one).
+router.post('/award', authenticateToken, async (req, res) => {
   try {
     const { userId, action, source, sourceId } = req.body;
-    if (!userId || !action) return res.status(400).json({ error: 'userId and action required.' });
+    if (!userId || typeof userId !== 'string') return res.status(400).json({ error: 'userId required.' });
+    if (!action) return res.status(400).json({ error: 'action required.' });
+    if (!sourceId || typeof sourceId !== 'string') {
+      return res.status(400).json({ error: 'sourceId is required: awards must reference the verifiable event that earned them.' });
+    }
 
     const rule = REPUTATION_RULES[action];
     if (!rule) return res.status(400).json({ error: 'Unknown reputation action.' });
 
-    // Check if already awarded for this source (prevent duplicates)
-    if (sourceId) {
-      const exists = await ReputationLog.findOne({ userId, action, sourceId });
-      if (exists) return res.json({ success: true, alreadyAwarded: true, log: exists });
+    if (userId !== req.user.id) {
+      const caller = await User.findOne({ id: req.user.id }).lean();
+      if (!caller || caller.role !== 'admin') {
+        return res.status(403).json({ error: 'You can only award reputation to yourself.' });
+      }
     }
+
+    // Dedupe by (userId, action, sourceId): one award per source event.
+    const exists = await ReputationLog.findOne({ userId, action, sourceId });
+    if (exists) return res.json({ success: true, alreadyAwarded: true, log: exists });
 
     const log = new ReputationLog({
       userId,
       action,
       points: rule.points,
       source: source || action,
-      sourceId: sourceId || '',
+      sourceId,
       description: rule.desc
     });
     await log.save();
@@ -56,6 +75,11 @@ router.post('/award', async (req, res) => {
 
     res.json({ success: true, alreadyAwarded: false, points: rule.points, log });
   } catch (err) {
+    // A duplicate-key error from a concurrent duplicate award is the same
+    // "already awarded" outcome, not a 500.
+    if (err && err.code === 11000) {
+      return res.json({ success: true, alreadyAwarded: true });
+    }
     res.status(500).json({ error: err.message });
   }
 });

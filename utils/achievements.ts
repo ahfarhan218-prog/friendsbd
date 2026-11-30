@@ -1,4 +1,4 @@
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 export interface Achievement {
@@ -62,7 +62,7 @@ export const unlockAchievement = async (achievementId: string) => {
   try {
     const res = await fetch(`${API_BASE}/achievements/unlock`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify({ userId: user.id, achievementId })
     });
     if (!res.ok) return;

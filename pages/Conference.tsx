@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ConferenceRoom, RoomMessage, User } from '../types';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
 
@@ -41,7 +41,7 @@ const Conference: React.FC = () => {
     const loadData = async () => {
       try {
         // Fetch room
-        const roomRes = await fetch(`${API_BASE}/conference/rooms?userId=${currentUser?.id}`);
+        const roomRes = await fetch(`${API_BASE}/conference/rooms?userId=${currentUser?.id}`, { headers: getAuthHeaders() });
         if (roomRes.ok) {
           const rooms = await roomRes.json();
           const foundRoom = rooms.find((r: ConferenceRoom) => r.id === roomId);
@@ -59,7 +59,7 @@ const Conference: React.FC = () => {
           if (isInvited && !isMember) {
             await fetch(`${API_BASE}/conference/rooms/${roomId}/join`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
               body: JSON.stringify({ userId: currentUser?.id })
             });
             foundRoom.members.push(currentUser?.id);
@@ -68,7 +68,7 @@ const Conference: React.FC = () => {
         }
 
         // Fetch messages
-        const msgRes = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages?userId=${currentUser?.id}`);
+        const msgRes = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages?userId=${currentUser?.id}`, { headers: getAuthHeaders() });
         if (msgRes.ok) {
           const msgData = await msgRes.json();
           setMessages(msgData);
@@ -94,7 +94,7 @@ const Conference: React.FC = () => {
       try {
         await fetch(`${API_BASE}/conference/messages/${editingId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({ text: inputText })
         });
         setMessages(messages.map(m => m.id === editingId ? { ...m, text: inputText, isEdited: true } : m));
@@ -106,7 +106,7 @@ const Conference: React.FC = () => {
       try {
         const res = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({
             senderId: activeUser.id,
             senderName: activeUser.name,
@@ -127,7 +127,7 @@ const Conference: React.FC = () => {
 
   const handleDeleteMessage = async (id: string) => {
     try {
-      await fetch(`${API_BASE}/conference/messages/${id}`, { method: 'DELETE' });
+      await fetch(`${API_BASE}/conference/messages/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
       setMessages(messages.filter(m => m.id !== id));
     } catch (err) {
       console.error('Error deleting message', err);
@@ -140,7 +140,7 @@ const Conference: React.FC = () => {
     try {
       await fetch(`${API_BASE}/conference/messages/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isPinned: !msg.isPinned })
       });
       setMessages(messages.map(m => m.id === id ? { ...m, isPinned: !m.isPinned } : m));
@@ -154,7 +154,7 @@ const Conference: React.FC = () => {
     try {
       await fetch(`${API_BASE}/conference/messages/${msgId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ reaction: emoji, reactionUserId: activeUser.id })
       });
       
@@ -179,7 +179,7 @@ const Conference: React.FC = () => {
     try {
       await fetch(`${API_BASE}/conference/rooms/${roomId}/invite`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: friendId })
       });
       if (room) {
@@ -199,7 +199,7 @@ const Conference: React.FC = () => {
     try {
       await fetch(`${API_BASE}/conference/rooms/${roomId}/remove`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: memberId })
       });
       
@@ -225,7 +225,7 @@ const Conference: React.FC = () => {
   const handleDeleteRoom = async () => {
     if (!window.confirm("Terminate this conference permanently?")) return;
     try {
-      await fetch(`${API_BASE}/conference/rooms/${roomId}`, { method: 'DELETE' });
+      await fetch(`${API_BASE}/conference/rooms/${roomId}`, { method: 'DELETE', headers: getAuthHeaders() });
       navigate('/conference');
     } catch (err) {
       console.error('Error deleting room', err);

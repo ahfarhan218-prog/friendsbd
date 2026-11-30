@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Groups: React.FC = () => {
   const [groups, setGroups] = useState<any[]>([]);
@@ -18,14 +18,14 @@ const Groups: React.FC = () => {
   const handleCreate = async () => {
     if (!form.name || !session) return;
     try {
-      await fetch(`${API_BASE}/groups`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, ownerId: session.id, ownerName: session.name }) });
+      await fetch(`${API_BASE}/groups`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...form, ownerId: session.id, ownerName: session.name }) });
       setShowCreate(false); setForm({ name: '', description: '' }); loadGroups();
     } catch (e) { console.warn(e); }
   };
 
   const handleJoin = async (groupId: string) => {
     if (!session) return;
-    try { await fetch(`${API_BASE}/groups/${groupId}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: session.id, userName: session.name }) }); loadGroups(); } catch (e) { console.warn(e); }
+    try { await fetch(`${API_BASE}/groups/${groupId}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ userId: session.id, userName: session.name }) }); loadGroups(); } catch (e) { console.warn(e); }
   };
 
   const isMember = (g: any) => g.members?.some((m: any) => m.userId === session?.id);

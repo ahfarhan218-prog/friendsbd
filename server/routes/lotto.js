@@ -2,6 +2,16 @@ const express = require('express');
 const router = express.Router();
 const LottoWinner = require('../models/LottoWinner');
 const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2/H-5): both writes require auth and charge the TOKEN
+// holder's goldenCoins. The 15-coin cost is fixed server-side and debited
+// with a conditional atomic $inc (filter goldenCoins >= 15), so concurrent
+// calls cannot overdraw the balance and no one can spend another user's
+// coins. Prizes are computed server-side after the debit succeeds.
+const LOTTO_COST = 15;
+const LOTTO_DAYS = 7;
+const LOTTO_MS = LOTTO_DAYS * 24 * 60 * 60 * 1000;
 
 // GET recent winners
 router.get('/winners', async (req, res) => {
@@ -14,35 +24,47 @@ router.get('/winners', async (req, res) => {
 });
 
 // POST subscribe to lotto
-router.post('/subscribe', async (req, res) => {
+router.post('/subscribe', authenticateToken, async (req, res) => {
   try {
-    const { userId } = req.body;
-    const user = await User.findOne({ id: userId }).lean();
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    if ((user.goldenCoins || 0) < 15) return res.status(400).json({ error: 'Insufficient Golden Coins' });
+    const userId = req.user.id;
+    // Atomic conditional debit: fails if the balance dropped below 15.
+    const debited = await User.findOneAndUpdate(
+      { id: userId, goldenCoins: { $gte: LOTTO_COST } },
+      { $inc: { goldenCoins: -LOTTO_COST } },
+      { new: true }
+    );
+    if (!debited) {
+      const exists = await User.findOne({ id: userId }).lean();
+      if (!exists) return res.status(404).json({ error: 'User not found' });
+      return res.status(400).json({ error: 'Insufficient Golden Coins' });
+    }
+    const user = debited.toObject ? debited.toObject() : debited;
 
     const rand = Math.random();
     let prizeWon = '';
-    const updates = { goldenCoins: user.goldenCoins - 15 };
+    const setFields = {};
+    let incFields = null;
 
     if (rand < 0.30) {
       prizeWon = '7 Days Premium';
       const currentPrem = Math.max(Date.now(), user.premiumExpiry || 0);
-      updates.premiumExpiry = currentPrem + 7 * 24 * 60 * 60 * 1000;
-      updates.isPremium = true;
+      setFields.premiumExpiry = currentPrem + LOTTO_MS;
+      setFields.isPremium = true;
     } else if (rand < 0.65) {
       prizeWon = '5 Reputation Points (RP)';
-      updates.reputation_points = (user.reputation_points || 0) + 5;
+      incFields = { reputation_points: 5, total_rp: 5 };
     } else {
       prizeWon = '250 Plusses';
-      updates.plusses = (user.plusses || 0) + 250;
+      incFields = { plusses: 250 };
     }
 
     const currentLotto = user.lotto_active_until || 0;
-    const lottoExpiry = Math.max(Date.now(), currentLotto) + 7 * 24 * 60 * 60 * 1000;
-    updates.lotto_active_until = lottoExpiry;
+    const lottoExpiry = Math.max(Date.now(), currentLotto) + LOTTO_MS;
+    setFields.lotto_active_until = lottoExpiry;
 
-    await User.findOneAndUpdate({ id: userId }, { $set: updates });
+    const updateDoc = { $set: setFields };
+    if (incFields) updateDoc.$inc = incFields;
+    const updated = await User.findOneAndUpdate({ id: userId }, updateDoc, { new: true }).lean();
 
     const winnerId = `winner_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     await LottoWinner.findOneAndUpdate(
@@ -51,30 +73,41 @@ router.post('/subscribe', async (req, res) => {
       { upsert: true }
     );
 
-    res.json({ prize: prizeWon, newCoins: updates.goldenCoins, lottoExpiry });
+    res.json({ prize: prizeWon, newCoins: updated ? updated.goldenCoins : user.goldenCoins, lottoExpiry });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// POST gift lotto subscription
-router.post('/gift', async (req, res) => {
+// POST gift lotto subscription (sender = token holder, pays 15 goldenCoins)
+router.post('/gift', authenticateToken, async (req, res) => {
   try {
-    const { senderId, receiverUsername } = req.body;
-    const sender = await User.findOne({ id: senderId }).lean();
-    if (!sender) return res.status(404).json({ error: 'Sender not found' });
-    if ((sender.goldenCoins || 0) < 15) return res.status(400).json({ error: 'Insufficient Golden Coins' });
-
+    const senderId = req.user.id;
+    const { receiverUsername } = req.body;
+    if (!receiverUsername || typeof receiverUsername !== 'string') {
+      return res.status(400).json({ error: 'receiverUsername required.' });
+    }
     const receiver = await User.findOne({ username: receiverUsername }).lean();
     if (!receiver) return res.status(404).json({ error: 'Receiver not found' });
+    if (receiver.id === senderId) return res.status(400).json({ error: 'Use subscribe to extend your own lotto.' });
 
-    await User.findOneAndUpdate({ id: senderId }, { $inc: { goldenCoins: -15 } });
+    // Atomic conditional debit of the sender.
+    const debited = await User.findOneAndUpdate(
+      { id: senderId, goldenCoins: { $gte: LOTTO_COST } },
+      { $inc: { goldenCoins: -LOTTO_COST } },
+      { new: true }
+    );
+    if (!debited) {
+      const exists = await User.findOne({ id: senderId }).lean();
+      if (!exists) return res.status(404).json({ error: 'Sender not found' });
+      return res.status(400).json({ error: 'Insufficient Golden Coins' });
+    }
 
     const currentLotto = receiver.lotto_active_until || 0;
-    const lottoExpiry = Math.max(Date.now(), currentLotto) + 7 * 24 * 60 * 60 * 1000;
+    const lottoExpiry = Math.max(Date.now(), currentLotto) + LOTTO_MS;
     await User.findOneAndUpdate({ id: receiver.id }, { $set: { lotto_active_until: lottoExpiry } });
 
-    res.json({ newCoins: sender.goldenCoins - 15 });
+    res.json({ newCoins: debited.goldenCoins });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

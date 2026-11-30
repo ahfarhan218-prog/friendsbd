@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Gallery: React.FC = () => {
   const [albums, setAlbums] = useState<any[]>([]);
@@ -22,7 +22,7 @@ const Gallery: React.FC = () => {
   const handleCreate = async () => {
     if (!form.title || !session) return;
     try {
-      const r = await fetch(`${API_BASE}/albums`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, userId: session.id }) });
+      const r = await fetch(`${API_BASE}/albums`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...form, userId: session.id }) });
       if (r.ok) { setMsg('✅ Album created!'); setShowCreate(false); setForm({ title: '', description: '' }); loadAlbums(); }
       else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
     } catch (e: any) { setMsg('❌ ' + e.message); }
@@ -31,7 +31,7 @@ const Gallery: React.FC = () => {
   const handleAddPhoto = async () => {
     if (!photoUrl || !selectedAlbum) return;
     try {
-      const r = await fetch(`${API_BASE}/albums/${selectedAlbum}/photos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: photoUrl, caption: '' }) });
+      const r = await fetch(`${API_BASE}/albums/${selectedAlbum}/photos`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ url: photoUrl, caption: '' }) });
       if (r.ok) { setMsg('✅ Photo added!'); setPhotoUrl(''); loadAlbums(); }
       else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
     } catch (e: any) { setMsg('❌ ' + e.message); }

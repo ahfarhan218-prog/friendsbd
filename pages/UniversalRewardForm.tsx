@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 const UniversalRewardForm: React.FC = () => {
@@ -123,7 +123,7 @@ const UniversalRewardForm: React.FC = () => {
 
       const res = await fetch(`${API_BASE}/reward-approvals`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           requesterId: activeUid,
           requesterName: activeUsername,

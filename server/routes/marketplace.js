@@ -2,6 +2,27 @@ const express = require('express');
 const router = express.Router();
 const MarketplaceItem = require('../models/MarketplaceItem');
 const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2/H-5): every mutating route requires auth and derives the
+// acting user from the token, never from the body. Currency is restricted
+// to a server-side allow-list — only real balance fields (coins, silver,
+// AP mirror, taka). Arbitrary currency keys (points/plusses/stamina/…)
+// can no longer be drained. Buying is a conditional atomic debit: the
+// buyer is charged only if their balance still covers the price at
+// update time, and the listing is claimed (status active -> sold)
+// atomically first so it cannot be sold twice.
+const CURRENCY_FIELDS = {
+  goldenCoins: 'goldenCoins',
+  silverPoints: 'silverPoints',
+  ap: 'balance_ap',
+  taka: 'balance_taka',
+};
+
+async function isAdmin(userId) {
+  const u = await User.findOne({ id: userId }).lean();
+  return !!u && u.role === 'admin';
+}
 
 // GET /api/marketplace - List active listings
 router.get('/', async (req, res) => {
@@ -16,15 +37,33 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/marketplace - Create listing
-router.post('/', async (req, res) => {
+// POST /api/marketplace - Create listing (seller = token holder)
+router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { sellerId, sellerName, title, description, price, currency, type } = req.body;
-    if (!sellerId || !title || !price) return res.status(400).json({ error: 'sellerId, title, and price required.' });
+    const sellerId = req.user.id;
+    const { title, description, price, currency, type } = req.body;
+    if (!title || typeof title !== 'string' || price === undefined) {
+      return res.status(400).json({ error: 'title and price required.' });
+    }
+    const numericPrice = Number(price);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0 || numericPrice > 100000000) {
+      return res.status(400).json({ error: 'Invalid price.' });
+    }
+    const currencyField = CURRENCY_FIELDS[currency || 'goldenCoins'];
+    if (!currencyField) return res.status(400).json({ error: 'Invalid currency.' });
+    const seller = await User.findOne({ id: sellerId }).lean();
+    if (!seller) return res.status(404).json({ error: 'User not found.' });
     const item = new MarketplaceItem({
       id: `mkt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      sellerId, sellerName, title, description, price, currency: currency || 'goldenCoins',
-      type: type || 'item', status: 'active', createdAt: Date.now()
+      sellerId,
+      sellerName: seller.name || seller.username || '',
+      title: title.slice(0, 200),
+      description: typeof description === 'string' ? description.slice(0, 2000) : '',
+      price: numericPrice,
+      currency: currency || 'goldenCoins',
+      type: typeof type === 'string' ? type.slice(0, 50) : 'item',
+      status: 'active',
+      createdAt: Date.now()
     });
     await item.save();
     res.json({ success: true, item });
@@ -33,41 +72,64 @@ router.post('/', async (req, res) => {
   }
 });
 
-// POST /api/marketplace/:id/buy - Buy item
-router.post('/:id/buy', async (req, res) => {
+// POST /api/marketplace/:id/buy - Buy item (buyer = token holder)
+router.post('/:id/buy', authenticateToken, async (req, res) => {
   try {
-    const { buyerId } = req.body;
-    if (!buyerId) return res.status(400).json({ error: 'buyerId required.' });
-    const item = await MarketplaceItem.findOne({ id: req.params.id, status: 'active' });
+    const buyerId = req.user.id;
+    // 1. Atomically claim the listing so it can only be sold once.
+    const item = await MarketplaceItem.findOneAndUpdate(
+      { id: req.params.id, status: 'active' },
+      { $set: { status: 'sold', buyerId, soldAt: Date.now() } },
+      { new: true }
+    );
     if (!item) return res.status(404).json({ error: 'Item not found or sold.' });
-    if (item.sellerId === buyerId) return res.status(400).json({ error: 'Cannot buy your own item.' });
-
-    const buyer = await User.findOne({ id: buyerId });
-    const seller = await User.findOne({ id: item.sellerId });
-    if (!buyer || !seller) return res.status(404).json({ error: 'User not found.' });
-
-    const currencyMap = { goldenCoins: 'goldenCoins', silverPoints: 'silverPoints', ap: 'balance_ap', taka: 'balance_taka' };
-    const currencyField = currencyMap[item.currency] || item.currency;
-    if ((buyer[currencyField] || 0) < item.price) return res.status(400).json({ error: 'Insufficient balance.' });
-
-    await User.findOneAndUpdate({ id: buyerId }, { $inc: { [currencyField]: -item.price } });
+    if (item.sellerId === buyerId) {
+      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
+      return res.status(400).json({ error: 'Cannot buy your own item.' });
+    }
+    const currencyField = CURRENCY_FIELDS[item.currency];
+    if (!currencyField) {
+      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
+      return res.status(400).json({ error: 'Invalid listing currency.' });
+    }
+    // 2. Conditional atomic debit: only succeeds if the buyer still has
+    // enough balance at update time (no check-then-act race).
+    const debited = await User.findOneAndUpdate(
+      { id: buyerId, [currencyField]: { $gte: item.price } },
+      { $inc: { [currencyField]: -item.price } }
+    );
+    if (!debited) {
+      // Refund the claim: put the listing back on sale.
+      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
+      return res.status(400).json({ error: 'Insufficient balance.' });
+    }
+    const seller = await User.findOne({ id: item.sellerId }).lean();
+    if (!seller) {
+      // Seller vanished: refund the buyer and relist.
+      await User.findOneAndUpdate({ id: buyerId }, { $inc: { [currencyField]: item.price } });
+      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
+      return res.status(404).json({ error: 'Seller not found.' });
+    }
+    // 3. Credit the seller only after the buyer debit succeeded.
     await User.findOneAndUpdate({ id: item.sellerId }, { $inc: { [currencyField]: item.price } });
-    await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'sold', buyerId, soldAt: Date.now() } });
-
     res.json({ success: true, message: 'Purchase successful!' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// DELETE /api/marketplace/:id - Cancel listing
-router.delete('/:id', async (req, res) => {
+// DELETE /api/marketplace/:id - Cancel listing (seller or admin only)
+router.delete('/:id', authenticateToken, async (req, res) => {
   try {
-    const item = await MarketplaceItem.findOneAndUpdate(
+    const item = await MarketplaceItem.findOne({ id: req.params.id, status: 'active' });
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (item.sellerId !== req.user.id && !(await isAdmin(req.user.id))) {
+      return res.status(403).json({ error: 'Only the seller or an admin can cancel this listing.' });
+    }
+    await MarketplaceItem.findOneAndUpdate(
       { id: req.params.id, status: 'active' },
       { $set: { status: 'cancelled' } }
     );
-    if (!item) return res.status(404).json({ error: 'Item not found.' });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
