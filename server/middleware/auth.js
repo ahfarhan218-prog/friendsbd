@@ -1,10 +1,10 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-const JWT_SECRET = process.env.JWT_SECRET || (() => {
-  console.warn('[WARN] JWT_SECRET not set. Using insecure default. Set JWT_SECRET in .env');
-  return 'friendsbd_dev_jwt_secret_change_in_production';
-})();
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET is not set. Set JWT_SECRET in server/.env before starting the server.');
+}
 
 function generateToken(user) {
   return jwt.sign(

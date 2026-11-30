@@ -4,9 +4,6 @@ const WalletTransaction = require('../models/WalletTransaction');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 
-// Vapid public key for push - in production, use a real generated key pair
-// Generate with: npx web-push generate-vapid-keys
-
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
     const txns = await WalletTransaction.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(100).lean();
@@ -30,24 +27,15 @@ router.post('/deposit', authenticateToken, async (req, res) => {
     });
     await txn.save();
 
-    // In production: trigger webhook to payment gateway
-    // For demo: auto-complete after 2s
-    setTimeout(async () => {
-      const txnToComplete = await WalletTransaction.findOne({ id: txn.id });
-      if (txnToComplete && txnToComplete.status === 'pending') {
-        txnToComplete.status = 'completed';
-        await txnToComplete.save();
-        await User.findOneAndUpdate(
-          { id: req.user.id },
-          { $inc: { balance_taka: amount } }
-        );
-        if (global.__socketEmitter) {
-          global.__socketEmitter.emitToUser(req.user.id, 'wallet:updated', { balance_taka: amount, txnId: txn.id });
-        }
-      }
-    }, 3000);
-
-    res.json({ success: true, txn, message: `Payment request sent via ${method}. Complete the payment from your ${method} app using reference: ${txn.id}` });
+    // B3: The deposit stays `pending` here. It must ONLY be marked
+    // `completed` (and the user's balance credited) by a real payment-gateway
+    // webhook after the gateway confirms the payment.
+    // TODO: implement the gateway webhook handler (bkash/nagad/rocket) that
+    // verifies the payment with the gateway, then sets the matching
+    // WalletTransaction to `completed` and $inc's the user's balance_taka.
+    // There must be no setTimeout / demo auto-complete and no balance credit
+    // in this route.
+    res.json({ success: true, txn, message: `Payment request sent via ${method}. Complete the payment from your ${method} app using reference: ${txn.id}. Your balance will be credited once the payment is confirmed.` });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

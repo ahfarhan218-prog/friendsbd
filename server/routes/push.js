@@ -3,6 +3,15 @@ const router = express.Router();
 const PushSubscription = require('../models/PushSubscription');
 const { authenticateToken } = require('../middleware/auth');
 
+// NOTE (M10): push delivery is DISABLED. There is intentionally no send
+// path in this router: the server has no web-push dependency and no real
+// VAPID key pair, and the client no longer subscribes (see
+// services/pushService.ts). Subscribe/unsubscribe below only store/remove
+// subscription records; nothing is ever sent to them.
+// TODO to re-enable push: generate a real VAPID pair, add web-push to
+// server/package.json, set VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY env vars,
+// and add a POST /send route here that delivers via web-push.
+
 router.post('/subscribe', authenticateToken, async (req, res) => {
   try {
     const { endpoint, keys, userAgent } = req.body;

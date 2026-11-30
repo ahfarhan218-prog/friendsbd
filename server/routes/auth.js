@@ -18,7 +18,7 @@ const getNextUserId = async () => {
   return meta.count;
 };
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry'];
 
 function sanitizeUser(user) {
   const safe = { ...user };
@@ -71,6 +71,8 @@ router.post('/register', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const verificationToken = crypto.randomBytes(32).toString('hex');
+    // Verification tokens expire after 24 hours (see /verify-email expiry check).
+    const verificationTokenExpiry = new Date(now + 24 * 60 * 60 * 1000);
 
     const newUser = {
       id: userId,
@@ -97,7 +99,8 @@ router.post('/register', async (req, res) => {
       fromCountry: 'Bangladesh',
       currentLocation: 'Home Page',
       lastActiveTime: now,
-      verificationToken
+      verificationToken,
+      verificationTokenExpiry
     };
 
     await User.findOneAndUpdate(
@@ -108,9 +111,11 @@ router.post('/register', async (req, res) => {
 
     sendVerificationEmail(email, verificationToken, fullName.trim());
 
-    const token = generateToken({ id: userId, role: 'user', user_role: 'user' });
+    // Do NOT issue a usable JWT until the email is verified. The account is
+    // created in a pending state; the client must direct the user to verify
+    // their email (POST /auth/verify-email) and then log in for a token.
     const safeUser = sanitizeUser(newUser);
-    res.json({ success: true, user: safeUser, token, emailVerified: false });
+    res.json({ success: true, user: safeUser, emailVerified: false, message: 'Account created. Please verify your email before logging in.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -130,6 +135,13 @@ router.post('/login', async (req, res) => {
     const user = await User.findOne(query).lean();
     if (!user) {
       return res.status(401).json({ error: 'No account found with this email/username. Please sign up first.' });
+    }
+
+    // Some accounts (e.g. seed bot user "chatgirl") have no password hash.
+    // That is a bad credential, not a server error — never let
+    // bcrypt.compare(undefined) throw a 500 here.
+    if (!user.passwordHash) {
+      return res.status(401).json({ error: 'This account cannot log in with a password.' });
     }
 
     const passwordMatch = await bcrypt.compare(password, user.passwordHash);
@@ -154,7 +166,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// POST /api/auth/me - Get current user from token
+// GET /api/auth/me - Get current user from token
 router.get('/me', async (req, res) => {
   try {
     const authHeader = req.headers['authorization'];
@@ -189,9 +201,11 @@ router.post('/verify-email', async (req, res) => {
   try {
     const { token } = req.body;
     if (!token) return res.status(400).json({ error: 'Token required.' });
-    const user = await User.findOne({ verificationToken: token });
+    // Token must exist AND not be expired; tokens issued before the expiry
+    // field existed have no expiry stored and are rejected here.
+    const user = await User.findOne({ verificationToken: token, verificationTokenExpiry: { $gt: Date.now() } });
     if (!user) return res.status(400).json({ error: 'Invalid or expired token.' });
-    await User.findOneAndUpdate({ id: user.id }, { $set: { isVerified: true }, $unset: { verificationToken: '' } });
+    await User.findOneAndUpdate({ id: user.id }, { $set: { isVerified: true }, $unset: { verificationToken: '', verificationTokenExpiry: '' } });
     res.json({ success: true, message: 'Email verified!' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -204,11 +218,13 @@ router.post('/forgot-password', async (req, res) => {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: 'Email required.' });
     const user = await User.findOne({ email: email.toLowerCase().trim() });
-    if (!user) return res.status(404).json({ error: 'No account with that email.' });
+    // Generic response either way: do not reveal whether the email is
+    // registered (no account enumeration).
+    if (!user) return res.json({ success: true, message: 'If an account exists with that email, a password reset link has been sent.' });
     const resetToken = crypto.randomBytes(32).toString('hex');
     await User.findOneAndUpdate({ id: user.id }, { $set: { resetToken, resetTokenExpiry: Date.now() + 3600000 } });
     sendPasswordResetEmail(email, resetToken);
-    res.json({ success: true, message: 'Reset link sent to your email.' });
+    res.json({ success: true, message: 'If an account exists with that email, a password reset link has been sent.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

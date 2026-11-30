@@ -7,14 +7,33 @@ const connectDB = require('./db');
 
 const app = express();
 const server = http.createServer(app);
-const CORS_ORIGINS = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
-  : '*';
+// CORS allow-list, used by both Express and Socket.io below. Set
+// CORS_ORIGIN (or CORS_ORIGINS) to a comma-separated list of frontend
+// origins, e.g. CORS_ORIGIN=https://friendsbd.vercel.app,http://localhost:5173
+// A '*' value is ignored: credentials are enabled, so a wildcard origin
+// would be rejected by browsers anyway and would defeat the allow-list.
+// Default is local development origins only — no production frontend origin
+// is hard-coded here because none is recorded in the repo; set it via env
+// when deploying.
+const DEFAULT_CORS_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:5000',
+  'http://127.0.0.1:5000',
+];
+const CORS_ORIGINS = (() => {
+  const raw = process.env.CORS_ORIGINS || process.env.CORS_ORIGIN || '';
+  const fromEnv = raw.split(',').map(s => s.trim()).filter(s => s && s !== '*');
+  return fromEnv.length > 0 ? fromEnv : DEFAULT_CORS_ORIGINS;
+})();
 
 const io = new Server(server, {
   cors: {
-    origin: true,
-    methods: ['GET', 'POST']
+    origin: CORS_ORIGINS,
+    methods: ['GET', 'POST'],
+    credentials: true
   }
 });
 const path = require('path');
@@ -42,7 +61,7 @@ const authLimiter = rateLimit({
 });
 
 app.use(cors({
-  origin: true,
+  origin: CORS_ORIGINS,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
@@ -122,34 +141,32 @@ const seedIfEmpty = async () => {
     const Activity = require('./models/Activity');
 
     const userCount = await User.countDocuments();
-    const bcrypt = require('bcryptjs');
-    const seedHash = bcrypt.hashSync('admin123', 10);
     const now = Date.now();
 
-    // Force re-seed ALL password hashes on every restart (fixes corrupted hashes from _id:false bug)
-    const seedEmails = ['admin@friendsbd.com','shahriar@friendsbd.com','smsumon@friendsbd.com','taaj@friendsbd.com','mahim@friendsbd.com','tanvir@friendsbd.com'];
-    for (const se of seedEmails) {
-      const existing = await User.findOne({ email: se }).lean();
-      if (existing) {
-        let needsReseed = true;
-        try {
-          needsReseed = !bcrypt.compareSync('admin123', existing.passwordHash || '');
-        } catch { /* invalid hash, needs re-seed */ }
-        if (needsReseed) {
-          const newHash = bcrypt.hashSync('admin123', 10);
-          await User.findOneAndUpdate({ email: se }, { $set: { passwordHash: newHash } });
-          console.log(`🔑 Re-seeded password for ${se}`);
-        }
-      }
-    }
-
+    // Seed ONLY when the database has no users at all. The old code ran a
+    // re-seed loop on every restart that re-hashed a hard-coded password for
+    // 6 accounts whenever the hash check failed; that loop has been removed
+    // entirely, so existing users' passwords are never touched by seeding.
     if (userCount === 0) {
+      // No hard-coded seed password: the initial accounts' password must come
+      // from SEED_ADMIN_PASSWORD. If it is unset, skip seeding entirely
+      // rather than creating accounts with a known password.
+      const seedPassword = process.env.SEED_ADMIN_PASSWORD;
+      if (!seedPassword) {
+        console.warn('⚠️ SEED_ADMIN_PASSWORD is not set — skipping user seed. Set it to a strong one-time password to seed the initial admin accounts.');
+        return;
+      }
+      const bcrypt = require('bcryptjs');
+      const seedHash = bcrypt.hashSync(seedPassword, 10);
+
+      // mustChangePassword is set on the seeded admin accounts below, so the
+      // one-time seed password must be changed on first login.
       console.log('🌱 Seeding initial data...');
 
       const seedUsers = [
         { id: 'bot_chatgirl', userId: 1, name: 'Chatgirl', username: 'chatgirl', avatar: 'https://picsum.photos/seed/chatgirl/200', level: 99, points: 9999, silverPoints: 9999, goldenCoins: 999, plusses: 999, isOnline: true, isPremium: false, isVerified: true, isBot: true, fromCountry: 'India', currentLocation: 'Home Page', lastActiveTime: now - 1000, bio: 'Hello! I am Chatgirl, the official assistant bot of FriendsBD 🇧🇩', createdAt: now },
-        { id: 'admin_user', userId: 10, name: 'System Admin', username: 'admin', email: 'admin@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/admin/200', level: 15, points: 1250, silverPoints: 450, goldenCoins: 25, plusses: 85, isOnline: true, isPremium: true, isVerified: true, role: 'admin', user_role: 'admin', createdAt: now },
-        { id: 'user_shahriar', userId: 11, name: 'Shahriar Rahman', username: 'shahriar', email: 'shahriar@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/shahriar/200', level: 13, points: 940, silverPoints: 310, goldenCoins: 12, plusses: 45, isOnline: true, isPremium: false, isVerified: true, role: 'admin', user_role: 'admin', createdAt: now },
+        { id: 'admin_user', userId: 10, name: 'System Admin', username: 'admin', email: 'admin@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/admin/200', level: 15, points: 1250, silverPoints: 450, goldenCoins: 25, plusses: 85, isOnline: true, isPremium: true, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
+        { id: 'user_shahriar', userId: 11, name: 'Shahriar Rahman', username: 'shahriar', email: 'shahriar@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/shahriar/200', level: 13, points: 940, silverPoints: 310, goldenCoins: 12, plusses: 45, isOnline: true, isPremium: false, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
         { id: 'user_smsumonhossain', userId: 2, name: 'smsumonhossain', username: 'smsumonhossain', email: 'smsumon@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/smsumon/200', level: 8, points: 650, silverPoints: 120, goldenCoins: 4, plusses: 15, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
         { id: 'user_taaj', userId: 4, name: 'Taaj', username: 'Taaj', email: 'taaj@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/taaj/200', level: 12, points: 1100, silverPoints: 240, goldenCoins: 9, plusses: 38, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
         { id: 'user_mahim', userId: 3, name: 'Mahim Ahmed', username: 'mahim_sis', email: 'mahim@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/mahim/200', level: 9, points: 720, silverPoints: 180, goldenCoins: 5, plusses: 23, isOnline: false, isPremium: true, isVerified: false, role: 'user', createdAt: now },
@@ -417,7 +434,10 @@ const resetLeaderboardPoints = async () => {
   try {
     const User = require('./models/User');
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-    const day = new Date().getDay();
+    // Weekday in Asia/Dhaka (same timezone as the daily reset), not the
+    // server's local timezone, so "Monday" means Monday in Dhaka.
+    const dhakaNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }));
+    const day = dhakaNow.getDay();
     // Reset daily fields if date changed
     await User.updateMany({ lastDailyReset: { $ne: bd } }, {
       $set: {
@@ -431,7 +451,14 @@ const resetLeaderboardPoints = async () => {
     });
     // Reset weekly fields on Monday
     if (day === 1) {
-      const weekKey = (() => { const d = new Date(); const diff = d.getDate() - 1; const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      // weekKey is the Monday of the current week (YYYY-MM-DD, Asia/Dhaka),
+      // using the same Monday calculation as server/routes/shouts.js,
+      // activities.js and users.js. The old code used getDate() - 1, i.e.
+      // yesterday's date (Sunday on a Monday), so the stored key never
+      // matched a real Monday. Counters are zeroed with $set (not $inc) and
+      // lastWeeklyReset is stamped with the Monday key, so the reset fires
+      // once per week.
+      const weekKey = (() => { const d = new Date(dhakaNow); const wd = d.getDay(); const diff = d.getDate() - wd + (wd === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
       await User.updateMany({ lastWeeklyReset: { $ne: weekKey } }, {
         $set: {
           weeklyPoints: 0,

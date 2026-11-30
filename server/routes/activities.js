@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Activity = require('../models/Activity');
 const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
 
 // GET activities (latest 25, ordered by timestamp desc)
 router.get('/', async (req, res) => {
@@ -26,26 +27,51 @@ router.get('/user/:username', async (req, res) => {
   }
 });
 
-// POST create/upsert activity
-router.post('/', async (req, res) => {
+// POST create/upsert activity — the activity is always attributed to the
+// token holder (a client-supplied `username` is ignored), so one user can
+// no longer post activities — and earn the +1 point — as someone else.
+router.post('/', authenticateToken, async (req, res) => {
   try {
-    const act = req.body;
+    const user = await User.findOne({ id: req.user.id }).lean();
+    if (!user) return res.status(400).json({ error: 'Unknown user' });
+    const username = user.username || user.name;
+    if (!username) return res.status(400).json({ error: 'User has no username' });
+
+    const act = {
+      id: req.body.id || ('act_' + Date.now()),
+      time: req.body.time || '',
+      username,
+      msg: req.body.msg || '',
+      isTopic: req.body.isTopic === true,
+      topicTitle: req.body.topicTitle || '',
+      timestamp: req.body.timestamp || Date.now(),
+    };
     const isNew = !(await Activity.exists({ id: act.id }));
     await Activity.findOneAndUpdate(
       { id: act.id },
       { $set: act },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
-    if (isNew && act.username) {
+    if (isNew) {
       const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
-      const user = await User.findOne({ $or: [{ username: act.username }, { name: act.username }] }).lean();
-      if (user) {
-        const update = { $inc: { points: 1, dailyPoints: 1, weeklyPoints: 1 }, $set: {} };
-        if (user.lastDailyReset !== bd) { update.$set = { ...update.$set, lastDailyReset: bd }; update.$inc.dailyPoints = 1; }
-        if (user.lastWeeklyReset !== weekKey) { update.$set = { ...update.$set, lastWeeklyReset: weekKey }; update.$inc.weeklyPoints = 1; }
-        await User.findOneAndUpdate({ id: user.id }, update);
+      // M7 fix: when the reset date differs, the daily/weekly counters must
+      // be ZEROED first — i.e. $set to the new increment — not $inc-ed on
+      // top of last period's total (the old code $inc-ed in both branches).
+      const update = { $inc: { points: 1 }, $set: {} };
+      if (user.lastDailyReset !== bd) {
+        update.$set.lastDailyReset = bd;
+        update.$set.dailyPoints = 1;
+      } else {
+        update.$inc.dailyPoints = 1;
       }
+      if (user.lastWeeklyReset !== weekKey) {
+        update.$set.lastWeeklyReset = weekKey;
+        update.$set.weeklyPoints = 1;
+      } else {
+        update.$inc.weeklyPoints = 1;
+      }
+      await User.findOneAndUpdate({ id: user.id }, update);
     }
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('activities', 'activity:updated', act);
