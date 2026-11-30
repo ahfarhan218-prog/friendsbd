@@ -104,6 +104,20 @@ const UserProfile: React.FC = () => {
     if (currentUser && profile) {
       setIsFollowing(currentUser.following?.includes(profile.id) || false);
     }
+    // Heal the stale stored session (same root cause as the isStaff fix
+    // below): if the server record says the viewer's role changed since
+    // login, persist it so the Layout ADM badge and other session-role
+    // checks see the fresh role too. Only touches role fields, never
+    // anything the server owns (points/AP/coins).
+    if (currentUser) {
+      try {
+        const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+        if (s.id === currentUser.id && (s.role !== (currentUser as any).role || s.user_role !== (currentUser as any).user_role)) {
+          localStorage.setItem('user_session', JSON.stringify({ ...s, role: (currentUser as any).role, user_role: (currentUser as any).user_role }));
+          setViewerSession((prev: any) => (prev ? { ...prev, role: (currentUser as any).role, user_role: (currentUser as any).user_role } : prev));
+        }
+      } catch {}
+    }
   }, [currentUser, profile]);
 
   const handleFollow = async () => {
@@ -264,8 +278,24 @@ const UserProfile: React.FC = () => {
     </div>
   );
 
-  const role = viewerSession?.role || 'user';
-  const isStaff = role === 'admin' || role === 'moderator';
+  // FIX (2026-12-01, "Edit This User" link missing on user profiles):
+  // isStaff used to read `role` from `viewerSession` — a frozen copy of the
+  // login response in localStorage `user_session`, written once at login
+  // (App.tsx handleLogin) and never re-synced from the server afterwards
+  // (Layout/App only mutate online-time/plusses/bio in it). A role granted
+  // or changed after that login left isStaff permanently false, hiding the
+  // whole Admin Control Panel card (incl. "Edit This User"). AdminPanel
+  // itself verifies the role live via GET /auth/me, so the panel worked
+  // while this link stayed hidden. Derive staff from the fresh server
+  // record instead — `currentUser` comes from authenticated GET /users,
+  // already fetched on this page — falling back to the stored session.
+  // Check BOTH role fields against the same staff set AdminPanel uses
+  // (it counts staff via `u.user_role || u.role`): an account that is
+  // staff via `user_role` only (head_moderator, senior_moderator, …)
+  // never passed the old `role`-only check either.
+  const STAFF_ROLES = ['admin', 'moderator', 'head_moderator', 'senior_moderator', 'junior_moderator', 'support_staff', 'event_organizer', 'system_bot', 'staff'];
+  const viewerRecord: any = currentUser || viewerSession;
+  const isStaff = STAFF_ROLES.includes(viewerRecord?.role) || STAFF_ROLES.includes(viewerRecord?.user_role);
   const isPremiumActive = !!(profile.isPremium && profile.premiumExpiry && profile.premiumExpiry > Date.now());
   const isOwnProfile = viewerSession?.id === profile?.id;
 
