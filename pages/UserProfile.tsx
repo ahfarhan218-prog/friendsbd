@@ -764,7 +764,7 @@ const UserProfile: React.FC = () => {
                         if (!msg) return;
                         fetch(`${API_BASE}/visitor-messages`, {
                           method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
+                          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                           body: JSON.stringify({
                             id: `vm_${Date.now()}`,
                             profileUserId: profile.id,
