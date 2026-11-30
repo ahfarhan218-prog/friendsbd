@@ -1,26 +1,23 @@
+// Reports (Phase 1, 2026-12-01): all routes now require auth, and
+// listing/resolving are admin-only — these were previously unauthenticated
+// (anyone could read all reports or resolve/dismiss them).
+// POST: the reporter is the token holder (client-supplied reporterId is
+// ignored); reporterName comes from the DB user record.
 const express = require('express');
 const router = express.Router();
 const Report = require('../models/Report');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { requireAdmin, logAdminAction } = require('../middleware/admin');
 
 const BAD_WORDS = ['spam', 'scam', 'fraud', 'abuse', 'hate'];
 
-// Security (C-2/H-8): filing a report is authenticated (reporter = token
-// holder); READING reports and resolving/dismissing them is admin-only
-// (DB role check) — report contents (reporter identities, abuse details)
-// are no longer public.
-async function requireAdmin(req, res, next) {
-  try {
-    const adminUser = await User.findOne({ id: req.user.id }).lean();
-    if (!adminUser || adminUser.role !== 'admin') {
-      return res.status(403).json({ error: 'Admin access required.' });
-    }
-    next();
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-}
+// Security (C-2/H-8, kept from workstream economy): filing a report is
+// authenticated (reporter = token holder); READING reports and
+// resolving/dismissing them is admin-only (DB role check) — report
+// contents (reporter identities, abuse details) are no longer public.
+// The role check is the shared middleware/admin.js helper; resolutions
+// are also written to adminLogs (Phase 1).
 
 function autoModerate(text) {
   if (!text) return { flagged: false, reason: null };
@@ -90,6 +87,12 @@ router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
       { new: true }
     );
     if (!report) return res.status(404).json({ error: 'Report not found.' });
+    const admin = req.adminUser;
+    await logAdminAction({
+      byId: req.user.id, byName: admin?.name || admin?.username || 'Admin',
+      action: `Report ${status}`, targetId: report.id, targetType: 'report',
+      details: `target ${report.targetType} ${report.targetId}: ${report.reason || ''}`,
+    });
     res.json({ success: true, report });
   } catch (err) {
     res.status(500).json({ error: err.message });
