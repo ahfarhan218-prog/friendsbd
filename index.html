@@ -8,10 +8,12 @@
     <meta name="theme-color" content="#2563eb">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <!-- API base: same-origin Vercel Serverless Function (vercel.json rewrites /api/* to api/index.js).
-         Previously the Railway backend URL. If the backend ever moves to a separate host again,
-         put its full URL here, e.g. window.__API_BASE__ = "https://your-backend.example.com/api"; -->
-    <script>window.__API_BASE__ = "/api";</script>
+    <!-- API base: Render backend (long-lived Express + Socket.io server).
+         The Vercel Serverless Function at /api (api/index.js, PR #3) crashes
+         with 500 FUNCTION_INVOCATION_FAILED, and Railway edge-rate-limits
+         all requests (429), so the frontend points at Render instead.
+         Render health: https://friendsbd-backend.onrender.com/api/health -->
+    <script>window.__API_BASE__ = "https://friendsbd-backend.onrender.com/api";</script>
     
     <link rel="stylesheet" href="/index.css">
     <link rel="stylesheet" href="/quick-fix.css">
