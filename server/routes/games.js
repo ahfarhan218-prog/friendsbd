@@ -25,8 +25,16 @@ const DEFAULT_GAME_STATE = {
   claimedByAvatar: null,
   nextSpawnTime: null
 };
-// Fields a client may PATCH on a game. `id` is deliberately excluded.
-const GAME_PATCH_FIELDS = ['active', 'claimTime', 'spawnTime', 'claimedBy', 'claimedByName', 'claimedByAvatar', 'nextSpawnTime'];
+// Fields an admin may PATCH on a game. `id` is deliberately excluded.
+// H-4 (economy workstream): claims go through claim-coin ONLY —
+// `claimedBy`/`claimTime` are no longer client-settable here (a PATCH can
+// only CLEAR claimedBy, which is what dropping a fresh coin does; setting
+// a claimant is claim-coin's job, atomically, after verifying the spawn).
+// Phase 1: spawn management is ADMIN-ONLY now — it used to stay
+// client-callable because the coin spawner ran in the client, but the
+// spawner now runs server-side (timer below) with admin endpoints, so
+// PATCH is admin-only too.
+const GAME_PATCH_FIELDS = ['active', 'spawnTime', 'nextSpawnTime'];
 
 // Initialize game documents if they don't exist
 const initGames = async () => {
@@ -69,61 +77,31 @@ router.get('/:gameId', async (req, res) => {
   }
 });
 
-// PATCH update game state — authenticated only, explicit allow-list (the old
-// code did $set: req.body). A claim is always attributed to the token holder:
-// a non-null claimedBy is overwritten with req.user.id (plus the token
-// user's name/avatar); a null claimedBy (coin dropped / spawn reset) clears
-// the claimant fields. This stops one user claiming a coin as someone else.
-//
-// Phase 1: spawning is ADMIN-ONLY now. A non-admin may use this route for
-// exactly one thing — claiming an active coin (active:false + claimedBy
-// self + claimTime). Setting active:true, spawnTime or nextSpawnTime as a
-// non-admin is a 403: coin drops and spawn timing are driven by the
-// server-side timer below and by POST /:gameId/spawn (admin). Admins may
-// PATCH any allow-listed field.
-router.patch('/:gameId', authenticateToken, async (req, res) => {
+// PATCH update game state — ADMIN ONLY, explicit allow-list (the old
+// code did $set: req.body). Claims are NOT settable here: a non-null
+// claimedBy / a claimTime in the body is ignored — the only way to claim a
+// coin is POST /users/:id/claim-coin, which verifies the spawn against
+// this Game doc and stamps the claimant atomically. A null claimedBy is
+// allowed (dropping a fresh coin clears the previous claimant). Spawn
+// management (active/spawnTime/nextSpawnTime) is admin-only since Phase 1
+// moved the spawner server-side; non-admins get 403.
+router.patch('/:gameId', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { gameId } = req.params;
     if (!GAME_NAMES.includes(gameId)) {
       return res.status(404).json({ error: 'Unknown game ID' });
     }
-    const actor = await User.findOne({ id: req.user.id }).lean();
-    const isAdmin = !!actor && actor.role === 'admin';
     const updates = pick(req.body, GAME_PATCH_FIELDS);
-    if (!isAdmin) {
-      // Claim-only: the only non-admin write is claiming an active coin.
-      const allowedKeys = ['active', 'claimedBy', 'claimedByName', 'claimedByAvatar', 'claimTime'];
-      const disallowed = Object.keys(updates).filter(k => !allowedKeys.includes(k));
-      if (disallowed.length > 0 || updates.active !== false || updates.claimedBy === null) {
-        return res.status(403).json({ error: 'Only admins can spawn or schedule coins. Players can only claim an active coin.' });
-      }
-      if (updates.claimedBy !== undefined && updates.claimedBy !== null) {
-        updates.claimedBy = req.user.id;
-        updates.claimedByName = actor?.name || actor?.username || req.body.claimedByName || null;
-        updates.claimedByAvatar = actor?.avatar || req.body.claimedByAvatar || null;
-      }
-      if (updates.claimedBy === null) {
-        updates.claimedByName = null;
-        updates.claimedByAvatar = null;
-      }
-      // A claim only counts on an actually-active coin.
-      const claimed = await Game.findOneAndUpdate(
-        { id: gameId, active: true },
-        { $set: updates },
-        { new: true }
-      ).lean();
-      if (!claimed) return res.status(409).json({ error: 'No active coin to claim.' });
-      return res.json(claimed);
-    }
-    if (updates.claimedBy !== undefined && updates.claimedBy !== null) {
-      const claimer = await User.findOne({ id: req.user.id }).lean();
-      updates.claimedBy = req.user.id;
-      updates.claimedByName = claimer?.name || claimer?.username || req.body.claimedByName || null;
-      updates.claimedByAvatar = claimer?.avatar || req.body.claimedByAvatar || null;
-    }
-    if (updates.claimedBy === null) {
+    if (req.body.claimedBy === null) {
+      updates.claimedBy = null;
       updates.claimedByName = null;
       updates.claimedByAvatar = null;
+    }
+    if (updates.active !== undefined) updates.active = updates.active === true;
+    if (updates.spawnTime !== undefined) {
+      const st = Number(updates.spawnTime);
+      if (!Number.isFinite(st)) return res.status(400).json({ error: 'Invalid spawnTime.' });
+      updates.spawnTime = st;
     }
     const updated = await Game.findOneAndUpdate(
       { id: gameId },
