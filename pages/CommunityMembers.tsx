@@ -17,10 +17,20 @@ import { connectSocket, getSocket } from '../services/socketService';
 // run over the online-users list only — offline members never appear in
 // any filter result, in the All grid, or in search results. Lists are
 // ordered most-recently-active first (bots first).
-// What changed is the presentation: a navy header with live stats, a
-// sticky search + filter bar, stat tiles, grouped section headers with
-// counts, a wider 3-column card grid, clear online/offline states, and
-// proper empty states with a reset action.
+// What changed is the presentation: a NEW clean white header (2026-12-01,
+// replacing the old full-bleed navy gradient banner — the user asked for
+// a fresh header concept while the member cards stay EXACTLY the same),
+// a sticky search + filter bar, grouped section headers with counts, a
+// wider 3-column card grid, clear online/offline states, and proper
+// empty states with a reset action.
+// PLAN 1 VERIFIED 2026-12-01: every list and list-count on this page is
+// online-only (filteredUsers, filterCounts, Online Now, footer). The ONE
+// leak found was the header "Premium" tile, which counted ALL premium
+// members (offline included) — it now counts online premium only. The
+// "Total members" tile is the site-wide total, labelled as such, and is
+// NOT a list count. PR #10 was otherwise correct; the user most likely
+// saw the pre-PR#10 build (PR #10 merged 20:15:53 UTC, complaint at
+// ~20:19 UTC, before Vercel had redeployed + browser cache).
 
 const FILTERS = [
   { id: 'all', label: 'All', icon: '👥' },
@@ -282,7 +292,10 @@ const CommunityMembers: React.FC = () => {
   const onlineUsers = users.filter(online);
   const onlineByCategory = groupOnlineByCategory(onlineUsers);
   const staffOnlineCount = onlineByCategory.staff.length;
-  const premiumCount = users.filter(u => u.isPremium).length;
+  // ONLINE-ONLY: the header Premium tile must count premium members who
+  // are online right now — counting all premium members (offline
+  // included) was the one remaining all-members number on this page.
+  const premiumOnlineCount = onlineUsers.filter(u => u.isPremium).length;
 
   // ── Online-only filters (2026-12-01) ─────────────────────────────────────
   // Every filter and the search run over ONLINE users only — offline users
@@ -341,47 +354,55 @@ const CommunityMembers: React.FC = () => {
       `}</style>
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <header className="bg-gradient-to-br from-[#1e3a8a] via-[#1d4ed8] to-[#2563eb] text-white px-4 sm:px-6 pt-5 pb-24 sm:pb-28 rounded-b-[2rem] shadow-lg shadow-blue-900/25 relative overflow-hidden">
-        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/10 blur-2xl" />
-        <div className="absolute -bottom-24 -left-10 w-64 h-64 rounded-full bg-blue-400/20 blur-3xl" />
-        <div className="max-w-6xl mx-auto relative">
+      {/* NEW header (2026-12-01) — a clean white header card, NOT the old
+          full-bleed navy gradient banner with glass stat tiles. The user
+          asked for a fresh header concept; the member cards below are
+          EXACTLY unchanged. The header states the page rule in plain
+          words: only online members are shown here. */}
+      <header className="bg-white border-b border-[#dbeafe]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-5">
           <div className="flex items-start gap-3">
             <button onClick={() => navigate('/home')} aria-label="Back to home"
-              className="mt-0.5 p-2.5 bg-white/15 hover:bg-white/25 rounded-full active:scale-90 transition-all shrink-0 backdrop-blur-sm">
+              className="mt-0.5 p-2.5 bg-[#f0f7ff] hover:bg-[#dbeafe] text-[#1e3a8a] rounded-full active:scale-90 transition-all shrink-0">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             </button>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-blue-200">FriendsBD Community</p>
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-1">Community Members</h1>
-              <p className="text-sm text-blue-100/90 font-medium mt-1.5">
-                Find friends, see who's online right now, and start a chat.
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · Live directory</p>
+              <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-1 text-[#1e3a8a]">Community Members</h1>
+              <p className="text-sm text-slate-500 font-medium mt-1.5">
+                Only members online right now are shown here — offline members are hidden.
               </p>
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest bg-emerald-400/20 border border-emerald-300/30 text-emerald-200 px-3 py-1.5 rounded-full shrink-0">
-              <span className="w-2 h-2 bg-emerald-300 rounded-full" style={{ animation: 'pulse-dot 1.6s infinite' }} />
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-full shrink-0">
+              <span className="w-2 h-2 bg-emerald-500 rounded-full" style={{ animation: 'pulse-dot 1.6s infinite' }} />
               Live
             </span>
           </div>
 
-          {/* Live stats */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mt-6">
-            <div className="bg-white/10 border border-white/15 backdrop-blur-sm rounded-2xl px-3 sm:px-4 py-3">
-              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-emerald-200">🟢 Online now</p>
-              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5">{onlineUsers.length}</p>
+          {/* Live stats — Online now and Premium online count ONLINE members
+              only. Total members is the site-wide total, labelled as such,
+              and is not a list count. */}
+          <div className="grid grid-cols-3 gap-3 mt-5 pt-5 border-t border-[#f0f7ff]">
+            <div>
+              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-emerald-600">🟢 Online now</p>
+              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{onlineUsers.length}</p>
+              <p className="text-[11px] font-semibold text-slate-400">right now</p>
             </div>
-            <div className="bg-white/10 border border-white/15 backdrop-blur-sm rounded-2xl px-3 sm:px-4 py-3">
-              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-blue-200">👥 Total members</p>
-              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5">{users.length}</p>
+            <div className="border-l border-[#f0f7ff] pl-3 sm:pl-4">
+              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-[#2563eb]">👥 Total members</p>
+              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{users.length}</p>
+              <p className="text-[11px] font-semibold text-slate-400">site-wide total</p>
             </div>
-            <div className="bg-white/10 border border-white/15 backdrop-blur-sm rounded-2xl px-3 sm:px-4 py-3">
-              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-amber-200">👑 Premium</p>
-              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5">{premiumCount}</p>
+            <div className="border-l border-[#f0f7ff] pl-3 sm:pl-4">
+              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-amber-600">👑 Premium online</p>
+              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{premiumOnlineCount}</p>
+              <p className="text-[11px] font-semibold text-slate-400">online now</p>
             </div>
           </div>
         </div>
       </header>
 
-      <div className="px-4 sm:px-6 -mt-16 sm:-mt-20 max-w-6xl mx-auto relative z-20 flex flex-col gap-5">
+      <div className="px-4 sm:px-6 max-w-6xl mx-auto relative z-20 flex flex-col gap-5 mt-5">
 
         {/* ── Sticky search + filters ──────────────────────────────────── */}
         <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border border-[#dbeafe] rounded-2xl shadow-lg shadow-blue-900/10 p-2.5 flex flex-col gap-2.5">
