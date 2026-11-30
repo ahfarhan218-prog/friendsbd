@@ -118,15 +118,13 @@ const UniversalRewardForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const activeUid = currentUser?.id || 'anonymous';
-      const activeUsername = currentUser?.username || currentUser?.name || 'staff';
-
+      // POST /reward-approvals requires auth — the requester is derived
+      // from the token server-side (Phase 1; auth headers added by the
+      // economy workstream, requester fields dropped here).
       const res = await fetch(`${API_BASE}/reward-approvals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
-          requesterId: activeUid,
-          requesterName: activeUsername,
           targetUserId: targetUserId.trim(),
           targetUserName: targetUsername.trim(),
           transaction_type: transactionType,
