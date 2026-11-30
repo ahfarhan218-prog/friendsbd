@@ -7,6 +7,7 @@ import { mongoService, API_BASE } from '../services/mongoService';
 const Apps: React.FC = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('all');
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [onlineUsers, setOnlineUsers] = useState<number>(0);
@@ -110,134 +111,38 @@ const Apps: React.FC = () => {
     }
   };
 
-  // Filter apps based on search query
-  const filteredSections = APP_DRAWER_DATA.map((section) => {
-    const matchingApps = section.apps.filter(
-      (app) =>
-        app.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        section.name.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-    return { ...section, apps: matchingApps };
-  }).filter((section) => section.apps.length > 0);
+  // Totals for the header stats (computed from the app list itself).
+  const totalApps = APP_DRAWER_DATA.reduce((n, s) => n + s.apps.length, 0);
+
+  // Category filter + real-time search. Both apply together: a section is
+  // shown only when it is the active category (or All) and has at least one
+  // app matching the search query (app name or section name).
+  const filteredSections = APP_DRAWER_DATA
+    .filter((section) => activeCategory === 'all' || section.id === activeCategory)
+    .map((section) => {
+      const matchingApps = section.apps.filter(
+        (app) =>
+          app.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          section.name.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+      return { ...section, apps: matchingApps };
+    })
+    .filter((section) => section.apps.length > 0);
+
+  const visibleApps = filteredSections.reduce((n, s) => n + s.apps.length, 0);
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setActiveCategory('all');
+  };
 
   return (
-    <div className="min-h-screen bg-transparent font-inter pb-32 overflow-x-hidden">
-      {/* Header Accent */}
-      <div className="w-full flex justify-center pt-5 pb-3">
-        <div className="w-16 h-1 bg-blue-100 rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.2)]"></div>
-      </div>
-
-      {/* Header & Description */}
-      <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 pt-4 space-y-5">
-        <div className="text-center space-y-2">
-          <h2 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400 uppercase tracking-tight drop-shadow-[0_0_15px_rgba(37, 99, 235,0.4)]">App Center</h2>
-          <p className="text-sm text-slate-900/50 font-medium max-w-md mx-auto leading-relaxed">
-            Browse and launch all community modules, interactive games, and social tools.
-          </p>
-        </div>
-
-        {/* Real-time Search Input */}
-        <div className="relative max-w-md mx-auto group">
-          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-900/40 group-focus-within:text-blue-600 transition-colors">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          </div>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search apps or categories..."
-            className="w-full bg-[#1e3a8a]/60 backdrop-blur-xl border border-[#cfe0f5] focus:border-blue-500/50 focus:shadow-[0_0_20px_rgba(37, 99, 235,0.2)] rounded-2xl py-3.5 px-5 pl-12 text-sm text-slate-900 font-medium transition-all outline-none placeholder:text-slate-900/60"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-900/40 hover:text-slate-900 text-xs sm:text-sm font-black uppercase tracking-widest transition-colors"
-            >
-              ✕ Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Categories / Grid Lists */}
-      <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 mt-10 space-y-8">
-        {filteredSections.length === 0 ? (
-          <div className="bg-white/60 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 sm:p-12 text-center space-y-3 shadow-xl max-w-md mx-auto">
-            <span className="text-5xl block drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">🔍</span>
-            <h4 className="font-black text-sm text-slate-900">No Apps Match Your Search</h4>
-            <p className="text-xs sm:text-sm text-slate-900/40 font-medium leading-relaxed max-w-xs mx-auto">
-              We couldn't find any tools matching "{searchQuery}". Try double-checking your spelling.
-            </p>
-          </div>
-        ) : (
-          filteredSections.map((section) => (
-            <div
-              key={section.id}
-              className="bg-white/40 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 shadow-2xl hover:border-blue-500/30 transition-all duration-500 animate-fade-in relative overflow-hidden group"
-            >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-3xl group-hover:bg-blue-500/10 transition-colors pointer-events-none" />
-              
-              {/* Category Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-[#cfe0f5] relative z-10">
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-2xl shadow-inner shadow-white/5">
-                    {section.icon || '✨'}
-                  </div>
-                  <div>
-                    <h3 className="font-black text-base text-slate-900 tracking-tight">{section.name}</h3>
-                    <p className="text-xs sm:text-sm text-slate-900/40 font-bold uppercase tracking-widest mt-1">{section.desc}</p>
-                  </div>
-                </div>
-                <span className="text-xs sm:text-sm font-black text-blue-700 bg-blue-500/20 border border-blue-500/30 px-3 py-1 rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">
-                  {section.apps.length} {section.apps.length === 1 ? 'App' : 'Apps'}
-                </span>
-              </div>
-
-              {/* Apps Grid Layout */}
-              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-x-2 gap-y-6 sm:gap-x-4 sm:gap-y-8 pt-8 relative z-10">
-                {section.apps.map((app) => (
-                  <button
-                    key={app.id}
-                    onClick={() => handleAppClick(app.id, app.name)}
-                    className="flex flex-col items-center group/app active:scale-95 transition-transform duration-300 select-none cursor-pointer outline-none"
-                  >
-                    <div className="relative">
-                      {/* Squirclish Icon Container */}
-                      <div className={`${app.color} w-16 h-16 rounded-[1.25rem] flex items-center justify-center text-3xl shadow-lg border backdrop-blur-md transition-all duration-300 group-hover/app:scale-110 group-hover/app:shadow-blue-500/20 group-hover/app:border-blue-500/50`}>
-                        <span className="drop-shadow-md select-none group-hover/app:animate-bounce">{app.icon}</span>
-                      </div>
-
-                      {/* Pill Badge (real data overrides mock) */}
-                      {(() => {
-                        const badgeMap: Record<string, string> = {
-                          'inbox': `${unreadMsgs}`,
-                          'notifications': `${unreadNotifs}`,
-                          'conference': `${onlineUsers}`,
-                          'friends': (() => { try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); const fol = (s.following || []).length; return `${Math.min(fol, onlineUsers)}/${fol}`; } catch { return app.badge; } })(),
-                        };
-                        const realBadge = badgeMap[app.id];
-                        const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!app.badge;
-                        if (!showBadge) return null;
-                        return (
-                          <span className="absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.5)] z-10 whitespace-nowrap">
-                            {realBadge !== undefined ? realBadge : app.badge}
-                          </span>
-                        );
-                      })()}
-                    </div>
-
-                    <span className="text-xs sm:text-sm font-black text-slate-900/60 mt-3 text-center leading-tight truncate w-full px-1 group-hover/app:text-blue-700 transition-colors duration-300">
-                      {app.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
+    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
       <style>{`
+        @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        .ac-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; }
+        .ac-app-tile { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+        .ac-app-tile:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(37, 99, 235, 0.14); }
         .animate-fade-in {
           animation: fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
         }
@@ -246,9 +151,199 @@ const Apps: React.FC = () => {
           to { opacity: 1; transform: translateY(0); }
         }
       `}</style>
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-4">
+        {/* Header — clean white card (replaces the old gradient title) */}
+        <header className="ac-card p-5 sm:p-6">
+          <div className="flex items-start gap-4">
+            <button
+              onClick={() => navigate('/home')}
+              className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-full text-[#1e3a8a] active:scale-90 transition-transform shrink-0"
+              aria-label="Back to Home"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · All apps</p>
+              <div className="flex items-center gap-2 flex-wrap mt-1">
+                <h2 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight">Apps Center</h2>
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" style={{ animation: 'pulse-dot 2s infinite' }} /> Live
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-relaxed">
+                Browse and launch all community modules, interactive games, and social tools.
+              </p>
+            </div>
+          </div>
+
+          {/* Stats row */}
+          <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 -mb-1">
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{totalApps}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Apps</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{APP_DRAWER_DATA.length}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Categories</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-emerald-600 tabular-nums">{onlineUsers}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Online now</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{totalUsers}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Members</p>
+            </div>
+          </div>
+        </header>
+
+        {/* Sticky search + category filter bar */}
+        <div className="sticky top-0 z-30 ac-card p-3 space-y-3 shadow-sm">
+          <div className="relative group">
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-[#2563eb] transition-colors">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            </div>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search apps or categories..."
+              className="w-full bg-white border border-[#cfe0f5] focus:border-[#2563eb] rounded-xl py-3 px-5 pl-12 text-sm text-slate-900 font-medium transition-all outline-none placeholder:text-slate-400"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-900 text-xs font-black uppercase tracking-widest transition-colors"
+              >
+                ✕ Clear
+              </button>
+            )}
+          </div>
+
+          {/* Category filters */}
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+              onClick={() => setActiveCategory('all')}
+              className={`flex items-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 ${
+                activeCategory === 'all'
+                  ? 'bg-[#2563eb] text-white shadow-md shadow-blue-900/20'
+                  : 'text-slate-500 hover:text-[#1e3a8a] hover:bg-blue-50 border border-[#cfe0f5]'
+              }`}
+            >
+              <span>✨</span> All
+              <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${activeCategory === 'all' ? 'bg-white/20 text-white' : 'bg-blue-50 text-[#2563eb]'}`}>{totalApps}</span>
+            </button>
+            {APP_DRAWER_DATA.map((section) => {
+              const isActive = activeCategory === section.id;
+              return (
+                <button
+                  key={section.id}
+                  onClick={() => setActiveCategory(section.id)}
+                  className={`flex items-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 ${
+                    isActive
+                      ? 'bg-[#2563eb] text-white shadow-md shadow-blue-900/20'
+                      : 'text-slate-500 hover:text-[#1e3a8a] hover:bg-blue-50 border border-[#cfe0f5]'
+                  }`}
+                >
+                  <span>{section.icon || '✨'}</span> {section.name}
+                  <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-blue-50 text-[#2563eb]'}`}>{section.apps.length}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Categories / Grid Lists */}
+        {filteredSections.length === 0 ? (
+          <div className="ac-card p-8 sm:p-12 text-center space-y-3 max-w-md mx-auto animate-fade-in">
+            <span className="text-5xl block">🔍</span>
+            <h4 className="font-black text-sm text-[#1e3a8a]">No Apps Match Your Search</h4>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed max-w-xs mx-auto">
+              We couldn&apos;t find any tools matching &quot;{searchQuery}&quot;
+              {activeCategory !== 'all' ? ` in ${APP_DRAWER_DATA.find((s) => s.id === activeCategory)?.name || 'this category'}` : ''}.
+              Try double-checking your spelling.
+            </p>
+            <button
+              onClick={clearFilters}
+              className="mt-1 bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl transition-colors"
+            >
+              Clear search &amp; filters
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {filteredSections.map((section) => (
+              <section
+                key={section.id}
+                className="ac-card p-4 sm:p-5 animate-fade-in"
+              >
+                {/* Category Header */}
+                <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#cfe0f5]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-2xl shrink-0">
+                      {section.icon || '✨'}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-black text-base text-[#1e3a8a] tracking-tight truncate">{section.name}</h3>
+                      <p className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">{section.desc}</p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-black text-[#2563eb] bg-blue-50 border border-[#cfe0f5] px-3 py-1 rounded-full whitespace-nowrap shrink-0">
+                    {section.apps.length} {section.apps.length === 1 ? 'App' : 'Apps'}
+                  </span>
+                </div>
+
+                {/* Apps Grid Layout */}
+                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-2 gap-y-5 sm:gap-x-3 pt-5">
+                  {section.apps.map((app) => (
+                    <button
+                      key={app.id}
+                      onClick={() => handleAppClick(app.id, app.name)}
+                      className="ac-app-tile flex flex-col items-center group/app active:scale-95 select-none cursor-pointer outline-none rounded-2xl py-2"
+                    >
+                      <div className="relative">
+                        <div className={`${app.color} w-14 h-14 sm:w-16 sm:h-16 rounded-[1.25rem] flex items-center justify-center text-3xl shadow-sm border transition-all duration-300 group-hover/app:scale-110 group-hover/app:shadow-md`}>
+                          <span className="drop-shadow-sm select-none">{app.icon}</span>
+                        </div>
+
+                        {/* Pill Badge (real data overrides mock) */}
+                        {(() => {
+                          const badgeMap: Record<string, string> = {
+                            'inbox': `${unreadMsgs}`,
+                            'notifications': `${unreadNotifs}`,
+                            'conference': `${onlineUsers}`,
+                            'friends': (() => { try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); const fol = (s.following || []).length; return `${Math.min(fol, onlineUsers)}/${fol}`; } catch { return app.badge; } })(),
+                          };
+                          const realBadge = badgeMap[app.id];
+                          const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!app.badge;
+                          if (!showBadge) return null;
+                          return (
+                            <span className="absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-md z-10 whitespace-nowrap">
+                              {realBadge !== undefined ? realBadge : app.badge}
+                            </span>
+                          );
+                        })()}
+                      </div>
+
+                      <span className="text-[11px] sm:text-xs font-bold text-slate-600 mt-2.5 text-center leading-tight w-full px-1 group-hover/app:text-[#2563eb] transition-colors duration-300">
+                        {app.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+
+            {/* Footer */}
+            <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-400 pb-2">
+              Showing {visibleApps} of {totalApps} apps · Updates live
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
 
 export default Apps;
-
