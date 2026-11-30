@@ -1,8 +1,10 @@
-// Reward approvals (Phase 1, 2026-12-01): rewritten onto the persistent
-// RewardApproval model (the old in-memory array lost every pending request
-// on restart) with auth on every route.
+// Reward approvals (Phase 1, 2026-12-01, merged with security/economy
+// workstream C-2/H-8): persistent RewardApproval model (the old in-memory
+// array lost every pending request on restart) with auth on every route.
 // - POST: any authenticated user files a request; the requester is the
-//   token holder (client-supplied requesterId is ignored).
+//   token holder (client-supplied requesterId is ignored). Amounts are
+//   validated as finite non-negative numbers capped at 1,000,000 and
+//   free-text fields are truncated (economy workstream).
 // - GET: admin only, ?status=Pending|Approved|Rejected (default Pending).
 // - PATCH: admin only. Approving ACTUALLY credits the target user:
 //   ADD credits +plusses/+reputation_points, MINUS deducts them, in one
@@ -18,22 +20,31 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
 
+function validAmount(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 1000000 ? n : null;
+}
+
+function trunc(v, max) {
+  return typeof v === 'string' ? v.slice(0, max) : '';
+}
+
 // POST /api/reward-approvals - Create approval request
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { targetUserId, targetUserName, transaction_type, plusses_amount, rp_amount, reason, quiz_id, quiz_title, quiz_link } = req.body;
-    if (!targetUserId) {
+    if (!targetUserId || typeof targetUserId !== 'string') {
       return res.status(400).json({ error: 'targetUserId is required.' });
+    }
+    const plusses = plusses_amount === undefined ? 0 : validAmount(plusses_amount);
+    const rp = rp_amount === undefined ? 0 : validAmount(rp_amount);
+    if (plusses === null || rp === null) {
+      return res.status(400).json({ error: 'Invalid amount.' });
     }
     const target = await User.findOne({ id: targetUserId }).lean();
     if (!target) return res.status(404).json({ error: 'Target user not found.' });
     if (transaction_type !== undefined && !['ADD', 'MINUS'].includes(transaction_type)) {
       return res.status(400).json({ error: "transaction_type must be 'ADD' or 'MINUS'." });
-    }
-    for (const [key, val] of [['plusses_amount', plusses_amount], ['rp_amount', rp_amount]]) {
-      if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val < 0)) {
-        return res.status(400).json({ error: `${key} must be a non-negative number.` });
-      }
     }
     const requester = await User.findOne({ id: req.user.id }).lean();
     const approval = await RewardApproval.create({
@@ -41,14 +52,14 @@ router.post('/', authenticateToken, async (req, res) => {
       requested_by_id: req.user.id,
       requested_by_username: requester?.name || requester?.username || '',
       target_user_id: targetUserId,
-      target_username: targetUserName || target?.name || target?.username || '',
+      target_username: trunc(targetUserName, 200) || target?.name || target?.username || '',
       transaction_type: transaction_type || 'ADD',
-      plusses_amount: plusses_amount || 0,
-      rp_amount: rp_amount || 0,
-      reason: reason || '',
-      quiz_id: quiz_id || '',
-      quiz_title: quiz_title || '',
-      quiz_link: quiz_link || '',
+      plusses_amount: plusses,
+      rp_amount: rp,
+      reason: trunc(reason, 2000),
+      quiz_id: trunc(quiz_id, 100),
+      quiz_title: trunc(quiz_title, 200),
+      quiz_link: trunc(quiz_link, 500),
       status: 'Pending',
       approved_by_id: null,
       approved_by_username: null,

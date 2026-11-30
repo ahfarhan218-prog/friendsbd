@@ -12,6 +12,13 @@ const { requireAdmin, logAdminAction } = require('../middleware/admin');
 
 const BAD_WORDS = ['spam', 'scam', 'fraud', 'abuse', 'hate'];
 
+// Security (C-2/H-8, kept from workstream economy): filing a report is
+// authenticated (reporter = token holder); READING reports and
+// resolving/dismissing them is admin-only (DB role check) — report
+// contents (reporter identities, abuse details) are no longer public.
+// The role check is the shared middleware/admin.js helper; resolutions
+// are also written to adminLogs (Phase 1).
+
 function autoModerate(text) {
   if (!text) return { flagged: false, reason: null };
   const lower = text.toLowerCase();
@@ -31,13 +38,18 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'targetId and reason are required.' });
     }
     const reporter = await User.findOne({ id: req.user.id }).lean();
+    if (!reporter) return res.status(404).json({ error: 'User not found' });
 
     const reportId = `rpt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const report = new Report({
       id: reportId,
       reporterId: req.user.id,
-      reporterName: reporter?.name || reporter?.username || '',
-      targetId, targetName, targetType: targetType || 'user', reason, details,
+      reporterName: reporter.name || reporter.username || '',
+      targetId: String(targetId).slice(0, 100),
+      targetName: typeof targetName === 'string' ? targetName.slice(0, 200) : '',
+      targetType: typeof targetType === 'string' ? targetType.slice(0, 50) : 'user',
+      reason: String(reason).slice(0, 500),
+      details: typeof details === 'string' ? details.slice(0, 5000) : '',
       status: 'pending', createdAt: Date.now()
     });
     await report.save();
@@ -49,7 +61,7 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/reports - List reports (optional status filter) — admin only.
+// GET /api/reports - List reports (admin only, optional status filter)
 router.get('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const filter = {};
@@ -61,8 +73,8 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// PATCH /api/reports/:id - Resolve or dismiss a report — admin only.
-// resolvedBy is the token holder, never a client-supplied value.
+// PATCH /api/reports/:id - Resolve or dismiss a report (admin only;
+// resolvedBy is always the token holder)
 router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
