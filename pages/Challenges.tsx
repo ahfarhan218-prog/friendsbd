@@ -63,7 +63,7 @@ const Challenges: React.FC = () => {
           </button>
           <h2 className="text-2xl font-black">Daily Challenges</h2>
         </div>
-        <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl">🔥</div>
+        <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center text-xl">🔥</div>
       </header>
 
       <div className="px-5 -mt-12 space-y-4 pb-24">
@@ -111,7 +111,7 @@ const Challenges: React.FC = () => {
               className={`w-full mt-5 py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${
                 task.claimed ? 'bg-emerald-50 text-emerald-500' : 
                 task.progress >= task.total ? 'bg-orange-600 text-white shadow-lg shadow-orange-100 active:scale-95' : 
-                'bg-slate-50 text-slate-300'
+                'bg-slate-50 text-slate-600'
               }`}
             >
               {task.claimed ? 'CLAIMED ✓' : task.progress >= task.total ? 'CLAIM REWARD' : 'IN PROGRESS...'}

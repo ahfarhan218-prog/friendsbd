@@ -183,13 +183,13 @@ const ExecutiveApprovalDashboard: React.FC = () => {
     return (
       <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-4 sm:p-6 text-center overflow-x-hidden">
         <span className="text-4xl">🛡️</span>
-        <h2 className="text-lg font-black text-rose-400 mt-2">Access Restrained</h2>
+        <h2 className="text-lg font-black text-rose-600 mt-2">Access Restrained</h2>
         <p className="text-sm text-slate-400 max-w-xs mt-1">
           Only admins or senior staff members are authorized to access this ledger approval panel.
         </p>
         <button
           onClick={() => navigate('/home')}
-          className="mt-6 px-5 py-3 bg-slate-800 hover:bg-slate-700 text-sm font-bold rounded-2xl transition-all"
+          className="mt-6 px-5 py-3 bg-slate-100 hover:bg-slate-200 text-sm font-bold rounded-2xl transition-all"
         >
           Return Home
         </button>
@@ -198,25 +198,25 @@ const ExecutiveApprovalDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-transparent text-[#e1e1e1] font-sans antialiased pb-24 relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-24 relative overflow-x-hidden">
       {/* Decorative Orbs */}
       <div className="absolute top-0 right-0 w-full max-w-[400px] h-[400px] bg-indigo-600/5 rounded-full blur-[110px] pointer-events-none" />
-      <div className="absolute bottom-20 left-10 w-[300px] h-[300px] bg-purple-600/5 rounded-full blur-[95px] pointer-events-none" />
+      <div className="absolute bottom-20 left-10 w-[300px] h-[300px] bg-blue-600/5 rounded-full blur-[95px] pointer-events-none" />
 
       {/* Header Panel */}
-      <header className="p-4 sm:p-6 border-b border-[#1f293d]/50 bg-slate-950/20 backdrop-blur-md">
+      <header className="p-4 sm:p-6 border-b border-[#cfe0f5]/50 bg-[#f0f7ff]/20 backdrop-blur-md">
         <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
             <button
               onClick={() => navigate(-1)}
-              className="p-3 text-slate-400 hover:text-white bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-2xl transition-all"
+              className="p-3 text-slate-400 hover:text-slate-900 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl transition-all"
             >
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
             </button>
             <div>
-              <h1 className="text-xl font-black text-white tracking-tight">Executive Approval Dashboard</h1>
+              <h1 className="text-xl font-black text-slate-900 tracking-tight">Executive Approval Dashboard</h1>
               <p className="text-sm text-slate-400 mt-1">Review pending point modifications and execute atomic approvals.</p>
             </div>
           </div>
@@ -231,9 +231,9 @@ const ExecutiveApprovalDashboard: React.FC = () => {
             <span className="text-sm text-slate-500 font-bold">Streaming Pending approvals...</span>
           </div>
         ) : requests.length === 0 ? (
-          <div className="py-20 bg-[#121824]/40 border border-[#1f293d]/50 rounded-[2.5rem] text-center space-y-2 max-w-md mx-auto">
+          <div className="py-20 bg-white/40 border border-[#cfe0f5]/50 rounded-[2.5rem] text-center space-y-2 max-w-md mx-auto">
             <span className="text-3xl block">📋</span>
-            <h3 className="text-sm font-black text-white">All Caught Up!</h3>
+            <h3 className="text-sm font-black text-slate-900">All Caught Up!</h3>
             <p className="text-sm text-slate-400">There are no pending point modification requests to action.</p>
           </div>
         ) : (
@@ -241,11 +241,11 @@ const ExecutiveApprovalDashboard: React.FC = () => {
             {requests.map(req => (
               <div
                 key={req.id}
-                className="bg-[#121824] border border-[#1f293d] p-5 rounded-[2rem] flex flex-col md:flex-row md:items-center justify-between gap-5 relative overflow-hidden transition-all duration-300 hover:border-slate-800"
+                className="bg-white border border-[#cfe0f5] p-5 rounded-[2rem] flex flex-col md:flex-row md:items-center justify-between gap-5 relative overflow-hidden transition-all duration-300 hover:border-[#cfe0f5]"
               >
                 {/* Loader overlay for single actioning document */}
                 {actioningId === req.id && (
-                  <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-[1.5px] z-10 flex items-center justify-center">
+                  <div className="absolute inset-0 bg-[#f0f7ff]/70 backdrop-blur-[1.5px] z-10 flex items-center justify-center">
                     <div className="w-6 h-6 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
                   </div>
                 )}
@@ -254,11 +254,11 @@ const ExecutiveApprovalDashboard: React.FC = () => {
                 <div className="space-y-3 text-left">
                   <div className="flex flex-wrap items-center gap-2.5">
                     {req.transaction_type === 'ADD' ? (
-                      <span className="px-2.5 py-0.5 text-sm font-black uppercase tracking-wider bg-green-500/10 text-green-400 border border-green-500/20 rounded-md">
+                      <span className="px-2.5 py-0.5 text-sm font-black uppercase tracking-wider bg-green-500/10 text-green-600 border border-green-500/20 rounded-md">
                         + ADD REQUEST
                       </span>
                     ) : (
-                      <span className="px-2.5 py-0.5 text-sm font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-md">
+                      <span className="px-2.5 py-0.5 text-sm font-black uppercase tracking-wider bg-rose-500/10 text-rose-600 border border-rose-500/20 rounded-md">
                         - DEDUCTION REQUEST
                       </span>
                     )}
@@ -266,8 +266,8 @@ const ExecutiveApprovalDashboard: React.FC = () => {
                   </div>
 
                   <div>
-                    <h4 className="text-sm font-black text-white">
-                      Target User: <span className="text-indigo-400">@{req.target_username}</span>
+                    <h4 className="text-sm font-black text-slate-900">
+                      Target User: <span className="text-blue-600">@{req.target_username}</span>
                     </h4>
                     <p className="text-sm text-slate-400 mt-1 max-w-xl">
                       Audit Reason: <span className="italic">"{req.reason}"</span>
@@ -277,16 +277,16 @@ const ExecutiveApprovalDashboard: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm font-bold text-slate-400">
                     <span>Initiated by: @{req.requested_by_username}</span>
                     <span className="text-slate-600">•</span>
-                    <span>🎯 Quiz: <a href={req.quiz_link} className="text-indigo-400 hover:underline">{req.quiz_title}</a></span>
+                    <span>🎯 Quiz: <a href={req.quiz_link} className="text-blue-600 hover:underline">{req.quiz_title}</a></span>
                   </div>
                 </div>
 
                 {/* Right block - adjustment values & action buttons */}
-                <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-4 min-w-[200px] border-t md:border-t-0 border-[#1f293d]/50 pt-4 md:pt-0">
+                <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-4 min-w-[200px] border-t md:border-t-0 border-[#cfe0f5]/50 pt-4 md:pt-0">
                   <div className="text-left md:text-right space-y-1">
                     <span className="text-sm font-extrabold text-slate-500 uppercase block tracking-wider">Requested Delta</span>
                     <h4 className={`text-sm font-black font-mono ${
-                      req.transaction_type === 'ADD' ? 'text-green-400' : 'text-rose-400'
+                      req.transaction_type === 'ADD' ? 'text-green-600' : 'text-rose-600'
                     }`}>
                       {req.transaction_type === 'ADD' ? '+' : '-'}{req.plusses_amount} Plusses / {req.transaction_type === 'ADD' ? '+' : '-'}{req.rp_amount} RP
                     </h4>

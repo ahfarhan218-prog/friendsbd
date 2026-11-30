@@ -41,19 +41,19 @@ const NotificationToast: React.FC = () => {
                 setActiveToast(null);
               }
             }}
-            className="pointer-events-auto cursor-pointer max-w-md w-full bg-white/90 backdrop-blur-xl border border-purple-100 rounded-[2rem] p-4 shadow-[0_20px_40px_rgba(127,0,255,0.15)] flex flex-wrap items-center gap-4 relative overflow-hidden group"
+            className="pointer-events-auto cursor-pointer max-w-md w-full bg-blue-300 backdrop-blur-xl border border-blue-100 rounded-[2rem] p-4 shadow-[0_20px_40px_rgba(127,0,255,0.15)] flex flex-wrap items-center gap-4 relative overflow-hidden group"
           >
             {/* Progress Bar Timer */}
             <motion.div 
               initial={{ width: '100%' }}
               animate={{ width: '0%' }}
               transition={{ duration: 5, ease: 'linear' }}
-              className="absolute bottom-0 left-0 h-1 bg-[#7F00FF]/30"
+              className="absolute bottom-0 left-0 h-1 bg-[#2563eb]/30"
             />
 
             <div className="relative shrink-0">
               {activeToast.type === 'SYSTEM' ? (
-                <div className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-xl">
+                <div className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-xl">
                   {activeToast.message.includes('🏆') ? '🏆' : activeToast.message.includes('💎') ? '💎' : activeToast.message.includes('🥇') ? '🥇' : '✨'}
                 </div>
               ) : (
@@ -63,7 +63,7 @@ const NotificationToast: React.FC = () => {
                   alt="" 
                 />
               )}
-              <span className="absolute -bottom-1 -right-1 bg-[#7F00FF] text-white text-xs sm:text-sm w-6 h-6 rounded-full flex items-center justify-center border-2 border-white shadow-lg">
+              <span className="absolute -bottom-1 -right-1 bg-[#2563eb] text-slate-900 text-xs sm:text-sm w-6 h-6 rounded-full flex items-center justify-center border-2 border-white shadow-lg">
                 {activeToast.type === 'REACTION' ? '🔥' : activeToast.type === 'SYSTEM' ? '🎯' : '🔔'}
               </span>
             </div>
@@ -72,7 +72,7 @@ const NotificationToast: React.FC = () => {
               <p className="text-[12px] text-slate-700 leading-tight">
                 <span className="font-black text-slate-900">{activeToast.senderName}</span> {activeToast.message.replace(/🏆|💎|🥇|✨/g, '')}
               </p>
-              {activeToast.shoutId && <p className="text-sm font-black text-[#7F00FF] uppercase tracking-[0.2em] mt-1">Tap to View</p>}
+              {activeToast.shoutId && <p className="text-sm font-black text-[#2563eb] uppercase tracking-[0.2em] mt-1">Tap to View</p>}
             </div>
 
             <button 

@@ -87,7 +87,7 @@ export const MatchGameControls: React.FC<{ matchData: MatchState, currentUser: U
 
   if (!isActivePlayer) {
     return (
-      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-800">
+      <div className="bg-blue-200 rounded-xl p-4 text-center border border-[#cfe0f5]">
         <p className="text-slate-400 text-sm">You are not actively playing in this over.</p>
       </div>
     );
@@ -99,20 +99,20 @@ export const MatchGameControls: React.FC<{ matchData: MatchState, currentUser: U
   if (hasSubmitted) {
     return (
       <div className="bg-green-900/20 border border-green-800/30 rounded-xl p-4 text-center">
-        <p className="text-green-400 font-bold mb-1">Move Submitted!</p>
+        <p className="text-green-600 font-bold mb-1">Move Submitted!</p>
         <p className="text-green-500/70 text-sm">Waiting for the opponent to submit...</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-slate-900 rounded-xl p-5 border border-slate-700 shadow-xl relative">
+    <div className="bg-white rounded-xl p-5 border border-[#cfe0f5] shadow-xl relative">
       <div className="flex justify-between items-center mb-4">
         <div>
-          <h3 className="text-white font-bold text-lg">Your Turn: {roleLabel}</h3>
+          <h3 className="text-slate-900 font-bold text-lg">Your Turn: {roleLabel}</h3>
           <p className="text-slate-400 text-sm">Enter your 6 deliveries (1, 2, 3, 4, 6)</p>
         </div>
-        <div className={`text-2xl font-black ${timeLeft < 30 ? 'text-red-500 animate-pulse' : 'text-indigo-400'}`}>
+        <div className={`text-2xl font-black ${timeLeft < 30 ? 'text-red-500 animate-pulse' : 'text-blue-600'}`}>
           {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
         </div>
       </div>
@@ -127,7 +127,7 @@ export const MatchGameControls: React.FC<{ matchData: MatchState, currentUser: U
             maxLength={1}
             value={digit}
             onChange={(e) => handleDigitChange(i, e.target.value)}
-            className="w-12 h-14 bg-slate-800 border-2 border-slate-600 rounded-lg text-center text-xl font-bold text-white focus:border-indigo-500 focus:outline-none transition-colors"
+            className="w-12 h-14 bg-slate-100 border-2 border-slate-300 rounded-lg text-center text-xl font-bold text-slate-900 focus:border-indigo-500 focus:outline-none transition-colors"
           />
         ))}
       </div>
@@ -135,7 +135,7 @@ export const MatchGameControls: React.FC<{ matchData: MatchState, currentUser: U
       <button
         onClick={handleSubmit}
         disabled={submitting || digits.join('').length !== 6}
-        className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 rounded-xl font-bold text-white uppercase tracking-wider transition-all"
+        className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-200 disabled:text-slate-500 rounded-xl font-bold text-white uppercase tracking-wider transition-all"
       >
         {submitting ? 'Submitting...' : 'Confirm Over'}
       </button>

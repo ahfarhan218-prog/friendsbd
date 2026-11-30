@@ -28,7 +28,7 @@ const TABS = [
 const toast = (msg: string) =>
   triggerToast({ id: 'adm-' + Date.now(), senderId: 'admin', senderName: 'Admin', senderAvatar: '', type: 'SYSTEM', message: msg, timestamp: Date.now(), isRead: false });
 
-const Toggle: React.FC<{ value: boolean; onChange: () => void; color?: string }> = ({ value, onChange, color = 'bg-purple-600' }) => (
+const Toggle: React.FC<{ value: boolean; onChange: () => void; color?: string }> = ({ value, onChange, color = 'bg-blue-600' }) => (
   <button onClick={onChange} className={`w-12 h-6 rounded-full p-1 flex transition-all duration-300 ${value ? `${color} justify-end` : 'bg-white/10 justify-start'}`}>
     <div className="w-4 h-4 bg-white rounded-full shadow" />
   </button>
@@ -67,7 +67,7 @@ const AdminPanel: React.FC = () => {
   const [editingCategory, setEditingCategory] = useState<ForumCategory | null>(null);
   const [showCatForm, setShowCatForm] = useState(false);
   const [catFormData, setCatFormData] = useState<Omit<ForumCategory, 'id' | 'subCategories'>>({
-    name: '', slug: '', description: '', icon: '💬', color: 'bg-purple-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin']
+    name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin']
   });
   const [announcement, setAnnouncement] = useState('');
   const [isLockdown, setIsLockdown] = useState(false);
@@ -262,7 +262,7 @@ const AdminPanel: React.FC = () => {
     await loadForumData();
     setShowCatForm(false);
     setEditingCategory(null);
-    setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-purple-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin'] });
+    setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ['user', 'premium', 'moderator', 'admin'] });
     toast('Forum category saved.');
   };
 
@@ -301,10 +301,10 @@ const AdminPanel: React.FC = () => {
   };
 
   const stats = useMemo(() => [
-    { icon: '👥', label: 'Total Users',  value: usersList.length,                             sub: '+12% this week',    color: 'bg-purple-500/20 text-purple-300' },
+    { icon: '👥', label: 'Total Users',  value: usersList.length,                             sub: '+12% this week',    color: 'bg-blue-500/20 text-blue-300' },
     { icon: '🟢', label: 'Online Now',   value: usersList.filter(u => u.isOnline && (!u.lastActiveTime || (Date.now() - u.lastActiveTime) <= 30 * 60 * 1000)).length,     sub: 'Live',              color: 'bg-emerald-500/20 text-emerald-300' },
     { icon: '📢', label: 'Total Shouts', value: shouts.length,                                sub: 'LIVE',              color: 'bg-amber-500/20 text-amber-300' },
-    { icon: '👑', label: 'Premium',      value: usersList.filter(u => u.isPremium).length,    sub: 'Members',           color: 'bg-pink-500/20 text-pink-300' },
+    { icon: '👑', label: 'Premium',      value: usersList.filter(u => u.isPremium).length,    sub: 'Members',           color: 'bg-blue-500/20 text-blue-300' },
     { icon: '🛡️', label: 'Staff',       value: usersList.filter(u => ['admin', 'head_moderator', 'senior_moderator', 'moderator', 'junior_moderator', 'support_staff', 'event_organizer', 'system_bot'].includes(u.user_role || u.role || '')).length, sub: 'Active',    color: 'bg-blue-500/20 text-blue-300' },
     { icon: '🚫', label: 'Banned',       value: bannedUsers.length,                           sub: 'Accounts',          color: 'bg-rose-500/20 text-rose-300' },
   ], [shouts.length, usersList, bannedUsers]);
@@ -314,7 +314,7 @@ const AdminPanel: React.FC = () => {
     u.username?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const inputCls = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50 transition-colors font-medium placeholder-white/20';
+  const inputCls = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500/50 transition-colors font-medium placeholder-white/20';
 
   return (
     <div className="min-h-screen bg-transparent flex font-inter text-white overflow-x-hidden">
@@ -329,10 +329,10 @@ const AdminPanel: React.FC = () => {
               className="fixed inset-y-0 left-0 w-full max-w-[18rem] sm:w-72 bg-[#12122A] z-[201] flex flex-col border-r border-white/5 shadow-2xl">
               <div className="p-4 sm:p-6 border-b border-white/5">
                 <div className="flex flex-wrap items-center gap-3 mb-1">
-                  <div className="w-9 h-9 bg-purple-600 rounded-xl flex items-center justify-center text-lg">🛡️</div>
+                  <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-lg">🛡️</div>
                   <div>
                     <h2 className="text-sm font-black text-white">Admin Console</h2>
-                    <p className="text-sm text-purple-400/60 font-bold">FriendsBD • v5.0</p>
+                    <p className="text-sm text-blue-400/60 font-bold">FriendsBD • v5.0</p>
                   </div>
                 </div>
                 <p className="text-sm text-white/40 font-mono mt-3">{clock.toLocaleTimeString([], { hour12: true })}</p>
@@ -341,7 +341,7 @@ const AdminPanel: React.FC = () => {
                 {TABS.map(tab => (
                   <button key={tab.id} onClick={() => { setActiveTab(tab.id); setSidebarOpen(false); }}
                     className={`w-full flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl text-sm font-black transition-all ${activeTab === tab.id
-                      ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/50'
+                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/50'
                       : 'text-white/40 hover:text-white hover:bg-white/5'}`}>
                     <span className="text-lg">{tab.icon}</span>
                     {tab.label}
@@ -370,7 +370,7 @@ const AdminPanel: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0">
 
         {/* Top Bar */}
-        <header className="sticky top-0 z-[100] bg-[#0F0F1A]/95 backdrop-blur-2xl border-b border-white/5 px-4 py-3 flex flex-wrap items-center gap-3">
+        <header className="sticky top-0 z-[100] bg-[#0a1628]/95 backdrop-blur-2xl border-b border-white/5 px-4 py-3 flex flex-wrap items-center gap-3">
           <button onClick={() => setSidebarOpen(true)} className="w-10 h-10 bg-white/5 hover:bg-white/10 rounded-xl flex items-center justify-center border border-white/5 active:scale-90 transition-all">
             <svg className="w-5 h-5 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 6h16M4 12h16m-7 6h7" />
@@ -439,9 +439,9 @@ const AdminPanel: React.FC = () => {
                           </button>
                           <div className="flex flex-wrap gap-1">
                             <input type="number" step="any" placeholder="Mins" value={coin.inputVal} onChange={e => coin.setInputVal(e.target.value)}
-                              className="w-[45%] bg-[#0f0f1a]/80 border border-white/10 rounded-lg text-xs sm:text-sm text-center font-bold outline-none text-white focus:border-purple-500/50" />
+                              className="w-[45%] bg-[#0a1628]/80 border border-white/10 rounded-lg text-xs sm:text-sm text-center font-bold outline-none text-white focus:border-blue-500/50" />
                             <button onClick={() => handleSetSpawnTimer(coin.type, coin.inputVal)}
-                              className="flex-1 text-sm font-black uppercase tracking-widest bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 py-2 rounded-xl transition-all active:scale-90 border border-purple-500/20">
+                              className="flex-1 text-sm font-black uppercase tracking-widest bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 py-2 rounded-xl transition-all active:scale-90 border border-blue-500/20">
                               Set Timer
                             </button>
                           </div>
@@ -460,8 +460,8 @@ const AdminPanel: React.FC = () => {
                   <div className="h-32 flex flex-wrap items-end gap-1.5 border-b border-white/5 px-2 pb-0">
                     {[20,35,28,60,45,72,55,80,68,92,84,100].map((v, i) => (
                       <div key={i} className="group relative flex-1">
-                        <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-purple-600 text-white text-sm font-bold px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">{v}%</div>
-                        <div className="w-full bg-gradient-to-t from-purple-600/60 to-purple-400/60 rounded-t-lg transition-all hover:from-purple-500 hover:to-purple-300 cursor-pointer" style={{ height: `${v}%` }} />
+                        <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-sm font-bold px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">{v}%</div>
+                        <div className="w-full bg-gradient-to-t from-blue-600/60 to-blue-400/60 rounded-t-lg transition-all hover:from-blue-500 hover:to-blue-300 cursor-pointer" style={{ height: `${v}%` }} />
                       </div>
                     ))}
                   </div>
@@ -494,7 +494,7 @@ const AdminPanel: React.FC = () => {
 
                 {/* Search + stats row */}
                 <div className="flex flex-wrap gap-3">
-                  <div className="flex flex-wrap-1 bg-[#1C1C2E] border border-white/5 rounded-2xl px-4 flex flex-wrap items-center gap-2 focus-within:border-purple-500/40 transition-colors">
+                  <div className="flex flex-wrap-1 bg-[#1C1C2E] border border-white/5 rounded-2xl px-4 flex flex-wrap items-center gap-2 focus-within:border-blue-500/40 transition-colors">
                     <span className="text-white/60 text-sm">🔍</span>
                     <input placeholder="Search users..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
                       className="flex-1 bg-transparent border-none text-sm text-white placeholder-white/20 py-3 outline-none font-medium" />
@@ -507,7 +507,7 @@ const AdminPanel: React.FC = () => {
                 {/* User list */}
                 <div className="space-y-2">
                   {filteredUsers.map(u => (
-                    <div key={u.id} className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-3 flex flex-wrap items-center gap-3 hover:border-purple-500/20 transition-colors">
+                    <div key={u.id} className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-3 flex flex-wrap items-center gap-3 hover:border-blue-500/20 transition-colors">
                       {/* Avatar */}
                       <div className="relative shrink-0">
                         <img src={u.avatar} className="w-11 h-11 rounded-xl object-cover border-2 border-white/5" alt="" />
@@ -521,7 +521,7 @@ const AdminPanel: React.FC = () => {
                           {u.isVerified && <span className="text-sm bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded-full font-black">✔ Verified</span>}
                           {u.isPremium && <span className="text-sm bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded-full font-black">👑</span>}
                           {bannedUsers.includes(u.id) && <span className="text-sm bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded-full font-black">🚫 BANNED</span>}
-                          {(u as any).isShadowBanned && <span className="text-sm bg-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded-full font-black">👻</span>}
+                          {(u as any).isShadowBanned && <span className="text-sm bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded-full font-black">👻</span>}
                         </div>
                         <p className="text-sm text-white/60 font-bold mt-0.5">#{(u as any).userId} · @{u.username} · {u.points || 0} pts · Lv.{u.level || 1} · RP: {(u as any).reputation_points || 0} · 🥇: {(u as any).goldenCoins || 0}</p>
                       </div>
@@ -539,7 +539,7 @@ const AdminPanel: React.FC = () => {
                           { title: 'Edit Stats', icon: '✏️', action: () => setEditingUser(u), active: false, activeColor: '' },
                           { title: 'Verify', icon: '✔️', action: () => handleToggleVerified(u.id), active: !!u.isVerified, activeColor: 'bg-blue-500/30 border-blue-500/40' },
                           { title: 'Premium', icon: '👑', action: () => handleTogglePremium(u.id), active: !!u.isPremium, activeColor: 'bg-amber-500/30 border-amber-500/40' },
-                          { title: 'Shadow Ban', icon: '👻', action: () => handleShadowBan(u.id), active: !!(u as any).isShadowBanned, activeColor: 'bg-purple-500/30 border-purple-500/40' },
+                          { title: 'Shadow Ban', icon: '👻', action: () => handleShadowBan(u.id), active: !!(u as any).isShadowBanned, activeColor: 'bg-blue-500/30 border-blue-500/40' },
                           { title: bannedUsers.includes(u.id) ? 'Unban' : 'Ban', icon: '🚫', action: () => handleBanUser(u.id), active: bannedUsers.includes(u.id), activeColor: 'bg-rose-500/30 border-rose-500/40' },
                           { title: 'Delete', icon: '🗑️', action: () => handleDeleteUser(u.id), active: false, activeColor: '' },
                         ].map(btn => (
@@ -603,8 +603,8 @@ const AdminPanel: React.FC = () => {
               <motion.div key="forum" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <div className="flex items-center justify-between">
                   <p className="text-xs sm:text-sm text-white/60 font-bold uppercase tracking-widest">{categories.length} categories</p>
-                  <button onClick={() => { setShowCatForm(true); setEditingCategory(null); setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-purple-600', isHidden: false, allowedRoles: ROLES }); }}
-                    className="flex flex-wrap items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-black uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-90 transition-all">
+                  <button onClick={() => { setShowCatForm(true); setEditingCategory(null); setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ROLES }); }}
+                    className="flex flex-wrap items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-black uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-90 transition-all">
                     + New Category
                   </button>
                 </div>
@@ -613,7 +613,7 @@ const AdminPanel: React.FC = () => {
                 <AnimatePresence>
                   {showCatForm && (
                     <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                      className="bg-[#1C1C2E] border border-purple-500/30 rounded-2xl p-5 space-y-4">
+                      className="bg-[#1C1C2E] border border-blue-500/30 rounded-2xl p-5 space-y-4">
                       <h4 className="text-sm font-black text-white">{editingCategory ? 'Edit Category' : 'New Category'}</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
                         <input value={catFormData.name} onChange={e => setCatFormData({ ...catFormData, name: e.target.value })} className={inputCls} placeholder="Category Name" />
@@ -621,7 +621,7 @@ const AdminPanel: React.FC = () => {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
                         <input value={catFormData.icon} onChange={e => setCatFormData({ ...catFormData, icon: e.target.value })} className={inputCls} placeholder="Icon emoji" />
-                        <input value={catFormData.color} onChange={e => setCatFormData({ ...catFormData, color: e.target.value })} className={inputCls} placeholder="bg-purple-600" />
+                        <input value={catFormData.color} onChange={e => setCatFormData({ ...catFormData, color: e.target.value })} className={inputCls} placeholder="bg-blue-600" />
                       </div>
                       <textarea value={catFormData.description} onChange={e => setCatFormData({ ...catFormData, description: e.target.value })} className={inputCls + ' resize-none h-20'} placeholder="Description" />
                       <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl">
@@ -633,14 +633,14 @@ const AdminPanel: React.FC = () => {
                         <div className="flex flex-wrap gap-2">
                           {ROLES.map(r => (
                             <button key={r} onClick={() => setCatFormData(prev => ({ ...prev, allowedRoles: prev.allowedRoles?.includes(r) ? prev.allowedRoles.filter(x => x !== r) : [...(prev.allowedRoles || []), r] }))}
-                              className={`px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${catFormData.allowedRoles?.includes(r) ? 'bg-purple-600 text-white' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
+                              className={`px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${catFormData.allowedRoles?.includes(r) ? 'bg-blue-600 text-white' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
                               {r}
                             </button>
                           ))}
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <button onClick={handleSaveCategory} className="flex-1 bg-purple-600 hover:bg-purple-500 text-white py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest active:scale-95 transition-all">Save</button>
+                        <button onClick={handleSaveCategory} className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest active:scale-95 transition-all">Save</button>
                         <button onClick={() => setShowCatForm(false)} className="px-3 sm:px-6 bg-white/5 text-white/40 py-3 rounded-xl text-xs sm:text-sm font-black uppercase hover:bg-white/10 transition-all">Cancel</button>
                       </div>
                     </motion.div>
@@ -692,7 +692,7 @@ const AdminPanel: React.FC = () => {
                     </div>
                     <div className="flex items-end">
                       <button onClick={handleSendBroadcast} disabled={!broadcastTitle.trim() || !broadcastMsg.trim()}
-                        className="w-full flex flex-wrap items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-30 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3 rounded-xl shadow-lg shadow-purple-900/30 active:scale-95 transition-all">
+                        className="w-full flex flex-wrap items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-30 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3 rounded-xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all">
                         📡 Send Broadcast
                       </button>
                     </div>
@@ -703,7 +703,7 @@ const AdminPanel: React.FC = () => {
                 <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-5 space-y-3">
                   <h3 className="text-sm font-black text-white">📢 Site Announcement Ticker</h3>
                   <textarea value={announcement} onChange={e => setAnnouncement(e.target.value)} className={inputCls + ' resize-none h-20'} placeholder="Announcement text for marquee ticker..." />
-                  <button onClick={handleUpdateConfig} className="w-full bg-purple-600 hover:bg-purple-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3 rounded-xl active:scale-95 transition-all">
+                  <button onClick={handleUpdateConfig} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3 rounded-xl active:scale-95 transition-all">
                     Update Announcement
                   </button>
                 </div>
@@ -743,9 +743,9 @@ const AdminPanel: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
                         <span className="text-sm font-bold text-white/50 shrink-0">Set Next Drop:</span>
                         <input type="number" step="any" placeholder="Enter minutes (e.g. 0.5)" value={g.inputVal} onChange={e => g.setInputVal(e.target.value)}
-                          className="flex-1 bg-white/5 border border-white/10 rounded-lg text-sm py-1.5 px-3 outline-none text-white focus:border-purple-500/50" />
+                          className="flex-1 bg-white/5 border border-white/10 rounded-lg text-sm py-1.5 px-3 outline-none text-white focus:border-blue-500/50" />
                         <button onClick={() => handleSetSpawnTimer(g.type, g.inputVal)}
-                          className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-black uppercase tracking-widest rounded-lg transition-all active:scale-95">
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-black uppercase tracking-widest rounded-lg transition-all active:scale-95">
                           Apply
                         </button>
                       </div>
@@ -792,7 +792,7 @@ const AdminPanel: React.FC = () => {
                     </div>
                   ))}
                   <button onClick={handleUpdateConfig}
-                    className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3.5 rounded-xl shadow-lg shadow-purple-900/30 active:scale-95 transition-all">
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest py-3.5 rounded-xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all">
                     💾 Save & Broadcast Changes
                   </button>
                 </div>
@@ -849,7 +849,7 @@ const AdminPanel: React.FC = () => {
             {activeTab === 'logs' && (
               <motion.div key="logs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 {/* Live system logs */}
-                <div className="bg-[#0a0a1a] border border-white/5 rounded-2xl overflow-hidden">
+                <div className="bg-[#0a1628] border border-white/5 rounded-2xl overflow-hidden">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="relative flex h-2.5 w-2.5">
@@ -866,7 +866,7 @@ const AdminPanel: React.FC = () => {
                     {logs.map(log => (
                       <div key={log.id} className="text-xs sm:text-sm flex flex-wrap items-start gap-2">
                         <span className="text-white/40 shrink-0">[{log.time}]</span>
-                        <span className={`font-black shrink-0 ${log.type === 'WARN' ? 'text-amber-400' : log.type === 'DANGER' ? 'text-rose-400' : log.type === 'SUCCESS' ? 'text-emerald-400' : 'text-purple-400'}`}>{log.type}:</span>
+                        <span className={`font-black shrink-0 ${log.type === 'WARN' ? 'text-amber-400' : log.type === 'DANGER' ? 'text-rose-400' : log.type === 'SUCCESS' ? 'text-emerald-400' : 'text-blue-400'}`}>{log.type}:</span>
                         <span className="text-white/50">{log.msg}</span>
                       </div>
                     ))}
@@ -928,12 +928,12 @@ const AdminPanel: React.FC = () => {
               onClick={() => setEditingUser(null)} className="fixed inset-0 bg-black/80 z-[300] backdrop-blur-sm" />
             <div className="fixed inset-0 flex items-center justify-center z-[301] pointer-events-none p-4">
               <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                className="bg-[#1C1C2E] border border-purple-500/20 rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-full max-w-4xl mx-auto px-4 sm:px-6 max-h-[95vh] flex flex-col pointer-events-auto">
+                className="bg-[#1C1C2E] border border-blue-500/20 rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-full max-w-4xl mx-auto px-4 sm:px-6 max-h-[95vh] flex flex-col pointer-events-auto">
               <div className="flex flex-wrap items-center gap-3 mb-5 pb-4 border-b border-white/5">
-                <img src={editingUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-purple-500/30" alt="" />
+                <img src={editingUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-blue-500/30" alt="" />
                 <div>
                   <h3 className="text-sm font-black text-white">{editingUser.name}</h3>
-                  <p className="text-xs sm:text-sm text-purple-400/60 font-bold">@{editingUser.username}</p>
+                  <p className="text-xs sm:text-sm text-blue-400/60 font-bold">@{editingUser.username}</p>
                 </div>
               </div>
               <div className="flex-1 overflow-y-auto pr-2 space-y-4">
@@ -980,7 +980,7 @@ const AdminPanel: React.FC = () => {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-white/5 shrink-0">
-                <button onClick={handleSaveUserStats} className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest active:scale-95 transition-all">Save Changes</button>
+                <button onClick={handleSaveUserStats} className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest active:scale-95 transition-all">Save Changes</button>
                 <button onClick={() => setEditingUser(null)} className="px-3 sm:px-6 bg-white/5 text-white/40 py-3 rounded-xl text-xs sm:text-sm font-black uppercase hover:bg-white/10 transition-all">Cancel</button>
               </div>
               </motion.div>

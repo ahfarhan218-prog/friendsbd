@@ -293,40 +293,40 @@ const ShoutHistory: React.FC = () => {
 
   if (!activeUser) return (
     <div className="min-h-screen bg-transparent flex items-center justify-center overflow-x-hidden">
-      <div className="w-10 h-10 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" />
+      <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col pb-24 font-inter text-white overflow-x-hidden">
+    <div className="min-h-screen bg-transparent flex flex-col pb-24 font-inter text-slate-900 overflow-x-hidden">
       {/* Premium Hero Header */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#110a2a] via-[#1d0d4a] to-[#0d1a6b] pt-8 sm:pt-10 pb-16 sm:pb-20 px-4 sm:px-5 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-2xl shrink-0">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#7c3aed33,_transparent_70%)]" />
-        <div className="absolute top-8 right-4 w-32 h-32 bg-purple-600/10 rounded-full blur-3xl" />
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] pt-8 sm:pt-10 pb-16 sm:pb-20 px-4 sm:px-5 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-2xl shrink-0">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
+        <div className="absolute top-8 right-4 w-32 h-32 bg-blue-600/10 rounded-full blur-3xl" />
         <div className="absolute bottom-4 left-8 w-24 h-24 bg-indigo-600/10 rounded-full blur-2xl" />
 
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex flex-wrap items-center gap-4">
             <button
               onClick={() => navigate('/home')}
-              className="p-3 bg-white/10 hover:bg-white/20 rounded-2xl transition-all active:scale-90 border border-white/10 backdrop-blur-md"
+              className="p-3 bg-blue-100 hover:bg-blue-100 rounded-2xl transition-all active:scale-90 border border-[#cfe0f5] backdrop-blur-md"
             >
-              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
             </button>
             <div>
-              <h2 className="text-2xl font-black tracking-tight italic bg-gradient-to-r from-white via-purple-200 to-indigo-200 bg-clip-text text-transparent">
+              <h2 className="text-2xl font-black tracking-tight italic bg-gradient-to-r from-white via-blue-200 to-indigo-200 bg-clip-text text-transparent">
                 Feed History
               </h2>
-              <p className="text-sm font-black uppercase opacity-50 tracking-[0.2em] text-purple-300">
+              <p className="text-sm font-black uppercase opacity-50 tracking-[0.2em] text-blue-700">
                 Community Archive
               </p>
             </div>
           </div>
-          <div className="bg-white/5 border border-white/10 rounded-2xl px-3 py-1.5 flex flex-wrap items-center gap-2">
+          <div className="bg-blue-50 border border-[#cfe0f5] rounded-2xl px-3 py-1.5 flex flex-wrap items-center gap-2">
             <span className="text-lg">📢</span>
-            <span className="text-sm font-black font-mono text-purple-300">{shouts.length}</span>
+            <span className="text-sm font-black font-mono text-blue-700">{shouts.length}</span>
           </div>
         </div>
       </header>
@@ -338,19 +338,19 @@ const ShoutHistory: React.FC = () => {
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`bg-[#1C1C2E] border rounded-[2rem] overflow-hidden transition-colors shadow-2xl ${
-            editingShout ? 'border-amber-500/30' : 'border-white/5 focus-within:border-purple-500/30'
+          className={`bg-white border rounded-[2rem] overflow-hidden transition-colors shadow-2xl ${
+            editingShout ? 'border-amber-500/30' : 'border-[#cfe0f5] focus-within:border-blue-500/30'
           }`}
         >
           {editingShout && (
             <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between">
-              <span className="text-sm font-black uppercase tracking-widest text-amber-400">✏️ Editing Shout</span>
+              <span className="text-sm font-black uppercase tracking-widest text-amber-600">✏️ Editing Shout</span>
               <button
                 onClick={() => {
                   setEditingShout(null);
                   setShoutText('');
                 }}
-                className="text-sm font-black text-white/60 hover:text-white uppercase tracking-widest"
+                className="text-sm font-black text-slate-900/60 hover:text-slate-900 uppercase tracking-widest"
               >
                 Cancel
               </button>
@@ -358,14 +358,14 @@ const ShoutHistory: React.FC = () => {
           )}
 
           {replyingTo && (
-            <div className="bg-purple-950/40 border-b border-purple-500/20 px-4 py-2.5 flex items-center justify-between">
+            <div className="bg-blue-950/40 border-b border-blue-500/20 px-4 py-2.5 flex items-center justify-between">
               <div className="min-w-0">
-                <span className="text-sm font-black uppercase tracking-widest text-purple-400">↩️ Replying to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
-                <p className="text-sm text-white/50 truncate mt-0.5">{replyingTo.content}</p>
+                <span className="text-sm font-black uppercase tracking-widest text-blue-600">↩️ Replying to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
+                <p className="text-sm text-slate-900/50 truncate mt-0.5">{replyingTo.content}</p>
               </div>
               <button
                 onClick={() => setReplyingTo(null)}
-                className="text-xs sm:text-sm font-black text-white/60 hover:text-white bg-white/5 w-6 h-6 rounded-full flex items-center justify-center transition-all"
+                className="text-xs sm:text-sm font-black text-slate-900/60 hover:text-slate-900 bg-blue-50 w-6 h-6 rounded-full flex items-center justify-center transition-all"
               >
                 ✕
               </button>
@@ -374,24 +374,24 @@ const ShoutHistory: React.FC = () => {
 
           {/* Composer Header */}
           <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
-            <img src={activeUser.avatar} className="w-9 h-9 rounded-xl object-cover border-2 border-white/10 shrink-0" alt="" />
+            <img src={activeUser.avatar} className="w-9 h-9 rounded-xl object-cover border-2 border-[#cfe0f5] shrink-0" alt="" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-white">{activeUser.name}</p>
-              <p className="text-sm text-white/60 font-bold">Broadcasting to archive stream</p>
+              <p className="text-sm font-black text-slate-900">{activeUser.name}</p>
+              <p className="text-sm text-slate-900/60 font-bold">Broadcasting to archive stream</p>
             </div>
-            <span className="text-sm font-black text-white/40 font-mono">{shoutText.length} characters</span>
+            <span className="text-sm font-black text-slate-900/40 font-mono">{shoutText.length} characters</span>
           </div>
 
           {/* Admin Shout Mode Selector */}
           {['admin', 'moderator'].includes(activeUser.role || '') && (
-            <div className="flex flex-wrap gap-2 px-4 pt-3 pb-1 border-t border-white/5 bg-white/[0.02]">
+            <div className="flex flex-wrap gap-2 px-4 pt-3 pb-1 border-t border-[#cfe0f5] bg-white/[0.02]">
               <button
                 type="button"
                 onClick={() => setShoutType('normal')}
                 className={`flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${
                   shoutType === 'normal'
-                    ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/30'
-                    : 'bg-white/5 text-white/40 hover:text-white hover:bg-white/10'
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
+                    : 'bg-blue-50 text-slate-900/40 hover:text-slate-900 hover:bg-blue-100'
                 }`}
               >
                 📢 Normal Shout
@@ -402,7 +402,7 @@ const ShoutHistory: React.FC = () => {
                 className={`flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${
                   shoutType === 'quiz'
                     ? 'bg-rose-600 text-white shadow-lg shadow-rose-900/30'
-                    : 'bg-white/5 text-white/40 hover:text-white hover:bg-white/10'
+                    : 'bg-blue-50 text-slate-900/40 hover:text-slate-900 hover:bg-blue-100'
                 }`}
               >
                 ❓ Quiz Shout (3m Lock)
@@ -419,19 +419,19 @@ const ShoutHistory: React.FC = () => {
               disabled={isLockdown}
               placeholder={isLockdown ? '🔒 Posting is locked by administration' : 'What is on your mind? Shout it out!'}
               rows={3}
-              className="w-full bg-transparent border-none text-sm text-white/80 placeholder-white/20 outline-none resize-none font-medium leading-relaxed"
+              className="w-full bg-transparent border-none text-sm text-slate-900/80 placeholder-slate-400/20 outline-none resize-none font-medium leading-relaxed"
             />
           </div>
 
           {/* Composer Footer */}
-          <div className="flex items-center justify-between px-4 pb-4 border-t border-white/5 pt-3">
+          <div className="flex items-center justify-between px-4 pb-4 border-t border-[#cfe0f5] pt-3">
             <div className="flex gap-1 flex-wrap">
               {QUICK_EMOJIS.map(e => (
                 <button
                   key={e}
                   onClick={() => !isLockdown && setShoutText(prev => prev + e)}
                   disabled={isLockdown}
-                  className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
+                  className="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
                 >
                   {e}
                 </button>
@@ -440,7 +440,7 @@ const ShoutHistory: React.FC = () => {
             <button
               onClick={handleAddShout}
               disabled={!shoutText.trim() || isLockdown}
-              className="flex flex-wrap items-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-widest px-5 py-2.5 rounded-2xl shadow-lg shadow-purple-900/40 active:scale-95 transition-all"
+              className="flex flex-wrap items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-widest px-5 py-2.5 rounded-2xl shadow-lg shadow-blue-900/40 active:scale-95 transition-all"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -451,8 +451,8 @@ const ShoutHistory: React.FC = () => {
         </motion.div>
 
         {/* Sticky Filter Bar */}
-        <div className="sticky top-0 z-40 bg-[#0F0F1A]/80 backdrop-blur-xl py-2">
-          <div className="bg-[#1C1C2E] p-1.5 rounded-[2rem] border border-white/5 flex flex-wrap gap-1.5 shadow-2xl">
+        <div className="sticky top-0 z-40 bg-[#f0f7ff]/80 backdrop-blur-xl py-2">
+          <div className="bg-white p-1.5 rounded-[2rem] border border-[#cfe0f5] flex flex-wrap gap-1.5 shadow-2xl">
             {[
               { id: 'all', label: 'All Shouts' },
               { id: 'mine', label: 'My Shouts' },
@@ -463,8 +463,8 @@ const ShoutHistory: React.FC = () => {
                 onClick={() => setFilter(f.id as any)}
                 className={`flex-1 py-3 rounded-[1.5rem] text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${
                   filter === f.id
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-600/30'
-                    : 'text-white/40 hover:text-white/70 hover:bg-white/5'
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30'
+                    : 'text-slate-900/40 hover:text-slate-900/70 hover:bg-blue-50'
                 }`}
               >
                 {f.label}
@@ -482,7 +482,7 @@ const ShoutHistory: React.FC = () => {
                   key={s.id}
                   id={`shout-${s.id}`}
                   className={`transition-all duration-300 ${
-                    highlightedId === s.id ? 'ring-4 ring-purple-500/30 rounded-[2rem]' : ''
+                    highlightedId === s.id ? 'ring-4 ring-blue-500/30 rounded-[2rem]' : ''
                   }`}
                 >
                   <ShoutCard
@@ -503,11 +503,11 @@ const ShoutHistory: React.FC = () => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="py-20 text-center bg-[#1C1C2E] rounded-[2rem] border border-white/5"
+                className="py-20 text-center bg-white rounded-[2rem] border border-[#cfe0f5]"
               >
                 <div className="text-5xl mb-4">📜</div>
-                <p className="text-sm font-black text-white/40 uppercase tracking-widest">No entries found</p>
-                <p className="text-xs sm:text-sm text-white/40 font-bold mt-1">Try changing your filter options</p>
+                <p className="text-sm font-black text-slate-900/40 uppercase tracking-widest">No entries found</p>
+                <p className="text-xs sm:text-sm text-slate-900/40 font-bold mt-1">Try changing your filter options</p>
               </motion.div>
             )}
           </AnimatePresence>
