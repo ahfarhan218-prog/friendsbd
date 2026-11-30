@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
+// Workstream C: local auth-header helper (same Bearer token as
+// mongoService.getAuthHeaders()).
 const authHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const token = localStorage.getItem('auth_token');
@@ -57,12 +59,13 @@ const ExecutiveApprovalDashboard: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Fetch pending requests and poll for updates
+  // Fetch pending requests and poll for updates (admin-only endpoint:
+  // the Bearer token is required — the old code fetched with no auth).
   useEffect(() => {
     const fetchRequests = async () => {
       try {
         const res = await fetch(`${API_BASE}/reward-approvals?status=Pending`, { headers: authHeaders() });
-        if (!res.ok) throw new Error('Failed to fetch');
+        if (!res.ok) throw new Error(`Failed to fetch approvals: ${res.status}`);
         const list: RewardRequest[] = await res.json();
         list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
         setRequests(list);
@@ -84,79 +87,45 @@ const ExecutiveApprovalDashboard: React.FC = () => {
   // at the credit step instead of silently pretending to succeed.
   const isAuthorized = serverRole === 'admin' || serverRole === 'senior_staff';
 
+  // Approve (Phase 1): ONE authenticated call. The server credits the
+  // target user atomically (plusses + RP, non-negative guard) and flips
+  // the request to Approved in the same decision. This replaces both the
+  // old unauthenticated PATCH and workstream C's two-step approve
+  // (fetch-then-admin-update absolute set, which raced and could only
+  // set values, not delta-credit). The response is checked and shown.
   const handleApprove = async (req: RewardRequest) => {
     setActioningId(req.id);
     try {
-      const approvedById = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
-
-      // 1. Fetch current target user data
-      const userRes = await fetch(`${API_BASE}/users/${req.target_user_id}`, { headers: authHeaders() });
-      const userData = userRes.ok ? await userRes.json() : {};
-      const plusses = userData.plusses || 0;
-      const rp = userData.reputation_points || 0;
-
-      let newPlusses = plusses;
-      let newRp = rp;
-
-      if (req.transaction_type === 'ADD') {
-        newPlusses = plusses + req.plusses_amount;
-        newRp = rp + req.rp_amount;
-      } else if (req.transaction_type === 'MINUS') {
-        newPlusses = Math.max(0, plusses - req.plusses_amount);
-        newRp = Math.max(0, rp - req.rp_amount);
-      }
-
-      // 2. Credit the target user via the admin endpoint (H-8). The old
-      // code PATCHed /users/:id with NO Authorization header and with
-      // `reputation_points` (not in the self-update allow-list) — the call
-      // 401/403'd and was swallowed while the UI toasted success.
-      // admin-update is DB-role-checked, requires a reason, and is audit-
-      // logged. NOTE: `reputation_points` is not yet in admin-update's
-      // allow-list (server/routes/users.js), so the RP part is dropped
-      // server-side until that list gains it — plusses apply today.
-      const creditRes = await fetch(`${API_BASE}/users/${req.target_user_id}/admin-update`, {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({
-          reason: `Executive approval ${req.id}: ${req.transaction_type} ${req.plusses_amount} plusses / ${req.rp_amount} RP — ${req.reason}`,
-          updates: { plusses: newPlusses, reputation_points: newRp }
-        })
-      });
-      if (!creditRes.ok) {
-        throw new Error(`Credit failed (${creditRes.status}). Only admins can approve.`);
-      }
-
-      // 3. Mark approval as approved — and check it actually succeeded.
-      const approvalRes = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
+      const res = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
         method: 'PATCH',
         headers: authHeaders(),
-        body: JSON.stringify({
-          status: 'Approved',
-          approved_by_id: approvedById,
-          approved_by_username: currentUser?.username || currentUser?.name || 'admin',
-          actioned_at: Date.now()
-        })
+        body: JSON.stringify({ status: 'Approved' })
       });
-      if (!approvalRes.ok) {
-        throw new Error(`Approval record update failed (${approvalRes.status}).`);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `Approval failed: ${res.status}`);
       }
+      const data = await res.json();
 
-      // Only now — both calls confirmed — remove from the list and toast.
+      // Only now — server confirmed — remove from the list and toast.
       setRequests(prev => prev.filter(r => r.id !== req.id));
 
+      const credited = data.credited
+        ? ` New balances: ${data.credited.plusses} plusses / ${data.credited.reputation_points} RP.`
+        : '';
       triggerToast({
         id: 'approve-ok-' + Date.now(),
         senderId: 'system',
         senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: `Approved successfully! Balances updated.`,
+        message: `Approved! @${req.target_username} credited ${req.transaction_type === 'MINUS' ? '−' : '+'}${req.plusses_amount} plusses / ${req.transaction_type === 'MINUS' ? '−' : '+'}${req.rp_amount} RP.${credited}`,
         timestamp: Date.now(),
         isRead: false
       } as any);
 
     } catch (err: any) {
-      console.error('Transaction failed:', err);
+      console.error('Approval failed:', err);
       triggerToast({
         id: 'approve-fail-' + Date.now(),
         senderId: 'system',
@@ -175,19 +144,15 @@ const ExecutiveApprovalDashboard: React.FC = () => {
   const handleReject = async (req: RewardRequest) => {
     setActioningId(req.id);
     try {
-      const approvedById = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
-
       const res = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
         method: 'PATCH',
         headers: authHeaders(),
-        body: JSON.stringify({
-          status: 'Rejected',
-          approved_by_id: approvedById,
-          approved_by_username: currentUser?.username || currentUser?.name || 'admin',
-          actioned_at: Date.now()
-        })
+        body: JSON.stringify({ status: 'Rejected' })
       });
-      if (!res.ok) throw new Error(`Rejection failed (${res.status}).`);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `Rejection failed (${res.status}).`);
+      }
 
       // Remove from local list
       setRequests(prev => prev.filter(r => r.id !== req.id));

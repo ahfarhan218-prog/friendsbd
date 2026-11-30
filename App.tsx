@@ -373,6 +373,13 @@ const AppContent: React.FC = () => {
     <ProtectedRoute>{element}</ProtectedRoute>
   );
 
+  // Admin pages: real JWT + DB-role check (ProtectedRoute verifies via
+  // GET /auth/me). Matches the server, where every admin endpoint is
+  // admin-only — a forged localStorage session no longer opens /admin.
+  const protectAdmin = (element: React.ReactNode) => (
+    <ProtectedRoute requireAdmin>{element}</ProtectedRoute>
+  );
+
   return (
     <>
       <NotificationToast />
@@ -401,8 +408,8 @@ const AppContent: React.FC = () => {
           <Route path="/quiz"              element={protect(<Quiz />)} />
           <Route path="/quiz/new"          element={protect(<AddNewQuizForm />)} />
           <Route path="/reward-form"       element={protect(<UniversalRewardForm />)} />
-          <Route path="/admin/approvals"   element={protect(<ExecutiveApprovalDashboard />)} />
-          <Route path="/admin/stats"       element={protect(<SiteStatsDashboard />)} />
+          <Route path="/admin/approvals"   element={protectAdmin(<ExecutiveApprovalDashboard />)} />
+          <Route path="/admin/stats"       element={protectAdmin(<SiteStatsDashboard />)} />
           <Route path="/stats"             element={protect(<Statistics />)} />
           <Route path="/stats/:type"       element={protect(<StatsList />)} />
           <Route path="/live-tv"           element={protect(<LiveTVDashboard />)} />
@@ -414,8 +421,8 @@ const AppContent: React.FC = () => {
           <Route path="/conference"        element={protect(<ConferenceList />)} />
           <Route path="/conference/:roomId" element={protect(<Conference />)} />
           <Route path="/shouts"            element={protect(<ShoutHistory />)} />
-          <Route path="/admin"             element={protect(<AdminPanel />)} />
-          <Route path="/manage-user/:userId" element={protect(<ManageUser />)} />
+          <Route path="/admin"             element={protectAdmin(<AdminPanel />)} />
+          <Route path="/manage-user/:userId" element={protectAdmin(<ManageUser />)} />
           <Route path="/coin-game"         element={protect(<GoldenCoinGame />)} />
           <Route path="/coin-leaderboard"  element={protect(<GoldenCoinLeaderboard />)} />
           <Route path="/silver-game"       element={protect(<SilverCoinGame />)} />
