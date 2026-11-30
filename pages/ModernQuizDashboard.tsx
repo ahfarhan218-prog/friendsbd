@@ -148,8 +148,12 @@ const ModernQuizDashboard: React.FC = () => {
       setQuizzes(prev => prev.filter(q => q.id !== quiz.id));
       
       if (quiz.authorId) {
-        apTransactionService.adjustUserAP(quiz.authorId, 'QUIZ_TOPIC_DELETED')
-          .catch(e => console.warn('Failed to deduct AP on quiz delete:', e));
+        // Deduct AP from the quiz author: self-adjust when the author is the
+        // deleter, target-adjust (admin/mod only) otherwise.
+        const deduct = quiz.authorId === currentUser?.id
+          ? apTransactionService.adjustUserAP(quiz.authorId, 'QUIZ_TOPIC_DELETED')
+          : apTransactionService.adjustTargetUserAP(quiz.authorId, 'QUIZ_TOPIC_DELETED');
+        deduct.catch(e => console.warn('Failed to deduct AP on quiz delete:', e));
       }
 
       triggerToast({

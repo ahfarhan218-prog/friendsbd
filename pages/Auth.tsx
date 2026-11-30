@@ -114,6 +114,23 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         }
 
         const user = data.user as User;
+        // Register no longer returns a JWT until the email is verified (M9):
+        // do NOT store a token, create a session or auto-log in — send the
+        // user to login after they verify their email.
+        if (!data.token) {
+          triggerToast({
+            id: 'auth-pending-' + Date.now(),
+            senderId: 'system',
+            senderName: 'Secured Gate',
+            senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
+            type: 'SYSTEM',
+            message: `🎉 Welcome, ${user.name}! Account created — check your email to verify, then log in.`,
+            timestamp: Date.now(),
+            isRead: false
+          } as any);
+          navigate('/login');
+          return;
+        }
         const authToken = data.token;
 
         // Store JWT token

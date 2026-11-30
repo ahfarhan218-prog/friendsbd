@@ -1,76 +1,33 @@
-import { API_BASE } from './mongoService';
-
-const PUBLIC_VAPID_KEY = 'BEl62iUYgUivx0kvS3QH4XqE6kFQJx3zKQg4Jr3xY8QjqK3ZVJzFpQbKzYbHdFkxQ0X8zYx3zKQg4Jr3xY8QjqK3ZVJzFpQbKzYbHdFkxQ0X8zY';
+/**
+ * pushService.ts — DISABLED (M10)
+ *
+ * Web push is currently a safe no-op stub. The previous implementation
+ * hardcoded a fabricated VAPID public key, and the server has no web-push
+ * dependency and no send path, so no push notification could ever be
+ * delivered. The fake key has been removed — do not re-add a hardcoded
+ * VAPID key.
+ *
+ * TODO to re-enable push for real:
+ *   1. Generate a real VAPID key pair (npx web-push generate-vapid-keys)
+ *      and store the keys as server env vars (VAPID_PUBLIC_KEY /
+ *      VAPID_PRIVATE_KEY) — never hardcode them in source.
+ *   2. Add web-push to server/package.json and implement a send path in
+ *      server/routes/push.js that delivers to stored PushSubscriptions.
+ *   3. Restore subscription logic here, reading the public key from a
+ *      build-time env var (e.g. VITE_VAPID_PUBLIC_KEY), and re-register
+ *      the service worker for push in registerServiceWorker().
+ *
+ * The exported function names/signatures are kept unchanged so existing
+ * callers (App.tsx) keep working while push is disabled.
+ */
 
 export async function registerServiceWorker(): Promise<void> {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-  try {
-    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-    console.log('[PWA] Service worker registered');
-
-    const sub = await registration.pushManager.getSubscription();
-    if (sub) {
-      await updateSubscriptionOnServer(sub);
-      return;
-    }
-
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      console.log('[PWA] Push notifications denied');
-      return;
-    }
-
-    const newSub = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(PUBLIC_VAPID_KEY)
-    });
-    await updateSubscriptionOnServer(newSub);
-    console.log('[PWA] Push subscription active');
-  } catch (err) {
-    console.warn('[PWA] Service worker registration failed:', err);
-  }
-}
-
-async function updateSubscriptionOnServer(sub: PushSubscription): Promise<void> {
-  const token = localStorage.getItem('auth_token');
-  if (!token) return;
-  try {
-    const subData = sub.toJSON();
-    await fetch(`${API_BASE}/push/subscribe`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify({
-        endpoint: subData.endpoint,
-        keys: subData.keys,
-        userAgent: navigator.userAgent
-      })
-    });
-  } catch (_) {}
+  // Push disabled: intentionally do not register a service worker for push
+  // or request notification permission. See the TODO above to re-enable.
+  console.log('[PWA] Push notifications are disabled (no VAPID keys configured).');
 }
 
 export async function unregisterServiceWorker(): Promise<void> {
-  if (!('serviceWorker' in navigator)) return;
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const sub = await registration.pushManager.getSubscription();
-    if (sub) {
-      const token = localStorage.getItem('auth_token');
-      if (token) {
-        await fetch(`${API_BASE}/push/unsubscribe`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({ endpoint: sub.endpoint })
-        });
-      }
-      await sub.unsubscribe();
-    }
-    await registration.unregister();
-  } catch (_) {}
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = atob(base64);
-  return Uint8Array.from([...rawData].map(ch => ch.charCodeAt(0)));
+  // Push disabled: nothing was subscribed, so there is nothing to clean up.
+  // Kept as a no-op so existing callers keep working.
 }

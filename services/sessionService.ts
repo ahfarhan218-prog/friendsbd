@@ -112,14 +112,21 @@ export function clearLocalSession(): void {
 
 /** Invalidate the MongoDB session token on explicit logout so other devices see it immediately */
 export async function invalidateSession(userId: string): Promise<void> {
-  localStorage.removeItem('auth_token');
+  // Capture the token BEFORE removing it: PATCH /users/:id/session requires
+  // auth, so removing it first would make this call 401 every time.
+  const token = localStorage.getItem('auth_token');
   try {
     await fetch(`${API_BASE}/users/${userId}/session`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify({ sessionToken: null, sessionExpiry: null })
     });
   } catch (err) {
     console.warn('[sessionService] Could not invalidate MongoDB session:', err);
+  } finally {
+    localStorage.removeItem('auth_token');
   }
 }

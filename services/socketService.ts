@@ -7,7 +7,14 @@ let socket: Socket | null = null;
 export function connectSocket(userId: string): Socket {
   if (socket?.connected) return socket;
 
+  // Authenticate the handshake: the server (server/socketHandler.js) verifies
+  // this JWT against the same secret as server/middleware/auth.js and
+  // rejects the connection if the token's user id does not match userId.
+  // The token is the JWT stored at login under 'auth_token'.
+  const token = localStorage.getItem('auth_token');
+
   socket = io(SOCKET_URL, {
+    auth: { token, userId },
     query: { userId },
     transports: ['websocket', 'polling']
   });
@@ -15,6 +22,10 @@ export function connectSocket(userId: string): Socket {
   socket.on('connect', () => {
     console.log('[Socket] Connected');
     socket?.emit('notifications:subscribe');
+  });
+
+  socket.on('connect_error', (err: Error) => {
+    console.error('[Socket] Connection failed:', err.message);
   });
 
   socket.on('disconnect', () => {

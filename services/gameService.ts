@@ -393,23 +393,17 @@ export const gameService = {
         claimTime: Date.now()
       });
 
-      // Update user rewards
-      const newBalanceAp = (userData.balance_ap || 0) + 10;
+      // Update user rewards — M6: the server enforces the 5/day limit and
+      // grants the +10 AP atomically in this single call. The client-side
+      // limit check above remains only as a UX guard; no separate /ap/adjust
+      // call is made for golden claims anymore.
       const newDailyGrabs = todayGrabs + 1;
-      await apiFetch(`/users/${userId}/claim-coin`, {
+      const claimRes = await apiFetch<{ success: boolean; updated?: any; dailyGrabs?: number }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
           type: 'golden',
-          spawnTime: gameData.spawnTime,
-          newDailyGrabs: newDailyGrabs,
-          bdDateKey: bdDateKey
+          spawnTime: gameData.spawnTime
         })
-      });
-
-      // Log AP transaction
-      await apiFetch('/ap/adjust', {
-        method: 'POST',
-        body: JSON.stringify({ userId, actionType: 'GOLDEN_COIN_EARNED', amountDelta: 10, currentBalance: userData.balance_ap || 0 })
       });
 
       // Send reward notification
@@ -422,19 +416,20 @@ export const gameService = {
         timestamp: Date.now(), isRead: false, link: '/coin-game'
       });
 
-      // Update local session
+      // Update local session from the server's authoritative response
       const session = safeParse('user_session', {});
       if (session.id === userId) {
-        session.goldenCoins = (session.goldenCoins || 0) + 1;
-        session.balance_ap = newBalanceAp;
+        session.goldenCoins = claimRes.updated?.goldenCoins ?? (session.goldenCoins || 0) + 1;
+        if (claimRes.updated?.ap !== undefined) session.ap = claimRes.updated.ap;
+        if (claimRes.updated?.balance_ap !== undefined) session.balance_ap = claimRes.updated.balance_ap; // M11 mirror
         if (!session.dailyGrabs) session.dailyGrabs = {};
-        session.dailyGrabs[bdDateKey] = newDailyGrabs;
+        session.dailyGrabs[bdDateKey] = claimRes.dailyGrabs ?? newDailyGrabs;
         localStorage.setItem('user_session', JSON.stringify(session));
         window.dispatchEvent(new Event('storage'));
       }
 
       apService.awardAP(10, 'Golden Coin Claimed', '🪙', true, false);
-      return { success: true, msg: `LEGENDARY! +1 Golden Coin & +10 AP 🌟`, dailyGrabs: newDailyGrabs };
+      return { success: true, msg: `LEGENDARY! +1 Golden Coin & +10 AP 🌟`, dailyGrabs: claimRes.dailyGrabs ?? newDailyGrabs };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim coin.' };
@@ -472,19 +467,18 @@ export const gameService = {
         claimTime: Date.now()
       });
 
-      const newBalanceAp = (userData.balance_ap || 0) + 5;
-      await apiFetch(`/users/${userId}/claim-coin`, {
+      // +5 AP is granted atomically by claim-coin itself (SILVER_COIN_COLOR_BALL);
+      // no separate /ap/adjust call — the server response carries the new balance.
+      const claim = await apiFetch<{ updated?: any }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
           type: 'silver',
           spawnTime: gameData.spawnTime
         })
       });
-
-      await apiFetch('/ap/adjust', {
-        method: 'POST',
-        body: JSON.stringify({ userId, actionType: 'SILVER_COIN_COLOR_BALL', amountDelta: 5, currentBalance: userData.balance_ap || 0 })
-      });
+      const newBalanceAp = (claim.updated && typeof claim.updated.ap === 'number')
+        ? claim.updated.ap
+        : (userData.balance_ap || 0) + 5;
 
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
@@ -530,19 +524,18 @@ export const gameService = {
         claimTime: Date.now()
       });
 
-      const newBalanceAp = (userData.balance_ap || 0) + 5;
-      await apiFetch(`/users/${userId}/claim-coin`, {
+      // +5 AP is granted atomically by claim-coin itself (SILVER_COIN_COLOR_BALL);
+      // no separate /ap/adjust call — the server response carries the new balance.
+      const claim = await apiFetch<{ updated?: any }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
           type: 'color',
           spawnTime: gameData.spawnTime
         })
       });
-
-      await apiFetch('/ap/adjust', {
-        method: 'POST',
-        body: JSON.stringify({ userId, actionType: 'SILVER_COIN_COLOR_BALL', amountDelta: 5, currentBalance: userData.balance_ap || 0 })
-      });
+      const newBalanceAp = (claim.updated && typeof claim.updated.ap === 'number')
+        ? claim.updated.ap
+        : (userData.balance_ap || 0) + 5;
 
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,

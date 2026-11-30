@@ -1,9 +1,10 @@
-import { mongoService, API_BASE } from './mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from './mongoService';
 import { User, SiteNotification } from '../types';
 
 const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    // Mutating notification routes now require auth (M5) — send the Bearer token.
+    headers: getAuthHeaders(),
     ...options
   });
   if (!res.ok) throw new Error(`API ${path} failed: ${res.status}`);

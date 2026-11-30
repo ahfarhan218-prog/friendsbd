@@ -102,15 +102,42 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
       'following', 'followers',
       // Economy
       'plusses', 'points',
+      // AP (M1): whitelisted so apService.awardAP can sync its local AP state.
+      // Every value is validated server-side below (numeric, non-negative,
+      // sane upper bound). NOTE: these are absolute values asserted by the
+      // client, not deltas — a client can still set its own AP within the
+      // bounds. Delta-only server-side awards (POST /ap/adjust) remain the
+      // trusted path for earning AP; this whitelist exists only for the
+      // legacy local-state sync.
+      'ap', 'totalAp', 'weeklyAp', 'lastApReset', 'balance_ap',
       // Security
       'e2ePublicKey',
       // Premium/subscription
       'isPremium', 'goldenRevealUntil',
     ];
+    // Server-side validation for the AP fields (M1).
+    const AP_NUMERIC_BOUNDS = { ap: 1000000, totalAp: 10000000, weeklyAp: 1000000, balance_ap: 1000000 };
+    for (const [field, max] of Object.entries(AP_NUMERIC_BOUNDS)) {
+      if (req.body[field] !== undefined) {
+        const v = req.body[field];
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) {
+          return res.status(400).json({ error: `Invalid ${field}: must be a number between 0 and ${max}.` });
+        }
+      }
+    }
+    if (req.body.lastApReset !== undefined) {
+      const v = req.body.lastApReset;
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > Date.now() + 24 * 60 * 60 * 1000) {
+        return res.status(400).json({ error: 'Invalid lastApReset: must be a valid timestamp.' });
+      }
+    }
     const safeData = {};
     for (const key of ALLOWED_UPDATE_FIELDS) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
     }
+    // M11: keep the legacy `balance_ap` mirror in sync with canonical `ap`.
+    if (safeData.ap !== undefined) safeData.balance_ap = safeData.ap;
+    else if (safeData.balance_ap !== undefined) safeData.ap = safeData.balance_ap;
     const updated = await User.findOneAndUpdate(
       { id: req.params.userId },
       { $set: safeData },
@@ -197,32 +224,49 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
 });
 
 // POST /api/users/:userId/claim-coin - Claim game coin and update daily/weekly leaderboards
+// M6: the golden-coin daily limit (5/day, Dhaka date) is enforced server-side
+// from the stored dailyGrabs map — client-supplied newDailyGrabs / bdDateKey
+// are ignored. The +10 AP for a golden claim is granted atomically in the
+// same update as the coin (canonical `ap`, mirrored to `balance_ap`); the
+// client no longer makes a separate /ap/adjust call for golden claims.
+const DAILY_GOLDEN_LIMIT = 5;
+
 router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
   try {
     if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Not authorized.' });
     }
-    const { type, spawnTime, newDailyGrabs, bdDateKey } = req.body;
-    
+    const { type, spawnTime } = req.body;
+    if (!['golden', 'silver', 'color'].includes(type)) {
+      return res.status(400).json({ error: 'Invalid coin type' });
+    }
+
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
 
+    // Server-side daily-limit check for golden coins (pre-check; the atomic
+    // filter on the update below is the backstop against concurrent claims).
+    const todayGrabs = (user.dailyGrabs && user.dailyGrabs[bd]) || 0;
+    if (type === 'golden' && todayGrabs >= DAILY_GOLDEN_LIMIT) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_GOLDEN_LIMIT} coins today.`, dailyGrabs: todayGrabs });
+    }
+
     const update = { $inc: {}, $set: {} };
-    
+
     // Reset daily logic for all coins
-    if (user.lastDailyReset !== bd) { 
-        update.$set.lastDailyReset = bd; 
+    if (user.lastDailyReset !== bd) {
+        update.$set.lastDailyReset = bd;
         update.$set.dailyGoldenCoins = 0;
         update.$set.dailySilverPoints = 0;
         update.$set.dailyColorBalls = 0;
-        // Keep old dailyGrabs as they are tracked separately, or we could reset it here.
+        // dailyGrabs is keyed by Dhaka date, so no reset is needed for it.
     }
     // Reset weekly logic for all coins
-    if (user.lastWeeklyReset !== weekKey) { 
-        update.$set.lastWeeklyReset = weekKey; 
+    if (user.lastWeeklyReset !== weekKey) {
+        update.$set.lastWeeklyReset = weekKey;
         update.$set.weeklyGoldenCoins = 0;
         update.$set.weeklySilverPoints = 0;
         update.$set.weeklyColorBalls = 0;
@@ -232,17 +276,32 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         update.$inc.goldenCoins = 1;
         update.$inc.dailyGoldenCoins = 1;
         update.$inc.weeklyGoldenCoins = 1;
-        if (bdDateKey && newDailyGrabs !== undefined) {
-           update.$set[`dailyGrabs.${bdDateKey}`] = newDailyGrabs;
-        }
+        // Atomic daily-grab counter, keyed by the server-computed Dhaka date.
+        update.$inc[`dailyGrabs.${bd}`] = 1;
+        // +10 AP granted atomically with the coin (same update).
+        update.$inc.ap = 10;
+        update.$inc.balance_ap = 10; // M11 mirror of canonical `ap`
+        update.$inc.totalAp = 10;
+        update.$inc.weeklyAp = 10;
     } else if (type === 'silver') {
         update.$inc.silverPoints = 1;
         update.$inc.dailySilverPoints = 1;
         update.$inc.weeklySilverPoints = 1;
+        // +5 AP (SILVER_COIN_COLOR_BALL) granted atomically with the coin,
+        // so the client needs no separate /ap/adjust call.
+        update.$inc.ap = 5;
+        update.$inc.balance_ap = 5;
+        update.$inc.totalAp = 5;
+        update.$inc.weeklyAp = 5;
     } else if (type === 'color') {
         update.$inc.colorBalls = 1;
         update.$inc.dailyColorBalls = 1;
         update.$inc.weeklyColorBalls = 1;
+        // +5 AP (SILVER_COIN_COLOR_BALL) granted atomically with the ball.
+        update.$inc.ap = 5;
+        update.$inc.balance_ap = 5;
+        update.$inc.totalAp = 5;
+        update.$inc.weeklyAp = 5;
     }
 
     if (spawnTime) {
@@ -252,8 +311,21 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     if (Object.keys(update.$inc).length === 0) delete update.$inc;
     if (Object.keys(update.$set).length === 0) delete update.$set;
 
-    const updated = await User.findOneAndUpdate({ id: req.params.userId }, update, { new: true }).lean();
-    res.json({ success: true, updated });
+    // Atomic guard: the update only applies while today's grab count is still
+    // below the limit, so two concurrent claims cannot both slip through.
+    const filter = { id: req.params.userId };
+    if (type === 'golden') {
+      filter.$or = [
+        { [`dailyGrabs.${bd}`]: { $exists: false } },
+        { [`dailyGrabs.${bd}`]: { $lt: DAILY_GOLDEN_LIMIT } },
+      ];
+    }
+
+    const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
+    if (!updated) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_GOLDEN_LIMIT}/${DAILY_GOLDEN_LIMIT} coins today.`, dailyGrabs: DAILY_GOLDEN_LIMIT });
+    }
+    res.json({ success: true, updated, dailyGrabs: (updated.dailyGrabs && updated.dailyGrabs[bd]) || 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -439,9 +511,13 @@ router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/users/:userId/audit
-router.get('/:userId/audit', async (req, res) => {
+// GET /api/users/:userId/audit — admin only (M4: was unauthenticated)
+router.get('/:userId/audit', authenticateToken, async (req, res) => {
   try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
     const logs = await AdminLog.find({ targetId: req.params.userId, targetType: 'user' })
       .sort({ timestamp: -1 })
       .lean();

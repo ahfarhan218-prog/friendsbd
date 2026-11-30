@@ -6,7 +6,7 @@ import { syncContextWithSession } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
 import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
-import { mongoService, API_BASE } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -136,7 +136,7 @@ const AdminPanel: React.FC = () => {
   const loadShouts = () => { const s = localStorage.getItem('friends_bd_shouts'); if (s) setShouts(JSON.parse(s)); };
   const loadUsersList = () => { const u = localStorage.getItem('friends_bd_users'); if (u) setUsersList(JSON.parse(u)); };
   const loadForumData = async () => { const cats = await forumService.fetchCategories(); setCategories(cats); };
-  const loadAdminLogs = async () => { try { const res = await fetch('http://localhost:5000/api/admin-logs'); if (res.ok) setAdminLogs(await res.json()); } catch (e) {} };
+  const loadAdminLogs = async () => { try { const res = await fetch(`${API_BASE}/admin-logs`, { headers: getAuthHeaders() }); if (res.ok) setAdminLogs(await res.json()); } catch (e) {} };
 
   const saveUsersList = (list: User[]) => {
     setUsersList(list);

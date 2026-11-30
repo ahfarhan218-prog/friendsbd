@@ -2,6 +2,38 @@ const express = require('express');
 const router = express.Router();
 const { ForumCategory, ForumThread, ForumPost } = require('../models/Forum');
 const User = require('../models/User');
+const { authenticateToken, optionalAuth } = require('../middleware/auth');
+
+// Admin check, matching the pattern in routes/users.js: verify the role
+// against the DB record, never trust the JWT role claim alone.
+async function requireAdmin(req, res, next) {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    next();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+// Allow-list helper: only the named fields from `source` are kept.
+function pick(source, keys) {
+  const out = {};
+  if (!source) return out;
+  for (const key of keys) {
+    if (source[key] !== undefined) out[key] = source[key];
+  }
+  return out;
+}
+
+const CATEGORY_FIELDS = ['name', 'slug', 'description', 'icon', 'color', 'subCategories', 'isHidden', 'allowedRoles', 'order'];
+// Fields a client may supply when creating a thread (author/stats are server-set).
+const THREAD_CREATE_FIELDS = ['categoryId', 'subCategoryId', 'title', 'tags', 'type', 'cricketMatchData', 'cricketMatchPhase', 'cricketMatchWinner', 'cricketTeam1Name', 'cricketTeam2Name'];
+// Fields a client may PATCH on a thread. `id`, `authorId`, `replyCount` and
+// `createdAt` are deliberately excluded — they are server-managed.
+const THREAD_PATCH_FIELDS = [...THREAD_CREATE_FIELDS, 'views', 'isPinned', 'pinExpiry', 'isLocked', 'lastActivity', 'lastPostAuthor'];
 
 const DEFAULT_CATEGORIES = [
   { id: '1', name: 'General Forum',      description: 'Discuss anything and everything here',            slug: 'general-forum',       icon: '🌍', color: 'indigo', subCategories: [], order: 1 },
@@ -17,8 +49,10 @@ const DEFAULT_CATEGORIES = [
 
 // ── CATEGORIES ─────────────────────────────────────
 
-// Force reseed all categories with DEFAULT_CATEGORIES
-router.post('/categories/seed', async (req, res) => {
+// Force reseed all categories with DEFAULT_CATEGORIES — admin only:
+// this wipes the whole collection (deleteMany({})), so it must never be
+// callable by an arbitrary authenticated (or unauthenticated) user.
+router.post('/categories/seed', authenticateToken, requireAdmin, async (req, res) => {
   try {
     await ForumCategory.deleteMany({});
     await ForumCategory.insertMany(DEFAULT_CATEGORIES);
@@ -51,21 +85,22 @@ router.get('/categories', async (req, res) => {
   }
 });
 
-router.post('/categories', async (req, res) => {
+router.post('/categories', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const cat = req.body;
-    await ForumCategory.findOneAndUpdate({ id: cat.id }, { $set: cat }, { upsert: true, new: true });
+    if (!req.body.id) return res.status(400).json({ error: 'Category id is required' });
+    const cat = pick(req.body, CATEGORY_FIELDS);
+    await ForumCategory.findOneAndUpdate({ id: req.body.id }, { $set: cat }, { upsert: true, new: true });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.put('/categories', async (req, res) => {
+router.put('/categories', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const categories = req.body;
-    await Promise.all(categories.map(c =>
-      ForumCategory.findOneAndUpdate({ id: c.id }, { $set: c }, { upsert: true })
+    if (!Array.isArray(req.body)) return res.status(400).json({ error: 'Expected an array of categories' });
+    await Promise.all(req.body.filter(c => c && c.id).map(c =>
+      ForumCategory.findOneAndUpdate({ id: c.id }, { $set: pick(c, CATEGORY_FIELDS) }, { upsert: true })
     ));
     res.json({ success: true });
   } catch (err) {
@@ -73,16 +108,16 @@ router.put('/categories', async (req, res) => {
   }
 });
 
-router.patch('/categories/:catId', async (req, res) => {
+router.patch('/categories/:catId', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    await ForumCategory.findOneAndUpdate({ id: req.params.catId }, { $set: req.body });
+    await ForumCategory.findOneAndUpdate({ id: req.params.catId }, { $set: pick(req.body, CATEGORY_FIELDS) });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.delete('/categories/:catId', async (req, res) => {
+router.delete('/categories/:catId', authenticateToken, requireAdmin, async (req, res) => {
   try {
     await ForumCategory.findOneAndDelete({ id: req.params.catId });
     res.json({ success: true });
@@ -129,51 +164,88 @@ router.get('/threads/:threadId/related', async (req, res) => {
   }
 });
 
-router.post('/threads', async (req, res) => {
+router.post('/threads', authenticateToken, async (req, res) => {
   try {
-    const { thread, firstPost, userId, currentAp, currentTotalAp } = req.body;
+    // NOTE: any client-supplied userId / currentAp / currentTotalAp is ignored.
+    // The author and the +15 AP award are derived from the token (req.user.id).
+    const { thread = {}, firstPost } = req.body;
+    if (!thread.title) return res.status(400).json({ error: 'Thread title is required' });
+
+    const author = await User.findOne({ id: req.user.id }).lean();
+    const now = Date.now();
 
     const lastThread = await ForumThread.findOne().sort({ id: -1 }).collation({ locale: 'en_US', numericOrdering: true });
     let nextId = 1;
     if (lastThread && lastThread.id && !isNaN(parseInt(lastThread.id))) {
       nextId = parseInt(lastThread.id) + 1;
     }
-    thread.id = nextId.toString();
 
+    const safeThread = {
+      ...pick(thread, THREAD_CREATE_FIELDS),
+      id: nextId.toString(),
+      authorId: req.user.id,
+      authorName: author?.name || author?.username || thread.authorName || 'Anonymous',
+      authorAvatar: author?.avatar || thread.authorAvatar || '',
+      isPinned: false,
+      isLocked: false,
+      views: 0,
+      replyCount: 0,
+      lastActivity: now,
+      createdAt: now,
+    };
+
+    let safeFirstPost = null;
     if (firstPost) {
-      firstPost.threadId = thread.id;
-      firstPost.id = firstPost.id || ('P' + Date.now());
+      if (!firstPost.content || !String(firstPost.content).trim()) {
+        return res.status(400).json({ error: 'First post content is required' });
+      }
+      safeFirstPost = {
+        ...pick(firstPost, ['content', 'postType', 'isHidden', 'overNum']),
+        id: firstPost.id || ('P' + now),
+        threadId: safeThread.id,
+        authorId: req.user.id,
+        authorName: safeThread.authorName,
+        authorAvatar: safeThread.authorAvatar,
+        content: String(firstPost.content).trim(),
+        timestamp: now,
+        reactions: {},
+        userReactions: {},
+        likedBy: [],
+      };
     }
 
-    await ForumThread.findOneAndUpdate({ id: thread.id }, { $set: thread }, { upsert: true, new: true });
+    await ForumThread.findOneAndUpdate({ id: safeThread.id }, { $set: safeThread }, { upsert: true, new: true });
 
-    if (firstPost) {
-      await ForumPost.findOneAndUpdate({ id: firstPost.id }, { $set: firstPost }, { upsert: true, new: true });
+    if (safeFirstPost) {
+      await ForumPost.findOneAndUpdate({ id: safeFirstPost.id }, { $set: safeFirstPost }, { upsert: true, new: true });
     }
 
-    if (userId) {
-      await User.findOneAndUpdate(
-        { id: userId },
-        { $inc: { ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${thread.id}` } }
-      );
-    }
+    await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $inc: { ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${safeThread.id}` } }
+    );
 
-    res.json({ success: true, threadId: thread.id });
+    res.json({ success: true, threadId: safeThread.id });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.patch('/threads/:threadId', async (req, res) => {
+router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
-    await ForumThread.findOneAndUpdate({ id: req.params.threadId }, { $set: req.body });
+    // Mass-assignment fix: only allow-listed fields may be set. The client
+    // also uses this route to bump `views` on every view, so this stays
+    // auth-only (not owner-only) by design.
+    const updates = pick(req.body, THREAD_PATCH_FIELDS);
+    if (Object.keys(updates).length === 0) return res.json({ success: true });
+    await ForumThread.findOneAndUpdate({ id: req.params.threadId }, { $set: updates });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.delete('/threads/:threadId', async (req, res) => {
+router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
     await ForumThread.findOneAndDelete({ id: req.params.threadId });
     await ForumPost.deleteMany({ threadId: req.params.threadId });
@@ -185,7 +257,7 @@ router.delete('/threads/:threadId', async (req, res) => {
 
 // ── CRICKET MATCH — Update match state on an existing thread ──────────────
 
-router.patch('/threads/:threadId/cricket-match', async (req, res) => {
+router.patch('/threads/:threadId/cricket-match', authenticateToken, async (req, res) => {
   try {
     const { matchData, phase, winner, team1Name, team2Name } = req.body;
     const updateFields = {
@@ -209,7 +281,7 @@ router.patch('/threads/:threadId/cricket-match', async (req, res) => {
 
 // ── CRICKET MATCH — Reveal all hidden posts for a thread (e.g. on complete) ──
 
-router.post('/threads/:threadId/reveal-all', async (req, res) => {
+router.post('/threads/:threadId/reveal-all', authenticateToken, async (req, res) => {
   try {
     await ForumPost.updateMany(
       { threadId: req.params.threadId, isHidden: true },
@@ -223,7 +295,7 @@ router.post('/threads/:threadId/reveal-all', async (req, res) => {
 
 // ── CRICKET MATCH — Reveal specific hidden posts by overNum ──────────────
 
-router.post('/threads/:threadId/reveal-over', async (req, res) => {
+router.post('/threads/:threadId/reveal-over', authenticateToken, async (req, res) => {
   try {
     const { overNum } = req.body;
     await ForumPost.updateMany(
@@ -238,22 +310,27 @@ router.post('/threads/:threadId/reveal-over', async (req, res) => {
 
 // ── POSTS ──────────────────────────────────────────
 
-// GET posts — supports requesterId to show hidden posts to host/author
-router.get('/posts', async (req, res) => {
+// GET posts — hidden posts are only revealed to their author or an admin.
+// Identity comes from the token (optionalAuth): the client-supplied
+// `requesterId` query param is ignored, so it can no longer be spoofed to
+// unmask another user's hidden cricket posts. Anonymous readers still get
+// the public posts, with hidden ones masked.
+router.get('/posts', optionalAuth, async (req, res) => {
   try {
     const filter = req.query.threadId ? { threadId: req.query.threadId } : {};
-    const requesterId = req.query.requesterId || null;
+    const requesterId = req.user ? req.user.id : null;
+    let isAdmin = false;
+    if (req.user) {
+      const requester = await User.findOne({ id: req.user.id }).lean();
+      isAdmin = !!requester && requester.role === 'admin';
+    }
 
     const posts = await ForumPost.find(filter).sort({ timestamp: 1 }).lean();
 
-    // Filter hidden posts: only reveal to the author or the requester if they are host
-    // The frontend will handle host detection; we send isHidden flag and the server
-    // enforces visibility by checking requesterId matches authorId for hidden posts.
-    // Host detection (role=admin) is trusted client-side for simplicity.
     const filtered = posts.map(p => {
       if (!p.isHidden) return p;
-      // Hidden post: reveal content only if requester is the author
-      if (requesterId && (p.authorId === requesterId)) return p;
+      // Hidden post: reveal content only to the author or an admin (host).
+      if (requesterId && (p.authorId === requesterId || isAdmin)) return p;
       // Otherwise return post with content masked
       return { ...p, content: '__HIDDEN__', _isHiddenFromViewer: true };
     });
@@ -264,16 +341,22 @@ router.get('/posts', async (req, res) => {
   }
 });
 
-router.post('/posts', async (req, res) => {
+router.post('/posts', authenticateToken, async (req, res) => {
   try {
-    const { threadId, author, content, currentAp, currentTotalAp, postType, isHidden, overNum } = req.body;
+    // NOTE: any client-supplied author.id / currentAp / currentTotalAp is
+    // ignored. The author and the +5 AP award come from the token.
+    const { threadId, author = {}, content, postType, isHidden, overNum } = req.body;
+    if (!threadId) return res.status(400).json({ error: 'threadId is required' });
+    if (!content || !String(content).trim()) return res.status(400).json({ error: 'Post content is required' });
+
+    const authorUser = await User.findOne({ id: req.user.id }).lean();
     const newPost = {
       id: 'P' + Date.now(),
       threadId,
-      authorId: author.id || 'system',
-      authorName: author.username || author.name || 'Anonymous',
-      authorAvatar: author.avatar || 'https://picsum.photos/seed/anon/200',
-      content: content.trim(),
+      authorId: req.user.id,
+      authorName: authorUser?.name || authorUser?.username || author.username || author.name || 'Anonymous',
+      authorAvatar: authorUser?.avatar || author.avatar || 'https://picsum.photos/seed/anon/200',
+      content: String(content).trim(),
       timestamp: Date.now(),
       reactions: {},
       userReactions: {},
@@ -290,12 +373,10 @@ router.post('/posts', async (req, res) => {
       { $inc: { replyCount: 1 }, $set: { lastActivity: Date.now(), lastPostAuthor: newPost.authorName } }
     );
 
-    if (author.id) {
-      await User.findOneAndUpdate(
-        { id: author.id },
-        { $inc: { ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
-      );
-    }
+    await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $inc: { ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
+    );
 
     res.json(newPost);
   } catch (err) {
@@ -303,15 +384,24 @@ router.post('/posts', async (req, res) => {
   }
 });
 
-router.patch('/posts/:postId', async (req, res) => {
+router.patch('/posts/:postId', authenticateToken, async (req, res) => {
   try {
-    const { isMainPost, editedBy, editedByAvatar, content, ...rest } = req.body;
+    // Mass-assignment fix: the old code spread `...rest` of the body into
+    // $set, so a caller could overwrite authorId, isSystemPost, reactions,
+    // etc. Only the post content may be edited here; editor identity comes
+    // from the token, not the body.
+    const { isMainPost, content } = req.body;
+    if (content === undefined) return res.status(400).json({ error: 'Post content is required' });
     const now = Date.now();
+
+    const editor = await User.findOne({ id: req.user.id }).lean();
+    const editedBy = editor?.name || editor?.username || req.body.editedBy;
+    const editedByAvatar = editor?.avatar || req.body.editedByAvatar;
 
     // Update the post itself
     await ForumPost.findOneAndUpdate(
       { id: req.params.postId },
-      { $set: { ...rest, content, editedBy, editedByAvatar, editedAt: now, updated_at: now } }
+      { $set: { content, editedBy, editedByAvatar, editedAt: now, updated_at: now } }
     );
 
     // If editing the MAIN (first) post, auto-create a system edit-log post
@@ -359,7 +449,7 @@ router.patch('/posts/:postId', async (req, res) => {
   }
 });
 
-router.delete('/posts/:postId', async (req, res) => {
+router.delete('/posts/:postId', authenticateToken, async (req, res) => {
   try {
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (post) {
@@ -374,9 +464,12 @@ router.delete('/posts/:postId', async (req, res) => {
 
 // ── REACTIONS ──────────────────────────────────────
 
-router.post('/posts/:postId/reactions', async (req, res) => {
+router.post('/posts/:postId/reactions', authenticateToken, async (req, res) => {
   try {
-    const { emoji, userId } = req.body;
+    // The reacting user is the token holder; a client-supplied userId is ignored.
+    const { emoji } = req.body;
+    const userId = req.user.id;
+    if (!emoji) return res.status(400).json({ error: 'emoji is required' });
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (!post) return res.status(404).json({ error: 'Post not found' });
 

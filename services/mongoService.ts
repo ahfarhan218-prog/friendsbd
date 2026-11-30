@@ -399,7 +399,7 @@ export const mongoService = {
     try {
       const res = await fetch(`${API_BASE}/users/${targetId}/admin-update`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ reason, adminId, adminName, updates })
       });
       if (!res.ok) throw new Error('Failed to update user');
@@ -414,7 +414,7 @@ export const mongoService = {
     try {
       const res = await fetch(`${API_BASE}/users/${targetId}/force-logout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ reason, adminId, adminName })
       });
       return res.ok;
@@ -426,7 +426,8 @@ export const mongoService = {
 
   getUserAuditLogs: async (targetId: string): Promise<any[]> => {
     try {
-      const res = await fetch(`${API_BASE}/users/${targetId}/audit`);
+      // GET /users/:id/audit requires auth + admin (M4) — send the Bearer token.
+      const res = await fetch(`${API_BASE}/users/${targetId}/audit`, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to fetch audit logs');
       return await res.json();
     } catch (err) {
@@ -448,12 +449,12 @@ export const mongoService = {
         timestamp: Date.now(),
         isRead: false
       };
-      const res = await fetch(`${API_BASE}/notifications`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      return res.ok;
+      // Targeted notice: POST /notifications/:userId matches the existing
+      // server route (server/routes/notifications.js). There is no bare
+      // POST /notifications route, so the old call always 404'd.
+      // Uses the shared post() helper so the auth header is attached too.
+      await post(`/notifications/${encodeURIComponent(targetId)}`, payload);
+      return true;
     } catch (err) {
       console.error(err);
       return false;

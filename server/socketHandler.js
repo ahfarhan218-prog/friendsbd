@@ -1,10 +1,39 @@
+const jwt = require('jsonwebtoken');
 const User = require('./models/User');
+const { JWT_SECRET } = require('./middleware/auth');
 
 module.exports = function setupSocket(io) {
   const onlineUsers = new Map();
 
+  // ── Socket authentication (B6) ────────────────────
+  // Previously any client could claim any userId via query.userId with no
+  // credential at all. Now the JWT issued by server/middleware/auth.js
+  // (generateToken, same JWT_SECRET) must be presented in the handshake
+  // auth payload, and the userId it carries must match the claimed userId.
+  // Rejected handshakes never reach the connection handler.
+  io.use((socket, next) => {
+    try {
+      const token = socket.handshake.auth && socket.handshake.auth.token;
+      const claimedUserId = (socket.handshake.auth && socket.handshake.auth.userId)
+        || socket.handshake.query.userId;
+      if (!token) return next(new Error('Authentication required: missing socket token'));
+      const decoded = jwt.verify(token, JWT_SECRET);
+      if (!decoded || !decoded.id) return next(new Error('Invalid socket token'));
+      if (claimedUserId && String(decoded.id) !== String(claimedUserId)) {
+        return next(new Error('Socket token does not match claimed userId'));
+      }
+      // Authenticated identity — handlers below must use this, never a
+      // client-supplied id from a query string or event payload.
+      socket.userId = decoded.id;
+      socket.user = decoded;
+      next();
+    } catch (err) {
+      next(new Error('Invalid or expired socket token'));
+    }
+  });
+
   io.on('connection', (socket) => {
-    const userId = socket.handshake.query.userId;
+    const userId = socket.userId;
     if (!userId) { socket.disconnect(); return; }
 
     socket.join(`user:${userId}`);
@@ -25,7 +54,9 @@ module.exports = function setupSocket(io) {
       io.to(`conv:${convId}`).emit('chat:message', message);
     });
 
-    socket.on('chat:typing', ({ convId, userId, userName }) => {
+    socket.on('chat:typing', ({ convId, userName }) => {
+      // Use the authenticated userId, never a client-supplied one, so a
+      // client cannot emit typing indicators as another user.
       socket.to(`conv:${convId}`).emit('chat:typing', { userId, userName });
     });
 
