@@ -143,6 +143,21 @@ const UserProfile: React.FC = () => {
       }
       await mongoService.updateUser(currentUser.id, { following: myFollowing } as any);
       await mongoService.updateUser(profile.id, { followers: theirFollowers } as any);
+
+      // NEW: the followed user gets a friend-request notification, so the
+      // Requests page (which reads FRIEND_REQ notifications) actually has
+      // something to show. FRIEND_REQ was never sent by anyone before.
+      if (newIsFollowing) {
+        import('../services/notificationService').then(({ notificationService }) => {
+          notificationService.sendNotification(
+            profile.id,
+            'FRIEND_REQ',
+            { id: currentUser.id, name: currentUser.name, avatar: currentUser.avatar },
+            `started following you.`,
+            `/profile/${currentUser.username || currentUser.id}`
+          );
+        }).catch(err => console.warn('Follow notification error:', err));
+      }
     } catch (err) {
       console.error('Follow toggle failed', err);
       setIsFollowing(!newIsFollowing);

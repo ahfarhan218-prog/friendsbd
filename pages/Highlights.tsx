@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, ShoutEntry } from '../types';
 import { triggerToast } from '../components/NotificationToast';
-import { mongoService } from '../services/mongoService';
+import { API_BASE, mongoService } from '../services/mongoService';
 
 interface HighlightPhoto {
   id: string;
@@ -13,6 +13,10 @@ interface HighlightPhoto {
   likes: number;
   timestamp: number;
 }
+
+// Photos liked once per session only notify the uploader once (the like
+// count itself increments on every tap, by design — notifications don't spam).
+const notifiedPhotoLikes = new Set<string>();
 
 const Highlights: React.FC = () => {
   const navigate = useNavigate();
@@ -140,6 +144,43 @@ const Highlights: React.FC = () => {
 
     if (selectedPhoto?.id === id) {
       setSelectedPhoto(prev => prev ? { ...prev, likes: prev.likes + 1 } : null);
+    }
+
+    // NEW: the photo uploader gets a LIKE notification — LIKE previously had
+    // no real sender anywhere in the app. The uploader is stored as a
+    // username, so resolve it to a user id via the same /users/by-username
+    // endpoint handleMentions uses. Once per photo per session.
+    // (activeUser here is read from the session — this handler has no
+    // component-level activeUser; handlePhotoUpload defines its own local one.)
+    const sessionUser: any = (() => {
+      try { return JSON.parse(localStorage.getItem('user_session') || '{}'); }
+      catch { return {}; }
+    })();
+    const likedPhoto = updated.find(p => p.id === id);
+    if (likedPhoto && sessionUser.id && likedPhoto.uploadedBy
+      && likedPhoto.uploadedBy !== sessionUser.username
+      && likedPhoto.uploadedBy !== sessionUser.name
+      && !notifiedPhotoLikes.has(id)) {
+      notifiedPhotoLikes.add(id);
+      fetch(`${API_BASE}/users/by-username/${encodeURIComponent(likedPhoto.uploadedBy.toLowerCase())}`)
+        .then(r => r.ok ? r.json() : [])
+        .then((users: any[]) => {
+          const owner = Array.isArray(users) ? users[0] : null;
+          if (owner && owner.id && owner.id !== sessionUser.id) {
+            mongoService.addNotification(owner.id, {
+              id: `like_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+              senderId: sessionUser.id,
+              senderName: sessionUser.name,
+              senderAvatar: sessionUser.avatar,
+              type: 'LIKE',
+              message: `liked your photo: "${(likedPhoto.caption || '').substring(0, 30)}..."`,
+              link: '/highlights',
+              timestamp: Date.now(),
+              isRead: false
+            });
+          }
+        })
+        .catch(err => console.warn('Photo like notification error:', err));
     }
   };
 

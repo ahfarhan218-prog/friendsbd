@@ -251,7 +251,7 @@ export interface SiteNotification {
   senderId: string;
   senderName: string;
   senderAvatar: string;
-  type: 'MENTION' | 'LIKE' | 'REWARD' | 'FRIEND_REQ' | 'SYSTEM' | 'REACTION' | 'GAME_ALERT';
+  type: 'MENTION' | 'LIKE' | 'REWARD' | 'FRIEND_REQ' | 'SYSTEM' | 'REACTION' | 'GAME_ALERT' | 'MESSAGE' | 'REPLY' | 'LEVEL_UP';
   message: string;
   timestamp: number;
   isRead: boolean;

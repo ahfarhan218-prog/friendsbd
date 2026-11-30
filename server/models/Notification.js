@@ -6,7 +6,10 @@ const notificationSchema = new mongoose.Schema({
   senderId: String,
   senderName: String,
   senderAvatar: String,
-  type: { type: String, enum: ['MENTION', 'LIKE', 'REWARD', 'FRIEND_REQ', 'SYSTEM', 'REACTION', 'GAME_ALERT', 'MESSAGE'] },
+  // REPLY: shout & forum replies (previously mislabelled LIKE / MENTION / SYSTEM).
+  // LEVEL_UP: self-notification when a user crosses into a new level.
+  // MESSAGE was already sent by /messages/message-notification but missing here.
+  type: { type: String, enum: ['MENTION', 'LIKE', 'REWARD', 'FRIEND_REQ', 'SYSTEM', 'REACTION', 'GAME_ALERT', 'MESSAGE', 'REPLY', 'LEVEL_UP'] },
   message: String,
   timestamp: { type: Number, index: true },
   isRead: { type: Boolean, default: false },

@@ -217,12 +217,12 @@ const ShoutHistory: React.FC = () => {
         isRead: false
       });
 
-      // Direct reply notification
+      // Direct reply notification — REPLY (was mislabelled MENTION)
       if (replyingTo && replyingTo.userId !== activeUser.id) {
         import('../services/notificationService').then(({ notificationService }) => {
           notificationService.sendNotification(
             replyingTo.userId,
-            'MENTION',
+            'REPLY',
             { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
             `replied to your shout: "${shoutText.substring(0, 30)}..."`,
             `/shouts?id=${newShout.id}`
@@ -270,7 +270,7 @@ const ShoutHistory: React.FC = () => {
         import('../services/notificationService').then(({ notificationService }) => {
           notificationService.sendNotification(
             shout.userId,
-            'LIKE',
+            'REPLY',
             { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
             `replied to your shout: "${content.substring(0, 30)}..."`,
             `/shouts?id=${shout.id}`

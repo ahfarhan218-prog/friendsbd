@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 const Challenges: React.FC = () => {
@@ -35,10 +35,34 @@ const Challenges: React.FC = () => {
       if (!res.ok) throw new Error('Claim failed');
       setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true } : t));
       const session = JSON.parse(localStorage.getItem('user_session') || '{}');
+      const pointsBefore = typeof session.points === 'number' ? session.points : 0;
       if (session.points !== undefined) {
         session.points += reward;
         localStorage.setItem('user_session', JSON.stringify(session));
       }
+      const pointsAfter = typeof session.points === 'number' ? session.points : pointsBefore;
+      const claimedTitle = tasks.find(t => t.id === id)?.title || 'a challenge';
+      // NEW: the reward is now a real in-app notification too (previously
+      // only a toast) — REWARD self-notification via the existing path.
+      mongoService.addNotification(userId, {
+        id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+        senderId: userId,
+        senderName: session.name || 'You',
+        senderAvatar: session.avatar || '',
+        type: 'REWARD',
+        message: `Claimed +${reward} pts from ${claimedTitle}!`,
+        link: '/challenges',
+        timestamp: Date.now(),
+        isRead: false
+      });
+      // NEW: level-up check — 150 XP / level, same rule as Profile.
+      import('../services/notificationService').then(({ notificationService }) => {
+        notificationService.maybeLevelUp(
+          { id: userId, name: session.name || '', avatar: session.avatar || '' },
+          pointsBefore,
+          pointsAfter
+        );
+      }).catch(err => console.warn('Level-up notification error:', err));
       triggerToast({
         id: 'challenge-claim-' + Date.now(), senderId: 'system', senderName: 'Challenges',
         senderAvatar: '', type: 'REWARD',
