@@ -149,27 +149,27 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
 
   return (
     <div 
-      className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 w-full max-w-lg md:max-w-xl mx-auto font-inter text-[#e2e8f0] overflow-x-hidden"
+      className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 w-full max-w-lg md:max-w-xl mx-auto font-inter text-[#0f172a] overflow-x-hidden"
       style={{
-        background: '#0F0F1A',
-        backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(124, 58, 237, 0.15) 0%, transparent 70%), linear-gradient(135deg, #110a2a 0%, #1d0d4a 50%, #0d1a6b 100%)'
+        background: '#f0f7ff',
+        backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235, 0.12) 0%, transparent 70%), linear-gradient(135deg, #f0f7ff 0%, #dbeafe 50%, #eff6ff 100%)'
       }}
     >
       <div className="mb-8 text-center">
         <FriendsBDLogo size={100} className="mx-auto mb-2 drop-shadow-2xl" />
-        <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500 mb-1 drop-shadow-lg">friends bd</h1>
+        <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-blue-500 mb-1 drop-shadow-lg">friends bd</h1>
       </div>
 
-      <div className="bg-[#090d16]/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 w-full shadow-2xl border border-purple-500/20">
+      <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 w-full shadow-2xl border border-blue-500/20">
         <div className="text-center mb-6">
-           <h2 className="text-2xl font-bold text-white">{mode === 'login' ? 'Welcome Back!' : 'Create Account'}</h2>
-           <p className="text-sm text-purple-200 mt-1">
+           <h2 className="text-2xl font-bold text-slate-900">{mode === 'login' ? 'Welcome Back!' : 'Create Account'}</h2>
+           <p className="text-sm text-slate-500 mt-1">
              {mode === 'login' ? 'Login via Email or Username' : 'Join FriendsBD community today'}
            </p>
         </div>
 
         {errorMsg && (
-          <div className="mb-4 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs sm:text-sm font-bold text-center">
+          <div className="mb-4 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-600 text-xs sm:text-sm font-bold text-center">
             ⚠️ {errorMsg}
           </div>
         )}
@@ -178,52 +178,52 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
            {mode === 'signup' && (
              <>
                <div className="space-y-1">
-                 <label className="text-xs sm:text-sm font-bold text-purple-300 uppercase tracking-widest px-2">Full Name</label>
+                 <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">Full Name</label>
                  <div className="relative">
                    <input 
                      value={fullName}
                      onChange={(e) => setFullName(e.target.value)}
                      type="text" 
                      placeholder="e.g. Arif Rahman" 
-                     className="w-full bg-[#161b22] border-2 border-[#30363d] rounded-2xl py-3.5 px-12 focus:border-purple-500 text-white text-sm outline-none transition-all placeholder:text-slate-500" 
+                     className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all placeholder:text-slate-500" 
                    />
-                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 text-lg">👤</span>
+                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">👤</span>
                  </div>
                </div>
 
                <div className="space-y-1">
-                 <label className="text-xs sm:text-sm font-bold text-purple-300 uppercase tracking-widest px-2">Choose Username</label>
+                 <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">Choose Username</label>
                  <div className="relative">
                    <input 
                      value={username}
                      onChange={(e) => setUsername(e.target.value)}
                      type="text" 
                      placeholder="e.g. arif_bd" 
-                     className="w-full bg-[#161b22] border-2 border-[#30363d] rounded-2xl py-3.5 px-12 focus:border-purple-500 text-white text-sm outline-none transition-all placeholder:text-slate-500" 
+                     className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all placeholder:text-slate-500" 
                    />
-                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 text-sm font-bold">@</span>
+                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-sm font-bold">@</span>
                  </div>
                </div>
                <div className="space-y-1">
-                 <label className="text-xs sm:text-sm font-bold text-purple-300 uppercase tracking-widest px-2">Gender</label>
+                 <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">Gender</label>
                  <div className="relative">
                    <select 
                      value={gender}
                      onChange={(e) => setGender(e.target.value)}
-                     className="w-full bg-[#161b22] border-2 border-[#30363d] rounded-2xl py-3.5 px-12 focus:border-purple-500 text-white text-sm outline-none transition-all appearance-none cursor-pointer"
+                     className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all appearance-none cursor-pointer"
                    >
                      <option value="Male">Male</option>
                      <option value="Female">Female</option>
                      <option value="Other">Other</option>
                    </select>
-                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 text-lg">⚧️</span>
+                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">⚧️</span>
                  </div>
                </div>
              </>
            )}
 
            <div className="space-y-1">
-             <label className="text-xs sm:text-sm font-bold text-purple-300 uppercase tracking-widest px-2">
+             <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">
                Email Address
              </label>
              <div className="relative">
@@ -232,14 +232,14 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
                  onChange={(e) => setEmail(e.target.value)}
                  type="text" 
                  placeholder="your.email@example.com" 
-                 className="w-full bg-[#161b22] border-2 border-[#30363d] rounded-2xl py-3.5 px-12 focus:border-purple-500 text-white text-sm outline-none transition-all placeholder:text-slate-500" 
+                 className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all placeholder:text-slate-500" 
                />
-               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 text-lg">📧</span>
+               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">📧</span>
              </div>
            </div>
 
            <div className="space-y-1">
-              <label className="text-xs sm:text-sm font-bold text-purple-300 uppercase tracking-widest px-2">Password</label>
+              <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">Password</label>
               <div className="relative">
                 <input 
                   value={password}
@@ -247,34 +247,34 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
                   type={showPassword ? 'text' : 'password'}
                   id="password-input"
                   placeholder={mode === 'login' ? "Enter your password" : "Create a strong password"} 
-                  className="w-full bg-[#161b22] border-2 border-[#30363d] rounded-2xl py-3.5 px-12 focus:border-purple-500 text-white text-sm outline-none transition-all placeholder:text-slate-500" 
+                  className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all placeholder:text-slate-500" 
                 />
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 text-lg">🔒</span>
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-purple-400 hover:text-purple-300 transition-colors text-lg focus:outline-none">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">🔒</span>
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-blue-600 hover:text-blue-600 transition-colors text-lg focus:outline-none">
                   {showPassword ? '🙈' : '👁️'}
                 </button>
               </div>
               {mode === 'signup' ? (
-                <p className="text-xs sm:text-sm text-purple-300 px-2">Minimum 6 characters</p>
+                <p className="text-xs sm:text-sm text-blue-600 px-2">Minimum 6 characters</p>
               ) : (
-                <button type="button" onClick={() => setShowForgot(true)} className="text-xs text-purple-400 hover:text-pink-400 px-2 mt-1 transition-colors">Forgot Password?</button>
+                <button type="button" onClick={() => setShowForgot(true)} className="text-xs text-blue-600 hover:text-blue-600 px-2 mt-1 transition-colors">Forgot Password?</button>
               )}
             </div>
 
            <button 
              type="submit" 
              disabled={loading}
-             className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold py-4 rounded-[2rem] shadow-[0_0_20px_rgba(168,85,247,0.4)] hover:shadow-[0_0_30px_rgba(168,85,247,0.6)] transition-all text-base uppercase tracking-widest mt-4 disabled:opacity-60 disabled:cursor-not-allowed"
+             className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-4 rounded-[2rem] shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:shadow-[0_0_30px_rgba(37,99,235,0.6)] transition-all text-base uppercase tracking-widest mt-4 disabled:opacity-60 disabled:cursor-not-allowed"
            >
              {loading ? '⏳ Please wait...' : (mode === 'login' ? 'Login' : 'Create Account')}
            </button>
         </form>
 
-        <div className="text-center mt-6 text-sm font-medium text-purple-300">
+        <div className="text-center mt-6 text-sm font-medium text-blue-600">
           {mode === 'login' ? (
-            <>Don't have an account? <Link to="/signup" className="text-pink-400 font-bold ml-1 hover:text-pink-300">Sign Up</Link></>
+            <>Don't have an account? <Link to="/signup" className="text-blue-600 font-bold ml-1 hover:text-blue-600">Sign Up</Link></>
           ) : (
-            <>Already have an account? <Link to="/login" className="text-pink-400 font-bold ml-1 hover:text-pink-300">Login</Link></>
+            <>Already have an account? <Link to="/login" className="text-blue-600 font-bold ml-1 hover:text-blue-600">Login</Link></>
           )}
         </div>
       </div>
@@ -282,27 +282,27 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
       {/* Forgot Password Modal */}
       {showForgot && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => { setShowForgot(false); setForgotMsg(''); }}>
-          <div className="bg-[#0F0F1A] border border-purple-500/30 rounded-[2rem] p-6 sm:p-8 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
-            <h3 className="text-xl font-bold text-white text-center mb-2">Reset Password</h3>
-            <p className="text-sm text-purple-300 text-center mb-6">Enter your email and we'll send you a reset link.</p>
+          <div className="bg-white border border-blue-500/30 rounded-[2rem] p-6 sm:p-8 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-xl font-bold text-slate-900 text-center mb-2">Reset Password</h3>
+            <p className="text-sm text-blue-600 text-center mb-6">Enter your email and we'll send you a reset link.</p>
 
             {forgotMsg && (
-              <div className={`mb-4 p-3 rounded-xl text-xs sm:text-sm font-bold text-center ${forgotMsg.includes('✅') ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/20 text-rose-400'}`}>
+              <div className={`mb-4 p-3 rounded-xl text-xs sm:text-sm font-bold text-center ${forgotMsg.includes('✅') ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-600' : 'bg-rose-500/10 border border-rose-500/20 text-rose-600'}`}>
                 {forgotMsg}
               </div>
             )}
 
             <div className="space-y-1 mb-4">
-              <label className="text-xs font-bold text-purple-300 uppercase tracking-widest px-2">Email Address</label>
+              <label className="text-xs font-bold text-blue-600 uppercase tracking-widest px-2">Email Address</label>
               <div className="relative">
                 <input
                   value={forgotEmail}
                   onChange={e => setForgotEmail(e.target.value)}
                   type="email"
                   placeholder="your.email@example.com"
-                  className="w-full bg-[#161b22] border-2 border-[#30363d] rounded-2xl py-3.5 px-12 focus:border-purple-500 text-white text-sm outline-none transition-all placeholder:text-slate-500"
+                  className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all placeholder:text-slate-500"
                 />
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 text-lg">📧</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">📧</span>
               </div>
             </div>
 
@@ -331,12 +331,12 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
                 }
               }}
               disabled={forgotLoading}
-              className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold py-3.5 rounded-[2rem] shadow-[0_0_20px_rgba(168,85,247,0.4)] hover:shadow-[0_0_30px_rgba(168,85,247,0.6)] transition-all text-sm uppercase tracking-widest disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-3.5 rounded-[2rem] shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:shadow-[0_0_30px_rgba(37,99,235,0.6)] transition-all text-sm uppercase tracking-widest disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {forgotLoading ? '⏳ Sending...' : 'Send Reset Link'}
             </button>
 
-            <button onClick={() => { setShowForgot(false); setForgotMsg(''); }} className="w-full text-center text-sm text-purple-400 hover:text-pink-400 mt-4 transition-colors">Cancel</button>
+            <button onClick={() => { setShowForgot(false); setForgotMsg(''); }} className="w-full text-center text-sm text-blue-600 hover:text-blue-600 mt-4 transition-colors">Cancel</button>
           </div>
         </div>
       )}
