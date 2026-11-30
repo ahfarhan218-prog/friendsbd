@@ -1,18 +1,15 @@
 import { io, Socket } from 'socket.io-client';
 
 // Socket.io URL priority:
-//   1. VITE_SOCKET_URL — a long-lived Socket.io host (e.g. Railway/Render).
-//      Set this ONLY if the backend runs on a host that supports WebSockets.
-//   2. window.__API_BASE__ with the trailing /api stripped (same host as the API).
+//   1. VITE_SOCKET_URL — a long-lived Socket.io host. On Vercel set it to
+//      https://friendsbd-backend.onrender.com (Render, no /api suffix).
+//   2. window.__API_BASE__ with the trailing /api stripped (same host as
+//      the API) — currently the Render backend, which supports WebSockets.
 //   3. http://localhost:5000 — local dev fallback.
 //
-// NOTE (Vercel): the backend now runs as a Vercel Serverless Function, which
-// cannot hold a Socket.io connection — there is no socket server at the
-// same-origin /api host. connectSocket() is currently never called by the
-// app (all live updates use polling), so nothing breaks; if it is wired up
-// later, the connection will fail once, log, and stop retrying (see
-// reconnection: false below). To restore live sockets, point
-// VITE_SOCKET_URL at a long-lived host and set it there.
+// NOTE: the Vercel Serverless Function cannot hold a Socket.io connection,
+// so the backend moved to Render (long-lived server). The Vercel same-origin
+// guard below only applies when __API_BASE__ is exactly '/api'.
 const API_BASE = (window as any).__API_BASE__ as string | undefined;
 const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL ||
@@ -20,7 +17,8 @@ const SOCKET_URL =
   'http://localhost:5000';
 
 // Same-origin Vercel API (window.__API_BASE__ === '/api') means there is no
-// socket server to connect to.
+// socket server to connect to. Not the case on Render: __API_BASE__ is the
+// full Render URL, so SOCKET_URL below is the Render host.
 const IS_VERCEL_SAME_ORIGIN = API_BASE === '/api' && !import.meta.env.VITE_SOCKET_URL;
 
 let socket: Socket | null = null;

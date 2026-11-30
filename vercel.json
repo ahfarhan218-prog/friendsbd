@@ -15,10 +15,6 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "destination": "/api/index",
-      "source": "/api/(.*)"
-    },
-    {
       "destination": "/index.html",
       "source": "/(.*)"
     }

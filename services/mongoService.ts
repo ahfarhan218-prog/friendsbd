@@ -13,8 +13,9 @@ import { User, ShoutEntry, HighlightPhoto } from '../types';
 //   3. http://localhost:5000/api — local dev fallback
 //
 // To set the production URL without rebuilding, add this to your index.html <head>:
-//   <script>window.__API_BASE__ = "/api";</script>
-// (same-origin Vercel Serverless Function — see vercel.json).
+//   <script>window.__API_BASE__ = "https://friendsbd-backend.onrender.com/api";</script>
+// (Render backend — the Vercel Serverless Function at /api is broken,
+// see vercel.json; Railway is edge-rate-limited.)
 //
 // Or set VITE_API_BASE in Vercel / Netlify / your CI environment variables.
 const rawBase: string =
