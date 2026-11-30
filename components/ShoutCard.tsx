@@ -125,7 +125,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`relative rounded-[1.75rem] overflow-visible ${shout.isPinned
+      className={`relative rounded-[1.75rem] overflow-visible ${showMenu || showPinMenu ? 'z-50' : 'z-0'} ${shout.isPinned
         ? 'ring-2 ring-amber-400/40 shadow-xl shadow-amber-900/20'
         : 'shadow-lg shadow-black/20'}`}>
 
@@ -192,21 +192,21 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                   {shout.user}
                 </Link>
                 {(shout.userId === 'bot_chatgirl' || shout.username === 'chatgirl' || shout.userId === 1) && (
-                  <span className="text-sm bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-blue-500/30">🤖 Bot</span>
+                  <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-blue-500/30">🤖 Bot</span>
                 )}
                 {shout.isPremium && <span title="Premium" className="text-xs sm:text-sm bg-amber-400/20 text-amber-400 px-1.5 py-0.5 rounded-full font-black">👑</span>}
-                {shout.isQuiz && <span className="text-sm bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">❓ Quiz</span>}
-                {shout.isClosed && <span className="text-sm bg-blue-400/20 text-blue-400 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">{shout.isQuiz ? 'Comments Hidden' : 'Locked'}</span>}
+                {shout.isQuiz && <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">❓ Quiz</span>}
+                {shout.isClosed && <span className="text-sm bg-blue-400/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">{shout.isQuiz ? 'Comments Hidden' : 'Locked'}</span>}
               </div>
               <p className="text-sm text-slate-600 font-bold mt-0.5">
                 {timeLabel}
-                {shout.pinExpiry && <span className="text-amber-400/70 ml-2">· Expires {new Date(shout.pinExpiry).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}</span>}
+                {shout.pinExpiry && <span className="text-amber-600 ml-2">· Expires {new Date(shout.pinExpiry).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}</span>}
               </p>
             </div>
           </div>
 
           {/* Options Menu */}
-          <div className="relative shrink-0" ref={menuRef}>
+          <div className="relative z-50 shrink-0" ref={menuRef}>
             <button onClick={() => { setShowMenu(!showMenu); setShowPinMenu(false); }}
               className="w-8 h-8 flex items-center justify-center rounded-xl bg-blue-50 hover:bg-blue-100 text-slate-500 hover:text-blue-700 active:scale-90 transition-all">
               <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -257,7 +257,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     </>
                   )}
                   {!isAdmin && !isOwner && (
-                    <button className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-400/70 hover:bg-blue-400/10 hover:text-blue-400 rounded-xl transition-all flex flex-wrap items-center gap-3">
+                    <button className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-600 hover:bg-blue-400/10 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3">
                       🚩 Report
                     </button>
                   )}
@@ -269,7 +269,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
 
         {/* CONTENT */}
         <div className="px-4 py-3">
-          <div className="text-sm leading-relaxed font-medium bbcode-render bbcode-render-dark">
+          <div className="text-sm leading-relaxed font-medium text-[#0f172a] bbcode-render">
             <BBCodeParser rawText={shout.content} />
           </div>
         </div>
@@ -328,9 +328,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
             onClick={() => setShowReplies(!showReplies)}
             className={`flex flex-wrap items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all active:scale-95 ${
               shout.isClosed 
-                ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20' 
+                ? 'bg-blue-500/10 text-blue-700 border border-blue-500/20 hover:bg-blue-500/20'
                 : showReplies 
-                  ? 'bg-blue-600/30 text-blue-300' 
+                  ? 'bg-blue-100 text-blue-700'
                   : 'bg-blue-50 text-slate-500 hover:bg-blue-100 hover:text-blue-700'
             }`}
           >
@@ -347,7 +347,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
               <div className="p-4 space-y-3">
                 {/* Quiz/Hidden Comments Banner */}
                 {shout.isClosed && (
-                  <div className="text-center py-2 px-3 text-sm font-black text-blue-400/80 uppercase tracking-widest bg-blue-500/5 rounded-xl border border-blue-500/10">
+                  <div className="text-center py-2 px-3 text-sm font-black text-blue-700 uppercase tracking-widest bg-blue-500/5 rounded-xl border border-blue-500/10">
                     {isSuperAdmin 
                       ? '🔒 Quiz/Private Mode Active (Showing all replies to Admins)' 
                       : '🔒 Quiz Active: Your answers are hidden from other members.'}
@@ -369,7 +369,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
                               <Link 
                                 to={`/profile/${reply.username}`} 
-                                className="text-xs sm:text-sm font-black text-blue-300/80 hover:text-blue-400 transition-colors"
+                                className="text-xs sm:text-sm font-black text-blue-700 hover:text-blue-800 transition-colors"
                               >
                                 {reply.userName}
                               </Link>
@@ -377,7 +377,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                                 {new Date(reply.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                               </span>
                             </div>
-                            <div className="text-sm leading-snug bbcode-render bbcode-render-dark">
+                            <div className="text-sm leading-snug text-[#0f172a] bbcode-render">
                               <BBCodeParser rawText={reply.content} />
                             </div>
                           </div>
@@ -429,7 +429,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
               className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white border border-blue-500/20 rounded-[2rem] shadow-2xl p-4 sm:p-6 w-[90%] max-w-sm max-h-[70vh] overflow-y-auto z-[301] font-inter text-slate-900"
             >
               <div className="flex items-center justify-between pb-4 border-b border-blue-100 mb-4">
-                <h3 className="text-sm font-black uppercase tracking-wider text-blue-300">👍 Reactions ({totalReactions})</h3>
+                <h3 className="text-sm font-black uppercase tracking-wider text-blue-700">👍 Reactions ({totalReactions})</h3>
                 <button
                   onClick={() => setShowReactionsModal(false)}
                   className="text-slate-500 hover:text-blue-700 bg-blue-50 w-6 h-6 rounded-full flex items-center justify-center transition-all text-sm"
@@ -457,7 +457,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                         <img src={u.avatar} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" alt="" />
                         <div className="min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{u.name}</p>
-                          <p className="text-sm text-blue-400 font-bold">@{u.username}</p>
+                          <p className="text-sm text-blue-600 font-bold">@{u.username}</p>
                         </div>
                       </Link>
                       <span className="text-xl bg-blue-50 w-8 h-8 rounded-full flex items-center justify-center border border-blue-100 shadow-md">
