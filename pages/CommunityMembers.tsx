@@ -70,6 +70,11 @@ const groupOnlineByCategory = (online: User[]): Record<OnlineCategory, User[]> =
 };
 
 // ── Member card (shared by the flat grid and the grouped online view) ───────
+// This is the one card design used everywhere on this page: avatar, name,
+// @username, status / role badges, Lv / XP / country, Message button.
+// The "Online Now" section and the Online filter render these same cards —
+// not the small chips that were used before — so online members always look
+// exactly like the cards in the grid below.
 const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activeUser: User | null; navigate: (to: string) => void }> = ({ u, isOnline, timeTick, activeUser, navigate }) => (
   <motion.div layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}
     className="mb-card p-5 flex flex-col items-center gap-3 text-center">
@@ -127,22 +132,6 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
       💬 Message
     </button>
   </motion.div>
-);
-
-// ── Compact chip for the "Online Now" section ────────────────────────────────
-const OnlineChip: React.FC<{ u: User; timeTick: number; activeUser: User | null }> = ({ u, timeTick, activeUser }) => (
-  <Link to={u.id === activeUser?.id ? '/profile' : `/profile/${u.username}`}
-    className="flex items-center gap-2 shrink-0 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full pl-1 pr-3 py-1 hover:border-blue-300 transition-colors">
-    <span className="relative shrink-0">
-      <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`} className="w-8 h-8 rounded-full object-cover" alt=""
-        onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${u.id}/100`; }} />
-      <span className="absolute -bottom-0 -right-0 w-2.5 h-2.5 bg-emerald-400 border-2 border-white rounded-full" style={{ animation: 'pulse-dot 2s infinite' }} />
-    </span>
-    <span className="min-w-0">
-      <span className="block text-xs font-black text-slate-900 truncate max-w-[110px]">{u.name}</span>
-      <span className="block text-[10px] font-bold text-emerald-600">{activeLabel(u, timeTick)}</span>
-    </span>
-  </Link>
 );
 
 const CommunityMembers: React.FC = () => {
@@ -247,10 +236,24 @@ const CommunityMembers: React.FC = () => {
     return true;
   });
 
-  // The Online filter shows the same live list, grouped by category.
+  // The Online filter shows the same live list, grouped by category,
+  // using the same full member cards as the grid.
   const onlineFilteredByCategory = filter === 'online'
     ? groupOnlineByCategory(filteredUsers.filter(u => isUserOnline(u, timeTick)))
     : null;
+
+  // All view: online members first (most recently active first), then
+  // offline members — so the top of the grid is always who is online now.
+  const sortedFilteredUsers = [...filteredUsers].sort((a, b) => {
+    if (filter === 'all') {
+      const aOn = isUserOnline(a, timeTick) ? 1 : 0;
+      const bOn = isUserOnline(b, timeTick) ? 1 : 0;
+      if (bOn !== aOn) return bOn - aOn;
+      if (aOn) return (b.lastActiveTime || 0) - (a.lastActiveTime || 0);
+    }
+    if (filter === 'online') return (b.lastActiveTime || 0) - (a.lastActiveTime || 0);
+    return (a.userId || 0) - (b.userId || 0);
+  });
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-24 font-inter overflow-x-hidden">
@@ -318,7 +321,7 @@ const CommunityMembers: React.FC = () => {
           })}
         </div>
 
-        {/* Online Now — live, category-wise */}
+        {/* Online Now — live, category-wise, same full member cards as the grid */}
         <div className="mb-card p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
@@ -329,17 +332,19 @@ const CommunityMembers: React.FC = () => {
             <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600">● Live</span>
           </div>
           {onlineUsers.length > 0 ? (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-4">
               {CATEGORY_META.map(cat => {
                 const list = onlineByCategory[cat.id];
                 if (list.length === 0) return null;
                 return (
                   <div key={cat.id}>
-                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-900/40 mb-1.5">
-                      {cat.icon} {cat.label} · {list.length} online
-                    </p>
-                    <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
-                      {list.map(u => <OnlineChip key={u.id} u={u} timeTick={timeTick} activeUser={activeUser} />)}
+                    <div className="flex items-center gap-2 mb-2 px-1">
+                      <span className="w-2 h-2 bg-emerald-400 rounded-full" style={{ animation: 'pulse-dot 2s infinite' }} />
+                      <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">{cat.icon} {cat.label} Online</h3>
+                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">{list.length}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />)}
                     </div>
                   </div>
                 );
@@ -382,15 +387,10 @@ const CommunityMembers: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <AnimatePresence mode="popLayout">
-              {filteredUsers.length > 0 ? (
-                [...filteredUsers]
-                  .sort((a, b) => {
-                    if (filter === 'online') return (b.lastActiveTime || 0) - (a.lastActiveTime || 0);
-                    return (a.userId || 0) - (b.userId || 0);
-                  })
-                  .map(u => (
-                    <MemberCard key={u.id} u={u} isOnline={isUserOnline(u, timeTick)} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />
-                  ))
+              {sortedFilteredUsers.length > 0 ? (
+                sortedFilteredUsers.map(u => (
+                  <MemberCard key={u.id} u={u} isOnline={isUserOnline(u, timeTick)} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />
+                ))
               ) : (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="col-span-full py-20 text-center mb-card p-8">
                   <span className="text-5xl block mb-4">👥</span>
