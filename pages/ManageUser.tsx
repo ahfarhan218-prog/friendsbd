@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { mongoService, API_BASE } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 const AdminUserManagement: React.FC = () => {
   const { userId } = useParams();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [targetUser, setTargetUser] = useState<any>(null);
 
@@ -50,12 +51,36 @@ const AdminUserManagement: React.FC = () => {
   const adminId = 'admin_session';
   const adminName = 'System Moderator';
 
+  // H-8 (defense in depth, same as AdminPanel): the link to this page is
+  // staff-gated in UserProfile, but the route itself must also verify the
+  // role live via /auth/me — a localStorage session proves nothing, and a
+  // moderator (who sees the profile link) cannot use the admin-only
+  // admin-update endpoint the tools below call. The server remains the
+  // real control; this only keeps non-admins out of the UI.
+  useEffect(() => {
+    fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Not authorized');
+        const me = await res.json();
+        if (me?.role !== 'admin') throw new Error('Not an admin');
+      })
+      .catch(() => navigate('/home'));
+  }, []);
+
   useEffect(() => {
     let active = true;
     const loadUser = async () => {
       if (!userId) return;
       try {
-        const res = await fetch(`${API_BASE}/users/${userId}`);
+        // FIX (2026-12-01, "Edit This User" target broken): this raw fetch
+        // sent no Authorization header, but GET /users/:userId requires
+        // authenticateToken since the security hardening (H-7) — the same
+        // bug PR #22 fixed in UserProfile. The server answered 401 and the
+        // page showed "User not found" even when the link was reached.
+        // Send the token (same PR #22 pattern); only a real 404 means the
+        // user does not exist. No security fix weakened — the endpoint
+        // stays authenticated.
+        const res = await fetch(`${API_BASE}/users/${userId}`, { headers: getAuthHeaders() });
         if (!res.ok) throw new Error('User not found');
         const userData = await res.json();
         
