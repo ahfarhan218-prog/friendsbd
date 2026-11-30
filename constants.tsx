@@ -2,12 +2,12 @@ import React from 'react';
 import { User, Conversation, AppRoute } from './types';
 
 export const COLORS = {
-  primary: '#7F00FF',
-  secondary: '#ec4899',
+  primary: '#2563eb',
+  secondary: '#3b82f6',
   accent: '#facc15',
   success: '#22c55e',
   danger: '#ef4444',
-  bg: '#f8fafc',
+  bg: '#f0f7ff',
 };
 
 // Legacy auth DB initialization (migrated to server-side JWT auth)
@@ -85,20 +85,20 @@ export const APP_DRAWER_DATA = [
     icon: '🎮',
     columns: 4,
     apps: [
-      { id: AppRoute.TOURNAMENT, name: 'Cricket Tournament', icon: '🏏', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.COIN_GAME, name: 'Golden Coin', icon: '💰', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.SILVER_GAME, name: 'Silver Rush', icon: '🔘', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.LOTTO, name: 'Lotto', icon: '✨', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.CASTLE, name: 'Castle', icon: '🏰', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'genie-cave', name: 'Genie Cave', icon: '🧞‍♂️', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'farm', name: 'Farm', icon: '🚜', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'ludo', name: 'Ludo', icon: '🎲', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.CRICKET, name: 'Cricket', icon: '🏏', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'football', name: 'Football', icon: '⚽', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'colorball', name: 'Color Ball', icon: '🎨', color: 'bg-gradient-to-tr from-amber-400/20 to-rose-500/20 text-rose-700 border-rose-200' },
+      { id: AppRoute.TOURNAMENT, name: 'Cricket Tournament', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.COIN_GAME, name: 'Golden Coin', icon: '💰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.SILVER_GAME, name: 'Silver Rush', icon: '🔘', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.LOTTO, name: 'Lotto', icon: '✨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.CASTLE, name: 'Castle', icon: '🏰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'genie-cave', name: 'Genie Cave', icon: '🧞‍♂️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'farm', name: 'Farm', icon: '🚜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'ludo', name: 'Ludo', icon: '🎲', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.CRICKET, name: 'Cricket', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'football', name: 'Football', icon: '⚽', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'colorball', name: 'Color Ball', icon: '🎨', color: 'bg-gradient-to-tr from-amber-400/20 to-blue-500/20 text-blue-700 border-blue-200' },
       { id: AppRoute.MONSTER_CATCHER, name: 'Monster Catcher', icon: '🐲', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
-      { id: 'cricket-system-testing', name: 'Cricket System Testing', icon: '🏏', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'cricket-2', name: 'Cricket 2', icon: '📝', color: 'bg--500/10 text--400 border--500/20' },
+      { id: 'cricket-system-testing', name: 'Cricket System Testing', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'cricket-2', name: 'Cricket 2', icon: '📝', color: 'bg-blue-50 text-blue-700 border-blue-200' },
     ]
   },
   {
@@ -111,11 +111,11 @@ export const APP_DRAWER_DATA = [
       { id: 'marketplace', name: 'Marketplace', icon: '🏪', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' },
       { id: 'inventory',   name: 'Inventory',   icon: '🎒', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
       { id: 'blog',        name: 'Blog',        icon: '📝', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
-      { id: 'clan',        name: 'Clans',       icon: '⚔️', color: 'bg-rose-500/10 text-rose-400 border-rose-500/20' },
-      { id: 'calendar',    name: 'Events',      icon: '📅', color: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
+      { id: 'clan',        name: 'Clans',       icon: '⚔️', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
+      { id: 'calendar',    name: 'Events',      icon: '📅', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
       { id: 'groups',      name: 'Groups',      icon: '👥', color: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
       { id: 'gallery',     name: 'Gallery',     icon: '🖼️', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
-      { id: 'stories',     name: 'Stories',     icon: '📸', color: 'bg-pink-500/10 text-pink-400 border-pink-500/20' },
+      { id: 'stories',     name: 'Stories',     icon: '📸', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
       { id: 'live-tv',     name: 'Live TV',     icon: '📺', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' },
     ]
   },
@@ -126,15 +126,15 @@ export const APP_DRAWER_DATA = [
     icon: '💬',
     columns: 5,
     apps: [
-      { id: AppRoute.MY_PROFILE, name: 'My Profile', icon: '👤', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'inbox', name: 'Inbox', icon: '📩', color: 'bg--500/10 text--400 border--500/20', badge: '0/2' },
-      { id: AppRoute.CONFERENCE, name: 'Conference', icon: '📹', color: 'bg--500/10 text--400 border--500/20', badge: '145' },
-      { id: AppRoute.NOTIFICATIONS, name: 'Notification', icon: '🔔', color: 'bg--500/10 text--400 border--500/20', badge: '4' },
-      { id: AppRoute.FRIENDS, name: 'Friends', icon: '👥', color: 'bg--500/10 text--400 border--500/20', badge: '4/17' },
-      { id: 'requests', name: 'Requests', icon: '👥', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.FORUM_HOME, name: 'Forums', icon: '💬', color: 'bg--500/10 text--400 border--500/20', badge: '2K' },
-      { id: 'timeline', name: 'Timeline', icon: '🕒', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.SHOUTS, name: 'Shouts', icon: '📣', color: 'bg--500/10 text--400 border--500/20' }
+      { id: AppRoute.MY_PROFILE, name: 'My Profile', icon: '👤', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'inbox', name: 'Inbox', icon: '📩', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '0/2' },
+      { id: AppRoute.CONFERENCE, name: 'Conference', icon: '📹', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '145' },
+      { id: AppRoute.NOTIFICATIONS, name: 'Notification', icon: '🔔', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '4' },
+      { id: AppRoute.FRIENDS, name: 'Friends', icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '4/17' },
+      { id: 'requests', name: 'Requests', icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.FORUM_HOME, name: 'Forums', icon: '💬', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2K' },
+      { id: 'timeline', name: 'Timeline', icon: '🕒', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.SHOUTS, name: 'Shouts', icon: '📣', color: 'bg-blue-50 text-blue-700 border-blue-200' }
     ]
   },
   {
@@ -144,12 +144,12 @@ export const APP_DRAWER_DATA = [
     icon: '🏆',
     columns: 5,
     apps: [
-      { id: AppRoute.RANKS, name: 'Leaderboard', icon: '🏆', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.AP_LEADERBOARD, name: 'AP Board', icon: '🔮', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.REWARDS, name: 'Rewards', icon: '🎗️', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.MISSIONS, name: 'Missions', icon: '🎯', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg--500/10 text--400 border--500/20', badge: '6' },
-      { id: 'winners', name: 'Winners', icon: '🏆', color: 'bg--500/10 text--400 border--500/20', badge: '18' },
+      { id: AppRoute.RANKS, name: 'Leaderboard', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.AP_LEADERBOARD, name: 'AP Board', icon: '🔮', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.REWARDS, name: 'Rewards', icon: '🎗️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.MISSIONS, name: 'Missions', icon: '🎯', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '6' },
+      { id: 'winners', name: 'Winners', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '18' },
     ]
   },
   {
@@ -159,15 +159,15 @@ export const APP_DRAWER_DATA = [
     icon: '👑',
     columns: 5,
     apps: [
-      { id: 'elite-upgrade', name: 'FriendsBD Elite', icon: '💎', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.SHOP, name: 'Gift Shop', icon: '🎁', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'popularity', name: 'Popularity', icon: '👜', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'verified', name: 'Verified', icon: '✔️', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'convert', name: 'Convert', icon: '⛓️', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'subscribe', name: 'Subscribe', icon: '⚡', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'top_member', name: 'Top Member', icon: '👤', color: 'bg--500/10 text--400 border--500/20' },
-      { id: '3d_theme', name: '3D Theme', icon: '🎨', color: 'bg--500/10 text--400 border--500/20' },
-      { id: 'win_gift', name: 'Win Gift', icon: '🏅', color: 'bg--500/10 text--400 border--500/20', badge: '2' },
+      { id: 'elite-upgrade', name: 'FriendsBD Elite', icon: '💎', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.SHOP, name: 'Gift Shop', icon: '🎁', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'popularity', name: 'Popularity', icon: '👜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'verified', name: 'Verified', icon: '✔️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'convert', name: 'Convert', icon: '⛓️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'subscribe', name: 'Subscribe', icon: '⚡', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'top_member', name: 'Top Member', icon: '👤', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: '3d_theme', name: '3D Theme', icon: '🎨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'win_gift', name: 'Win Gift', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2' },
     ]
   },
   {
@@ -177,13 +177,13 @@ export const APP_DRAWER_DATA = [
     icon: '🛡️',
     columns: 4,
     apps: [
-      { id: 'staff', name: 'Staff Panel', icon: '🛡️', color: 'bg--500/10 text--400 border--500/20', badge: '10' },
-      { id: AppRoute.SUPPORT, name: 'Support', icon: '🎧', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.REMINDERS, name: 'Reminders', icon: '⏰', color: 'bg--500/10 text--400 border--500/20' },
-      { id: AppRoute.BB_DASHBOARD, name: 'BB Dashboard', icon: '📊', color: 'bg--500/10 text--400 border--500/20' },
+      { id: 'staff', name: 'Staff Panel', icon: '🛡️', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '10' },
+      { id: AppRoute.SUPPORT, name: 'Support', icon: '🎧', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.REMINDERS, name: 'Reminders', icon: '⏰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.BB_DASHBOARD, name: 'BB Dashboard', icon: '📊', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.BB_EDITOR, name: 'BB Editor', icon: '📝', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
       { id: AppRoute.BB_GUIDE, name: 'BB Guide', icon: '📚', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' },
-      { id: 'stats', name: 'Statistics', icon: '📊', color: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
+      { id: 'stats', name: 'Statistics', icon: '📊', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
     ]
   }
 ];

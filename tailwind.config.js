@@ -10,16 +10,17 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        'custom-bg': '#f8fafc',          // GLOBAL_BACKGROUND
+        'custom-bg': '#f0f7ff',          // GLOBAL_BACKGROUND
         'custom-surface': '#ffffff',     // SURFACE_CARDS
-        'custom-border': '#cbd5e1',      // MUTED_BORDER
-        'custom-text-primary': '#000000', // TEXT_PRIMARY
+        'custom-border': '#cfe0f5',      // MUTED_BORDER
+        'custom-text-primary': '#0f172a', // TEXT_PRIMARY
         'custom-text-muted': '#64748b',   // TEXT_MUTED
-        'custom-purple': '#6d28d9',      // PRIMARY_ACTION
+        'custom-purple': '#2563eb',      // PRIMARY_ACTION (blue)
+        'custom-blue': '#2563eb',        // SECONDARY_ACTION
         'custom-teal': '#0f766e',        // ACCENT_SUCCESS
         'custom-crimson': '#dc2626',     // ACCENT_DANGER
         'custom-amber': '#b45309',       // ACCENT_WARNING
-        'custom-navy': '#1e293b',        // BRAND_NAVY
+        'custom-navy': '#1e3a8a',        // BRAND_NAVY
       },
     },
   },
