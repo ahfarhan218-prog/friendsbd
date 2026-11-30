@@ -20,10 +20,19 @@
 //      page-load timestamp, so nobody ever aged out without a reload.
 //   4. `listenUsers` FORCE-marked the Chatgirl bot online on every poll
 //      (fresh fake lastActiveTime), so the bot always showed "Active now".
+//      That was removed in PR #8 (the bot then showed Offline, since it
+//      never logs in). 2026-12-01 the user asked for the bot to be
+//      ALWAYS online instead — implemented below as an explicit,
+//      labelled bot-only rule (isBotUser), NOT by faking a timestamp or
+//      heartbeat: a bot has no login session to go stale, so its
+//      "online" state is a product property, not activity data.
 //   5. Socket connect forced isOnline=true even for ghost-mode users,
 //      while the REST heartbeat respected ghostMode.
 //
 // The new rule — "online" means TRULY online right now:
+//   • Bot accounts (Chatgirl) are ALWAYS online — see isBotUser() below.
+//     This is an explicit product rule for bots only; it never applies
+//     to a human user, and it fakes no timestamp or heartbeat.
 //   • Ghost-mode users are never online.
 //   • A user whose socket is currently connected to the server (the live
 //     set from GET /users/online) IS online.
@@ -58,12 +67,41 @@ export function parseLastActiveTime(u: Partial<User> | any): number | null {
   return null;
 }
 
+// ── Bot accounts ───────────────────────────────────────────────────────────
+// Chatgirl is the community assistant bot. It has no login session, so it
+// can never be "truly online" by socket or heartbeat — and it can never
+// go offline either: it is a service, always available. The user asked
+// for it to ALWAYS show as online, so the shared rule treats bot
+// accounts as always online. This is deliberately explicit and narrow:
+//   • It matches the `isBot` flag (User.isBot / server User.isBot), with
+//     the legacy identifiers as fallback (id 'bot_chatgirl', username
+//     'chatgirl', seeded userId 1) — the same identifiers the MemberCard
+//     and ShoutCard Bot badges already use.
+//   • It applies to BOT ACCOUNTS ONLY. No human user can match it, and
+//     it fakes no lastActiveTime / heartbeat — `lastSeenLabel()` still
+//     reports the bot's real (stale/absent) last activity, so nothing
+//     downstream can mistake "always online" for "recently active".
+//   • Because every consumer (Members, Home count, sidebar count, Admin)
+//     reads isUserOnline() / the normalised isOnline flag, the bot shows
+//     online consistently everywhere — including the header online count.
+export function isBotUser(u: Partial<User> | any): boolean {
+  if (!u) return false;
+  if ((u as any).isBot === true) return true;
+  if ((u as any).id === 'bot_chatgirl') return true;
+  if (typeof (u as any).username === 'string' && (u as any).username.toLowerCase() === 'chatgirl') return true;
+  if ((u as any).userId === 1) return true;
+  return false;
+}
+
 export function isUserOnline(
   u: Partial<User> | any,
   now: number = Date.now(),
   socketOnlineIds?: Set<string> | null
 ): boolean {
   if (!u) return false;
+  // Bot accounts are always online (see isBotUser above) — before the
+  // ghost-mode check, because a bot has no ghost mode to respect.
+  if (isBotUser(u)) return true;
   // Ghost mode: the user chose to be invisible — never show them online,
   // even if their socket is connected or their stored flag is stale-true.
   if ((u as any).ghostMode) return false;
