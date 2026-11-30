@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User } from '../types';
 import { mongoService } from '../services/mongoService';
+import { isUserOnline, lastSeenLabel } from '../services/presence';
 import { connectSocket, getSocket } from '../services/socketService';
 
 const FILTERS = [
@@ -15,35 +16,24 @@ const FILTERS = [
 ];
 
 // ── Online status ────────────────────────────────────────────────────────────
-// Same 30-minute window the rest of the app already uses (Home.tsx,
-// mongoService.listenUsers): a member counts as online only when the server
-// says isOnline AND their last activity is within this window. Presence
-// itself is real, not fabricated:
-//   • Socket.io: connectSocket() authenticates with the JWT; the server
-//     (server/socketHandler.js) sets isOnline=true/lastActiveTime on
-//     connect, false on disconnect, and broadcasts 'user:online' to the
-//     'users' room — applied instantly below, no reload needed.
-//   • Polling fallback: mongoService.listenUsers re-fetches GET /users
-//     every 5s, so the list also updates when the socket is down.
-//   • Heartbeat: while this page is open the viewer sends their own
-//     presence (isOnline + lastActiveTime) every 60s, exactly like Home
-//     does — otherwise nobody on this page would ever appear online,
-//     because Home's heartbeat stops (and marks offline) when you leave it.
-const ONLINE_WINDOW_MS = 30 * 60 * 1000;
+// ONE shared rule (services/presence.ts) used by every filter, the Online
+// Now section and the card badges on this page, so All / Online / Male /
+// Female / Staff / Premium can never disagree with each other:
+//   • Ghost-mode users are never online.
+//   • A user whose socket is currently connected to the server (the live
+//     set from GET /users/online, refreshed every 5s below and updated
+//     instantly by 'user:online' events) IS online.
+//   • Otherwise: stored isOnline must be true AND lastActiveTime within
+//     5 minutes. A missing/invalid/old timestamp means OFFLINE.
+// Fixed 2026-12-01 — offline people showed as online. The old rule used a
+// 30-minute window, treated a MISSING lastActiveTime as online (seeded
+// admin `shahriar` had isOnline=true and no lastActiveTime at all, so he
+// showed online forever), and mongoService captured Date.now() once at
+// subscribe time, so nobody ever aged out while the page stayed open.
+// The stored isOnline flag itself is stale-prone (no logout endpoint;
+// a Render restart wipes the in-memory socket map but leaves DB flags
+// true), so it is never trusted on its own.
 const PRESENCE_HEARTBEAT_MS = 60 * 1000;
-
-const isUserOnline = (u: User, now: number): boolean =>
-  !!u.isOnline && (!u.lastActiveTime || (now - u.lastActiveTime) <= ONLINE_WINDOW_MS);
-
-const activeLabel = (u: User, now: number): string => {
-  if (!u.lastActiveTime) return 'Online';
-  const s = Math.floor((now - u.lastActiveTime) / 1000);
-  if (s < 60) return 'Active now';
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  return `${h}h ago`;
-};
 
 // ── Online categories ────────────────────────────────────────────────────────
 // The categories that already exist on this page (the filter tabs): Staff
@@ -98,12 +88,12 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
     <div className="flex flex-wrap gap-1.5 justify-center">
       {isOnline && (
         <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-          🟢 {activeLabel(u, timeTick)}
+          🟢 {lastSeenLabel(u, timeTick) ?? 'Active now'}
         </span>
       )}
       {!isOnline && (
         <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-gray-500/10 text-gray-400 border border-gray-500/20">
-          ⚫ Offline
+          ⚫ Offline{lastSeenLabel(u, timeTick) ? ` · ${lastSeenLabel(u, timeTick)}` : ''}
         </span>
       )}
       {u.role === 'admin' && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 border border-red-500/20">🛡️ Admin</span>}
@@ -144,6 +134,12 @@ const CommunityMembers: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [timeTick, setTimeTick] = useState(Date.now());
+  // Live socket-connected user ids (server truth, GET /users/online +
+  // 'user:online' events). Passed to the shared isUserOnline() rule so a
+  // currently-connected user shows online even if their stored
+  // lastActiveTime is a moment stale — and so a disconnected user drops
+  // off the moment the server says so.
+  const [socketOnlineIds, setSocketOnlineIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const timer = setInterval(() => setTimeTick(Date.now()), 1000);
@@ -159,10 +155,11 @@ const CommunityMembers: React.FC = () => {
 
   // ── Live presence: socket 'user:online' events ───────────────────────────
   // The server broadcasts { userId, online } to the 'users' room whenever a
-  // socket connects/disconnects, so a member coming online (or going
-  // offline) appears/disappears here instantly — the 5s poll above is only
-  // the fallback. connectSocket() was never called anywhere in the app
-  // before, so the socket (and therefore this event) never fired at all.
+  // socket connects/disconnects. Events only maintain the live socket set
+  // below — they must NOT stamp a fresh lastActiveTime onto the user
+  // object (the old code did that, which resurrected offline users).
+  // The authoritative snapshot comes from polling GET /users/online
+  // every 5s, so a missed event can never leave a ghost "online" behind.
   useEffect(() => {
     if (!activeUser?.id) return;
     let socket: ReturnType<typeof getSocket> = null;
@@ -173,15 +170,31 @@ const CommunityMembers: React.FC = () => {
     if (!socket) return;
     const onPresence = (data: { userId: string; online: boolean }) => {
       if (!data || !data.userId) return;
-      setUsers(prev => prev.map(u =>
-        String(u.id) === String(data.userId)
-          ? { ...u, isOnline: data.online, lastActiveTime: Date.now() }
-          : u
-      ));
+      setSocketOnlineIds(prev => {
+        const next = new Set(prev);
+        if (data.online) next.add(String(data.userId));
+        else next.delete(String(data.userId));
+        return next;
+      });
     };
     socket.on('user:online', onPresence);
     return () => { socket?.off('user:online', onPresence); };
   }, [activeUser?.id]);
+
+  // Authoritative live-socket snapshot, polled every 5s (same cadence as
+  // the /users poll). Replaces the whole set each time, so the list can
+  // only contain users whose socket is connected RIGHT NOW.
+  useEffect(() => {
+    let cancelled = false;
+    const fetchOnlineIds = () => {
+      mongoService.getOnlineUserIds()
+        .then(ids => { if (!cancelled) setSocketOnlineIds(new Set(ids.map(String))); })
+        .catch(() => {});
+    };
+    fetchOnlineIds();
+    const id = setInterval(fetchOnlineIds, 5000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
 
   // ── Own presence heartbeat (same as Home) ────────────────────────────────
   // While this page is open, keep the viewer online: without this, leaving
@@ -214,11 +227,16 @@ const CommunityMembers: React.FC = () => {
   useEffect(() => { setSearchParams({ filter }); }, [filter]);
   useEffect(() => { const q = searchParams.get('filter'); if (q && q !== filter) setFilter(q); }, [searchParams]);
 
-  const onlineUsers = users.filter(u => isUserOnline(u, timeTick));
+  // The one online predicate for this page — shared rule + live socket
+  // set. Every filter below (All / Online / Male / Female / Staff /
+  // Premium), the Online Now section and the card badges use it, so
+  // they can never disagree about who is online.
+  const online = (u: User): boolean => isUserOnline(u, timeTick, socketOnlineIds);
+  const onlineUsers = users.filter(online);
   const onlineByCategory = groupOnlineByCategory(onlineUsers);
 
   const filteredUsers = users.filter(u => {
-    if (filter === 'online' && !isUserOnline(u, timeTick)) return false;
+    if (filter === 'online' && !online(u)) return false;
     if (filter === 'male') {
       const g = (u.gender || '').toLowerCase();
       if (g !== 'male' && g !== '♂️') return false;
@@ -239,15 +257,15 @@ const CommunityMembers: React.FC = () => {
   // The Online filter shows the same live list, grouped by category,
   // using the same full member cards as the grid.
   const onlineFilteredByCategory = filter === 'online'
-    ? groupOnlineByCategory(filteredUsers.filter(u => isUserOnline(u, timeTick)))
+    ? groupOnlineByCategory(filteredUsers.filter(online))
     : null;
 
   // All view: online members first (most recently active first), then
   // offline members — so the top of the grid is always who is online now.
   const sortedFilteredUsers = [...filteredUsers].sort((a, b) => {
     if (filter === 'all') {
-      const aOn = isUserOnline(a, timeTick) ? 1 : 0;
-      const bOn = isUserOnline(b, timeTick) ? 1 : 0;
+      const aOn = online(a) ? 1 : 0;
+      const bOn = online(b) ? 1 : 0;
       if (bOn !== aOn) return bOn - aOn;
       if (aOn) return (b.lastActiveTime || 0) - (a.lastActiveTime || 0);
     }
@@ -389,7 +407,7 @@ const CommunityMembers: React.FC = () => {
             <AnimatePresence mode="popLayout">
               {sortedFilteredUsers.length > 0 ? (
                 sortedFilteredUsers.map(u => (
-                  <MemberCard key={u.id} u={u} isOnline={isUserOnline(u, timeTick)} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />
+                  <MemberCard key={u.id} u={u} isOnline={online(u)} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />
                 ))
               ) : (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="col-span-full py-20 text-center mb-card p-8">

@@ -5,6 +5,7 @@
  */
 
 import { User, ShoutEntry, HighlightPhoto } from '../types';
+import { isUserOnline } from './presence';
 
 // ── Configuration ──────────────────────────────────────────────────────────────
 // Priority order for API base URL:
@@ -127,37 +128,51 @@ async function getNextUserId(): Promise<number> {
 export const mongoService = {
   // ── Sync Listeners (polling-based) ───────────────────────────────────────
 
+  // Every poll normalises `isOnline` with the ONE shared presence rule
+  // (services/presence.ts): stored flag true AND lastActiveTime within
+  // 5 minutes — a missing/old timestamp means OFFLINE. Two bugs fixed
+  // here (2026-12-01, offline users showed as online):
+  //   • `now` used to be captured ONCE at subscribe time, so the 30-min
+  //     expiry was checked against the page-load timestamp forever and
+  //     nobody ever aged out while the page stayed open. It is now
+  //     recomputed on EVERY poll.
+  //   • The Chatgirl bot used to be force-marked online with a fake fresh
+  //     lastActiveTime on every poll. Removed: the bot is now subject to
+  //     the same rule as everyone else (it never logs in, so it shows
+  //     Offline — if the bot should always appear online, say so and it
+  //     can be shown as an explicit always-on badge instead).
+  // Consumers (Home, Members, leaderboards, Inbox, Profile) all read
+  // this normalised flag, so every filter/count in the app agrees.
   listenUsers: (callback: (users: User[]) => void): (() => void) => {
-    const now = Date.now();
     return createPoller(
       () => get<User[]>('/users'),
       (users) => {
-        const processed = users.map((u: User) => {
-          if (u.id === 'bot_chatgirl' || u.username === 'chatgirl' || u.userId === 1) {
-            return { ...u, isOnline: true, lastActiveTime: now - 1000 };
-          }
-          if (u.isOnline && u.lastActiveTime) {
-            if (now - u.lastActiveTime > 30 * 60 * 1000) {
-              return { ...u, isOnline: false };
-            }
-          }
-          return u;
-        });
-        callback(processed);
+        const now = Date.now();
+        callback(users.map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) })));
       },
       5000
     );
+  },
+
+  // Live Socket.io presence set from the server (GET /users/online):
+  // the ids whose socket is connected to the Render server right now.
+  // The source of truth for "truly online"; [] on any error (e.g. the
+  // Vercel serverless function has no socket server), in which case the
+  // 5-minute recency rule above is the fallback.
+  getOnlineUserIds: async (): Promise<string[]> => {
+    try {
+      const data = await get<{ userIds: string[] }>('/users/online');
+      return Array.isArray(data?.userIds) ? data.userIds : [];
+    } catch {
+      return [];
+    }
   },
 
   listenUser: (userId: string, callback: (user: User | null) => void): (() => void) => {
     return createPoller(
       () => get<User>(`/users/${userId}`).catch(() => null as any),
       (user) => {
-        if (user && (user.id === 'bot_chatgirl' || user.username === 'chatgirl' || user.userId === 1)) {
-          callback({ ...user, isOnline: true });
-        } else {
-          callback(user);
-        }
+        callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()) } : null);
       },
       5000
     );

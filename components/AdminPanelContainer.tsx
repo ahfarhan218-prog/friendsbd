@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE } from '../services/mongoService';
+import { countOnline } from '../services/presence';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface AdminUser {
@@ -700,7 +701,11 @@ const AdminPanelContainer: React.FC<AdminPanelContainerProps> = ({ currentUser, 
   // Metrics
   const totalUsers = allUsers.length;
   const bannedUsers = allUsers.filter(u => u.is_banned || u.isBanned).length;
-  const onlineUsers = allUsers.filter(u => (u as any).isOnline).length;
+  // Shared presence rule (services/presence.ts) — the raw stored
+  // isOnline flag is stale-prone (no logout clearing, Render restarts
+  // leave it true), so the Admin "Online Now" metric never counts it
+  // on its own.
+  const onlineUsers = countOnline(allUsers as any);
   const adminCount = allUsers.filter(u => u.role === 'admin').length;
   const modCount = allUsers.filter(u => u.role === 'moderator').length;
   const premiumCount = allUsers.filter(u => u.role === 'premium' || (u as any).isPremium).length;

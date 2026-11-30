@@ -187,9 +187,14 @@ const seedIfEmpty = async () => {
       console.log('🌱 Seeding initial data...');
 
       const seedUsers = [
-        { id: 'bot_chatgirl', userId: 1, name: 'Chatgirl', username: 'chatgirl', avatar: 'https://picsum.photos/seed/chatgirl/200', level: 99, points: 9999, silverPoints: 9999, goldenCoins: 999, plusses: 999, isOnline: true, isPremium: false, isVerified: true, isBot: true, fromCountry: 'India', currentLocation: 'Home Page', lastActiveTime: now - 1000, bio: 'Hello! I am Chatgirl, the official assistant bot of FriendsBD 🇧🇩', createdAt: now },
-        { id: 'admin_user', userId: 10, name: 'System Admin', username: 'admin', email: 'admin@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/admin/200', level: 15, points: 1250, silverPoints: 450, goldenCoins: 25, plusses: 85, isOnline: true, isPremium: true, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
-        { id: 'user_shahriar', userId: 11, name: 'Shahriar Rahman', username: 'shahriar', email: 'shahriar@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/shahriar/200', level: 13, points: 940, silverPoints: 310, goldenCoins: 12, plusses: 45, isOnline: true, isPremium: false, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
+        // NOTE: seeded accounts start OFFLINE (isOnline: false). The old
+        // seed set the bot and both admins isOnline: true — with no
+        // lastActiveTime for the admins — so they showed as "online" on
+        // the Members page forever, even if they never logged in. Real
+        // presence is set by login / socket connect / heartbeat instead.
+        { id: 'bot_chatgirl', userId: 1, name: 'Chatgirl', username: 'chatgirl', avatar: 'https://picsum.photos/seed/chatgirl/200', level: 99, points: 9999, silverPoints: 9999, goldenCoins: 999, plusses: 999, isOnline: false, isPremium: false, isVerified: true, isBot: true, fromCountry: 'India', currentLocation: 'Home Page', lastActiveTime: now - 1000, bio: 'Hello! I am Chatgirl, the official assistant bot of FriendsBD 🇧🇩', createdAt: now },
+        { id: 'admin_user', userId: 10, name: 'System Admin', username: 'admin', email: 'admin@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/admin/200', level: 15, points: 1250, silverPoints: 450, goldenCoins: 25, plusses: 85, isOnline: false, isPremium: true, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
+        { id: 'user_shahriar', userId: 11, name: 'Shahriar Rahman', username: 'shahriar', email: 'shahriar@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/shahriar/200', level: 13, points: 940, silverPoints: 310, goldenCoins: 12, plusses: 45, isOnline: false, isPremium: false, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
         { id: 'user_smsumonhossain', userId: 2, name: 'smsumonhossain', username: 'smsumonhossain', email: 'smsumon@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/smsumon/200', level: 8, points: 650, silverPoints: 120, goldenCoins: 4, plusses: 15, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
         { id: 'user_taaj', userId: 4, name: 'Taaj', username: 'Taaj', email: 'taaj@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/taaj/200', level: 12, points: 1100, silverPoints: 240, goldenCoins: 9, plusses: 38, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
         { id: 'user_mahim', userId: 3, name: 'Mahim Ahmed', username: 'mahim_sis', email: 'mahim@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/mahim/200', level: 9, points: 720, silverPoints: 180, goldenCoins: 5, plusses: 23, isOnline: false, isPremium: true, isVerified: false, role: 'user', createdAt: now },
@@ -499,6 +504,21 @@ if (require.main === module) {
   // Run seed after DB connects
   setTimeout(seedIfEmpty, 2000);
   setTimeout(seedChannelsIfEmpty, 5000);
+
+  // Clear STALE presence flags on (re)start (2026-12-01: offline users
+  // showed as online). After a restart/redeploy no socket is connected,
+  // so every stored isOnline=true is stale by definition — socket
+  // disconnect handlers never ran for the old process, and a Render
+  // restart wipes the in-memory socket map but leaves the DB flags true.
+  // Genuinely-online users are re-marked within seconds by socket
+  // connect / the 60s heartbeat, so this only removes phantoms.
+  setTimeout(async () => {
+    try {
+      const User = require('./models/User');
+      const r = await User.updateMany({ isOnline: true }, { $set: { isOnline: false } });
+      if (r.modifiedCount) console.log(`🧹 Cleared stale online flags for ${r.modifiedCount} user(s) after restart.`);
+    } catch (e) { console.warn('Presence reset error (non-fatal):', e.message); }
+  }, 3000);
 
   // ── Start Automated Events Scheduler ────────────────
   const { startScheduler } = require('./eventScheduler');
