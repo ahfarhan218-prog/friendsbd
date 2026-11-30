@@ -16,7 +16,9 @@ function generateToken(user) {
   return jwt.sign(
     { id: user.id, role: user.role, user_role: user.user_role, tv: user.tokenVersion ?? 0 },
     JWT_SECRET,
-    { expiresIn: '3h' }
+    // M-1 (final sweep): 1h, down from 3h — a bearer token in localStorage
+    // should be short-lived; revocation (tokenVersion) still applies.
+    { expiresIn: '1h' }
   );
 }
 

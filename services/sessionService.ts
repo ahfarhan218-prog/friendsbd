@@ -1,13 +1,13 @@
 /**
  * sessionService.ts (MongoDB version)
  * Manages session tokens for:
- *  - 3-hour expiry enforcement
+ *  - 1-hour expiry enforcement (matches the JWT lifetime, M-1)
  *  - Single-device login (new login on another device kicks the old one)
  */
 
 import { API_BASE } from './mongoService';
 
-const SESSION_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
+const SESSION_DURATION_MS = 1 * 60 * 60 * 1000; // 1 hour
 const SESSION_KEY = 'user_session';
 
 /** Generate a cryptographically random UUID as the session token */
@@ -24,7 +24,7 @@ export function generateSessionToken(): string {
 /**
  * Called immediately after a successful login.
  * - Generates a fresh token (invalidating any other device)
- * - Sets a 3-hour expiry
+ * - Sets a 1-hour expiry (matches the JWT lifetime, M-1)
  * - Writes both to MongoDB and localStorage
  */
 export async function createSession(userId: string): Promise<{ sessionToken: string; sessionExpiry: number }> {

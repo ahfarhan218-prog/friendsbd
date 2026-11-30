@@ -54,6 +54,13 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         const user = data.user as User;
         const authToken = data.token;
 
+        // H-2 (final sweep): the login response flags mustChangePassword
+        // top-level for seed/one-time passwords. Copy it onto the user
+        // object so App's handleLogin can route to the reset flow — the
+        // server blocks every other API call (403 MUST_CHANGE_PASSWORD)
+        // until the password is changed.
+        (user as any).mustChangePassword = data.mustChangePassword === true;
+
         // Store JWT token
         localStorage.setItem('auth_token', authToken);
 
@@ -84,8 +91,8 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           setLoading(false);
           return;
         }
-        if (password.length < 6) {
-          setErrorMsg('Password must be at least 6 characters.');
+        if (password.length < 10) {
+          setErrorMsg('Password must be at least 10 characters.');
           setLoading(false);
           return;
         }

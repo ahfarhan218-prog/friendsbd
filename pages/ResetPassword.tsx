@@ -19,6 +19,13 @@ const ResetPassword: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(null);
+  // H-2 (final sweep): logged-in mode. A user flagged mustChangePassword
+  // logs in fine but has NO reset token — routing them here with the
+  // token-only form was a dead end. If no token is present but a JWT is,
+  // the page changes the password via POST /auth/change-password (the one
+  // route authenticateToken allows through for must-change users).
+  const [mode, setMode] = useState<'token' | 'change' | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [status, setStatus] = useState<'form' | 'busy' | 'success' | 'error'>('form');
@@ -26,12 +33,65 @@ const ResetPassword: React.FC = () => {
 
   useEffect(() => {
     const t = searchParams.get('token') || tokenFromHash();
-    if (!t) { setStatus('error'); setMessage('No password reset token provided. Please request a new reset link.'); return; }
-    setToken(t);
+    if (t) { setToken(t); setMode('token'); return; }
+    if (localStorage.getItem('auth_token')) { setMode('change'); return; }
+    setStatus('error'); setMessage('No password reset token provided. Please request a new reset link.');
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === 'change') {
+      if (!currentPassword) {
+        setStatus('error');
+        setMessage('Please enter your current password.');
+        return;
+      }
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        setStatus('error');
+        setMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+        return;
+      }
+      if (password !== confirm) {
+        setStatus('error');
+        setMessage('Passwords do not match.');
+        return;
+      }
+      setStatus('busy');
+      setMessage('');
+      try {
+        const res = await fetch(`${API_BASE}/auth/change-password`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          },
+          body: JSON.stringify({ currentPassword, newPassword: password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          // The server returns a fresh JWT (tokenVersion was bumped) and
+          // clears the flag — store both so the user stays logged in.
+          if (data.token) localStorage.setItem('auth_token', data.token);
+          try {
+            const raw = localStorage.getItem('user_session');
+            if (raw) {
+              const sess = JSON.parse(raw);
+              sess.mustChangePassword = false;
+              localStorage.setItem('user_session', JSON.stringify(sess));
+            }
+          } catch (_) {}
+          setStatus('success');
+          setMessage('Your password has been changed. You can continue to FriendsBD.');
+        } else {
+          setStatus('error');
+          setMessage(data.error || 'Password change failed.');
+        }
+      } catch {
+        setStatus('error');
+        setMessage('Network error. Please try again.');
+      }
+      return;
+    }
     if (!token) return;
     if (password.length < MIN_PASSWORD_LENGTH) {
       setStatus('error');
@@ -73,20 +133,30 @@ const ResetPassword: React.FC = () => {
             <p className="text-5xl mb-4">✅</p>
             <h2 className="text-xl font-black text-slate-900 mb-2">Password Reset!</h2>
             <p className="text-slate-900/50 mb-6">{message}</p>
-            <button onClick={() => navigate('/login')} className="pf-btn pf-btn-primary">Go to Login</button>
+            <button onClick={() => navigate(mode === 'change' ? '/home' : '/login')} className="pf-btn pf-btn-primary">{mode === 'change' ? 'Continue to FriendsBD' : 'Go to Login'}</button>
           </>
         ) : (
           <>
-            <h2 className="text-xl font-black text-slate-900 mb-2">Reset Your Password</h2>
-            <p className="text-slate-900/50 mb-6">Choose a new password (at least {MIN_PASSWORD_LENGTH} characters).</p>
+            <h2 className="text-xl font-black text-slate-900 mb-2">{mode === 'change' ? 'Change Your Password' : 'Reset Your Password'}</h2>
+            <p className="text-slate-900/50 mb-6">{mode === 'change' ? 'Your account is using a one-time password — choose a new one to continue.' : `Choose a new password (at least ${MIN_PASSWORD_LENGTH} characters).`}</p>
             {status === 'error' && <p className="text-red-600 text-sm font-bold mb-4">{message}</p>}
             <form onSubmit={handleSubmit} className="flex flex-col gap-3 text-left">
+              {mode === 'change' && (
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Current password"
+                  disabled={status === 'busy'}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-900 text-sm outline-none focus:border-blue-500"
+                />
+              )}
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="New password"
-                disabled={status === 'busy' || !token}
+                disabled={status === 'busy' || (mode === 'token' && !token)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-900 text-sm outline-none focus:border-blue-500"
               />
               <input
@@ -94,10 +164,10 @@ const ResetPassword: React.FC = () => {
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Confirm new password"
-                disabled={status === 'busy' || !token}
+                disabled={status === 'busy' || (mode === 'token' && !token)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-900 text-sm outline-none focus:border-blue-500"
               />
-              <button type="submit" disabled={status === 'busy' || !token} className="pf-btn pf-btn-primary w-full py-3 disabled:opacity-50">
+              <button type="submit" disabled={status === 'busy' || (mode === 'token' && !token)} className="pf-btn pf-btn-primary w-full py-3 disabled:opacity-50">
                 {status === 'busy' ? 'Resetting…' : 'Reset Password'}
               </button>
             </form>

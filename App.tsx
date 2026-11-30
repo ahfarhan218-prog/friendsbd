@@ -251,7 +251,7 @@ const AppContent: React.FC = () => {
   }, [location.pathname]); // eslint-disable-line
 
   // ── Session validator — runs every 30 seconds ─────────────────────────────
-  // Checks: (1) 3-hour expiry, (2) single-device token mismatch
+  // Checks: (1) 1-hour expiry, (2) single-device token mismatch
   useEffect(() => {
     if (!user) return;
 
@@ -261,6 +261,12 @@ const AppContent: React.FC = () => {
         handleLogout('expired');
       } else if (result === 'other_device') {
         handleLogout('other_device');
+      } else if (result === 'must_change_password') {
+        // H-2: the server answered /auth/me with 403 MUST_CHANGE_PASSWORD
+        // (seed/one-time password). Send the user to the reset flow instead
+        // of logging them out — the page's logged-in mode changes the
+        // password via POST /auth/change-password.
+        navigate('/reset-password');
       } else if (result === 'no_session') {
         handleLogout();
       }
@@ -365,6 +371,14 @@ const AppContent: React.FC = () => {
     localStorage.setItem('user_session', JSON.stringify(u));
     Object.assign(MOCK_USER, u);
     syncContextWithSession();
+    // H-2: a login response flagging mustChangePassword (seed/one-time
+    // password) goes straight to the reset flow — the server blocks every
+    // other API call until the password is changed, so /home would be a
+    // dead end of 403s.
+    if ((u as any).mustChangePassword === true) {
+      navigate('/reset-password');
+      return;
+    }
     navigate('/home');
   };
 

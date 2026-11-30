@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { apTransactionService } from '../services/apTransactionService';
 
 type Plan = {
   id: string;
@@ -112,14 +111,17 @@ const Premium: React.FC = () => {
         premiumPlan: plan.id,
       });
 
-      // Award AP for Premium Upgrade
-      const { newBalance } = await apTransactionService.adjustUserAP(user.id, 'PREMIUM_UPGRADE');
+      // NOTE (H-3 final sweep): no AP is awarded here. PREMIUM_UPGRADE was
+      // removed from the server's callable /ap/adjust table — AP for a
+      // premium upgrade is a side effect of a verified payment (Elite
+      // upgrade / admin grant), never a client call — so the old
+      // adjustUserAP(user.id, 'PREMIUM_UPGRADE') call 400'd. Real Premium
+      // comes from Elite or an admin grant, not this simulated flow.
 
       // Update local storage session
       user.isPremium = true;
       user.premiumExpiry = newExpiry;
       user.premiumPlan = plan.id;
-      user.balance_ap = newBalance;
       localStorage.setItem('user_session', JSON.stringify(user));
       window.dispatchEvent(new Event('storage'));
 
