@@ -1,6 +1,40 @@
 const express = require('express');
 const router = express.Router();
 const SystemMatch = require('../models/SystemMatch');
+const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2): system-match writes are admin-only (DB role check).
+// PUT uses an explicit allow-list — the old `{ ...req.body }` update let
+// anyone overwrite any match field, including its id. Reads stay public
+// (match scores are public tournament data).
+async function requireAdmin(req, res, next) {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    next();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+// Allow-list is the model's real fields (server/models/SystemMatch.js):
+// phase/team names/winner and the Mixed `match` scoreboard object. `id`
+// and `createdAt` can never be set through this route.
+const SYSTEM_MATCH_FIELDS = ['phase', 'team1Name', 'team2Name', 'winner', 'match'];
+
+const SYSTEM_MATCH_CREATE_FIELDS = ['phase', 'team1Name', 'team2Name'];
+
+function pick(source, keys) {
+  const out = {};
+  if (!source) return out;
+  for (const key of keys) {
+    if (source[key] !== undefined) out[key] = source[key];
+  }
+  return out;
+}
 
 // Get all system matches (or filter by active)
 router.get('/', async (req, res) => {
@@ -23,10 +57,16 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// Create new match
-router.post('/', async (req, res) => {
+// Create new match (admin only, explicit allow-list)
+router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const newMatch = new SystemMatch(req.body);
+    const fields = pick(req.body, SYSTEM_MATCH_CREATE_FIELDS);
+    const newMatch = new SystemMatch({
+      ...fields,
+      id: `sys_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
     const savedMatch = await newMatch.save();
     res.status(201).json(savedMatch);
   } catch (err) {
@@ -34,22 +74,28 @@ router.post('/', async (req, res) => {
   }
 });
 
-// Update match (used for every ball, over, text post)
-router.put('/:id', async (req, res) => {
+// Update match (used for every ball, over, text post) — admin only,
+// explicit allow-list.
+router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
+    const updates = pick(req.body, SYSTEM_MATCH_FIELDS);
+    if (updates.phase !== undefined && !['setup', 'live', 'innings_break', 'complete'].includes(updates.phase)) {
+      return res.status(400).json({ error: 'Invalid phase.' });
+    }
     const updated = await SystemMatch.findOneAndUpdate(
       { id: req.params.id },
-      { ...req.body, updatedAt: Date.now() },
+      { ...updates, updatedAt: Date.now() },
       { new: true }
     );
+    if (!updated) return res.status(404).json({ error: 'Match not found' });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update match' });
   }
 });
 
-// Delete match
-router.delete('/:id', async (req, res) => {
+// Delete match (admin only)
+router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const deleted = await SystemMatch.findOneAndDelete({ id: req.params.id });
     if (!deleted) return res.status(404).json({ error: 'Match not found' });

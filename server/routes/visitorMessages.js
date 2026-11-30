@@ -1,6 +1,19 @@
 const express = require('express');
 const router = express.Router();
 const VisitorMessage = require('../models/VisitorMessage');
+const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2): visitor messages are authenticated. The author is always
+// the token holder (name/avatar from the DB record), and the message id is
+// SERVER-generated — the old code upserted by a client-supplied id, so
+// anyone could overwrite anyone else's message. Deleting requires the
+// profile owner, the message author, or an admin. Listing a profile's
+// wall stays public (it is a public guestbook).
+async function isAdmin(userId) {
+  const u = await User.findOne({ id: userId }).lean();
+  return !!u && u.role === 'admin';
+}
 
 router.get('/:profileUserId', async (req, res) => {
   try {
@@ -12,14 +25,27 @@ router.get('/:profileUserId', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { id, profileUserId, authorId, authorName, authorAvatar, message } = req.body;
-    const msg = await VisitorMessage.findOneAndUpdate(
-      { id },
-      { $set: { profileUserId, authorId, authorName, authorAvatar, message, createdAt: Date.now() } },
-      { upsert: true, new: true }
-    );
+    const { profileUserId, message } = req.body;
+    if (!profileUserId || typeof profileUserId !== 'string') {
+      return res.status(400).json({ error: 'profileUserId is required.' });
+    }
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ error: 'message is required.' });
+    }
+    const author = await User.findOne({ id: req.user.id }).lean();
+    if (!author) return res.status(404).json({ error: 'User not found.' });
+    const msg = new VisitorMessage({
+      id: `vm_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      profileUserId,
+      authorId: req.user.id,
+      authorName: author.name || author.username || '',
+      authorAvatar: author.avatar || '',
+      message: message.slice(0, 2000),
+      createdAt: Date.now()
+    });
+    await msg.save();
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToUser(profileUserId, 'visitor:message', msg);
     }
@@ -29,8 +55,13 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', authenticateToken, async (req, res) => {
   try {
+    const msg = await VisitorMessage.findOne({ id: req.params.id });
+    if (!msg) return res.status(404).json({ error: 'Message not found.' });
+    if (msg.profileUserId !== req.user.id && msg.authorId !== req.user.id && !(await isAdmin(req.user.id))) {
+      return res.status(403).json({ error: 'Only the profile owner, the author, or an admin can delete this message.' });
+    }
     await VisitorMessage.findOneAndDelete({ id: req.params.id });
     res.json({ success: true });
   } catch (err) {

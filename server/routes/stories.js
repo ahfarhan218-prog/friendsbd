@@ -5,6 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const Story = require('../models/Story');
 const Notification = require('../models/Notification');
+const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
 
 // Ensure uploads directory exists.
 // On Vercel the filesystem is read-only except /tmp, and files written
@@ -28,10 +30,18 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => cb(null, `story_${Date.now()}_${Math.random().toString(36).substring(2,8)}${path.extname(file.originalname)}`)
 });
 
+// Extension allow-list (defense in depth with the mimetype check below:
+// a spoofed mimetype cannot smuggle an .html/.svg through, since the
+// stored extension must be an image/video one).
+const STORY_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.webm', '.mov'];
 const upload = multer({
   storage,
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit for videos/images
   fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!STORY_EXTS.includes(ext)) {
+      return cb(new Error('Invalid file type. Only images and videos are allowed.'));
+    }
     if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
       cb(null, true);
     } else {
@@ -73,18 +83,22 @@ router.get('/feed', async (req, res) => {
 });
 
 // POST /api/stories
-// Upload a new story
-router.post('/', upload.single('media'), async (req, res) => {
+// Upload a new story. Auth runs BEFORE multer so unauthenticated uploads
+// are rejected before any file is written. The story is always attributed
+// to the token holder; client-supplied userId/name/avatar are ignored.
+router.post('/', authenticateToken, upload.single('media'), async (req, res) => {
   try {
-    const { userId, userName, userAvatar, content, mediaType, backgroundColor } = req.body;
-    
-    if (!userId) {
-      return res.status(400).json({ error: 'userId is required.' });
-    }
-    
+    const { content, mediaType, backgroundColor } = req.body;
+    const userId = req.user.id;
+
     if (!req.file && (!content || !content.trim())) {
       return res.status(400).json({ error: 'Media file or text content is required.' });
     }
+
+    const author = await User.findOne({ id: userId }).lean();
+    if (!author) return res.status(404).json({ error: 'User not found.' });
+    const userName = author.name || author.username || '';
+    const userAvatar = author.avatar || '';
 
     let finalMediaType = mediaType === 'text' ? 'text' : 'image';
     let mediaUrl = '';
@@ -101,7 +115,7 @@ router.post('/', upload.single('media'), async (req, res) => {
       userAvatar,
       mediaUrl,
       mediaType: finalMediaType,
-      content,
+      content: typeof content === 'string' ? content.slice(0, 2000) : content,
       backgroundColor: backgroundColor || '#0a0a1a',
       viewedBy: []
     });
@@ -115,11 +129,16 @@ router.post('/', upload.single('media'), async (req, res) => {
 });
 
 // POST /api/stories/:id/react
-// Add a reaction to a story and notify the owner
-router.post('/:id/react', async (req, res) => {
+// Add a reaction to a story and notify the owner (reactor = token holder)
+router.post('/:id/react', authenticateToken, async (req, res) => {
   try {
-    const { userId, userName, userAvatar, emoji } = req.body;
-    if (!userId || !emoji) return res.status(400).json({ error: 'userId and emoji are required.' });
+    const { emoji } = req.body;
+    const userId = req.user.id;
+    if (!emoji) return res.status(400).json({ error: 'emoji is required.' });
+    const reactor = await User.findOne({ id: userId }).lean();
+    if (!reactor) return res.status(404).json({ error: 'User not found.' });
+    const userName = reactor.name || reactor.username || '';
+    const userAvatar = reactor.avatar || '';
 
     const story = await Story.findOne({ id: req.params.id });
     if (!story) return res.status(404).json({ error: 'Story not found.' });
@@ -152,11 +171,10 @@ router.post('/:id/react', async (req, res) => {
 });
 
 // POST /api/stories/:id/view
-// Mark story as viewed by user
-router.post('/:id/view', async (req, res) => {
+// Mark story as viewed by the token holder
+router.post('/:id/view', authenticateToken, async (req, res) => {
   try {
-    const { userId } = req.body;
-    if (!userId) return res.status(400).json({ error: 'userId is required.' });
+    const userId = req.user.id;
 
     const story = await Story.findOneAndUpdate(
       { id: req.params.id },
