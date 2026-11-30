@@ -245,7 +245,7 @@ const Home: React.FC = () => {
         import('../services/notificationService').then(({ notificationService }) => {
           notificationService.sendNotification(
             replyingTo.userId,
-            'MENTION',
+            'REPLY',
             { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
             `replied to your shout: "${shoutText.substring(0, 30)}..."`,
             `/shouts?id=${newShout.id}`
@@ -326,7 +326,7 @@ const Home: React.FC = () => {
         import('../services/notificationService').then(({ notificationService }) => {
           notificationService.sendNotification(
             shout.userId,
-            'LIKE',
+            'REPLY',
             { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
             `replied to your shout: "${content.substring(0, 30)}..."`,
             `/shouts?id=${shout.id}`
