@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 const UniversalRewardForm: React.FC = () => {
@@ -118,15 +118,14 @@ const UniversalRewardForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const activeUid = currentUser?.id || 'anonymous';
-      const activeUsername = currentUser?.username || currentUser?.name || 'staff';
+      // The requester is derived from the JWT server-side (Phase 1).
 
+      // POST /reward-approvals requires auth (Phase 1) — the requester
+      // is derived from the token server-side.
       const res = await fetch(`${API_BASE}/reward-approvals`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
-          requesterId: activeUid,
-          requesterName: activeUsername,
           targetUserId: targetUserId.trim(),
           targetUserName: targetUsername.trim(),
           transaction_type: transactionType,
