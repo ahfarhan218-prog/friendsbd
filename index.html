@@ -8,7 +8,10 @@
     <meta name="theme-color" content="#2563eb">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <script>window.__API_BASE__ = "https://friendsbd-production.up.railway.app/api";</script>
+    <!-- API base: same-origin Vercel Serverless Function (vercel.json rewrites /api/* to api/index.js).
+         Previously the Railway backend URL. If the backend ever moves to a separate host again,
+         put its full URL here, e.g. window.__API_BASE__ = "https://your-backend.example.com/api"; -->
+    <script>window.__API_BASE__ = "/api";</script>
     
     <link rel="stylesheet" href="/index.css">
     <link rel="stylesheet" href="/quick-fix.css">

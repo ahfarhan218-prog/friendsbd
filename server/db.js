@@ -15,8 +15,13 @@ const connectDB = async () => {
     console.log('✅ MongoDB connected:', uri.replace(/\/\/.*@/, '//<credentials>@'));
   } catch (err) {
     console.error('❌ MongoDB connection error:', err.message);
-    console.log('⚠️ Server will continue without database. Retrying in 10s...');
-    setTimeout(connectDB, 10000);
+    // On Vercel serverless, do NOT schedule a retry timer: the function
+    // freezes between requests and the timer never fires reliably. The
+    // next invocation will try to connect again instead.
+    if (process.env.VERCEL !== '1') {
+      console.log('⚠️ Server will continue without database. Retrying in 10s...');
+      setTimeout(connectDB, 10000);
+    }
   }
 };
 
