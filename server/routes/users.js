@@ -6,6 +6,7 @@ const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
+const { applyStrike } = require('../utils/moderation');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
 
@@ -107,6 +108,22 @@ router.get('/meta/next-user-id', authenticateToken, requireAdmin, async (req, re
   try {
     const meta = await Meta.findOne({ id: 'user_counter' }).lean();
     res.json({ nextId: (meta && typeof meta.count === 'number' ? meta.count : 0) + 1 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/users/premium — admin only: premium users + expiry, for the
+// Elite/Premium manage screen. Registered BEFORE /:userId.
+// NOTE: registered BEFORE /:userId — Express matches in order, and
+// otherwise "premium" would be swallowed as a user id.
+router.get('/premium', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const users = await User.find({ isPremium: true })
+      .sort({ premiumExpiry: 1 })
+      .select({ id: 1, name: 1, username: 1, avatar: 1, isPremium: 1, premiumExpiry: 1, premiumPlan: 1, createdAt: 1 })
+      .lean();
+    res.json(users);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -560,14 +577,20 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
 
     const { reason, updates } = req.body;
     if (!reason) return res.status(400).json({ error: 'Reason is required' });
-    
+    if (!updates || typeof updates !== 'object') {
+      return res.status(400).json({ error: 'updates object is required' });
+    }
+
     // Auto 7-day ban trigger
     if (updates.strikes >= 3) {
       updates.isBanned = true;
     }
 
-    // Only allow specific fields for admin update
-    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka'];
+    // Only allow specific fields for admin update. premiumExpiry is how
+    // Premium is extended (set isPremium + premiumExpiry together);
+    // reputation_points backs reward approvals; badges backs the ManageUser
+    // badge toggles (they used to be silently dropped by this list).
+    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'badges'];
     const safeUpdates = {};
     for (const key of ALLOWED_ADMIN_UPDATES) {
       if (updates[key] !== undefined) safeUpdates[key] = updates[key];
@@ -631,6 +654,87 @@ router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
     });
 
     res.json({ success: true, message: 'All devices logged out.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/adjust-balance — admin only: signed delta for
+// one economy field, applied atomically with a non-negative guard, so a
+// balance can never go below zero (the guard is in the update filter, so
+// concurrent adjustments cannot race past zero either). This is the
+// DELTA endpoint; admin-update above is the ABSOLUTE-value endpoint —
+// both exist because ExecutiveApprovalDashboard / ManageUser need deltas
+// while role/premium/ban management needs absolute sets.
+// { field, delta, reason }. `ap` deltas also mirror to balance_ap (the
+// M11 canonical mirror, same as claim-coin).
+const ADJUSTABLE_FIELDS = ['points', 'ap', 'plusses', 'goldenCoins', 'silverPoints', 'colorBalls', 'balance_ap', 'balance_taka', 'reputation_points'];
+router.post('/:userId/adjust-balance', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { field, delta, reason } = req.body;
+    if (!ADJUSTABLE_FIELDS.includes(field)) {
+      return res.status(400).json({ error: `field must be one of: ${ADJUSTABLE_FIELDS.join(', ')}.` });
+    }
+    if (typeof delta !== 'number' || !Number.isFinite(delta) || !Number.isInteger(delta) || delta === 0) {
+      return res.status(400).json({ error: 'delta must be a non-zero integer.' });
+    }
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'Reason is required' });
+    }
+    const inc = { [field]: delta };
+    const filter = { id: req.params.userId };
+    // Non-negative guard on every field the delta touches.
+    if (delta < 0) {
+      filter[field] = { $gte: -delta };
+      if (field === 'ap') filter.balance_ap = { $gte: -delta };
+    }
+    if (field === 'ap') inc.balance_ap = delta;
+    const updated = await User.findOneAndUpdate(filter, { $inc: inc }, { new: true }).lean();
+    if (!updated) {
+      const exists = await User.findOne({ id: req.params.userId }).lean();
+      if (!exists) return res.status(404).json({ error: 'User not found' });
+      return res.status(400).json({ error: `Insufficient balance: cannot apply ${delta} to ${field}.` });
+    }
+    const admin = req.adminUser;
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random()*1000)}`,
+      action: `Balance Adjust: ${field} ${delta > 0 ? '+' : ''}${delta}`,
+      targetId: req.params.userId,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: admin?.name || admin?.username || 'System Admin',
+      details: reason,
+    });
+    res.json({
+      success: true,
+      userId: req.params.userId,
+      field,
+      delta,
+      balances: { [field]: updated[field], ...(field === 'ap' ? { balance_ap: updated.balance_ap } : {}) },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/strike — admin only: issue one strike. Shared
+// logic with the automatic word-filter violation path (utils/moderation
+// applyStrike): increments strikes, auto-bans at 3 (with tokenVersion
+// bump, revoking the user's sessions), logs to adminLogs, notifies user.
+// { reason }
+router.post('/:userId/strike', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { reason } = req.body;
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'Reason is required' });
+    }
+    const admin = req.adminUser;
+    const result = await applyStrike(req.params.userId, {
+      reason: reason.trim(),
+      by: { id: req.user.id, name: admin?.name || admin?.username || 'Admin' },
+    });
+    if (!result) return res.status(404).json({ error: 'User not found' });
+    res.json({ success: true, userId: req.params.userId, strikes: result.strikes, banned: result.banned });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -3,6 +3,8 @@ const router = express.Router();
 const Shout = require('../models/Shout');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { blockWhenClosed } = require('./siteConfig');
+const { checkTextAgainstFilter, applyStrike } = require('../utils/moderation');
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -60,7 +62,7 @@ router.get('/', async (req, res) => {
 //  - Existing shout, anyone else (e.g. replying to someone's shout): only a
 //    replies-only change is accepted — content, owner, pin/close flags and
 //    timestamps must be identical to the stored shout, otherwise 403.
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
   try {
     const body = req.body || {};
     const existing = body.id ? await Shout.findOne({ id: body.id }).lean() : null;
@@ -69,6 +71,33 @@ router.post('/', authenticateToken, async (req, res) => {
     // H-4: content-length limit applies to creates and edits alike.
     if (typeof body.content === 'string' && body.content.length > SHOUT_MAX_LENGTH) {
       return res.status(400).json({ error: `Shout content must be at most ${SHOUT_MAX_LENGTH} characters.` });
+    }
+
+    // Phase 1 word filter (server-side): new-shout and owner-edit content
+    // are checked before anything is stored. A blocked word rejects the
+    // post with 400 and records a strike against the author; a flagged
+    // word records the strike but lets the post through. Replies (a
+    // non-owner re-POSTing someone else's unchanged content) are NOT
+    // checked — the content is not theirs.
+    const isOwnerOfExisting = !!existing && existing.userId === req.user.id;
+    const contentChanged = !existing || (typeof body.content === 'string' && body.content !== existing.content);
+    if (typeof body.content === 'string' && body.content.trim() && contentChanged && (!existing || isOwnerOfExisting || isAdmin)) {
+      const hit = await checkTextAgainstFilter(body.content);
+      if (hit) {
+        const strike = await applyStrike(req.user.id, {
+          reason: `Word filter (${hit.action}): "${hit.word}" in shout`,
+          by: { id: 'system', name: 'System' },
+        });
+        if (hit.action === 'block') {
+          return res.status(400).json({
+            error: `Your shout contains a prohibited word ("${hit.word}") and was blocked.`,
+            code: 'WORD_FILTER',
+            word: hit.word,
+            strikes: strike?.strikes,
+            banned: strike?.banned,
+          });
+        }
+      }
     }
 
     if (!existing) {

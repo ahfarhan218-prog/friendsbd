@@ -3,6 +3,7 @@ const router = express.Router();
 const WalletTransaction = require('../models/WalletTransaction');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
 
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
@@ -27,9 +28,10 @@ router.post('/deposit', authenticateToken, async (req, res) => {
     });
     await txn.save();
 
-    // B3: The deposit stays `pending` here. It must ONLY be marked
-    // `completed` (and the user's balance credited) by a real payment-gateway
-    // webhook after the gateway confirms the payment.
+    // B3 (updated Phase 1): the deposit stays `pending` here. It is
+    // credited ONLY by an admin decision (PATCH /wallet/deposits/:id
+    // below — the admin verifies the bkash/nagad/rocket payment out of
+    // band) or by a real payment-gateway webhook, if one is ever built.
     // TODO: implement the gateway webhook handler (bkash/nagad/rocket) that
     // verifies the payment with the gateway, then sets the matching
     // WalletTransaction to `completed` and $inc's the user's balance_taka.
@@ -83,6 +85,66 @@ router.post('/convert', authenticateToken, async (req, res) => {
     });
 
     res.json({ success: true, message: `Converted ${amount} ${fromCurrency} to ${converted} ${toCurrency}` });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/wallet/deposits/:id — admin only: decide a pending deposit.
+// { status: 'approved' | 'rejected', note? }
+// Approving credits the user's balance_taka by the deposit amount. The
+// credit is applied EXACTLY ONCE: the status transition pending ->
+// approved is itself the guard — findOneAndUpdate only matches a txn
+// still pending, so a second approve (or a concurrent one) finds nothing
+// to transition and cannot credit again. Rejecting credits nothing.
+// This is a manual admin decision (the admin verified the bkash/nagad/
+// rocket payment out of band), NOT a payment-gateway webhook — no gateway
+// is invented here.
+router.patch('/deposits/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { status, note } = req.body;
+    if (!['approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: "status must be 'approved' or 'rejected'." });
+    }
+    const targetStatus = status === 'approved' ? 'completed' : 'failed';
+    // Atomic status-transition guard: only a still-pending deposit moves.
+    const txn = await WalletTransaction.findOneAndUpdate(
+      { id: req.params.id, type: 'deposit', status: 'pending' },
+      { $set: { status: targetStatus, note: typeof note === 'string' ? note : undefined } },
+      { new: true }
+    ).lean();
+    if (!txn) {
+      const existing = await WalletTransaction.findOne({ id: req.params.id }).lean();
+      if (!existing) return res.status(404).json({ error: 'Deposit not found.' });
+      return res.status(409).json({ error: `Deposit already ${existing.status}; only pending deposits can be decided.`, txn: existing });
+    }
+    let newBalance = null;
+    if (status === 'approved') {
+      const updated = await User.findOneAndUpdate(
+        { id: txn.userId },
+        { $inc: { balance_taka: txn.amount } },
+        { new: true }
+      ).lean();
+      if (!updated) {
+        // User vanished after the deposit was filed: roll the txn back to
+        // pending so the decision can be retried/rejected, never silently lost.
+        await WalletTransaction.findOneAndUpdate({ id: txn.id }, { $set: { status: 'pending' } });
+        return res.status(404).json({ error: 'Deposit user not found; decision rolled back to pending.' });
+      }
+      newBalance = updated.balance_taka;
+    }
+    const admin = req.adminUser;
+    await logAdminAction({
+      byId: req.user.id, byName: admin?.name || admin?.username || 'Admin',
+      action: status === 'approved' ? 'Deposit Approved' : 'Deposit Rejected',
+      targetId: txn.userId, targetType: 'user',
+      details: `deposit ${txn.id}: ${txn.amount} taka via ${txn.method} (${txn.reference || 'no ref'})${note ? ` — ${note}` : ''}`,
+    });
+    await notifyUser(
+      txn.userId,
+      status === 'approved'
+        ? `Your deposit of ${txn.amount} taka (${txn.method}) was approved and credited to your wallet.`
+        : `Your deposit of ${txn.amount} taka (${txn.method}) was rejected.${note ? ` Reason: ${note}` : ''}`
+    );
+    res.json({ success: true, txn, newBalanceTaka: newBalance });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
