@@ -228,6 +228,18 @@ export const mongoService = {
 
   getNextUserId,
 
+  // ── Admin Actions (H-8) ─────────────────────────────────────────────
+  // Admin-only updates MUST go through POST /users/:id/admin-update
+  // (DB-role-checked server-side, with an audit log). The old path —
+  // mongoService.updateUser → PATCH /users/:id — is self-only and its
+  // allow-list excludes `role`, so admin role/premium/ban changes from
+  // the panel silently did nothing. post() sends the Authorization
+  // header via apiFetch/getAuthHeaders. Throws on failure so callers
+  // must only toast success after this resolves.
+  adminUpdateUser: async (userId: string, updates: Record<string, unknown>, reason: string): Promise<void> => {
+    await post(`/users/${userId}/admin-update`, { reason, updates });
+  },
+
   updateUser: async (userId: string, data: Partial<User>): Promise<void> => {
     if (Object.keys(data).length === 0) return;
     try {

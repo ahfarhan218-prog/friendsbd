@@ -35,12 +35,13 @@ const Challenges: React.FC = () => {
       if (!res.ok) throw new Error('Claim failed');
       setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true } : t));
       const session = JSON.parse(localStorage.getItem('user_session') || '{}');
+      // M-10: the server never credits challenge points and never
+      // validates completion — the old code bumped localStorage points
+      // here, which was fake (it inflated the displayed balance without
+      // any server credit). Removed: the claim state + the REWARD
+      // notification below are the only local effects now.
       const pointsBefore = typeof session.points === 'number' ? session.points : 0;
-      if (session.points !== undefined) {
-        session.points += reward;
-        localStorage.setItem('user_session', JSON.stringify(session));
-      }
-      const pointsAfter = typeof session.points === 'number' ? session.points : pointsBefore;
+      const pointsAfter = pointsBefore;
       const claimedTitle = tasks.find(t => t.id === id)?.title || 'a challenge';
       // NEW: the reward is now a real in-app notification too (previously
       // only a toast) — REWARD self-notification via the existing path.

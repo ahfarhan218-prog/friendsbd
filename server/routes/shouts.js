@@ -20,6 +20,25 @@ const SHOUT_FIELDS = ['id', 'displayId', 'content', 'time', 'timestamp', 'replie
 // Privilege flags: only admins may pin/close a shout or set its pin expiry.
 const SHOUT_ADMIN_FIELDS = ['isPinned', 'isClosed', 'pinExpiry'];
 
+// H-4: shout creation limits — max content length, max 5 shouts per
+// minute per user, and +2 points only for the first 50 shouts per
+// rolling 24 h (creation itself is never blocked by the points cap).
+const SHOUT_MAX_LENGTH = 2000;
+const SHOUTS_PER_MINUTE = 5;
+const SHOUT_POINTS_PER_DAY = 50;
+const recentShouts = new Map(); // userId -> number[] (timestamps, last 60 s)
+function allowShout(userId) {
+  const now = Date.now();
+  const times = (recentShouts.get(userId) || []).filter(t => now - t < 60 * 1000);
+  if (times.length >= SHOUTS_PER_MINUTE) {
+    recentShouts.set(userId, times);
+    return false;
+  }
+  times.push(now);
+  recentShouts.set(userId, times);
+  return true;
+}
+
 // GET shouts (latest 50, ordered by timestamp desc)
 router.get('/', async (req, res) => {
   try {
@@ -47,8 +66,15 @@ router.post('/', authenticateToken, async (req, res) => {
     const existing = body.id ? await Shout.findOne({ id: body.id }).lean() : null;
     const author = await User.findOne({ id: req.user.id }).lean();
     const isAdmin = !!author && author.role === 'admin';
+    // H-4: content-length limit applies to creates and edits alike.
+    if (typeof body.content === 'string' && body.content.length > SHOUT_MAX_LENGTH) {
+      return res.status(400).json({ error: `Shout content must be at most ${SHOUT_MAX_LENGTH} characters.` });
+    }
 
     if (!existing) {
+      if (!allowShout(req.user.id)) {
+        return res.status(429).json({ error: 'Too many shouts. Please wait a minute.' });
+      }
       const shout = {
         ...pick(body, SHOUT_FIELDS),
         id: body.id || ('sh_' + Date.now()),
@@ -62,6 +88,9 @@ router.post('/', authenticateToken, async (req, res) => {
       };
       if (isAdmin) Object.assign(shout, pick(body, SHOUT_ADMIN_FIELDS));
       if (!shout.content) return res.status(400).json({ error: 'Shout content is required' });
+      if (typeof shout.content !== 'string' || shout.content.length > SHOUT_MAX_LENGTH) {
+        return res.status(400).json({ error: `Shout content must be at most ${SHOUT_MAX_LENGTH} characters.` });
+      }
       if (!shout.timestamp) shout.timestamp = Date.now();
 
       await Shout.findOneAndUpdate(
@@ -71,27 +100,31 @@ router.post('/', authenticateToken, async (req, res) => {
       );
 
       // +2 points, skipping the profile-picture system shout.
+      // H-4: capped at 50 point-earning shouts per rolling 24 h.
       if (!shout.content?.includes('Updated their profile picture')) {
-        const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-        const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
-        const user = await User.findOne({ id: req.user.id }).lean();
-        // M7 fix: when the reset date differs, the daily/weekly counters must
-        // be ZEROED first — i.e. $set to the new increment — not $inc-ed on
-        // top of last period's total (the old code $inc-ed in both branches).
-        const update = { $inc: { points: 2 }, $set: {} };
-        if (!user || user.lastDailyReset !== bd) {
-          update.$set.lastDailyReset = bd;
-          update.$set.dailyPoints = 2;
-        } else {
-          update.$inc.dailyPoints = 2;
+        const shoutsToday = await Shout.countDocuments({ userId: req.user.id, timestamp: { $gte: Date.now() - 24 * 60 * 60 * 1000 } });
+        if (shoutsToday <= SHOUT_POINTS_PER_DAY) {
+          const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+          const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+          const user = await User.findOne({ id: req.user.id }).lean();
+          // M7 fix: when the reset date differs, the daily/weekly counters must
+          // be ZEROED first — i.e. $set to the new increment — not $inc-ed on
+          // top of last period's total (the old code $inc-ed in both branches).
+          const update = { $inc: { points: 2 }, $set: {} };
+          if (!user || user.lastDailyReset !== bd) {
+            update.$set.lastDailyReset = bd;
+            update.$set.dailyPoints = 2;
+          } else {
+            update.$inc.dailyPoints = 2;
+          }
+          if (!user || user.lastWeeklyReset !== weekKey) {
+            update.$set.lastWeeklyReset = weekKey;
+            update.$set.weeklyPoints = 2;
+          } else {
+            update.$inc.weeklyPoints = 2;
+          }
+          await User.findOneAndUpdate({ id: req.user.id }, update);
         }
-        if (!user || user.lastWeeklyReset !== weekKey) {
-          update.$set.lastWeeklyReset = weekKey;
-          update.$set.weeklyPoints = 2;
-        } else {
-          update.$inc.weeklyPoints = 2;
-        }
-        await User.findOneAndUpdate({ id: req.user.id }, update);
       }
       if (global.__socketEmitter) {
         global.__socketEmitter.emitToRoom('shouts', 'shout:updated', shout);
@@ -146,9 +179,16 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-// DELETE shout
+// DELETE shout — H-1: only the shout author or an admin may delete it.
 router.delete('/:shoutId', authenticateToken, async (req, res) => {
   try {
+    const shout = await Shout.findOne({ id: req.params.shoutId }).lean();
+    if (!shout) return res.status(404).json({ error: 'Shout not found' });
+    const author = await User.findOne({ id: req.user.id }).lean();
+    const isAdmin = !!author && author.role === 'admin';
+    if (shout.userId !== req.user.id && !isAdmin) {
+      return res.status(403).json({ error: 'Only the shout author or an admin can delete this shout.' });
+    }
     await Shout.findOneAndDelete({ id: req.params.shoutId });
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('shouts', 'shout:deleted', req.params.shoutId);

@@ -7,6 +7,52 @@ interface BBCodeParserProps {
 }
 
 export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
+  // M-2: link allow-list. Only http(s) URLs and internal app paths may
+  // become links — javascript:/data:/vbscript: and other schemes render
+  // as plain text, never as a clickable link (phishing / open redirect).
+  const isSafeExternalUrl = (url: string): boolean => {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  };
+  const isInternalPath = (url: string): boolean => url.startsWith('/') && !url.startsWith('//');
+  const isSafeLink = (url: string): boolean => isInternalPath(url) || isSafeExternalUrl(url);
+  // External links open in a new tab with noopener/noreferrer.
+  const renderSafeLink = (url: string, text: React.ReactNode, index: number, className: string): React.ReactNode => {
+    if (isInternalPath(url)) {
+      return (
+        <Link key={index} to={url} className={className}>
+          {text}
+        </Link>
+      );
+    }
+    if (isSafeExternalUrl(url)) {
+      return (
+        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className={className}>
+          {text}
+        </a>
+      );
+    }
+    return <span key={index}>{text}</span>;
+  };
+  // M-2: YouTube embeds only accept a real 11-char video id.
+  const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  // M-2: image sources must be http(s) (or a same-origin path).
+  const isSafeImageSrc = (src: string): boolean => isInternalPath(src) || isSafeExternalUrl(src);
+  // M-2: [clr]/[color] values must be a plain color (hex or named color),
+  // never arbitrary CSS — a `;` in the value could smuggle extra rules.
+  const isSafeColor = (c: string): boolean =>
+    /^#[0-9a-fA-F]{3,8}$/.test(c.trim()) || /^[a-zA-Z]+$/.test(c.trim());
+  // M-2: [size] must be a plain number or a number with px/em/rem/%.
+  const safeFontSize = (size: string): string | null => {
+    const s = size.trim();
+    if (/^\d+$/.test(s)) return `${s}px`;
+    if (/^\d+(\.\d+)?(px|em|rem|%)$/.test(s)) return s;
+    return null;
+  };
   const [currentUser, setCurrentUser] = useState<any>(() => {
     try {
       const saved = localStorage.getItem('user_session');
@@ -78,21 +124,20 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       );
     }
 
-    // Markdown link support: [text](url)
+    // Markdown link support: [text](url) — external links open in a new
+    // tab with rel="noopener noreferrer"; unsafe schemes render as text.
     if (token.startsWith('[') && token.includes('](')) {
       const textMatch = token.match(/\[([^\]]+)\]/);
       const urlMatch = token.match(/\(([^)]+)\)/);
       if (textMatch && urlMatch) {
         const linkText = textMatch[1];
-        const linkUrl = urlMatch[1];
-        return (
-          <Link
-            key={index}
-            to={linkUrl}
-            className="text-blue-600 font-bold hover:underline transition-all inline-flex flex-wrap items-center gap-1 bg-white/30 px-2 py-0.5 rounded-lg border border-[#cfe0f5]"
-          >
-            🔗 {linkText}
-          </Link>
+        const linkUrl = urlMatch[1].trim();
+        if (!isSafeLink(linkUrl)) return <span key={index}>{linkText}</span>;
+        return renderSafeLink(
+          linkUrl,
+          <>🔗 {linkText}</>,
+          index,
+          'text-blue-600 font-bold hover:underline transition-all inline-flex flex-wrap items-center gap-1 bg-white/30 px-2 py-0.5 rounded-lg border border-[#cfe0f5]'
         );
       }
     }
@@ -248,8 +293,13 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     // Category C: Media & Formatting Blocks
     const ytMatch = token.match(/^\[youtube=([^\]]+)\]([\s\S]*?)\[\/youtube\]$/i);
     if (ytMatch) {
-      const videoId = ytMatch[1];
+      const videoId = ytMatch[1].trim();
       const label = ytMatch[2];
+      // M-2: only a valid 11-char YouTube id may be embedded — anything
+      // else (query smuggling, extra path) renders as plain text.
+      if (!YOUTUBE_ID_RE.test(videoId)) {
+        return <span key={index}>{label || videoId}</span>;
+      }
       return (
         <div key={index} className="my-4 max-w-lg rounded-3xl overflow-hidden border border-[#cfe0f5] bg-[#f0f7ff]/40 shadow-inner group">
           <div className="relative aspect-video w-full">
@@ -324,29 +374,46 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
 
     const urlMatch = token.match(/^\[url(?:=([^\]]+))?\]([\s\S]*?)\[\/url\]$/i);
     if (urlMatch) {
-      const url = urlMatch[1] || urlMatch[2];
+      const url = (urlMatch[1] || urlMatch[2]).trim();
       const text = urlMatch[2] || urlMatch[1];
-      const isInternal = url.startsWith('/') || (typeof window !== 'undefined' && url.includes(window.location.host));
-      if (isInternal) {
-        const path = (typeof window !== 'undefined' && url.includes(window.location.host))
-          ? url.split(window.location.host)[1]
-          : url;
+      // M-2: only http(s) or internal paths become links. A same-origin
+      // absolute URL is reduced to its path; anything else unsafe renders
+      // as plain text.
+      if (isInternalPath(url)) {
         return (
-          <Link key={index} to={path} className="text-blue-600 hover:underline font-bold transition-all">
+          <Link key={index} to={url} className="text-blue-600 hover:underline font-bold transition-all">
             {renderRecursive(text)}
           </Link>
         );
       }
-      return (
-        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-bold transition-all inline-flex flex-wrap items-center gap-1">
-          {renderRecursive(text)} 🔗
-        </a>
-      );
+      if (isSafeExternalUrl(url)) {
+        if (typeof window !== 'undefined') {
+          try {
+            const parsed = new URL(url);
+            if (parsed.origin === window.location.origin) {
+              return (
+                <Link key={index} to={parsed.pathname + parsed.search + parsed.hash} className="text-blue-600 hover:underline font-bold transition-all">
+                  {renderRecursive(text)}
+                </Link>
+              );
+            }
+          } catch {
+            // fall through to the external link below
+          }
+        }
+        return (
+          <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-bold transition-all inline-flex flex-wrap items-center gap-1">
+            {renderRecursive(text)} 🔗
+          </a>
+        );
+      }
+      return <span key={index}>{renderRecursive(text)}</span>;
     }
 
     const imgMatch = token.match(/^\[img\]([\s\S]*?)\[\/img\]$/i);
     if (imgMatch) {
-      const src = imgMatch[1];
+      const src = imgMatch[1].trim();
+      if (!isSafeImageSrc(src)) return <span key={index}>[image]</span>;
       return (
         <img key={index} src={src} alt="BBCode Attachment" className="max-w-full h-auto rounded-2xl border border-[#cfe0f5] my-3 inline-block shadow-md" />
       );
@@ -354,7 +421,8 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
 
     const sphotoMatch = token.match(/^\[sphoto(?:=([^\]]+))?\]([\s\S]*?)\[\/sphoto\]$/i);
     if (sphotoMatch) {
-      const src = sphotoMatch[1] || sphotoMatch[2];
+      const src = (sphotoMatch[1] || sphotoMatch[2]).trim();
+      if (!isSafeImageSrc(src)) return <span key={index}>[photo]</span>;
       return (
         <div key={index} className="my-6 p-1 bg-gradient-to-tr from-amber-400 via-blue-500 to-rose-500 rounded-[2.2rem] shadow-xl max-w-sm mx-auto">
           <img src={src} className="w-full rounded-[2rem] border-2 border-white object-cover" alt="S-Photo" />
@@ -364,15 +432,17 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
 
     const clrMatch = token.match(/^\[clr=([^\]]+)\]([\s\S]*?)\[\/clr\]$/i);
     if (clrMatch) {
-      const color = clrMatch[1];
+      const color = clrMatch[1].trim();
       const text = clrMatch[2];
+      if (!isSafeColor(color)) return <span key={index}>{renderRecursive(text)}</span>;
       return <span key={index} style={{ color }}>{renderRecursive(text)}</span>;
     }
 
     const colorMatch = token.match(/^\[color=([^\]]+)\]([\s\S]*?)\[\/color\]$/i);
     if (colorMatch) {
-      const color = colorMatch[1];
+      const color = colorMatch[1].trim();
       const text = colorMatch[2];
+      if (!isSafeColor(color)) return <span key={index}>{renderRecursive(text)}</span>;
       return <span key={index} style={{ color }}>{renderRecursive(text)}</span>;
     }
 
@@ -380,7 +450,8 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     if (sizeMatch) {
       const size = sizeMatch[1];
       const text = sizeMatch[2];
-      const styleSize = /^\d+$/.test(size) ? `${size}px` : size;
+      const styleSize = safeFontSize(size);
+      if (!styleSize) return <span key={index}>{renderRecursive(text)}</span>;
       return <span key={index} style={{ fontSize: styleSize }}>{renderRecursive(text)}</span>;
     }
 
