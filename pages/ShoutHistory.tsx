@@ -7,7 +7,35 @@ import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { apTransactionService } from '../services/apTransactionService';
 
+// ── Shouts page (redesigned 2026-12-01, PR: Shouts redesign) ───────────────
+// ALL functions from the previous version are kept — nothing was removed:
+//   • Composer: post a shout, edit your own shout, reply-to a shout
+//     (with @mention link), Normal / Quiz shout type (admin & moderator
+//     only; a quiz shout is pinned + closed for 3 minutes), quick emojis,
+//     live character count, lockdown disables posting.
+//   • Feed: live sync via mongoService.listenShouts, pinned shouts first,
+//     highlight a shout via ?id=, auto-cleanup of expired pins every 5s.
+//   • Shout actions (in ShoutCard): 6 reactions + reaction pills & modal,
+//     replies (hidden in quiz mode except for admins/own answers), swipe
+//     right to reply, three-dot menu (Edit / Pin with durations /
+//     Lock-Open comments / Delete / Report), delete logs an admin entry and
+//     subtracts AP, pin requires admin/moderator/premium.
+//   • Filters: All / My Shouts / Pinned — plus NEW: Quiz filter and search.
+// NEW in this redesign:
+//   • Search box — searches shout text, author name and @username.
+//   • Quiz filter tab — shows quiz shouts only.
+//   • Live "new shouts" pill — listenShouts already pushes new shouts
+//     live; when new ones arrive while you are scrolled down, a pill
+//     appears ("N new shouts") and scrolls you back to the top.
+//   • New look: clean white header card (navy title, blue eyebrow, LIVE
+//     pill, stats row with dividers), polished composer, sticky
+//     search + filter bar. ShoutCard itself is UNCHANGED — its dark
+//     content text (#0f172a) and menu-above-card behaviour (z-50 lift,
+//     fixed in PR #5) are kept exactly as they were.
+
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
+
+type FilterId = 'all' | 'mine' | 'pinned' | 'quiz';
 
 const ShoutHistory: React.FC = () => {
   const navigate = useNavigate();
@@ -16,16 +44,19 @@ const ShoutHistory: React.FC = () => {
 
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [activeUser, setActiveUser] = useState<User | null>(null);
-  const [filter, setFilter] = useState<'all' | 'mine' | 'pinned'>('all');
+  const [filter, setFilter] = useState<FilterId>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [shoutText, setShoutText] = useState('');
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
   const [shoutType, setShoutType] = useState<'normal' | 'quiz'>('normal');
   const [isLockdown, setIsLockdown] = useState(false);
+  const [newShoutsCount, setNewShoutsCount] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const shoutsRef = useRef<ShoutEntry[]>([]);
   shoutsRef.current = shouts;
+  const prevShoutCountRef = useRef(0);
 
   useEffect(() => {
     // Load active user session
@@ -41,7 +72,7 @@ const ShoutHistory: React.FC = () => {
     // Load lockdown state
     setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
 
-    // Live sync shouts from Firebase
+    // Live sync shouts — new shouts arrive without a page reload.
     const unsubShouts = mongoService.listenShouts(s => {
       setShouts(s);
       localStorage.setItem('friends_bd_shouts', JSON.stringify(s));
@@ -73,6 +104,25 @@ const ShoutHistory: React.FC = () => {
       unsubShouts();
       clearInterval(cleanupInterval);
     };
+  }, []);
+
+  // "New shouts" pill: when the live feed grows while the user is
+  // scrolled down, show a pill instead of yanking the page to the top.
+  useEffect(() => {
+    const prev = prevShoutCountRef.current;
+    prevShoutCountRef.current = shouts.length;
+    if (shouts.length > prev && prev > 0 && window.scrollY > 240) {
+      setNewShoutsCount(c => c + (shouts.length - prev));
+    }
+  }, [shouts.length]);
+
+  useEffect(() => {
+    // Clear the pill once the user scrolls back to the top.
+    const onScroll = () => {
+      if (window.scrollY < 120) setNewShoutsCount(0);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   useEffect(() => {
@@ -114,10 +164,10 @@ const ShoutHistory: React.FC = () => {
       });
     } else {
       const counter = parseInt(localStorage.getItem('shout_id_counter') || '100') + 1;
-      const targetUsername = replyingTo 
-        ? (replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')) 
+      const targetUsername = replyingTo
+        ? (replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, ''))
         : '';
-      
+
       const contentWithReply = replyingTo
         ? `@${targetUsername} [Reply to #${replyingTo.displayId}](/shouts?id=${replyingTo.id}) ${shoutText}`
         : shoutText;
@@ -144,9 +194,9 @@ const ShoutHistory: React.FC = () => {
       saveShouts([newShout, ...shouts]);
       setShoutType('normal');
       localStorage.setItem('shout_id_counter', counter.toString());
-      
+
       apTransactionService.adjustUserAP(activeUser.id, 'SHOUT_POSTED').catch(e => console.warn('AP Add Failed:', e));
-      
+
       mongoService.addActivity({
         id: 'act_' + Date.now(),
         time: new Date().toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' }),
@@ -189,7 +239,7 @@ const ShoutHistory: React.FC = () => {
           `shout`
         );
       }).catch(err => console.warn('Mentions trigger error:', err));
-      
+
       setReplyingTo(null);
     }
     setShoutText('');
@@ -279,11 +329,30 @@ const ShoutHistory: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const jumpToTop = () => {
+    setNewShoutsCount(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // ── Counts, search & filters ─────────────────────────────────────────────
+  const pinnedCount = shouts.filter(s => s.isPinned).length;
+  const quizCount = shouts.filter(s => s.isQuiz).length;
+  const myCount = activeUser ? shouts.filter(s => s.userId === activeUser.id).length : 0;
+
+  const query = searchQuery.trim().toLowerCase();
   const filtered = shouts
     .filter(s => {
       if (filter === 'mine' && activeUser) return s.userId === activeUser.id;
       if (filter === 'pinned') return s.isPinned;
+      if (filter === 'quiz') return s.isQuiz;
       return true;
+    })
+    .filter(s => {
+      if (!query) return true;
+      const plain = (s.content || '').replace(/\[.*?\]/g, '').toLowerCase();
+      return plain.includes(query)
+        || (s.user || '').toLowerCase().includes(query)
+        || (s.username || '').toLowerCase().includes(query);
     })
     .sort((a, b) => {
       if (a.isPinned && !b.isPinned) return -1;
@@ -291,66 +360,81 @@ const ShoutHistory: React.FC = () => {
       return b.timestamp - a.timestamp;
     });
 
+  const FILTERS: { id: FilterId; label: string; icon: string; count: number }[] = [
+    { id: 'all', label: 'All Shouts', icon: '📢', count: shouts.length },
+    { id: 'mine', label: 'My Shouts', icon: '👤', count: myCount },
+    { id: 'pinned', label: 'Pinned', icon: '📌', count: pinnedCount },
+    { id: 'quiz', label: 'Quiz', icon: '❓', count: quizCount },
+  ];
+
   if (!activeUser) return (
-    <div className="min-h-screen bg-transparent flex items-center justify-center overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden">
       <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col pb-24 font-inter text-slate-900 overflow-x-hidden">
-      {/* Premium Hero Header */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] pt-8 sm:pt-10 pb-16 sm:pb-20 px-4 sm:px-5 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-2xl shrink-0">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
-        <div className="absolute top-8 right-4 w-32 h-32 bg-blue-600/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-4 left-8 w-24 h-24 bg-indigo-600/10 rounded-full blur-2xl" />
+    <div className="min-h-screen bg-[#f0f7ff] pb-24 font-inter text-slate-900 overflow-x-hidden">
+      <div className="max-w-4xl mx-auto px-4 pt-4 sm:pt-6 flex flex-col gap-4">
 
-        <div className="relative z-10 flex items-center justify-between">
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              onClick={() => navigate('/home')}
-              className="p-3 bg-blue-100 hover:bg-blue-100 rounded-2xl transition-all active:scale-90 border border-[#cfe0f5] backdrop-blur-md"
-            >
-              <svg className="w-5 h-5 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-              </svg>
-            </button>
-            <div>
-              <h2 className="text-2xl font-black tracking-tight italic bg-gradient-to-r from-white via-blue-200 to-indigo-200 bg-clip-text text-transparent">
-                Feed History
-              </h2>
-              <p className="text-sm font-black uppercase opacity-50 tracking-[0.2em] text-blue-700">
-                Community Archive
-              </p>
+        {/* ── New header: clean white card (replaces the navy gradient hero) ── */}
+        <header className="bg-white border border-[#cfe0f5] rounded-3xl p-5 sm:p-6 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <button
+                onClick={() => navigate('/home')}
+                aria-label="Back to home"
+                className="p-2.5 bg-[#eff6ff] hover:bg-[#dbeafe] border border-[#cfe0f5] rounded-full active:scale-90 transition-all shrink-0"
+              >
+                <svg className="w-5 h-5 text-[#1e3a8a]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+              </button>
+              <div className="min-w-0">
+                <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[#2563eb]">FriendsBD · Live feed</p>
+                <h1 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] leading-tight">Shouts</h1>
+                <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                  Say it out loud — the whole community is listening.
+                </p>
+              </div>
+            </div>
+            <span className="flex items-center gap-1.5 shrink-0 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full">
+              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+              Live
+            </span>
+          </div>
+
+          {/* Stats row with dividers */}
+          <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 pt-4 border-t border-[#cfe0f5]">
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{shouts.length}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Shouts</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-amber-600 tabular-nums">{pinnedCount}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pinned</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#2563eb] tabular-nums">{myCount}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">My shouts</p>
             </div>
           </div>
-          <div className="bg-blue-50 border border-[#cfe0f5] rounded-2xl px-3 py-1.5 flex flex-wrap items-center gap-2">
-            <span className="text-lg">📢</span>
-            <span className="text-sm font-black font-mono text-blue-700">{shouts.length}</span>
-          </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Content Container */}
-      <div className="px-5 space-y-6 -mt-10 relative z-20">
-        
-        {/* Shout Composer Card */}
+        {/* ── Composer ── */}
         <motion.div
-          initial={{ opacity: 0, y: 15 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`bg-white border rounded-[2rem] overflow-hidden transition-colors shadow-2xl ${
-            editingShout ? 'border-amber-500/30' : 'border-[#cfe0f5] focus-within:border-blue-500/30'
+          className={`bg-white border rounded-3xl overflow-hidden shadow-sm transition-colors ${
+            editingShout ? 'border-amber-400' : 'border-[#cfe0f5] focus-within:border-[#2563eb]/40'
           }`}
         >
           {editingShout && (
-            <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between">
-              <span className="text-sm font-black uppercase tracking-widest text-amber-600">✏️ Editing Shout</span>
+            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-center justify-between">
+              <span className="text-xs font-black uppercase tracking-widest text-amber-600">✏️ Editing shout</span>
               <button
-                onClick={() => {
-                  setEditingShout(null);
-                  setShoutText('');
-                }}
-                className="text-sm font-black text-slate-900/60 hover:text-slate-900 uppercase tracking-widest"
+                onClick={() => { setEditingShout(null); setShoutText(''); }}
+                className="text-xs font-black text-slate-500 hover:text-slate-900 uppercase tracking-widest"
               >
                 Cancel
               </button>
@@ -358,40 +442,38 @@ const ShoutHistory: React.FC = () => {
           )}
 
           {replyingTo && (
-            <div className="bg-blue-950/40 border-b border-blue-500/20 px-4 py-2.5 flex items-center justify-between">
+            <div className="bg-[#eff6ff] border-b border-[#cfe0f5] px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <span className="text-sm font-black uppercase tracking-widest text-blue-600">↩️ Replying to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
-                <p className="text-sm text-slate-900/50 truncate mt-0.5">{replyingTo.content}</p>
+                <span className="text-xs font-black uppercase tracking-widest text-[#2563eb]">↩️ Replying to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{replyingTo.content}</p>
               </div>
               <button
                 onClick={() => setReplyingTo(null)}
-                className="text-xs sm:text-sm font-black text-slate-900/60 hover:text-slate-900 bg-blue-50 w-6 h-6 rounded-full flex items-center justify-center transition-all"
+                className="text-xs font-black text-slate-500 hover:text-slate-900 bg-white border border-[#cfe0f5] w-6 h-6 rounded-full flex items-center justify-center transition-all shrink-0"
               >
                 ✕
               </button>
             </div>
           )}
 
-          {/* Composer Header */}
-          <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
-            <img src={activeUser.avatar} className="w-9 h-9 rounded-xl object-cover border-2 border-[#cfe0f5] shrink-0" alt="" />
+          <div className="flex items-center gap-3 px-4 pt-4">
+            <img src={activeUser.avatar} className="w-10 h-10 rounded-2xl object-cover border-2 border-[#cfe0f5] shrink-0" alt="" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-slate-900">{activeUser.name}</p>
-              <p className="text-sm text-slate-900/60 font-bold">Broadcasting to archive stream</p>
+              <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
+              <p className="text-xs text-slate-400 font-bold">Broadcasting to the community</p>
             </div>
-            <span className="text-sm font-black text-slate-900/40 font-mono">{shoutText.length} characters</span>
+            <span className="text-xs font-bold text-slate-400 font-mono tabular-nums shrink-0">{shoutText.length} chars</span>
           </div>
 
-          {/* Admin Shout Mode Selector */}
           {['admin', 'moderator'].includes(activeUser.role || '') && (
-            <div className="flex flex-wrap gap-2 px-4 pt-3 pb-1 border-t border-[#cfe0f5] bg-white/[0.02]">
+            <div className="flex gap-2 px-4 pt-3">
               <button
                 type="button"
                 onClick={() => setShoutType('normal')}
-                className={`flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                   shoutType === 'normal'
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
-                    : 'bg-blue-50 text-slate-900/40 hover:text-slate-900 hover:bg-blue-100'
+                    ? 'bg-[#2563eb] text-white shadow-md shadow-blue-900/20'
+                    : 'bg-[#eff6ff] text-slate-500 hover:text-slate-900'
                 }`}
               >
                 📢 Normal Shout
@@ -399,10 +481,10 @@ const ShoutHistory: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShoutType('quiz')}
-                className={`flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                   shoutType === 'quiz'
-                    ? 'bg-rose-600 text-white shadow-lg shadow-rose-900/30'
-                    : 'bg-blue-50 text-slate-900/40 hover:text-slate-900 hover:bg-blue-100'
+                    ? 'bg-rose-600 text-white shadow-md shadow-rose-900/20'
+                    : 'bg-[#eff6ff] text-slate-500 hover:text-slate-900'
                 }`}
               >
                 ❓ Quiz Shout (3m Lock)
@@ -410,7 +492,6 @@ const ShoutHistory: React.FC = () => {
             </div>
           )}
 
-          {/* Text Area */}
           <div className="px-4 pt-2 pb-3">
             <textarea
               ref={textareaRef}
@@ -419,19 +500,18 @@ const ShoutHistory: React.FC = () => {
               disabled={isLockdown}
               placeholder={isLockdown ? '🔒 Posting is locked by administration' : 'What is on your mind? Shout it out!'}
               rows={3}
-              className="w-full bg-transparent border-none text-sm text-slate-900/80 placeholder-slate-400/20 outline-none resize-none font-medium leading-relaxed"
+              className="w-full bg-transparent border-none text-sm text-[#0f172a] placeholder-slate-400 outline-none resize-none font-medium leading-relaxed"
             />
           </div>
 
-          {/* Composer Footer */}
-          <div className="flex items-center justify-between px-4 pb-4 border-t border-[#cfe0f5] pt-3">
+          <div className="flex items-center justify-between gap-3 px-4 pb-4 border-t border-[#cfe0f5] pt-3">
             <div className="flex gap-1 flex-wrap">
               {QUICK_EMOJIS.map(e => (
                 <button
                   key={e}
                   onClick={() => !isLockdown && setShoutText(prev => prev + e)}
                   disabled={isLockdown}
-                  className="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
+                  className="w-8 h-8 rounded-xl bg-[#eff6ff] hover:bg-[#dbeafe] flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
                 >
                   {e}
                 </button>
@@ -440,7 +520,7 @@ const ShoutHistory: React.FC = () => {
             <button
               onClick={handleAddShout}
               disabled={!shoutText.trim() || isLockdown}
-              className="flex flex-wrap items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-widest px-5 py-2.5 rounded-2xl shadow-lg shadow-blue-900/40 active:scale-95 transition-all"
+              className="flex items-center gap-2 bg-gradient-to-r from-[#2563eb] to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-wider px-5 py-2.5 rounded-2xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all shrink-0"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -450,30 +530,62 @@ const ShoutHistory: React.FC = () => {
           </div>
         </motion.div>
 
-        {/* Sticky Filter Bar */}
-        <div className="sticky top-0 z-40 bg-[#f0f7ff]/80 backdrop-blur-xl py-2">
-          <div className="bg-white p-1.5 rounded-[2rem] border border-[#cfe0f5] flex flex-wrap gap-1.5 shadow-2xl">
-            {[
-              { id: 'all', label: 'All Shouts' },
-              { id: 'mine', label: 'My Shouts' },
-              { id: 'pinned', label: 'Pinned' }
-            ].map(f => (
-              <button
-                key={f.id}
-                onClick={() => setFilter(f.id as any)}
-                className={`flex-1 py-3 rounded-[1.5rem] text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${
-                  filter === f.id
-                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30'
-                    : 'text-slate-900/40 hover:text-slate-900/70 hover:bg-blue-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+        {/* ── Sticky search + filter bar ── */}
+        <div className="sticky top-0 z-40 bg-[#f0f7ff]/85 backdrop-blur-xl py-2 -mx-1 px-1">
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl shadow-sm p-2 space-y-2">
+            <div className="flex items-center gap-2 px-3 py-1.5">
+              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search shouts, people…"
+                className="w-full bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 outline-none font-medium py-1"
+              />
+              {searchQuery && (
+                <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-slate-900 text-sm font-black shrink-0">✕</button>
+              )}
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto">
+              {FILTERS.map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setFilter(f.id)}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-1 ${
+                    filter === f.id
+                      ? 'bg-gradient-to-r from-[#2563eb] to-indigo-600 text-white shadow-md shadow-blue-600/25'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-[#eff6ff]'
+                  }`}
+                >
+                  <span>{f.icon}</span>
+                  <span>{f.label}</span>
+                  <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full tabular-nums ${filter === f.id ? 'bg-white/25 text-white' : 'bg-[#eff6ff] text-[#2563eb]'}`}>
+                    {f.count}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Shouts Feed */}
+        {/* ── New shouts pill ── */}
+        <AnimatePresence>
+          {newShoutsCount > 0 && (
+            <motion.button
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              onClick={jumpToTop}
+              className="self-center bg-[#1e3a8a] text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-full shadow-xl shadow-blue-900/30 active:scale-95 transition-all"
+            >
+              ↑ {newShoutsCount} new {newShoutsCount === 1 ? 'shout' : 'shouts'} — tap to view
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {/* ── Feed ── */}
         <div className="space-y-4" ref={scrollContainerRef}>
           <AnimatePresence mode="popLayout">
             {filtered.length > 0 ? (
@@ -503,20 +615,34 @@ const ShoutHistory: React.FC = () => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="py-20 text-center bg-white rounded-[2rem] border border-[#cfe0f5]"
+                className="py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
               >
-                <div className="text-5xl mb-4">📜</div>
-                <p className="text-sm font-black text-slate-900/40 uppercase tracking-widest">No entries found</p>
-                <p className="text-xs sm:text-sm text-slate-900/40 font-bold mt-1">Try changing your filter options</p>
+                <div className="text-5xl mb-4">{query ? '🔍' : '📜'}</div>
+                <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
+                  {query ? 'No shouts match your search' : 'No shouts here yet'}
+                </p>
+                <p className="text-xs text-slate-400 font-bold mt-1">
+                  {query ? `Nothing found for "${searchQuery.trim()}" — try another word` : 'Try changing your filter, or be the first to shout!'}
+                </p>
+                {(query || filter !== 'all') && (
+                  <button
+                    onClick={() => { setSearchQuery(''); setFilter('all'); }}
+                    className="mt-4 px-4 py-2 rounded-2xl bg-[#2563eb] text-white text-xs font-black uppercase tracking-wider shadow-md shadow-blue-900/20 active:scale-95 transition-all"
+                  >
+                    Clear search & filters
+                  </button>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
         </div>
 
+        <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-400 pb-2">
+          Showing {filtered.length} of {shouts.length} shouts · Updates live
+        </p>
       </div>
     </div>
   );
 };
 
 export default ShoutHistory;
-
