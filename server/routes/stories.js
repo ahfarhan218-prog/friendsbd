@@ -3,6 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const Story = require('../models/Story');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
@@ -24,29 +25,80 @@ try {
   console.warn('⚠️ Could not create story uploads directory:', err.message);
 }
 
-// Multer storage and validation
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => cb(null, `story_${Date.now()}_${Math.random().toString(36).substring(2,8)}${path.extname(file.originalname)}`)
-});
-
-// Extension allow-list (defense in depth with the mimetype check below:
-// a spoofed mimetype cannot smuggle an .html/.svg through, since the
-// stored extension must be an image/video one).
+// Multer storage and validation (C-5 final sweep — same pattern as
+// server/routes/upload.js).
+// The old code used diskStorage (the file hit disk before any content
+// check) and trusted the client-sent mimetype: a spoofed mimetype could
+// smuggle a non-image/video payload through with an allowed extension.
+// Now: memory storage, so the file is sniffed BEFORE anything is written
+// to disk; the extension must be on the allow-list AND the magic bytes
+// must match that extension (the client-sent mimetype is ignored
+// entirely); the stored filename is server-generated (crypto.randomUUID),
+// so no client input ever reaches a path. 20 story uploads per user per
+// day, tracked in memory (same quota as /api/upload).
+const VIDEO_EXTS = ['.mp4', '.webm', '.mov'];
 const STORY_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.webm', '.mov'];
+
+// Magic-byte sniffing: verify the content matches the claimed extension.
+// .mov (QuickTime) normally starts with an 'ftyp' box at offset 4, like
+// .mp4 — files without it are rejected rather than trusted on extension.
+function sniffMatches(buffer, ext) {
+  if (!buffer || buffer.length < 12) return false;
+  const ascii = (start, len) => buffer.toString('ascii', start, start + len);
+  switch (ext) {
+    case '.jpg':
+    case '.jpeg':
+      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    case '.png':
+      return buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e &&
+        buffer[3] === 0x47 && buffer[4] === 0x0d && buffer[5] === 0x0a &&
+        buffer[6] === 0x1a && buffer[7] === 0x0a;
+    case '.gif':
+      return ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a';
+    case '.webp':
+      return ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+    case '.mp4':
+    case '.mov':
+      return ascii(4, 4) === 'ftyp';
+    case '.webm':
+      return buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+    default:
+      return false;
+  }
+}
+
+const STORY_UPLOADS_PER_DAY = 20;
+const storyUploadCounts = new Map(); // userId -> { date: 'YYYY-MM-DD', count: number }
+function storyDayKey() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+}
+function checkStoryUploadQuota(req, res, next) {
+  const key = storyDayKey();
+  const entry = storyUploadCounts.get(req.user.id);
+  if (!entry || entry.date !== key) {
+    storyUploadCounts.set(req.user.id, { date: key, count: 0 });
+  } else if (entry.count >= STORY_UPLOADS_PER_DAY) {
+    return res.status(429).json({ error: `Daily story upload limit reached (${STORY_UPLOADS_PER_DAY}/day).` });
+  }
+  next();
+}
+function countStoryUpload(userId) {
+  const entry = storyUploadCounts.get(userId);
+  if (entry && entry.date === storyDayKey()) entry.count += 1;
+  else storyUploadCounts.set(userId, { date: storyDayKey(), count: 1 });
+}
+
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit for videos/images
   fileFilter: (req, file, cb) => {
+    // Extension allow-list only — the mimetype is client-sent and is
+    // never trusted; content is verified by sniffing in the handler.
     const ext = path.extname(file.originalname || '').toLowerCase();
     if (!STORY_EXTS.includes(ext)) {
       return cb(new Error('Invalid file type. Only images and videos are allowed.'));
     }
-    if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Invalid file type. Only images and videos are allowed.'));
-    }
+    cb(null, true);
   }
 });
 
@@ -86,7 +138,7 @@ router.get('/feed', async (req, res) => {
 // Upload a new story. Auth runs BEFORE multer so unauthenticated uploads
 // are rejected before any file is written. The story is always attributed
 // to the token holder; client-supplied userId/name/avatar are ignored.
-router.post('/', authenticateToken, upload.single('media'), async (req, res) => {
+router.post('/', authenticateToken, checkStoryUploadQuota, upload.single('media'), async (req, res) => {
   try {
     const { content, mediaType, backgroundColor } = req.body;
     const userId = req.user.id;
@@ -104,8 +156,22 @@ router.post('/', authenticateToken, upload.single('media'), async (req, res) => 
     let mediaUrl = '';
 
     if (req.file) {
-      finalMediaType = req.file.mimetype.startsWith('video/') ? 'video' : 'image';
-      mediaUrl = `/uploads/stories/${req.file.filename}`;
+      // C-5: the content must match the claimed extension — a rejected
+      // file never touches disk. The media type comes from the verified
+      // extension, never from the client-sent mimetype.
+      const ext = path.extname(req.file.originalname || '').toLowerCase();
+      if (!STORY_EXTS.includes(ext) || !sniffMatches(req.file.buffer, ext)) {
+        return res.status(415).json({ error: 'File content does not match its type.' });
+      }
+      const filename = `story_${crypto.randomUUID()}${ext}`;
+      try {
+        fs.writeFileSync(path.join(uploadDir, filename), req.file.buffer);
+      } catch (err) {
+        return res.status(500).json({ error: 'Failed to store upload.' });
+      }
+      countStoryUpload(userId);
+      finalMediaType = VIDEO_EXTS.includes(ext) ? 'video' : 'image';
+      mediaUrl = `/uploads/stories/${filename}`;
     }
 
     const story = new Story({

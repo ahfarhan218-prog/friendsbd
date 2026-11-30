@@ -625,8 +625,14 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
       updates.isBanned = true;
     }
 
-    // Only allow specific fields for admin update
-    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka'];
+    // Only allow specific fields for admin update. This is the ADMIN list:
+    // it may include economy fields (points, reputation_points, balls,
+    // stamina, AP) that the SELF-update allow-list must never contain
+    // (C-3) — the ExecutiveApprovalDashboard RP credit and the AdminPanel
+    // stat edits go through here (H-8 final sweep: reputation_points,
+    // goldenBalls, colorBalls, magicPoints, totalAp and stamina were
+    // missing, so those credits were silently dropped server-side).
+    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'magicPoints', 'totalAp', 'stamina'];
     const safeUpdates = {};
     for (const key of ALLOWED_ADMIN_UPDATES) {
       if (updates[key] !== undefined) safeUpdates[key] = updates[key];

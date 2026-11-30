@@ -111,9 +111,8 @@ const ExecutiveApprovalDashboard: React.FC = () => {
       // `reputation_points` (not in the self-update allow-list) — the call
       // 401/403'd and was swallowed while the UI toasted success.
       // admin-update is DB-role-checked, requires a reason, and is audit-
-      // logged. NOTE: `reputation_points` is not yet in admin-update's
-      // allow-list (server/routes/users.js), so the RP part is dropped
-      // server-side until that list gains it — plusses apply today.
+      // logged; `reputation_points` and `plusses` are both in its
+      // allow-list (server/routes/users.js), so both parts apply.
       const creditRes = await fetch(`${API_BASE}/users/${req.target_user_id}/admin-update`, {
         method: 'POST',
         headers: authHeaders(),

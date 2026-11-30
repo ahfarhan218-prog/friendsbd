@@ -235,9 +235,13 @@ export const mongoService = {
   // allow-list excludes `role`, so admin role/premium/ban changes from
   // the panel silently did nothing. post() sends the Authorization
   // header via apiFetch/getAuthHeaders. Throws on failure so callers
-  // must only toast success after this resolves.
-  adminUpdateUser: async (userId: string, updates: Record<string, unknown>, reason: string): Promise<void> => {
-    await post(`/users/${userId}/admin-update`, { reason, updates });
+  // must only toast success after this resolves; returns the updated
+  // user on success (ManageUser renders it). The admin's identity comes
+  // from the JWT — adminId/adminName are accepted for the ManageUser
+  // call site but are not sent (the server derives the actor from the
+  // token and audit-logs from the DB record).
+  adminUpdateUser: async (userId: string, updates: Record<string, unknown>, reason: string, _adminId?: string, _adminName?: string): Promise<any> => {
+    return post(`/users/${userId}/admin-update`, { reason, updates });
   },
 
   updateUser: async (userId: string, data: Partial<User>): Promise<void> => {
@@ -407,12 +411,14 @@ export const mongoService = {
 
   // --- Leaderboard ---
   getLeaderboard: (period: 'alltime' | 'daily' | 'weekly' = 'alltime') => get<{ period: string; users: any[] }>(`/leaderboard?period=${period}`),
-  awardPoints: async (points: number): Promise<boolean> => {
+  // POST /users/:id/award-points requires { points, reason } (C-3 final
+  // sweep: the old call sent points only and 400'd on the missing reason).
+  awardPoints: async (points: number, reason: string = 'Activity reward'): Promise<boolean> => {
     try {
       const session = JSON.parse(localStorage.getItem('user_session') || 'null');
       if (!session) return false;
       const headers = getAuthHeaders();
-      const res = await fetch(`${API_BASE}/users/${session.id}/award-points`, { method: 'POST', headers, body: JSON.stringify({ points }) });
+      const res = await fetch(`${API_BASE}/users/${session.id}/award-points`, { method: 'POST', headers, body: JSON.stringify({ points, reason }) });
       return res.ok;
     } catch { return false; }
   },
@@ -425,20 +431,6 @@ export const mongoService = {
   getChannels: () => get<any>('/channels'),
   getChannelStream: (channelId: string) => get<{streamUrl: string}>(`/channels/${channelId}/stream`),
   toggleFavoriteChannel: (channelId: string) => post<any>(`/channels/${channelId}/favorite`, {}),
-  adminUpdateUser: async (targetId: string, updates: any, reason: string, adminId: string, adminName: string): Promise<any> => {
-    try {
-      const res = await fetch(`${API_BASE}/users/${targetId}/admin-update`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ reason, adminId, adminName, updates })
-      });
-      if (!res.ok) throw new Error('Failed to update user');
-      return await res.json();
-    } catch (err) {
-      console.error(err);
-      return null;
-    }
-  },
 
   forceLogoutUser: async (targetId: string, reason: string, adminId: string, adminName: string): Promise<boolean> => {
     try {

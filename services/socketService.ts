@@ -73,12 +73,18 @@ export function disconnectSocket(): void {
   }
 }
 
-export function subscribeToUser(userId: string): void {
-  socket?.emit('join:room', `user:${userId}`);
+export function subscribeToUser(_userId: string): void {
+  // No-op (C-4 / H-11 final sweep): the server joins `user:<ownId>`
+  // automatically on connect (server/socketHandler.js) and the generic
+  // `join:room` handler is gone, so there is nothing to emit here.
+  // Kept as a function so existing callers keep compiling.
 }
 
 export function subscribeToConv(convId: string): void {
-  socket?.emit('join:room', `conv:${convId}`);
+  // C-4 / H-11 final sweep: the server removed the generic `join:room`
+  // handler — a DM room is joined only via `join:conv`, which the server
+  // checks for membership before joining.
+  socket?.emit('join:conv', convId);
 }
 
 export function subscribeToMatch(matchId: string): void {
