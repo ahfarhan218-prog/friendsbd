@@ -1,0 +1,26 @@
+// Site-wide config, enforced server-side (Phase 1, 2026-12-01).
+// Singleton document (id === 'site'): at most one row ever exists.
+// - announcement / announcementStart / announcementEnd: banner text shown
+//   while now is inside [start, end] (either bound may be null = open).
+// - lockdown: when true, non-admins cannot post new content (shouts,
+//   forum threads/posts) — reads still work.
+// - maintenance: when true, non-admin authenticated requests to posting
+//   routes get 503; the app can show maintenanceMessage instead.
+// The old AdminPanel config only wrote these to localStorage, so nothing
+// was ever enforced. GET is public so the app can check the flags without
+// logging in; PATCH is admin-only.
+const mongoose = require('mongoose');
+
+const siteConfigSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true, default: 'site' },
+  announcement: { type: String, default: '' },
+  announcementStart: { type: Number, default: null },
+  announcementEnd: { type: Number, default: null },
+  lockdown: { type: Boolean, default: false },
+  maintenance: { type: Boolean, default: false },
+  maintenanceMessage: { type: String, default: '' },
+  updatedBy: String,
+  updatedAt: { type: Number, default: () => Date.now() },
+}, { _id: false });
+
+module.exports = mongoose.model('SiteConfig', siteConfigSchema);

@@ -47,9 +47,30 @@ const AdminUserManagement: React.FC = () => {
   // Audit States
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
-  // Mock Admin (Since RBAC auth isn't in scope of this file)
-  const adminId = 'admin_session';
-  const adminName = 'System Moderator';
+  // Admin identity comes from the real logged-in session (the server
+  // derives the acting admin from the JWT anyway; these are only passed
+  // through for the audit log display).
+  const sessionAdmin = (() => {
+    try { return JSON.parse(localStorage.getItem('user_session') || '{}'); } catch { return {}; }
+  })();
+  const adminId = sessionAdmin.id || 'admin_session';
+  const adminName = sessionAdmin.name || sessionAdmin.username || 'System Moderator';
+
+  // H-8 (defense in depth, same as AdminPanel): the link to this page is
+  // staff-gated in UserProfile, but the route itself must also verify the
+  // role live via /auth/me — a localStorage session proves nothing, and a
+  // moderator (who sees the profile link) cannot use the admin-only
+  // admin-update endpoint the tools below call. The server remains the
+  // real control; this only keeps non-admins out of the UI.
+  useEffect(() => {
+    fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Not authorized');
+        const me = await res.json();
+        if (me?.role !== 'admin') throw new Error('Not an admin');
+      })
+      .catch(() => navigate('/home'));
+  }, []);
 
   // H-8 (defense in depth, same as AdminPanel): the link to this page is
   // staff-gated in UserProfile, but the route itself must also verify the
@@ -131,13 +152,16 @@ const AdminUserManagement: React.FC = () => {
       triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
       return;
     }
-    const res = await mongoService.adminUpdateUser(targetUser.id, updates, reason, adminId, adminName);
-    if (res) {
-      setTargetUser(res);
+    // adminUpdateUser throws on failure (and returns the updated user),
+    // so success is only toasted after it resolves.
+    try {
+      const res = await mongoService.adminUpdateUser(targetUser.id, updates, reason, adminId, adminName);
+      if (res) setTargetUser(res);
       triggerToast({ id: `ok-${Date.now()}`, type: 'SYSTEM', message: 'User updated successfully.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
       setReason(''); // clear reason
-    } else {
-      triggerToast({ id: `err-${Date.now()}`, type: 'SYSTEM', message: 'Failed to update user.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+    } catch (err: any) {
+      console.error(err);
+      triggerToast({ id: `err-${Date.now()}`, type: 'SYSTEM', message: `Failed to update user: ${err?.message || 'Unknown error'}`, senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
     }
   };
 
@@ -166,14 +190,25 @@ const AdminUserManagement: React.FC = () => {
     await handleAdminUpdate({ badges: updatedBadges });
   };
 
+  // Strike via the dedicated endpoint (Phase 1): increments strikes
+  // server-side, auto-bans at 3, logs to adminLogs and notifies the user.
+  // The old code set strikes through admin-update, which logged the change
+  // but never notified the user.
   const issueStrike = async () => {
     if (!reason.trim()) {
       triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
       return;
     }
-    const newStrikes = Math.min(strikes + 1, 3);
-    setStrikes(newStrikes);
-    await handleAdminUpdate({ strikes: newStrikes });
+    const result = await mongoService.issueStrike(targetUser.id, reason);
+    if (result) {
+      setStrikes(result.strikes);
+      setBanStates(prev => ({ ...prev, fullBan: result.banned || prev.fullBan }));
+      setTargetUser((prev: any) => prev ? { ...prev, strikes: result.strikes, isBanned: result.banned || prev.isBanned } : prev);
+      triggerToast({ id: `ok-${Date.now()}`, type: 'SYSTEM', message: result.banned ? 'Strike issued — user auto-banned at 3 strikes.' : `Strike issued (${result.strikes}/3).`, senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      setReason('');
+    } else {
+      triggerToast({ id: `err-${Date.now()}`, type: 'SYSTEM', message: 'Failed to issue strike.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+    }
   };
 
   const forceLogout = async () => {

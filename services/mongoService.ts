@@ -446,6 +446,24 @@ export const mongoService = {
     }
   },
 
+  // Phase 1: issue one strike via POST /users/:id/strike (admin only).
+  // Server increments strikes, auto-bans at 3 (revoking sessions),
+  // logs to adminLogs and notifies the user. Returns { strikes, banned }.
+  issueStrike: async (targetId: string, reason: string): Promise<{ strikes: number; banned: boolean } | null> => {
+    try {
+      const res = await fetch(`${API_BASE}/users/${targetId}/strike`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ reason })
+      });
+      if (!res.ok) throw new Error('Failed to issue strike');
+      return await res.json();
+    } catch (err) {
+      console.error(err);
+      return null;
+    }
+  },
+
   getUserAuditLogs: async (targetId: string): Promise<any[]> => {
     try {
       // GET /users/:id/audit requires auth + admin (M4) — send the Bearer token.

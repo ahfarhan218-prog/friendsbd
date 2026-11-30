@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
+const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 const crypto = require('crypto');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../mailService');
@@ -203,6 +204,22 @@ router.post('/login', async (req, res) => {
       { id: user.id },
       { $set: { isOnline: !user.ghostMode, lastActiveTime: Date.now() } }
     );
+
+    // Phase 1: admin/mod logins are written to adminLogs (action
+    // 'admin_login') so GET /api/admin/login-history can show them.
+    // Best-effort only — a logging failure must never fail a login.
+    if (user.role === 'admin' || user.role === 'moderator') {
+      AdminLog.create({
+        id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        action: 'admin_login',
+        targetId: user.id,
+        targetType: 'user',
+        deletedBy: user.id,
+        deletedByName: user.name || user.username || '',
+        details: `IP: ${req.ip || ''}`,
+        timestamp: Date.now(),
+      }).catch((e) => console.warn('admin_login log failed (non-fatal):', e.message));
+    }
 
     const token = generateToken(user);
     const safeUser = sanitizeUser(user);

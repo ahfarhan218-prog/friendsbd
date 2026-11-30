@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
+const { requireAdminOrMod } = require('../middleware/admin');
 
 const TOXIC_PATTERNS = [
   /\b(spam|scam|fake|hack|cheat|free money|click here|buy now|earn fast)\b/i,
@@ -9,7 +10,10 @@ const TOXIC_PATTERNS = [
   /([A-Z]){8,}/,
 ];
 
-router.post('/check', authenticateToken, async (req, res) => {
+// Admin/mod only: both routes burn Gemini quota (/check classifies via
+// Gemini, /quiz-generate generates via Gemini), so any logged-in user must
+// not be able to call them. Role is verified against the DB record.
+router.post('/check', authenticateToken, requireAdminOrMod, async (req, res) => {
   try {
     const { text, type } = req.body;
     if (!text) return res.status(400).json({ error: 'Text required' });
@@ -54,7 +58,7 @@ router.post('/check', authenticateToken, async (req, res) => {
   }
 });
 
-router.post('/quiz-generate', authenticateToken, async (req, res) => {
+router.post('/quiz-generate', authenticateToken, requireAdminOrMod, async (req, res) => {
   try {
     const { topic, count } = req.body;
     if (!topic) return res.status(400).json({ error: 'Topic required' });
