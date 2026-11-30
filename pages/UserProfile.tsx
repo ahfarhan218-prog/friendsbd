@@ -187,15 +187,24 @@ const UserProfile: React.FC = () => {
     setLoading(true);
     const loadTargetUser = async () => {
       try {
-        const res = await fetch(`${API_BASE}/users/${userId}`);
-        if (res.ok) {
+        // FIX (2026-12-01, "User not found" on other users' profiles):
+        // GET /users/:userId requires authenticateToken since the security
+        // hardening (H-7) — it resolves BOTH id and username server-side,
+        // but this raw fetch sent no Authorization header, so the server
+        // answered 401 and the code below treated every 401 as "not found".
+        // Send the token; a 401 now means the session expired (go to login),
+        // and only a real 404 means the user does not exist.
+        const res = await fetch(`${API_BASE}/users/${userId}`, { headers: getAuthHeaders() });
+        if (res.status === 401) {
+          if (active) { setAuthErr('Session expired. Please log in again.'); setLoading(false); }
+        } else if (res.ok) {
           const userData = await res.json();
           if (active) {
             setProfile(userData);
             setNotFound(false);
             try {
               const [shoutsRes, usersRes, actRes, threadsRes, postsRes] = await Promise.all([
-                fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
+                fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`, { headers: getAuthHeaders() }), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
               ]);
               if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(shoutsData.filter((s: any) => s.userId === userData.id || s.username === userData.username)); }
               if (usersRes.ok) { const usersData = await usersRes.json(); setAllUsers(usersData); }
