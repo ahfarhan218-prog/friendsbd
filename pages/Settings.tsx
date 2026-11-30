@@ -1,6 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { mongoService } from '../services/mongoService';
+import { mongoService, API_BASE } from '../services/mongoService';
+import { invalidateSession } from '../services/sessionService';
+
+// ── Per-type notification preferences ──────────────────────────────────────
+// Stored in the same localStorage prefs bucket as the master Push / Sound /
+// Email toggles below. These are device-local preferences, like the other
+// notification toggles on this page — they do not change what the server
+// sends, they record what this user wants to be notified about.
+const NOTIF_TYPES = [
+  { key: 'notifReactions', label: 'Reactions', desc: 'Someone reacts to your shout or post', icon: '❤️' },
+  { key: 'notifReplies', label: 'Replies', desc: 'Someone replies to your shout or comment', icon: '💬' },
+  { key: 'notifMentions', label: 'Mentions', desc: 'Someone mentions @you', icon: '@' },
+  { key: 'notifFriendRequests', label: 'Friend requests', desc: 'New friend requests and follows', icon: '👥' },
+  { key: 'notifMessages', label: 'Messages', desc: 'New chat messages', icon: '✉️' },
+  { key: 'notifShouts', label: 'Shouts', desc: 'New shouts from people you follow', icon: '📣' },
+  { key: 'notifRewards', label: 'Rewards & levels', desc: 'Coins, rewards and level-ups', icon: '🏆' },
+  { key: 'notifSystem', label: 'System notices', desc: 'Announcements from FriendsBD admins', icon: '📢' },
+] as const;
+
+type NotifKey = (typeof NOTIF_TYPES)[number]['key'];
+
+const SECTION_NAV = [
+  { id: 'account', label: 'Account' },
+  { id: 'privacy', label: 'Privacy' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'referrals', label: 'Referrals' },
+  { id: 'support', label: 'Support' },
+] as const;
 
 const Settings: React.FC = () => {
   const navigate = useNavigate();
@@ -20,7 +47,6 @@ const Settings: React.FC = () => {
   const [editEducation, setEditEducation] = useState('');
   const [editWork, setEditWork] = useState('');
   const [editStatus, setEditStatus] = useState('');
-  const [editPassword, setEditPassword] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
 
   const [pushNotifications, setPushNotifications] = useState(true);
@@ -31,6 +57,20 @@ const Settings: React.FC = () => {
   const [ghostMode, setGhostMode] = useState(false);
   const [hiddenVisit, setHiddenVisit] = useState(false);
   const [activeBanner, setActiveBanner] = useState('default');
+  const [notifPrefs, setNotifPrefs] = useState<Record<NotifKey, boolean>>({
+    notifReactions: true,
+    notifReplies: true,
+    notifMentions: true,
+    notifFriendRequests: true,
+    notifMessages: true,
+    notifShouts: true,
+    notifRewards: true,
+    notifSystem: true,
+  });
+
+  // Password reset link flow (see sendPasswordReset below).
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordSent, setPasswordSent] = useState(false);
 
   useEffect(() => {
     const session = localStorage.getItem('user_session');
@@ -56,6 +96,13 @@ const Settings: React.FC = () => {
       if (prefs.publicProfile !== undefined) setPublicProfile(prefs.publicProfile);
       if (prefs.showOnlineStatus !== undefined) setShowOnlineStatus(prefs.showOnlineStatus);
       if (prefs.profileBanner !== undefined) setActiveBanner(prefs.profileBanner);
+      setNotifPrefs((prev) => {
+        const next = { ...prev };
+        (Object.keys(next) as NotifKey[]).forEach((k) => {
+          if (prefs[k] !== undefined) next[k] = !!prefs[k];
+        });
+        return next;
+      });
     }
   }, []);
 
@@ -71,6 +118,16 @@ const Settings: React.FC = () => {
     const updated = { ...currentUser, ...updates };
     setCurrentUser(updated);
     localStorage.setItem('user_session', JSON.stringify(updated));
+  };
+
+  // Persist a profile flag (ghost mode / hidden visits) to the server right
+  // away. Previously these toggles only reached the server if the user later
+  // opened Edit Profile and saved — toggling them alone did nothing.
+  const persistProfileFlag = async (updates: any) => {
+    updateSession(updates);
+    if (currentUser.id !== 'me') {
+      try { await mongoService.updateUser(currentUser.id, updates); } catch (e) {}
+    }
   };
 
   const updateProfile = async () => {
@@ -105,11 +162,29 @@ const Settings: React.FC = () => {
     showToast('Username updated');
   };
 
-  const updatePassword = () => {
-    if (!editPassword.trim()) return;
-    showToast('Password updated');
-    setEditPassword('');
-    setActiveModal(null);
+  // Change password — there is no "change password while logged in" endpoint
+  // on the server, so the old modal (which only showed a fake "Password
+  // updated" toast and shared one state between its two fields) could never
+  // have worked. Instead we use the existing reset flow: POST
+  // /auth/forgot-password sends a real reset link to the registered email,
+  // and POST /auth/reset-password sets the new password from that link.
+  const sendPasswordReset = async () => {
+    if (!currentUser?.email) { showToast('No email on this account'); return; }
+    setPasswordBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: currentUser.email }),
+      });
+      if (!res.ok) throw new Error('Request failed');
+      setPasswordSent(true);
+      showToast('Reset link sent to your email');
+    } catch (e) {
+      showToast('Could not send reset link — try again');
+    } finally {
+      setPasswordBusy(false);
+    }
   };
 
   const sendSupport = () => {
@@ -120,129 +195,191 @@ const Settings: React.FC = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('user_session');
+    localStorage.removeItem('auth_token');
     navigate('/welcome');
   };
 
+  // Log out everywhere: invalidate the server session token (the app is
+  // single-device — a fresh login elsewhere already kicks this device out),
+  // then clear the local session. Previously this button had no handler.
+  const logoutAllSessions = async () => {
+    if (!currentUser) return;
+    try { await invalidateSession(currentUser.id); } catch (e) {}
+    localStorage.removeItem('user_session');
+    navigate('/welcome');
+    showToast('Logged out from all devices');
+  };
+
   const handleDeleteAccount = async () => {
-    if (window.confirm('Are you absolutely sure you want to permanently delete your account? This cannot be undone.')) {
+    if (!currentUser) return;
+    if (!window.confirm('Are you absolutely sure you want to permanently delete your account? This cannot be undone.')) return;
+    try {
+      // Real delete: DELETE /users/:id (authenticated, self only).
+      // Previously this only cleared the local session and left the account.
+      if (currentUser.id !== 'me') await mongoService.deleteUser(currentUser.id);
       localStorage.removeItem('user_session');
+      localStorage.removeItem('auth_token');
       navigate('/welcome');
+    } catch (e) {
+      showToast('Could not delete account — try again');
     }
   };
 
+  const scrollToSection = (id: string) => {
+    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const joinedDate = currentUser?.createdAt ? new Date(currentUser.createdAt).toLocaleDateString() : '-';
+  const reputation = currentUser?.total_rp ?? currentUser?.reputation_points ?? 0;
+
   return (
-    <div className="min-h-screen bg-[#f0f7ff] relative pb-20 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
+      <style>{`
+        @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        .st-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; }
+        .animate-fade-in { animation: fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        .custom-scrollbar::-webkit-scrollbar { width: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cfe0f5; border-radius: 10px; }
+      `}</style>
+
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] px-3 sm:px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-blue-600 text-white text-sm font-bold shadow-lg shadow-blue-900/50 animate-pulse">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] px-4 sm:px-6 py-3 rounded-xl bg-[#1e3a8a] text-white text-sm font-bold shadow-lg shadow-blue-900/30">
           {toast}
         </div>
       )}
-      <header className="bg-gradient-to-r from-blue-600 to-blue-600 text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] flex flex-wrap items-center gap-4 shadow-lg shadow-blue-900/30">
-        <button onClick={() => navigate(-1)} className="p-2 bg-black/20 rounded-full active:scale-90 transition-transform backdrop-blur-sm">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-        </button>
-        <h2 className="text-2xl font-bold flex flex-wrap items-center gap-2">Settings</h2>
-      </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-24">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-4">
+        {/* Header — clean white card (same pattern as Members / Shouts / Apps) */}
+        <header className="st-card p-5 sm:p-6 animate-fade-in">
+          <div className="flex items-start gap-4">
+            <button
+              onClick={() => navigate(-1)}
+              className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-full text-[#1e3a8a] active:scale-90 transition-transform shrink-0"
+              aria-label="Back"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · Account</p>
+              <h2 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight mt-1">Settings</h2>
+              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-relaxed">
+                Manage your profile, privacy, notifications and account.
+              </p>
+            </div>
+            {currentUser && (
+              <div className="hidden sm:flex items-center gap-3 shrink-0">
+                <div className="text-right">
+                  <p className="text-sm font-black text-[#1e3a8a] truncate max-w-[160px]">{currentUser.name || 'User'}</p>
+                  <p className="text-xs text-slate-400 font-medium truncate max-w-[160px]">@{currentUser.username || 'username'}</p>
+                </div>
+                {currentUser.avatar ? (
+                  <img src={currentUser.avatar} alt="" className="w-11 h-11 rounded-full object-cover border-2 border-[#cfe0f5]" />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-[#2563eb] text-white flex items-center justify-center text-lg font-black">
+                    {(currentUser.name || 'U').charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Stats row */}
+          <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 -mb-1">
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{currentUser?.level ?? '-'}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Level</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{reputation}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Reputation</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{currentUser?.role || '-'}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Role</p>
+            </div>
+            <div className="flex-1 text-center px-2">
+              <p className="text-base sm:text-lg font-black text-[#1e3a8a] tabular-nums truncate">{joinedDate}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Joined</p>
+            </div>
+          </div>
+        </header>
+
+        {/* Section quick nav */}
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {SECTION_NAV.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => scrollToSection(s.id)}
+              className="py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 text-slate-500 hover:text-[#1e3a8a] hover:bg-blue-50 bg-white border border-[#cfe0f5]"
+            >
+              {s.label}
+            </button>
+          ))}
+          <button
+            onClick={() => scrollToSection('danger')}
+            className="py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 text-red-600 hover:bg-red-50 bg-white border border-red-200"
+          >
+            Danger Zone
+          </button>
+        </div>
 
         {/* ── Account ── */}
-        <div className="bg-white rounded-[2.5rem] shadow-sm overflow-hidden border border-[#cfe0f5]">
-          <div className="p-4 px-3 sm:px-6 text-white bg-gradient-to-r from-blue-600 to-blue-600 rounded-b-[2rem]">
-            <h3 className="text-sm font-black flex flex-wrap items-center gap-2 uppercase tracking-widest">Account</h3>
-            <p className="text-xs sm:text-sm opacity-70">Manage your account settings</p>
+        <section id="settings-account" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+          <SectionHead icon="👤" title="Account" subtitle="Manage your account settings" />
+          <div className="p-2 space-y-1">
+            <RowButton icon="📝" title="Edit Profile" desc="Name, bio, avatar, gender, country & more" onClick={() => setActiveModal('profile')} />
+            <RowButton icon="@" title="Change Username" desc={`@${currentUser?.username || 'username'}`} onClick={() => setActiveModal('username')} />
+            <RowButton icon="🔒" title="Change Password" desc="A secure reset link will be emailed to you" onClick={() => { setPasswordSent(false); setActiveModal('password'); }} />
+            <RowButton icon="🎨" title="Appearance" desc="Profile banner theme" onClick={() => setActiveModal('appearance')} />
           </div>
-          <div className="bg-white m-2 rounded-2xl p-1 space-y-1">
-            <button onClick={() => setActiveModal('profile')} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-white rounded-xl transition-all">
-              <div className="bg-blue-500/20 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-lg">📝</div>
-              <div className="text-left"><p className="text-sm font-black text-slate-700">Edit Profile</p><p className="text-xs sm:text-sm text-gray-400 font-medium">Name, bio, avatar, gender, country & more</p></div>
-            </button>
-            <button onClick={() => setActiveModal('username')} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-white rounded-xl transition-all">
-              <div className="bg-blue-500/20 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-lg">👤</div>
-              <div className="text-left"><p className="text-sm font-black text-slate-700">Change Username</p><p className="text-xs sm:text-sm text-gray-400 font-medium">@{currentUser?.username || 'username'}</p></div>
-            </button>
-            <button onClick={() => setActiveModal('password')} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-white rounded-xl transition-all">
-              <div className="bg-blue-500/20 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-lg">🔒</div>
-              <div className="text-left"><p className="text-sm font-black text-slate-700">Change Password</p><p className="text-xs sm:text-sm text-gray-400 font-medium">Update your password</p></div>
-            </button>
-            <button onClick={() => setActiveModal('appearance')} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-white rounded-xl transition-all">
-              <div className="bg-blue-500/20 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-lg">🎨</div>
-              <div className="text-left"><p className="text-sm font-black text-slate-700">Appearance</p><p className="text-xs sm:text-sm text-gray-400 font-medium">Profile banner theme</p></div>
-            </button>
+          <div className="px-4 sm:px-6 pb-5 pt-1">
+            <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">Account Info</p>
+            <div className="space-y-3">
+              {[
+                { label: 'Email', value: currentUser?.email },
+                { label: 'User ID', value: currentUser?.id },
+                { label: 'Role', value: currentUser?.role },
+                { label: 'Joined', value: joinedDate },
+                { label: 'Level', value: currentUser?.level },
+                { label: 'Reputation', value: reputation },
+              ].map(item => (
+                <div key={item.label} className="flex flex-wrap justify-between items-center gap-2">
+                  <span className="text-sm text-slate-400 shrink-0">{item.label}</span>
+                  <span className="text-sm font-bold text-slate-700 text-right truncate max-w-[180px] sm:max-w-none">{item.value || '-'}</span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-
-        {/* ── Account Info ── */}
-        <div className="bg-white rounded-[2.5rem] shadow-sm overflow-hidden border border-[#cfe0f5]">
-          <div className="p-4 px-3 sm:px-6 text-white bg-gradient-to-r from-blue-600 to-blue-600 rounded-b-[2rem]">
-            <h3 className="text-sm font-black flex flex-wrap items-center gap-2 uppercase tracking-widest">Account Info</h3>
-            <p className="text-xs sm:text-sm opacity-70">Your account details</p>
-          </div>
-          <div className="bg-white m-2 rounded-2xl p-4 space-y-3">
-            {[
-              { label: 'Email', value: currentUser?.email },
-              { label: 'User ID', value: currentUser?.id },
-              { label: 'Role', value: currentUser?.role },
-              { label: 'Joined', value: currentUser?.createdAt ? new Date(currentUser.createdAt).toLocaleDateString() : '-' },
-              { label: 'Level', value: currentUser?.level },
-              { label: 'Reputation', value: currentUser?.total_rp ?? currentUser?.reputation_points ?? 0 },
-            ].map(item => (
-              <div key={item.label} className="flex flex-wrap justify-between items-center py-1 gap-2">
-                <span className="text-sm text-gray-400 shrink-0">{item.label}</span>
-                <span className="text-sm font-bold text-slate-700 text-right truncate max-w-[180px] sm:max-w-none">{item.value || '-'}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        </section>
 
         {/* ── Privacy & Security ── */}
-        <div className="bg-white rounded-[2.5rem] shadow-sm overflow-hidden border border-[#cfe0f5]">
-          <div className="p-4 px-3 sm:px-6 text-white bg-gradient-to-r from-blue-600 to-blue-600 rounded-b-[2rem]">
-            <h3 className="text-sm font-black flex flex-wrap items-center gap-2 uppercase tracking-widest">Privacy & Security</h3>
-            <p className="text-xs sm:text-sm opacity-70">Control your privacy</p>
-          </div>
-          <div className="bg-white m-2 rounded-2xl p-4 space-y-5">
+        <section id="settings-privacy" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+          <SectionHead icon="🛡️" title="Privacy & Security" subtitle="Control who sees you and how you appear" />
+          <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Public Profile" desc="Allow others to view your profile" value={publicProfile} onChange={(v) => { setPublicProfile(v); savePreferences('publicProfile', v); }} />
             <ToggleRow label="Show Online Status" desc="Let others see when you're active" value={showOnlineStatus} onChange={(v) => { setShowOnlineStatus(v); savePreferences('showOnlineStatus', v); }} />
-            <ToggleRow label="Ghost Mode" desc="Appear offline to others" value={ghostMode} onChange={(v) => { setGhostMode(v); }} />
-            <ToggleRow label="Hidden Visits" desc="Don't show profile visits" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); }} />
-            <button onClick={() => setActiveModal('sessions')} className="w-full bg-white p-4 rounded-xl flex justify-between items-center border border-[#cfe0f5] hover:bg-white transition-colors">
-              <div className="text-left"><p className="text-sm font-black text-slate-700">Sessions</p><p className="text-xs sm:text-sm text-gray-400">Manage active sessions</p></div>
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
+            <ToggleRow label="Ghost Mode" desc="Appear offline to others — saved right away" value={ghostMode} onChange={(v) => { setGhostMode(v); persistProfileFlag({ ghostMode: v }); }} />
+            <ToggleRow label="Hidden Visits" desc="Don't show profile visits — saved right away" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); persistProfileFlag({ hiddenVisit: v }); }} />
+            <button onClick={() => setActiveModal('sessions')} className="w-full bg-white p-4 rounded-xl flex justify-between items-center border border-[#cfe0f5] hover:bg-blue-50/50 transition-colors">
+              <div className="text-left"><p className="text-sm font-black text-slate-700">Sessions</p><p className="text-xs sm:text-sm text-slate-400">Manage active sessions</p></div>
+              <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             </button>
           </div>
-        </div>
-
-        {/* ── Referrals ── */}
-        <div className="bg-white rounded-[2.5rem] shadow-sm overflow-hidden border border-[#cfe0f5]">
-          <div className="p-4 px-3 sm:px-6 text-white bg-gradient-to-r from-emerald-600 to-teal-600 rounded-b-[2rem]">
-            <h3 className="text-sm font-black flex flex-wrap items-center gap-2 uppercase tracking-widest">Referrals</h3>
-            <p className="text-xs sm:text-sm opacity-70">Invite friends and earn rewards</p>
-          </div>
-          <div className="bg-white m-2 rounded-2xl p-4 space-y-3">
-            <p className="text-xs font-bold text-slate-900/60 uppercase tracking-widest">Your Referral Link</p>
-            <div className="bg-white border border-[#cfe0f5] rounded-xl p-3 text-sm text-slate-900/60 break-all">
-              {currentUser ? `${window.location.origin}/signup?ref=${currentUser.id}` : 'Login to get your link'}
-            </div>
-            <button onClick={() => { if (currentUser) { navigator.clipboard.writeText(`${window.location.origin}/signup?ref=${currentUser.id}`); showToast('✅ Referral link copied!'); } }} className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold py-2.5 rounded-xl text-sm">Copy Referral Link</button>
-            <button onClick={() => navigate('/referrals')} className="w-full bg-white border border-[#cfe0f5] text-slate-900 font-bold py-2.5 rounded-xl text-sm">View Referrals</button>
-          </div>
-        </div>
+        </section>
 
         {/* ── Notifications & Push ── */}
-        <div className="bg-white rounded-[2.5rem] shadow-sm overflow-hidden border border-[#cfe0f5]">
-          <div className="p-4 px-3 sm:px-6 text-white bg-gradient-to-r from-blue-600 to-blue-600 rounded-b-[2rem]">
-            <h3 className="text-sm font-black flex flex-wrap items-center gap-2 uppercase tracking-widest">Notifications & Push</h3>
-            <p className="text-xs sm:text-sm opacity-70">Manage notification preferences</p>
-          </div>
-          <div className="bg-white m-2 rounded-2xl p-4 space-y-5">
+        <section id="settings-notifications" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+          <SectionHead icon="🔔" title="Notifications & Push" subtitle="Manage notification preferences" />
+          <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Push Notifications" desc="Receive push notifications" value={pushNotifications} onChange={(v) => { setPushNotifications(v); savePreferences('pushNotifications', v); }} />
             <ToggleRow label="Sound Effects" desc="Play sounds for notifications" value={soundEffects} onChange={(v) => { setSoundEffects(v); savePreferences('soundEffects', v); }} />
             <ToggleRow label="Email Notifications" desc="Receive email updates" value={emailNotifications} onChange={(v) => { setEmailNotifications(v); savePreferences('emailNotifications', v); }} />
             <div className="bg-white border border-[#cfe0f5] rounded-xl p-3 flex items-center justify-between">
               <div>
                 <p className="text-sm font-black text-slate-700">Push Subscription</p>
-                <p className="text-xs text-gray-400">{'Notification' in window ? (Notification.permission === 'granted' ? '✅ Active' : Notification.permission === 'denied' ? '❌ Denied' : '🔕 Not requested') : '❌ Not supported'}</p>
+                <p className="text-xs text-slate-400">{'Notification' in window ? (Notification.permission === 'granted' ? '✅ Active' : Notification.permission === 'denied' ? '❌ Denied' : '🔕 Not requested') : '❌ Not supported'}</p>
               </div>
               <button onClick={async () => {
                 try {
@@ -255,49 +392,79 @@ const Settings: React.FC = () => {
                     showToast('⚠️ Push notifications are blocked. Enable in browser settings.');
                   }
                 } catch (e) { showToast('❌ Failed to request permission'); }
-              }} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl text-sm">Request</button>
+              }} className="px-4 py-2 bg-[#2563eb] text-white font-bold rounded-xl text-sm">Request</button>
+            </div>
+
+            {/* What you get notified about */}
+            <div>
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1">What you get notified about</p>
+              <p className="text-xs text-slate-400 mb-3">Choose which kinds of notifications you want. Saved on this device.</p>
+              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-5">
+                {NOTIF_TYPES.map((t) => (
+                  <div key={t.key} className="flex justify-between items-center gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563eb] flex items-center justify-center text-base shrink-0">{t.icon}</span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-slate-700">{t.label}</p>
+                        <p className="text-xs text-slate-400">{t.desc}</p>
+                      </div>
+                    </div>
+                    <ToggleSwitch value={notifPrefs[t.key]} onChange={(v) => { setNotifPrefs((p) => ({ ...p, [t.key]: v })); savePreferences(t.key, v); }} />
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
+        </section>
+
+        {/* ── Referrals ── */}
+        <section id="settings-referrals" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+          <SectionHead icon="🎁" title="Referrals" subtitle="Invite friends and earn rewards" accent="emerald" />
+          <div className="p-4 sm:p-5 space-y-3">
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Your Referral Link</p>
+            <div className="bg-blue-50/50 border border-[#cfe0f5] rounded-xl p-3 text-sm text-slate-500 break-all">
+              {currentUser ? `${window.location.origin}/signup?ref=${currentUser.id}` : 'Login to get your link'}
+            </div>
+            <button onClick={() => { if (currentUser) { navigator.clipboard.writeText(`${window.location.origin}/signup?ref=${currentUser.id}`); showToast('✅ Referral link copied!'); } }} className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold py-2.5 rounded-xl text-sm">Copy Referral Link</button>
+            <button onClick={() => navigate('/referrals')} className="w-full bg-white border border-[#cfe0f5] text-slate-900 font-bold py-2.5 rounded-xl text-sm">View Referrals</button>
+          </div>
+        </section>
 
         {/* ── Help & Support ── */}
-        <div className="bg-white rounded-[2.5rem] shadow-sm overflow-hidden border border-[#cfe0f5]">
-          <div className="p-4 px-3 sm:px-6 text-white bg-gradient-to-r from-blue-600 to-blue-600 rounded-b-[2rem]">
-            <h3 className="text-sm font-black flex flex-wrap items-center gap-2 uppercase tracking-widest">Help & Support</h3>
-            <p className="text-xs sm:text-sm opacity-70">Get help when you need it</p>
+        <section id="settings-support" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+          <SectionHead icon="💬" title="Help & Support" subtitle="Get help when you need it" />
+          <div className="p-2 space-y-1">
+            <RowButton icon="💬" title="Contact Support" desc="Get in touch with our team" onClick={() => setActiveModal('support')} />
+            <RowButton icon="ℹ️" title="About" desc="Version 1.0.0 - FriendsBD" onClick={() => setActiveModal('about')} />
           </div>
-          <div className="bg-white m-2 rounded-2xl p-1 space-y-1">
-            <button onClick={() => setActiveModal('support')} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-white rounded-xl transition-all">
-              <div className="bg-blue-500/20 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-lg">💬</div>
-              <div className="text-left"><p className="text-sm font-black text-slate-700">Contact Support</p><p className="text-xs sm:text-sm text-gray-400 font-medium">Get in touch with our team</p></div>
-            </button>
-            <button onClick={() => setActiveModal('about')} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-white rounded-xl transition-all">
-              <div className="bg-blue-500/20 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-lg">ℹ️</div>
-              <div className="text-left"><p className="text-sm font-black text-slate-700">About</p><p className="text-xs sm:text-sm text-gray-400 font-medium">Version 1.0.0 - FriendsBD</p></div>
-            </button>
-          </div>
-        </div>
+        </section>
 
         {/* ── Danger Zone ── */}
-        <div className="bg-white rounded-[2.5rem] p-2 shadow-sm border border-red-900/40 space-y-1">
-          <div className="bg-gradient-to-r from-red-700/30 to-red-900/30 text-red-400 py-2 px-3 sm:px-6 rounded-xl font-bold text-sm uppercase tracking-widest mb-2 flex flex-wrap items-center gap-2">
-            Danger Zone
+        <section id="settings-danger" className="st-card overflow-hidden scroll-mt-5 animate-fade-in !border-red-200">
+          <div className="px-4 sm:px-6 pt-5 pb-3 flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-lg shrink-0">⚠️</span>
+            <div>
+              <h3 className="text-sm font-black text-red-600 uppercase tracking-widest">Danger Zone</h3>
+              <p className="text-xs sm:text-sm text-red-400/80">These actions cannot be undone</p>
+            </div>
           </div>
-          <button onClick={handleLogout} className="w-full flex items-center justify-between p-4 bg-white rounded-xl group hover:bg-red-900/20 transition-all border border-[#cfe0f5]">
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-red-900/30 flex items-center justify-center text-lg">🚪</div>
-              <div className="text-left"><p className="text-sm font-black text-red-600">Logout</p><p className="text-xs sm:text-sm text-red-500/60">Sign out of your account</p></div>
-            </div>
-            <svg className="w-5 h-5 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
-          </button>
-          <button onClick={handleDeleteAccount} className="w-full flex items-center justify-between p-4 bg-white rounded-xl group hover:bg-red-900/20 transition-all border border-[#cfe0f5]">
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-red-900/30 flex items-center justify-center text-lg">❌</div>
-              <div className="text-left"><p className="text-sm font-black text-red-600">Delete Account</p><p className="text-xs sm:text-sm text-red-500/60">Permanently delete your account</p></div>
-            </div>
-            <svg className="w-5 h-5 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
-          </button>
-        </div>
+          <div className="p-2 pt-0 space-y-1">
+            <button onClick={handleLogout} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-red-50 transition-all border border-[#cfe0f5]">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-lg">🚪</div>
+                <div className="text-left"><p className="text-sm font-black text-red-600">Logout</p><p className="text-xs sm:text-sm text-red-500/60">Sign out of your account</p></div>
+              </div>
+              <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            </button>
+            <button onClick={handleDeleteAccount} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-red-50 transition-all border border-[#cfe0f5]">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-lg">❌</div>
+                <div className="text-left"><p className="text-sm font-black text-red-600">Delete Account</p><p className="text-xs sm:text-sm text-red-500/60">Permanently delete your account from FriendsBD</p></div>
+              </div>
+              <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </div>
+        </section>
       </div>
 
       {/* ── Modals ── */}
@@ -330,7 +497,7 @@ const Settings: React.FC = () => {
                 </div>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
-                  <button onClick={updateProfile} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-gradient-to-r from-blue-600 to-blue-600 hover:opacity-90 text-sm shadow-lg shadow-blue-900/30">Save</button>
+                  <button onClick={updateProfile} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 text-sm shadow-lg shadow-blue-900/20">Save</button>
                 </div>
               </div>
             )}
@@ -345,23 +512,38 @@ const Settings: React.FC = () => {
                 </div>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
-                  <button onClick={updateUsername} disabled={!editUsername.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-gradient-to-r from-blue-600 to-blue-600 hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/30">Update</button>
+                  <button onClick={updateUsername} disabled={!editUsername.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">Update</button>
                 </div>
               </div>
             )}
 
-            {/* Change Password */}
+            {/* Change Password — via the existing reset-link flow */}
             {activeModal === 'password' && (
               <div className="p-4 sm:p-6">
-                <h3 className="text-lg font-black text-slate-700 mb-4">Change Password</h3>
-                <div className="space-y-4">
-                  <Field label="Current Password" value={editPassword} onChange={setEditPassword} type="password" placeholder="Current password" />
-                  <Field label="New Password" value={editPassword} onChange={setEditPassword} type="password" placeholder="New password" />
-                </div>
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
-                  <button onClick={updatePassword} disabled={!editPassword.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-gradient-to-r from-red-600 to-red-800 hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-red-900/30">Update</button>
-                </div>
+                <h3 className="text-lg font-black text-slate-700 mb-2">Change Password</h3>
+                {passwordSent ? (
+                  <div className="space-y-4">
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                      <p className="text-sm font-bold text-emerald-700">✅ Reset link sent</p>
+                      <p className="text-xs sm:text-sm text-emerald-600 mt-1 leading-relaxed">
+                        Check <span className="font-bold">{currentUser?.email}</span> and open the link to set a new password. The link expires in 1 hour.
+                      </p>
+                    </div>
+                    <button onClick={() => setActiveModal(null)} className="w-full px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 text-sm shadow-lg shadow-blue-900/20">Done</button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-sm text-slate-500 leading-relaxed">
+                      For your security, password changes go through a reset link. We will email a secure link to <span className="font-bold text-slate-700">{currentUser?.email || 'your registered email'}</span> — open it to set a new password.
+                    </p>
+                    <div className="mt-6 flex flex-wrap gap-3">
+                      <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
+                      <button onClick={sendPasswordReset} disabled={passwordBusy || !currentUser?.email} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">
+                        {passwordBusy ? 'Sending…' : 'Send Reset Link'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -369,7 +551,7 @@ const Settings: React.FC = () => {
             {activeModal === 'appearance' && (
               <div className="p-4 sm:p-6">
                 <h3 className="text-lg font-black text-slate-700 mb-4 flex flex-wrap gap-2 items-center">Profile Banner</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   {[
                     { id: 'default', name: 'Default', bg: 'bg-gradient-to-r from-blue-600 to-blue-600' },
                     { id: 'sunset', name: 'Sunset', bg: 'bg-gradient-to-br from-orange-400 to-rose-500' },
@@ -397,10 +579,13 @@ const Settings: React.FC = () => {
                 <div className="space-y-3">
                   <div className="bg-white p-4 rounded-xl border border-[#cfe0f5] flex flex-wrap items-center gap-3">
                     <div className="w-2 h-2 rounded-full bg-green-400 shadow-sm shadow-green-400/50"></div>
-                    <div className="flex-1"><p className="text-sm font-bold text-slate-700">Current session</p><p className="text-xs sm:text-sm text-gray-400">Windows - Chrome</p></div>
+                    <div className="flex-1"><p className="text-sm font-bold text-slate-700">Current session</p><p className="text-xs sm:text-sm text-gray-400">This device — signed in now</p></div>
                   </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    FriendsBD uses single-device login: signing in on another device signs this one out. “Logout all sessions” signs out every device, including this one.
+                  </p>
                 </div>
-                <div className="mt-6"><button className="w-full px-4 py-3 rounded-xl font-bold text-orange-600 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Logout all sessions</button></div>
+                <div className="mt-6"><button onClick={logoutAllSessions} className="w-full px-4 py-3 rounded-xl font-bold text-orange-600 bg-white hover:bg-orange-50 text-sm border border-[#cfe0f5]">Logout all sessions</button></div>
                 <div className="mt-3"><button onClick={() => setActiveModal(null)} className="w-full px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Close</button></div>
               </div>
             )}
@@ -412,7 +597,7 @@ const Settings: React.FC = () => {
                 <textarea value={supportMessage} onChange={e => setSupportMessage(e.target.value)} rows={4} placeholder="Describe your issue..." className="w-full bg-white border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500" />
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
-                  <button onClick={sendSupport} disabled={!supportMessage.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-gradient-to-r from-blue-600 to-blue-600 hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/30">Send</button>
+                  <button onClick={sendSupport} disabled={!supportMessage.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">Send</button>
                 </div>
               </div>
             )}
@@ -423,7 +608,7 @@ const Settings: React.FC = () => {
                 <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-600 flex items-center justify-center text-2xl text-white font-black">FBD</div>
                 <h3 className="text-lg font-black text-slate-700">FriendsBD</h3>
                 <p className="text-sm text-gray-400 mt-1">Version 1.0.0</p>
-                <p className="text-xs sm:text-sm text-gray-400 mt-4 leading-relaxed">A social platform built for everyone.<br/>Stay connected, share moments, and have fun!</p>
+                <p className="text-xs sm:text-sm text-gray-400 mt-4 leading-relaxed">A social platform built for everyone.<br />Stay connected, share moments, and have fun!</p>
                 <div className="mt-6"><button onClick={() => setActiveModal(null)} className="w-full px-4 py-3 rounded-xl font-bold text-gray-400 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Close</button></div>
               </div>
             )}
@@ -431,22 +616,44 @@ const Settings: React.FC = () => {
           </div>
         </div>
       )}
-
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 3px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cfe0f5; border-radius: 10px; }
-      `}</style>
     </div>
   );
 };
 
-const ToggleRow: React.FC<{ label: string; desc: string; value: boolean; onChange: (v: boolean) => void }> = ({ label, desc, value, onChange }) => (
-  <div className="flex justify-between items-center cursor-pointer" onClick={() => onChange(!value)}>
-    <div><p className="text-sm font-black text-slate-700">{label}</p><p className="text-xs sm:text-sm text-gray-400">{desc}</p></div>
-    <div className={`w-12 h-6 rounded-full p-1 flex items-center transition-colors ${value ? 'bg-gradient-to-r from-blue-600 to-blue-600 justify-end' : 'bg-[#cfe0f5] justify-start'}`}>
-      <div className="w-4 h-4 bg-white rounded-full shadow-sm"></div>
+const SectionHead: React.FC<{ icon: string; title: string; subtitle: string; accent?: 'emerald' }> = ({ icon, title, subtitle, accent }) => (
+  <div className="px-4 sm:px-6 pt-5 pb-3 flex items-center gap-3">
+    <span className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${accent === 'emerald' ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-[#2563eb]'}`}>{icon}</span>
+    <div>
+      <h3 className="text-sm font-black text-[#1e3a8a] uppercase tracking-widest">{title}</h3>
+      <p className="text-xs sm:text-sm text-slate-400">{subtitle}</p>
     </div>
+  </div>
+);
+
+const RowButton: React.FC<{ icon: string; title: string; desc: string; onClick: () => void }> = ({ icon, title, desc, onClick }) => (
+  <button onClick={onClick} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-blue-50/50 rounded-xl transition-all">
+    <div className="bg-blue-50 text-[#2563eb] w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0">{icon}</div>
+    <div className="text-left min-w-0 flex-1"><p className="text-sm font-black text-slate-700">{title}</p><p className="text-xs sm:text-sm text-slate-400 font-medium truncate">{desc}</p></div>
+    <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+  </button>
+);
+
+const ToggleSwitch: React.FC<{ value: boolean; onChange: (v: boolean) => void }> = ({ value, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={value}
+    onClick={() => onChange(!value)}
+    className={`w-12 h-6 rounded-full p-1 flex items-center transition-colors shrink-0 ${value ? 'bg-[#2563eb] justify-end' : 'bg-[#cfe0f5] justify-start'}`}
+  >
+    <div className="w-4 h-4 bg-white rounded-full shadow-sm"></div>
+  </button>
+);
+
+const ToggleRow: React.FC<{ label: string; desc: string; value: boolean; onChange: (v: boolean) => void }> = ({ label, desc, value, onChange }) => (
+  <div className="flex justify-between items-center gap-3 cursor-pointer" onClick={() => onChange(!value)}>
+    <div className="min-w-0"><p className="text-sm font-black text-slate-700">{label}</p><p className="text-xs sm:text-sm text-slate-400">{desc}</p></div>
+    <ToggleSwitch value={value} onChange={onChange} />
   </div>
 );
 
@@ -462,4 +669,3 @@ const Field: React.FC<{ label: string; value: string; onChange: (v: string) => v
 );
 
 export default Settings;
-
