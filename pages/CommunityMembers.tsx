@@ -11,8 +11,12 @@ import { connectSocket, getSocket } from '../services/socketService';
 // (bg #f0f7ff, primary #2563eb, navy #1e3a8a, white cards, border #cfe0f5).
 // Everything that worked is kept: search, filters (All / Online / Male /
 // Female / Staff / Premium), Online Now grouped category-wise (Staff /
-// Premium / Members), full member cards, online-first sorting in All,
-// live socket + 5s poll + 60s heartbeat, ghost mode.
+// Premium / Members), full member cards, live socket + 5s poll + 60s
+// heartbeat, ghost mode.
+// Filters are ONLINE-ONLY (2026-12-01): every filter tab and the search
+// run over the online-users list only — offline members never appear in
+// any filter result, in the All grid, or in search results. Lists are
+// ordered most-recently-active first (bots first).
 // What changed is the presentation: a navy header with live stats, a
 // sticky search + filter bar, stat tiles, grouped section headers with
 // counts, a wider 3-column card grid, clear online/offline states, and
@@ -280,22 +284,40 @@ const CommunityMembers: React.FC = () => {
   const staffOnlineCount = onlineByCategory.staff.length;
   const premiumCount = users.filter(u => u.isPremium).length;
 
-  const filteredUsers = users.filter(u => {
+  // ── Online-only filters (2026-12-01) ─────────────────────────────────────
+  // Every filter and the search run over ONLINE users only — offline users
+  // never appear in any filter result, in the All grid, or in search.
+  // (Previously the base list was ALL users and only the Online tab
+  // filtered by presence, so Male / Female / Staff / Premium / All showed
+  // offline members too.)
+  const isMale = (u: User): boolean => { const g = (u.gender || '').toLowerCase(); return g === 'male' || g === '♂️'; };
+  const isFemale = (u: User): boolean => { const g = (u.gender || '').toLowerCase(); return g === 'female' || g === '♀️' || g === 'girl' || g === 'woman'; };
+  const isStaff = (u: User): boolean => u.role === 'admin' || u.role === 'moderator';
+
+  const matchesFilter = (u: User, f: string): boolean => {
+    if (f === 'online') return online(u);
+    if (f === 'male') return isMale(u);
+    if (f === 'female') return isFemale(u);
+    if (f === 'staff') return isStaff(u);
+    if (f === 'premium') return !!u.isPremium;
+    return true;
+  };
+
+  // Per-tab counts, all counted over online users only (ignoring search —
+  // the search narrows the list shown, not the tab counts).
+  const filterCounts: Record<string, number> = {
+    all: onlineUsers.length,
+    online: onlineUsers.length,
+    male: onlineUsers.filter(isMale).length,
+    female: onlineUsers.filter(isFemale).length,
+    staff: onlineUsers.filter(isStaff).length,
+    premium: onlineUsers.filter(u => u.isPremium).length,
+  };
+
+  const filteredUsers = onlineUsers.filter(u => {
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch = !q || u.name?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q);
-    if (!matchesSearch) return false;
-    if (filter === 'online') return online(u);
-    if (filter === 'male') {
-      const g = (u.gender || '').toLowerCase();
-      return g === 'male' || g === '♂️';
-    }
-    if (filter === 'female') {
-      const g = (u.gender || '').toLowerCase();
-      return g === 'female' || g === '♀️' || g === 'girl' || g === 'woman';
-    }
-    if (filter === 'staff') return u.role === 'admin' || u.role === 'moderator';
-    if (filter === 'premium') return !!u.isPremium;
-    return true;
+    return matchesSearch && matchesFilter(u, filter);
   });
 
   // The Online filter shows the same live list, grouped by category,
@@ -304,19 +326,9 @@ const CommunityMembers: React.FC = () => {
     ? groupOnlineByCategory(filteredUsers.filter(online))
     : null;
 
-  // All view: online members first (bots first, then most recently
-  // active), then offline members — so the top of the grid is always
-  // who is online now.
-  const sortedFilteredUsers = [...filteredUsers].sort((a, b) => {
-    if (filter === 'all') {
-      const aOn = online(a) ? 1 : 0;
-      const bOn = online(b) ? 1 : 0;
-      if (bOn !== aOn) return bOn - aOn;
-      if (aOn) return sortOnline(a, b);
-    }
-    if (filter === 'online') return sortOnline(a, b);
-    return (a.userId || 0) - (b.userId || 0);
-  });
+  // Every list here is online-only, so one ordering fits all filters:
+  // bots first, then most recently active first.
+  const sortedFilteredUsers = [...filteredUsers].sort(sortOnline);
 
   const resetAll = () => { setSearchQuery(''); setFilter('all'); };
 
@@ -358,7 +370,7 @@ const CommunityMembers: React.FC = () => {
               <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5">{onlineUsers.length}</p>
             </div>
             <div className="bg-white/10 border border-white/15 backdrop-blur-sm rounded-2xl px-3 sm:px-4 py-3">
-              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-blue-200">👥 Members</p>
+              <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-blue-200">👥 Total members</p>
               <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5">{users.length}</p>
             </div>
             <div className="bg-white/10 border border-white/15 backdrop-blur-sm rounded-2xl px-3 sm:px-4 py-3">
@@ -386,7 +398,7 @@ const CommunityMembers: React.FC = () => {
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {FILTERS.map(f => {
               const isActive = filter === f.id;
-              const count = f.id === 'online' ? onlineUsers.length : f.id === 'all' ? users.length : null;
+              const count = filterCounts[f.id] ?? null;
               return (
                 <button key={f.id} onClick={() => setFilter(f.id)}
                   className={`flex items-center gap-1.5 py-2 px-3.5 rounded-xl text-xs font-extrabold uppercase tracking-wide transition-all whitespace-nowrap shrink-0 ${
@@ -460,14 +472,12 @@ const CommunityMembers: React.FC = () => {
         <section>
           <div className="flex items-center justify-between gap-3 px-1 mb-3">
             <h2 className="text-base font-extrabold text-slate-900">
-              {filter === 'online' ? 'All Online Members' : filter === 'all' ? 'All Members' : `${FILTERS.find(f => f.id === filter)?.label ?? ''} Members`}
+              {filter === 'online' ? 'All Online Members' : filter === 'all' ? 'All Online Members' : `${FILTERS.find(f => f.id === filter)?.label ?? ''} Online`}
               <span className="text-slate-400 font-bold"> · {sortedFilteredUsers.length}</span>
             </h2>
-            {filter === 'all' && onlineUsers.length > 0 && (
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full whitespace-nowrap">
-                🟢 Online first
-              </span>
-            )}
+            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full whitespace-nowrap">
+              🟢 Online only
+            </span>
           </div>
 
           {onlineFilteredByCategory ? (
@@ -506,9 +516,9 @@ const CommunityMembers: React.FC = () => {
                   ) : (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="col-span-full py-16 text-center bg-white border border-[#dbeafe] rounded-3xl shadow-sm">
                       <span className="text-5xl block mb-4">🔍</span>
-                      <p className="text-base font-extrabold text-slate-900">No members found</p>
+                      <p className="text-base font-extrabold text-slate-900">No online members found</p>
                       <p className="text-sm text-slate-500 font-medium mt-1">
-                        {searchQuery ? `Nothing matches "${searchQuery}".` : 'No members match this filter yet.'} Try a different search or filter.
+                        {searchQuery ? `No online members match "${searchQuery}".` : 'No online members match this filter right now.'} Try a different search or filter.
                       </p>
                       <button onClick={resetAll} className="mt-5 px-5 py-2.5 rounded-xl bg-[#2563eb] text-white text-sm font-bold shadow-md shadow-blue-600/25 active:scale-[0.98] transition-all">Clear search &amp; filters</button>
                     </motion.div>
@@ -517,7 +527,7 @@ const CommunityMembers: React.FC = () => {
               </div>
               {sortedFilteredUsers.length > 0 && (
                 <p className="text-center text-[11px] font-semibold text-slate-400 mt-5">
-                  Showing {sortedFilteredUsers.length} of {users.length} members · Updates live every 5 seconds
+                  Showing {sortedFilteredUsers.length} of {onlineUsers.length} online members · Updates live every 5 seconds
                 </p>
               )}
             </>
