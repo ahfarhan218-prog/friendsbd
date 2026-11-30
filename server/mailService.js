@@ -11,9 +11,13 @@ const transporter = nodemailer.createTransport({
 
 const FROM = process.env.SMTP_FROM || 'noreply@friendsbd.com';
 
+// H-6: production default is the live Vercel frontend, not localhost.
+const CLIENT_URL = (process.env.CLIENT_URL || 'https://friendsbd-hasu.vercel.app').replace(/\/$/, '');
+
 async function sendVerificationEmail(email, token, name) {
-  const baseUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/^http:/, 'https:');
-  const link = `${baseUrl}/verify-email?token=${token}`;
+  // H-6: the app uses HashRouter (/#/login), so emailed links must be hash
+  // links — a plain /verify-email path lands on "/" and the token is lost.
+  const link = `${CLIENT_URL}/#/verify-email?token=${token}`;
   try {
     await transporter.sendMail({
       from: FROM,
@@ -23,13 +27,14 @@ async function sendVerificationEmail(email, token, name) {
     });
     console.log(`[Mail] Verification sent to ${email}`);
   } catch (err) {
-    console.warn('[Mail] Failed to send verification:', err.message);
+    // H-6: mail failure must be VISIBLE, not a silent warn — a failed
+    // verification/reset email otherwise looks like a working flow.
+    console.error(`[Mail] ERROR: Failed to send verification email to ${email}: ${err.message}. Check SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS in the server environment (see server/.env.example).`);
   }
 }
 
 async function sendPasswordResetEmail(email, token) {
-  const baseUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/^http:/, 'https:');
-  const link = `${baseUrl}/reset-password?token=${token}`;
+  const link = `${CLIENT_URL}/#/reset-password?token=${token}`;
   try {
     await transporter.sendMail({
       from: FROM,
@@ -39,7 +44,7 @@ async function sendPasswordResetEmail(email, token) {
     });
     console.log(`[Mail] Password reset sent to ${email}`);
   } catch (err) {
-    console.warn('[Mail] Failed to send password reset:', err.message);
+    console.error(`[Mail] ERROR: Failed to send password reset email to ${email}: ${err.message}. Check SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS in the server environment (see server/.env.example).`);
   }
 }
 

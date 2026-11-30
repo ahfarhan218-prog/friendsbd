@@ -2,6 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
 
+// H-6: the emailed link is a hash link (/#/verify-email?token=…). Under
+// HashRouter the query usually reaches useSearchParams, but parse the
+// hash directly as a fallback so the token is never lost.
+function tokenFromHash(): string | null {
+  const m = window.location.hash.match(/[?&]token=([^&]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
 const VerifyEmail: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -9,7 +17,7 @@ const VerifyEmail: React.FC = () => {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    const token = searchParams.get('token');
+    const token = searchParams.get('token') || tokenFromHash();
     if (!token) { setStatus('error'); setMessage('No verification token provided.'); return; }
     (async () => {
       try {
