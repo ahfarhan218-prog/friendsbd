@@ -212,6 +212,10 @@ app.use('/api/moderation',       require('./routes/moderation'));
 app.use('/api/push',             require('./routes/push'));
 app.use('/api/visitor-messages', require('./routes/visitorMessages'));
 app.use('/api/leaderboard',      require('./routes/leaderboard'));
+app.use('/api/site-config',      require('./routes/siteConfig'));
+app.use('/api/word-filters',     require('./routes/wordFilters'));
+app.use('/api/appeals',          require('./routes/appeals'));
+app.use('/api/admin',            require('./routes/admin'));
 
 // ── Health Check ────────────────────────────────────
 app.get('/api/health', (req, res) => {
