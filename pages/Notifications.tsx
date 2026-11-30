@@ -1,29 +1,49 @@
-
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
 import { mongoService } from '../services/mongoService';
+
+// ── Notifications page (redesigned 2026-12-01, PR: Notifications redesign) ──
+// ALL functions from the previous version are kept — nothing was removed:
+//   • Live list via mongoService.listenUserNotifications (polls /notifications/:userId)
+//   • Mark one read, mark all read, delete one (with exit animation), clear all
+//   • Click a notification → mark read + navigate to its link
+//   • MESSAGE notifications get an "Open Chat" button
+//   • Avatar + type badge, type pill, relative time, skeleton loading, empty state
+//   • Filters: All / Social / Games / Rewards / System — plus NEW: Unread,
+//     Mentions, and a search box. Filter tabs show counts.
+// NEW in this redesign:
+//   • Clean white header card (navy title, blue eyebrow, LIVE pill, stats row
+//     with dividers: Total / Unread / Mentions) — replaces the blue gradient hero.
+//   • Sticky search + filter bar; search matches message text and sender name.
+//   • New notification types: REPLY (shout & forum replies — previously
+//     mislabelled as LIKE / MENTION / SYSTEM) and LEVEL_UP.
+//   • List grouped Today / Earlier, and a "Showing X of Y · Updates live" footer.
+//   • Unread cards use a blue tint; read cards are plain white.
+
 // ── helpers ────────────────────────────────────────────────────────────────
 
 const TYPE_META: Record<string, { emoji: string; color: string; bg: string; label: string }> = {
-  LIKE:       { emoji: '❤️',  color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)', label: 'Like' },
+  LIKE:       { emoji: '❤️',  color: '#e11d48', bg: 'rgba(225,29,72,0.10)',  label: 'Like' },
   REACTION:   { emoji: '🔥',  color: '#f97316', bg: 'rgba(249,115,22,0.12)', label: 'Reaction' },
+  REPLY:      { emoji: '💬',  color: '#0891b2', bg: 'rgba(8,145,178,0.10)',  label: 'Reply' },
   MENTION:    { emoji: '📢',  color: '#6366f1', bg: 'rgba(99,102,241,0.12)', label: 'Mention' },
-  FRIEND_REQ: { emoji: '👥',  color: '#22c55e', bg: 'rgba(34,197,94,0.12)', label: 'Friend Request' },
-  REWARD:     { emoji: '🎁',  color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', label: 'Reward' },
+  FRIEND_REQ: { emoji: '👥',  color: '#16a34a', bg: 'rgba(22,163,74,0.10)',  label: 'Friend Request' },
+  REWARD:     { emoji: '🎁',  color: '#d97706', bg: 'rgba(217,119,6,0.10)',  label: 'Reward' },
+  LEVEL_UP:   { emoji: '🏆',  color: '#b45309', bg: 'rgba(180,83,9,0.10)',   label: 'Level Up' },
   GAME_ALERT: { emoji: '🎮',  color: '#3b82f6', bg: 'rgba(59,130,246,0.12)', label: 'Game' },
   SYSTEM:     { emoji: '🔔',  color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)', label: 'System' },
   MESSAGE:    { emoji: '💬',  color: '#0ea5e9', bg: 'rgba(14,165,233,0.12)', label: 'Message' },
 };
 
-
-
 const FILTERS = [
-  { key: 'ALL',     label: 'All',     emoji: '🔔' },
-  { key: 'SOCIAL',  label: 'Social',  emoji: '💬' },
-  { key: 'GAMES',   label: 'Games',   emoji: '🎮' },
-  { key: 'REWARDS', label: 'Rewards', emoji: '🎁' },
-  { key: 'SYSTEM',  label: 'System',  emoji: '⚙️' },
+  { key: 'ALL',      label: 'All',      emoji: '🔔' },
+  { key: 'UNREAD',   label: 'Unread',   emoji: '🟢' },
+  { key: 'MENTIONS', label: 'Mentions', emoji: '📢' },
+  { key: 'SOCIAL',   label: 'Social',   emoji: '💬' },
+  { key: 'GAMES',    label: 'Games',    emoji: '🎮' },
+  { key: 'REWARDS',  label: 'Rewards',  emoji: '🎁' },
+  { key: 'SYSTEM',   label: 'System',   emoji: '⚙️' },
 ];
 
 function timeAgo(ts: number): string {
@@ -36,9 +56,11 @@ function timeAgo(ts: number): string {
 
 function filterMatch(n: SiteNotification, f: string): boolean {
   if (f === 'ALL') return true;
-  if (f === 'SOCIAL') return ['MENTION', 'LIKE', 'FRIEND_REQ', 'REACTION'].includes(n.type);
+  if (f === 'UNREAD') return !n.isRead;
+  if (f === 'MENTIONS') return ['MENTION', 'REPLY'].includes(n.type);
+  if (f === 'SOCIAL') return ['MENTION', 'LIKE', 'REPLY', 'FRIEND_REQ', 'REACTION'].includes(n.type);
   if (f === 'GAMES')  return n.type === 'GAME_ALERT';
-  if (f === 'REWARDS') return n.type === 'REWARD';
+  if (f === 'REWARDS') return ['REWARD', 'LEVEL_UP'].includes(n.type);
   if (f === 'SYSTEM') return n.type === 'SYSTEM';
   return true;
 }
@@ -49,6 +71,7 @@ const Notifications: React.FC = () => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<SiteNotification[]>([]);
   const [filter, setFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -57,7 +80,7 @@ const Notifications: React.FC = () => {
     catch { return ''; }
   })();
 
-  // ── Load: Firestore stream ──
+  // ── Load: live poll via mongoService ──
   useEffect(() => {
     setLoading(true);
 
@@ -96,39 +119,142 @@ const Notifications: React.FC = () => {
     await mongoService.deleteAllNotifications(userId);
   }, [userId]);
 
+  const clearSearchAndFilters = useCallback(() => {
+    setSearchQuery('');
+    setFilter('ALL');
+  }, []);
+
   // ── Derived ─────────────────────────────────────────────────
-  const filtered = notifications.filter(n => filterMatch(n, filter));
+  const searched = notifications.filter(n => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.trim().toLowerCase();
+    return (n.message || '').toLowerCase().includes(q)
+      || (n.senderName || '').toLowerCase().includes(q);
+  });
+  const filtered = searched.filter(n => filterMatch(n, filter));
   const unreadCount = notifications.filter(n => !n.isRead).length;
+  const mentionsCount = notifications.filter(n => filterMatch(n, 'MENTIONS')).length;
   const filterCounts: Record<string, number> = {
     ALL: notifications.length,
+    UNREAD: unreadCount,
+    MENTIONS: mentionsCount,
     SOCIAL: notifications.filter(n => filterMatch(n, 'SOCIAL')).length,
     GAMES: notifications.filter(n => filterMatch(n, 'GAMES')).length,
     REWARDS: notifications.filter(n => filterMatch(n, 'REWARDS')).length,
     SYSTEM: notifications.filter(n => filterMatch(n, 'SYSTEM')).length,
   };
+  const todayItems = filtered.filter(n => Date.now() - n.timestamp < 86400000);
+  const earlierItems = filtered.filter(n => Date.now() - n.timestamp >= 86400000);
+  const hasActiveSearchOrFilter = searchQuery.trim() !== '' || filter !== 'ALL';
+
+  const renderCard = (n: SiteNotification) => {
+    const meta = TYPE_META[n.type] || TYPE_META.SYSTEM;
+    const isDeleting = deletingId === n.id;
+    return (
+      <div
+        key={n.id}
+        className={`notif-card ${!n.isRead ? 'notif-card-unread' : ''} ${isDeleting ? 'notif-card-exit' : ''} ${n.type === 'MESSAGE' ? 'notif-card-message' : ''}`}
+        onClick={() => { markRead(n.id); if (n.link) navigate(n.link); }}
+      >
+        {/* Unread indicator bar */}
+        {!n.isRead && <div className="notif-unread-bar" />}
+
+        {/* Avatar */}
+        <div className="notif-avatar-wrap">
+          <img
+            src={n.senderAvatar}
+            alt={n.senderName}
+            className="notif-avatar"
+            onError={(e) => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${n.senderId}/100`; }}
+          />
+          <div
+            className="notif-type-badge"
+            style={{ background: meta.color }}
+            title={meta.label}
+          >
+            {meta.emoji}
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="notif-body">
+          <div className="notif-body-top">
+            <span
+              className="notif-type-pill"
+              style={{ background: meta.bg, color: meta.color }}
+            >
+              {meta.label}
+            </span>
+            <span className="notif-time">{timeAgo(n.timestamp)}</span>
+          </div>
+          <p className="notif-message">
+            <span className="notif-sender">{n.senderName}</span>{' '}
+            {n.message}
+          </p>
+          {/* Message type: show quick reply button */}
+          {n.type === 'MESSAGE' && n.link && (
+            <button
+              className="notif-reply-btn"
+              onClick={(e) => { e.stopPropagation(); markRead(n.id); navigate(n.link!); }}
+            >
+              💬 Open Chat
+            </button>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="notif-actions" onClick={e => e.stopPropagation()}>
+          {!n.isRead && (
+            <button
+              className="notif-action-btn"
+              onClick={() => markRead(n.id)}
+              title="Mark as read"
+            >
+              <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+              </svg>
+            </button>
+          )}
+          <button
+            className="notif-action-btn notif-delete-btn"
+            onClick={() => deleteNotif(n.id)}
+            title="Delete"
+          >
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="notif-page overflow-x-hidden">
 
-      {/* ── HEADER ─────────────────────────────────────────── */}
-      <header className="notif-header">
-        <div className="notif-header-glow" />
-
+      {/* ── HEADER: clean white card ─────────────────────────── */}
+      <div className="notif-header-card">
         <div className="notif-header-top">
           <button className="notif-back-btn" onClick={() => navigate(-1)} aria-label="Go back">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
           </button>
 
           <div className="notif-title-block">
-            <h1 className="notif-title">Notifications</h1>
-            {unreadCount > 0 && (
-              <span className="notif-unread-badge">{unreadCount} new</span>
-            )}
+            <p className="notif-eyebrow">FriendsBD · Stay updated</p>
+            <div className="notif-title-row">
+              <h1 className="notif-title">Notifications</h1>
+              <span className="notif-live-pill"><span className="notif-live-dot" />LIVE</span>
+            </div>
+            <p className="notif-subtitle">
+              {unreadCount > 0
+                ? `You have ${unreadCount} unread notification${unreadCount === 1 ? '' : 's'} — likes, replies, mentions, messages and rewards, all in one place.`
+                : 'You are all caught up — likes, replies, mentions, messages and rewards, all in one place.'}
+            </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="notif-header-actions">
             {unreadCount > 0 && (
               <button className="notif-mark-all-btn" onClick={markAllRead}>
                 ✓ Mark all read
@@ -145,7 +271,41 @@ const Notifications: React.FC = () => {
           </div>
         </div>
 
-        {/* Filter tabs */}
+        {/* Stats row */}
+        <div className="notif-stats-row">
+          <div className="notif-stat">
+            <span className="notif-stat-num">{notifications.length}</span>
+            <span className="notif-stat-label">Total</span>
+          </div>
+          <div className="notif-stat-divider" />
+          <div className="notif-stat">
+            <span className="notif-stat-num notif-stat-num-unread">{unreadCount}</span>
+            <span className="notif-stat-label">Unread</span>
+          </div>
+          <div className="notif-stat-divider" />
+          <div className="notif-stat">
+            <span className="notif-stat-num">{mentionsCount}</span>
+            <span className="notif-stat-label">Mentions &amp; replies</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── STICKY SEARCH + FILTER BAR ─────────────────────── */}
+      <div className="notif-toolbar">
+        <div className="notif-search-wrap">
+          <span className="notif-search-icon">🔍</span>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search notifications…"
+            className="notif-search-input"
+            aria-label="Search notifications"
+          />
+          {searchQuery && (
+            <button className="notif-search-clear" onClick={() => setSearchQuery('')} aria-label="Clear search">✕</button>
+          )}
+        </div>
         <div className="notif-filters">
           {FILTERS.map(f => (
             <button
@@ -163,7 +323,7 @@ const Notifications: React.FC = () => {
             </button>
           ))}
         </div>
-      </header>
+      </div>
 
       {/* ── LIST ──────────────────────────────────────────── */}
       <div className="notif-list">
@@ -186,99 +346,42 @@ const Notifications: React.FC = () => {
           <div className="notif-empty">
             <div className="notif-empty-icon">📭</div>
             <p className="notif-empty-title">No notifications here</p>
-            <p className="notif-empty-sub">You're all caught up! Check back later.</p>
+            <p className="notif-empty-sub">
+              {hasActiveSearchOrFilter
+                ? 'Nothing matches this search or filter. Try a different one.'
+                : "You're all caught up! Check back later."}
+            </p>
+            {hasActiveSearchOrFilter && (
+              <button className="notif-empty-clear-btn" onClick={clearSearchAndFilters}>
+                Clear search &amp; filters
+              </button>
+            )}
           </div>
         ) : (
-          /* Notification cards */
+          /* Notification cards, grouped Today / Earlier */
           <>
-            {/* Today group */}
-            {filtered.some(n => Date.now() - n.timestamp < 86400000) && (
-              <p className="notif-group-label">Today</p>
+            {todayItems.length > 0 && (
+              <>
+                <p className="notif-group-label">Today</p>
+                {todayItems.map(renderCard)}
+              </>
             )}
-            {filtered.map((n) => {
-              const meta = TYPE_META[n.type] || TYPE_META.SYSTEM;
-              const isDeleting = deletingId === n.id;
-              return (
-                <div
-                  key={n.id}
-                  className={`notif-card ${!n.isRead ? 'notif-card-unread' : ''} ${isDeleting ? 'notif-card-exit' : ''} ${n.type === 'MESSAGE' ? 'notif-card-message' : ''}`}
-                  onClick={() => { markRead(n.id); if (n.link) navigate(n.link); }}
-                >
-                  {/* Unread indicator bar */}
-                  {!n.isRead && <div className="notif-unread-bar" />}
-
-                  {/* Avatar */}
-                  <div className="notif-avatar-wrap">
-                    <img
-                      src={n.senderAvatar}
-                      alt={n.senderName}
-                      className="notif-avatar"
-                      onError={(e) => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${n.senderId}/100`; }}
-                    />
-                    <div
-                      className="notif-type-badge"
-                      style={{ background: meta.color }}
-                      title={meta.label}
-                    >
-                      {meta.emoji}
-                    </div>
-                  </div>
-
-                  {/* Body */}
-                  <div className="notif-body">
-                    <div className="notif-body-top">
-                      <span
-                        className="notif-type-pill"
-                        style={{ background: meta.bg, color: meta.color }}
-                      >
-                        {meta.label}
-                      </span>
-                      <span className="notif-time">{timeAgo(n.timestamp)}</span>
-                    </div>
-                    <p className="notif-message">
-                      <span className="notif-sender">{n.senderName}</span>{' '}
-                      {n.message}
-                    </p>
-                    {/* Message type: show quick reply button */}
-                    {n.type === 'MESSAGE' && n.link && (
-                      <button
-                        className="notif-reply-btn"
-                        onClick={(e) => { e.stopPropagation(); markRead(n.id); navigate(n.link!); }}
-                      >
-                        💬 Open Chat
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="notif-actions" onClick={e => e.stopPropagation()}>
-                    {!n.isRead && (
-                      <button
-                        className="notif-action-btn"
-                        onClick={() => markRead(n.id)}
-                        title="Mark as read"
-                      >
-                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                        </svg>
-                      </button>
-                    )}
-                    <button
-                      className="notif-action-btn notif-delete-btn"
-                      onClick={() => deleteNotif(n.id)}
-                      title="Delete"
-                    >
-                      <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            {earlierItems.length > 0 && (
+              <>
+                <p className="notif-group-label">Earlier</p>
+                {earlierItems.map(renderCard)}
+              </>
+            )}
           </>
         )}
       </div>
+
+      {/* ── FOOTER ────────────────────────────────────────── */}
+      {!loading && filtered.length > 0 && (
+        <p className="notif-footer">
+          Showing {filtered.length} of {notifications.length} notifications · Updates live
+        </p>
+      )}
 
       {/* ── STYLES ────────────────────────────────────────── */}
       <style>{`
@@ -291,131 +394,185 @@ const Notifications: React.FC = () => {
           padding-bottom: 5rem;
         }
 
-        /* ── Header ── */
-        .notif-header {
-          background: linear-gradient(135deg, #2563eb 0%, #2563eb 50%, #2563eb 100%);
-          padding: 1.25rem 1.25rem 0;
-          border-radius: 0 0 2rem 2rem;
-          position: relative;
-          overflow: hidden;
-          box-shadow: 0 8px 30px rgba(109,40,217,0.35);
-          margin-bottom: 1.25rem;
+        /* ── Header card (clean white, same pattern as Members / Shouts / Apps) ── */
+        .notif-header-card {
+          background: #fff;
+          border-bottom: 1px solid #cfe0f5;
+          padding: 1.25rem 1.25rem 1rem;
+          margin-bottom: 1rem;
         }
-        .notif-header-glow {
-          position: absolute;
-          width: 250px; height: 250px;
-          background: radial-gradient(circle, rgba(37, 99, 235,0.12) 0%, transparent 70%);
-          top: -80px; right: -60px;
-          pointer-events: none;
-        }
-
         .notif-header-top {
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           gap: 0.875rem;
-          margin-bottom: 1.25rem;
-          position: relative;
-          z-index: 1;
+          max-width: 64rem;
+          margin: 0 auto;
         }
         .notif-back-btn {
           width: 40px; height: 40px;
           border-radius: 12px;
-          background: rgba(37, 99, 235,0.15);
-          border: 1px solid rgba(37, 99, 235,0.2);
-          color: #fff;
+          background: #f0f7ff;
+          border: 1px solid #cfe0f5;
+          color: #1e3a8a;
           display: flex; align-items: center; justify-content: center;
           cursor: pointer;
           transition: all 0.2s;
           flex-shrink: 0;
-          backdrop-filter: blur(8px);
         }
-        .notif-back-btn:hover { background: rgba(37, 99, 235,0.25); }
+        .notif-back-btn:hover { background: #dbeafe; }
         .notif-back-btn:active { transform: scale(0.93); }
 
-        .notif-title-block {
-          flex: 1;
-          display: flex; align-items: center; gap: 10px;
+        .notif-title-block { flex: 1; min-width: 0; }
+        .notif-eyebrow {
+          font-size: 0.65rem; font-weight: 800; color: #2563eb;
+          text-transform: uppercase; letter-spacing: 0.12em;
+          margin: 0 0 2px;
+        }
+        .notif-title-row {
+          display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
         }
         .notif-title {
-          font-size: 1.35rem; font-weight: 900; color: #fff;
-          letter-spacing: -0.02em; margin: 0;
+          font-size: 1.5rem; font-weight: 900; color: #1e3a8a;
+          letter-spacing: -0.02em; margin: 0; line-height: 1.15;
         }
-        .notif-unread-badge {
-          background: linear-gradient(135deg, #2563eb, #f43f5e);
-          color: #fff; font-size: 0.6rem; font-weight: 800;
-          padding: 3px 10px; border-radius: 999px;
-          letter-spacing: 0.04em;
-          box-shadow: 0 2px 10px rgba(37, 99, 235,0.4);
-          white-space: nowrap;
+        .notif-live-pill {
+          display: inline-flex; align-items: center; gap: 5px;
+          background: #ecfdf5; color: #047857;
+          border: 1px solid #a7f3d0;
+          font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em;
+          padding: 3px 9px; border-radius: 999px;
+        }
+        .notif-live-dot {
+          width: 7px; height: 7px; border-radius: 50%;
+          background: #10b981;
+          animation: notif-pulse 1.6s ease-in-out infinite;
+        }
+        @keyframes notif-pulse {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0.45); }
+          50% { box-shadow: 0 0 0 5px rgba(16,185,129,0); }
+        }
+        .notif-subtitle {
+          font-size: 0.8rem; color: #64748b; font-weight: 500;
+          margin: 6px 0 0; line-height: 1.5;
+        }
+
+        .notif-header-actions {
+          display: flex; flex-wrap: wrap; gap: 8px;
+          flex-shrink: 0;
         }
         .notif-mark-all-btn {
-          background: rgba(37, 99, 235,0.15);
-          border: 1px solid rgba(37, 99, 235,0.2);
-          color: #fff; font-size: 0.65rem; font-weight: 700;
-          padding: 7px 14px; border-radius: 10px;
+          background: #2563eb;
+          border: 1px solid #2563eb;
+          color: #fff; font-size: 0.7rem; font-weight: 700;
+          padding: 8px 14px; border-radius: 10px;
           cursor: pointer; transition: all 0.2s;
-          white-space: nowrap; flex-shrink: 0;
-          backdrop-filter: blur(8px);
-          letter-spacing: 0.02em;
+          white-space: nowrap;
         }
-        .notif-mark-all-btn:hover { background: rgba(37, 99, 235,0.25); }
-
+        .notif-mark-all-btn:hover { background: #1d4ed8; }
         .notif-clear-all-btn {
-          background: rgba(239, 68, 68, 0.15);
-          border: 1px solid rgba(239, 68, 68, 0.3);
-          color: #fef2f2; font-size: 0.65rem; font-weight: 700;
-          padding: 7px 14px; border-radius: 10px;
+          background: #fff;
+          border: 1px solid #fecaca;
+          color: #dc2626; font-size: 0.7rem; font-weight: 700;
+          padding: 8px 14px; border-radius: 10px;
           cursor: pointer; transition: all 0.2s;
-          display: flex; align-items: center; gap: 4px;
-          white-space: nowrap; flex-shrink: 0;
-          backdrop-filter: blur(8px);
-          letter-spacing: 0.02em;
+          display: flex; align-items: center; gap: 5px;
+          white-space: nowrap;
         }
-        .notif-clear-all-btn:hover { background: rgba(239, 68, 68, 0.4); border-color: rgba(239, 68, 68, 0.5); }
+        .notif-clear-all-btn:hover { background: #fef2f2; }
         .notif-clear-all-btn:active { transform: scale(0.95); }
+
+        /* Stats row */
+        .notif-stats-row {
+          display: flex; align-items: center; gap: 1.25rem;
+          max-width: 64rem; margin: 1rem auto 0;
+          padding-top: 0.875rem;
+          border-top: 1px solid #e2e8f0;
+        }
+        .notif-stat { display: flex; align-items: baseline; gap: 6px; }
+        .notif-stat-num {
+          font-size: 1.15rem; font-weight: 900; color: #1e3a8a; line-height: 1;
+        }
+        .notif-stat-num-unread { color: #2563eb; }
+        .notif-stat-label {
+          font-size: 0.68rem; font-weight: 600; color: #64748b;
+        }
+        .notif-stat-divider {
+          width: 1px; height: 20px; background: #e2e8f0;
+        }
+
+        /* ── Sticky toolbar ── */
+        .notif-toolbar {
+          position: sticky; top: 0; z-index: 20;
+          background: rgba(240,247,255,0.95);
+          backdrop-filter: blur(8px);
+          padding: 0.5rem 1rem 0.75rem;
+          max-width: 64rem; margin: 0 auto;
+          display: flex; flex-direction: column; gap: 8px;
+        }
+        .notif-search-wrap {
+          display: flex; align-items: center; gap: 8px;
+          background: #fff;
+          border: 1px solid #cfe0f5;
+          border-radius: 12px;
+          padding: 0 12px;
+        }
+        .notif-search-wrap:focus-within { border-color: #2563eb; }
+        .notif-search-icon { font-size: 0.85rem; flex-shrink: 0; }
+        .notif-search-input {
+          flex: 1; min-width: 0;
+          border: none; outline: none; background: transparent;
+          padding: 10px 0;
+          font-size: 0.85rem; color: #0f172a; font-family: inherit;
+        }
+        .notif-search-input::placeholder { color: #94a3b8; }
+        .notif-search-clear {
+          border: none; background: #f1f5f9; color: #64748b;
+          width: 22px; height: 22px; border-radius: 50%;
+          cursor: pointer; font-size: 0.6rem; flex-shrink: 0;
+          display: flex; align-items: center; justify-content: center;
+        }
 
         /* Filter tabs */
         .notif-filters {
           display: flex; gap: 8px;
-          overflow-x: auto; padding: 0 2px 1rem;
+          overflow-x: auto; padding: 0 2px;
           scrollbar-width: none;
-          position: relative; z-index: 1;
         }
         .notif-filters::-webkit-scrollbar { display: none; }
         .notif-filter-tab {
           display: inline-flex; align-items: center; gap: 5px;
           white-space: nowrap;
-          background: rgba(37, 99, 235,0.12);
-          border: 1px solid rgba(37, 99, 235,0.15);
-          color: rgba(15, 23, 42,0.75);
-          font-size: 0.7rem; font-weight: 700;
-          padding: 7px 14px; border-radius: 10px;
+          background: #fff;
+          border: 1px solid #cfe0f5;
+          color: #475569;
+          font-size: 0.72rem; font-weight: 700;
+          padding: 7px 13px; border-radius: 999px;
           cursor: pointer; transition: all 0.2s;
           flex-shrink: 0;
-          backdrop-filter: blur(8px);
         }
-        .notif-filter-tab:hover { background: rgba(37, 99, 235,0.2); color: #fff; }
+        .notif-filter-tab:hover { border-color: #93c5fd; color: #2563eb; }
         .filter-active {
-          background: #fff !important;
-          color: #2563eb !important;
-          border-color: #fff !important;
-          box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+          background: #2563eb !important;
+          color: #fff !important;
+          border-color: #2563eb !important;
+          box-shadow: 0 2px 10px rgba(37,99,235,0.35);
         }
         .filter-count {
-          background: rgba(37, 99, 235,0.2);
-          color: rgba(15, 23, 42,0.9);
-          font-size: 0.58rem; font-weight: 800;
+          background: #dbeafe;
+          color: #1d4ed8;
+          font-size: 0.6rem; font-weight: 800;
           padding: 1px 7px; border-radius: 999px;
           min-width: 18px; text-align: center;
         }
         .filter-count-active {
-          background: #2563eb !important;
+          background: rgba(255,255,255,0.25) !important;
           color: #fff !important;
         }
 
         /* ── List ── */
         .notif-list {
           padding: 0 1rem;
+          max-width: 64rem; margin: 0 auto;
           display: flex;
           flex-direction: column;
           gap: 10px;
@@ -469,11 +626,19 @@ const Notifications: React.FC = () => {
         .notif-empty-sub {
           font-size: 0.75rem; color: #94a3b8; font-weight: 500; margin: 0;
         }
+        .notif-empty-clear-btn {
+          margin-top: 1rem;
+          background: #2563eb; color: #fff;
+          border: none; border-radius: 10px;
+          font-size: 0.72rem; font-weight: 700;
+          padding: 9px 16px; cursor: pointer;
+        }
+        .notif-empty-clear-btn:hover { background: #1d4ed8; }
 
         /* ── Card ── */
         .notif-card {
           background: #fff;
-          border: 1px solid #f1f5f9;
+          border: 1px solid #e2e8f0;
           border-radius: 18px;
           padding: 14px 14px 14px 18px;
           display: flex;
@@ -486,14 +651,14 @@ const Notifications: React.FC = () => {
           box-shadow: 0 1px 4px rgba(0,0,0,0.04);
         }
         .notif-card:hover {
-          border-color: #e2e8f0;
+          border-color: #93c5fd;
           box-shadow: 0 4px 16px rgba(0,0,0,0.07);
           transform: translateY(-1px);
         }
         .notif-card:active { transform: scale(0.99); }
         .notif-card-unread {
-          background: linear-gradient(135deg, #faf5ff 0%, #fdf4ff 100%);
-          border-color: #dbeafe;
+          background: #eff6ff;
+          border-color: #bfdbfe;
           box-shadow: 0 2px 12px rgba(37, 99, 235,0.07);
         }
         .notif-card-exit {
@@ -505,7 +670,7 @@ const Notifications: React.FC = () => {
           position: absolute;
           left: 0; top: 20%; bottom: 20%;
           width: 3px; border-radius: 0 4px 4px 0;
-          background: linear-gradient(180deg, #2563eb, #2563eb);
+          background: linear-gradient(180deg, #2563eb, #1d4ed8);
           box-shadow: 0 0 8px rgba(37, 99, 235,0.4);
         }
 
@@ -614,11 +779,21 @@ const Notifications: React.FC = () => {
         }
         .notif-reply-btn:active { transform: scale(0.95); }
 
+        .notif-footer {
+          text-align: center;
+          font-size: 0.7rem; font-weight: 600; color: #94a3b8;
+          margin: 1.25rem 0 0;
+        }
+
         @media (max-width: 480px) {
-          .notif-header { padding: 0.75rem 0.5rem 0; border-radius: 0 0 1.5rem 1.5rem; }
-          .notif-header-top { gap: 0.4rem; flex-wrap: wrap; }
-          .notif-title { font-size: 1rem; }
-          .notif-mark-all-btn, .notif-clear-all-btn { padding: 3px 6px; font-size: 0.5rem; }
+          .notif-header-card { padding: 1rem 0.75rem 0.75rem; }
+          .notif-header-top { gap: 0.5rem; flex-wrap: wrap; }
+          .notif-title { font-size: 1.2rem; }
+          .notif-subtitle { font-size: 0.72rem; }
+          .notif-mark-all-btn, .notif-clear-all-btn { padding: 6px 10px; font-size: 0.62rem; }
+          .notif-stats-row { gap: 0.75rem; }
+          .notif-stat-num { font-size: 1rem; }
+          .notif-toolbar { padding: 0.5rem 0.5rem 0.6rem; }
           .notif-list { padding: 0 0.5rem; gap: 6px; }
           .notif-card { padding: 8px; gap: 8px; border-radius: 14px; }
           .notif-avatar-wrap, .notif-avatar { width: 34px; height: 34px; border-radius: 10px; }
@@ -633,8 +808,8 @@ const Notifications: React.FC = () => {
           .notif-message { font-size: 0.65rem; line-height: 1.35; }
           .notif-empty { padding: 2rem 1rem; }
           .notif-empty-icon { font-size: 2rem; }
-          .notif-filters { gap: 4px; padding-bottom: 0.5rem; }
-          .notif-filter-tab { padding: 4px 8px; font-size: 0.55rem; border-radius: 8px; }
+          .notif-filters { gap: 4px; }
+          .notif-filter-tab { padding: 5px 9px; font-size: 0.62rem; border-radius: 999px; }
           .notif-reply-btn { padding: 3px 6px; font-size: 0.5rem; border-radius: 6px; }
         }
       `}</style>
@@ -643,4 +818,3 @@ const Notifications: React.FC = () => {
 };
 
 export default Notifications;
-

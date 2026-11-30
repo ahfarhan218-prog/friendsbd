@@ -311,7 +311,7 @@ export const forumService = {
         if (author.id !== thread.authorId) {
           notificationService.sendNotification(
             thread.authorId,
-            'MENTION',
+            'REPLY',
             { id: author.id, name: author.name, avatar: author.avatar },
             `replied to your topic "${thread.title.substring(0, 25)}...": "${content.substring(0, 30)}..."`,
             `/forum/thread/${threadId}`
