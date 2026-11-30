@@ -284,8 +284,8 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
           </div>
         )}
         {!sidebarCollapsed && (
-          <div className="px-3 pb-2 flex items-center gap-2 text-xs text-emerald-400/70 font-bold">
-            <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
+          <div className="px-3 pb-2 flex items-center gap-2 text-xs text-emerald-700 font-bold">
+            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
             {onlineCount} online
           </div>
         )}
@@ -296,8 +296,8 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
           </div>
         )}
         {sidebarCollapsed && (
-          <div className="text-center pb-2 text-xs text-emerald-400/70 font-bold">
-            <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse inline-block" />
+          <div className="text-center pb-2 text-xs text-emerald-700 font-bold">
+            <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse inline-block" />
           </div>
         )}
 
@@ -435,10 +435,9 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
         .layout-root {
           display: flex;
           min-height: 100vh;
-          background: #0F0F1A;
-          background-image: radial-gradient(ellipse at 50% 0%, rgba(124, 58, 237, 0.15) 0%, transparent 70%), linear-gradient(135deg, #110a2a 0%, #1d0d4a 50%, #0d1a6b 100%);
+          background: #f0f7ff;
           font-family: 'Inter', sans-serif;
-          color: #e2e8f0;
+          color: #0f172a;
           overflow-x: hidden;
           width: 100%;
           max-width: 100vw;
@@ -448,8 +447,8 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
         .layout-sidebar {
           width: 260px;
           min-height: 100vh;
-          background: linear-gradient(160deg, #0f0a1e 0%, #1a1030 50%, #0d0b1a 100%);
-          border-right: 1px solid rgba(167,139,250,0.1);
+          background: #ffffff;
+          border-right: 1px solid #dbeafe;
           display: none;
           flex-direction: column;
           padding: 1.5rem 1rem;
@@ -459,7 +458,7 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
           z-index: 40;
           transition: width 0.3s cubic-bezier(0.4,0,0.2,1);
           overflow: hidden;
-          box-shadow: 4px 0 40px rgba(0,0,0,0.3);
+          box-shadow: 4px 0 24px rgba(37, 99, 235, 0.08);
         }
         @media (min-width: 768px) {
           .layout-sidebar { display: flex; }
@@ -490,7 +489,7 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
         .sidebar-glow {
           position: absolute;
           width: 200px; height: 200px;
-          background: radial-gradient(circle, rgba(124,58,237,0.15) 0%, transparent 70%);
+          background: radial-gradient(circle, rgba(59, 130, 246, 0.12) 0%, transparent 70%);
           top: -50px; left: -50px;
           pointer-events: none;
         }
@@ -501,69 +500,69 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
           padding: 0.5rem 0.5rem 1.25rem;
           cursor: pointer; position: relative; flex-shrink: 0;
         }
-        .brand-logo-img { width: 38px; height: 38px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 4px 10px rgba(124,58,237,0.4)); }
+        .brand-logo-img { width: 38px; height: 38px; object-fit: contain; flex-shrink: 0; }
         .brand-title {
           display: block; font-size: 1rem; font-weight: 900; font-style: italic;
-          background: linear-gradient(135deg, #a78bfa, #f9a8d4);
+          background: linear-gradient(135deg, #1d4ed8, #3b82f6);
           -webkit-background-clip: text; -webkit-text-fill-color: transparent;
           background-clip: text; letter-spacing: -0.02em; white-space: nowrap;
         }
-        .brand-sub { display: block; font-size: 0.55rem; font-weight: 700; color: rgba(167,139,250,0.5); text-transform: uppercase; letter-spacing: 0.12em; margin-top: -2px; white-space: nowrap; }
+        .brand-sub { display: block; font-size: 0.55rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.12em; margin-top: -2px; white-space: nowrap; }
         .collapse-btn {
           margin-left: auto; width: 26px; height: 26px; border-radius: 8px;
-          background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
-          color: rgba(255,255,255,0.4); display: flex; align-items: center; justify-content: center;
+          background: #eff6ff; border: 1px solid #dbeafe;
+          color: #64748b; display: flex; align-items: center; justify-content: center;
           cursor: pointer; transition: all 0.2s; flex-shrink: 0;
         }
-        .collapse-btn:hover { background: rgba(167,139,250,0.2); color: #a78bfa; }
+        .collapse-btn:hover { background: #dbeafe; color: #1d4ed8; }
 
         /* User card */
         .sidebar-user-card {
           display: flex; align-items: center; gap: 10px;
-          background: rgba(255,255,255,0.05); border: 1px solid rgba(167,139,250,0.15);
+          background: #eff6ff; border: 1px solid #dbeafe;
           border-radius: 16px; padding: 10px 12px; margin-bottom: 1.5rem;
           cursor: pointer; transition: all 0.2s; flex-shrink: 0;
         }
-        .sidebar-user-card:hover { background: rgba(167,139,250,0.1); border-color: rgba(167,139,250,0.3); }
+        .sidebar-user-card:hover { background: #dbeafe; border-color: #bfdbfe; }
         .collapsed-avatar-wrap { position: relative; width: 38px; height: 38px; margin: 0 auto 1.5rem; cursor: pointer; flex-shrink: 0; }
         .user-avatar-wrap { position: relative; flex-shrink: 0; }
-        .user-avatar { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; border: 2px solid rgba(167,139,250,0.3); }
-        .user-online-dot { position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #4ade80; border: 2px solid #0f0a1e; box-shadow: 0 0 6px #4ade80; }
+        .user-avatar { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; border: 2px solid #bfdbfe; }
+        .user-online-dot { position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
         .user-info { flex: 1; min-width: 0; }
         .user-name-row { display: flex; align-items: center; gap: 4px; }
-        .user-name { font-size: 0.72rem; font-weight: 800; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .user-username { font-size: 0.6rem; font-weight: 600; color: rgba(167,139,250,0.6); }
-        .admin-badge { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; font-size: 0.55rem; font-weight: 900; padding: 2px 7px; border-radius: 6px; flex-shrink: 0; letter-spacing: 0.05em; }
+        .user-name { font-size: 0.72rem; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .user-username { font-size: 0.6rem; font-weight: 600; color: #2563eb; }
+        .admin-badge { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; font-size: 0.55rem; font-weight: 900; padding: 2px 7px; border-radius: 6px; flex-shrink: 0; letter-spacing: 0.05em; }
 
         /* Nav */
-        .sidebar-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(167,139,250,0.2) transparent; }
+        .sidebar-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #bfdbfe transparent; }
         .sidebar-nav::-webkit-scrollbar { width: 4px; }
-        .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(167,139,250,0.2); border-radius: 4px; }
-        .nav-section-label { font-size: 0.55rem; font-weight: 800; color: rgba(255,255,255,0.2); text-transform: uppercase; letter-spacing: 0.15em; padding: 0 8px; margin-bottom: 4px; white-space: nowrap; }
+        .sidebar-nav::-webkit-scrollbar-thumb { background: #bfdbfe; border-radius: 4px; }
+        .nav-section-label { font-size: 0.55rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.15em; padding: 0 8px; margin-bottom: 4px; white-space: nowrap; }
         .sidebar-nav-item {
           position: relative; display: flex; align-items: center; gap: 10px;
           padding: 10px 12px; border-radius: 14px; border: none; background: transparent;
-          cursor: pointer; transition: all 0.2s; color: rgba(255,255,255,0.4);
+          cursor: pointer; transition: all 0.2s; color: #475569;
           text-align: left; width: 100%; white-space: nowrap; overflow: hidden;
         }
-        .sidebar-nav-item:hover { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.8); }
-        .nav-item-active { background: linear-gradient(135deg, rgba(124,58,237,0.25), rgba(236,72,153,0.15)) !important; color: #c4b5fd !important; border: 1px solid rgba(167,139,250,0.2); box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); }
+        .sidebar-nav-item:hover { background: #eff6ff; color: #1d4ed8; }
+        .nav-item-active { background: #dbeafe !important; color: #1d4ed8 !important; border: 1px solid #bfdbfe; }
         .nav-item-collapsed { justify-content: center; padding: 10px; }
-        .nav-active-bar { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 60%; border-radius: 0 4px 4px 0; background: linear-gradient(180deg, #a78bfa, #ec4899); box-shadow: 0 0 8px rgba(167,139,250,0.6); }
+        .nav-active-bar { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 60%; border-radius: 0 4px 4px 0; background: #2563eb; }
         .nav-emoji { font-size: 1.1rem; flex-shrink: 0; }
         .nav-label { font-size: 0.72rem; font-weight: 700; flex: 1; }
-        .nav-badge { background: linear-gradient(135deg, #ec4899, #f43f5e); color: #fff; font-size: 0.6rem; font-weight: 900; padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
-        .nav-badge-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #ec4899; border: 2px solid #0f0a1e; }
+        .nav-badge { background: #2563eb; color: #fff; font-size: 0.6rem; font-weight: 900; padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
+        .nav-badge-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; }
 
         /* Bottom actions */
-        .sidebar-bottom { border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
-        .sidebar-action-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: none; background: transparent; cursor: pointer; transition: all 0.2s; color: rgba(255,255,255,0.4); text-align: left; width: 100%; white-space: nowrap; overflow: hidden; }
-        .sidebar-action-btn:hover { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.7); }
-        .sidebar-logout:hover { background: rgba(239,68,68,0.1) !important; color: #f87171 !important; }
+        .sidebar-bottom { border-top: 1px solid #dbeafe; padding-top: 0.75rem; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+        .sidebar-action-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: none; background: transparent; cursor: pointer; transition: all 0.2s; color: #475569; text-align: left; width: 100%; white-space: nowrap; overflow: hidden; }
+        .sidebar-action-btn:hover { background: #eff6ff; color: #1d4ed8; }
+        .sidebar-logout:hover { background: #fef2f2 !important; color: #dc2626 !important; }
         .action-icon { font-size: 1rem; flex-shrink: 0; }
         .action-label { font-size: 0.72rem; font-weight: 700; flex: 1; }
-        .notif-pill { background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff; font-size: 0.6rem; font-weight: 900; padding: 2px 8px; border-radius: 999px; margin-left: auto; }
-        .notif-dot { width: 8px; height: 8px; border-radius: 50%; background: #ec4899; margin-left: auto; flex-shrink: 0; }
+        .notif-pill { background: #2563eb; color: #fff; font-size: 0.6rem; font-weight: 900; padding: 2px 8px; border-radius: 999px; margin-left: auto; }
+        .notif-dot { width: 8px; height: 8px; border-radius: 50%; background: #2563eb; margin-left: auto; flex-shrink: 0; }
         .notif-indicator { flex-shrink: 0; }
 
         /* ── MAIN ── */
@@ -605,24 +604,24 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         .mobile-nav-inner {
           display: flex; align-items: center;
-          background: rgba(15, 10, 30, 0.95);
+          background: rgba(255, 255, 255, 0.96);
           backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-          border-top: 1px solid rgba(167,139,250,0.15);
+          border-top: 1px solid #dbeafe;
           padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
           gap: 4px;
-          box-shadow: 0 -4px 30px rgba(0,0,0,0.3), 0 20px 40px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+          box-shadow: 0 -4px 24px rgba(37, 99, 235, 0.1);
           width: 100%;
         }
 
         .mobile-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border: none; background: transparent; cursor: pointer; position: relative; border-radius: 999px; transition: all 0.2s; }
-        .mobile-active-bg { position: absolute; inset: 0; background: linear-gradient(135deg, rgba(124,58,237,0.35), rgba(236,72,153,0.2)); border-radius: 999px; border: 1px solid rgba(167,139,250,0.25); box-shadow: 0 0 20px rgba(124,58,237,0.2); }
+        .mobile-active-bg { position: absolute; inset: 0; background: #dbeafe; border-radius: 999px; }
         .mobile-icon-wrap { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; }
         .mobile-emoji { font-size: 1.2rem; filter: grayscale(0); transition: transform 0.2s; }
         .mobile-nav-item:not(.mobile-item-active) .mobile-emoji { filter: grayscale(0.5) opacity(0.6); }
-        .mobile-item-active .mobile-emoji { transform: scale(1.1); filter: drop-shadow(0 0 6px rgba(167,139,250,0.6)); }
-        .mobile-badge { position: absolute; top: -6px; right: -8px; background: linear-gradient(135deg, #ec4899, #f43f5e); color: #fff; font-size: 0.55rem; font-weight: 900; min-width: 16px; height: 16px; border-radius: 999px; display: flex; align-items: center; justify-content: center; border: 2px solid #0f0a1e; padding: 0 3px; }
-        .mobile-label { position: relative; z-index: 1; font-size: 0.55rem; font-weight: 700; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.05em; transition: color 0.2s; white-space: nowrap; }
-        .mobile-label-active { color: #c4b5fd; }
+        .mobile-item-active .mobile-emoji { transform: scale(1.1); }
+        .mobile-badge { position: absolute; top: -6px; right: -8px; background: #2563eb; color: #fff; font-size: 0.55rem; font-weight: 900; min-width: 16px; height: 16px; border-radius: 999px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; padding: 0 3px; }
+        .mobile-label { position: relative; z-index: 1; font-size: 0.55rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; transition: color 0.2s; white-space: nowrap; }
+        .mobile-label-active { color: #1d4ed8; }
       `}</style>
     </div>
   );

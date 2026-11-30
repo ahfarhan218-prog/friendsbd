@@ -340,7 +340,7 @@ const Home: React.FC = () => {
 
   if (!activeUser) return (
     <div className="min-h-screen bg-transparent flex items-center justify-center">
-      <div className="w-10 h-10 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" />
+      <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
     </div>
   );
 
@@ -375,35 +375,35 @@ const Home: React.FC = () => {
   const formattedDate = currentTime.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 
   if (isMaintenance && !isAdmin) return (
-    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-4 text-center text-white">
+    <div className="min-h-screen bg-[#f0f7ff] flex flex-col items-center justify-center p-4 text-center text-slate-900">
       <div className="text-5xl mb-4 animate-bounce">🛠️</div>
       <h1 className="text-2xl font-black uppercase tracking-tight mb-2">Maintenance Mode</h1>
-      <p className="text-white/60 text-sm max-w-xs">We are performing server updates. Check back soon!</p>
+      <p className="text-slate-600 text-sm max-w-xs">We are performing server updates. Check back soon!</p>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-transparent pb-28 font-inter w-full overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#110a2a] via-[#1d0d4a] to-[#0d1a6b] pt-10 pb-28 px-4 sm:px-6">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#7c3aed33,_transparent_70%)]" />
-        <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#0F0F1A] to-transparent" />
+    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-28 font-inter w-full overflow-x-hidden">
+      <header className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-blue-500 pt-10 pb-28 px-4 sm:px-6">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
+        <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
 
         <div className="relative z-10 max-w-5xl mx-auto">
           <div className="flex items-center justify-between mb-5">
             <div>
               <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                friends <span className="bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">bd</span>
+                friends <span className="text-sky-300">bd</span>
               </h1>
             </div>
             <div className="flex items-center gap-2">
               {isAdmin && (
                 <button onClick={() => navigate('/admin')}
-                  className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/10 active:scale-90 transition-all text-sm">
+                  className="w-9 h-9 sm:w-10 sm:h-10 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                   ⚙️
                 </button>
               )}
               <button onClick={() => navigate('/notifications')}
-                className="relative w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/10 active:scale-90 transition-all text-sm">
+                className="relative w-9 h-9 sm:w-10 sm:h-10 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                 🔔
               </button>
             </div>
@@ -412,11 +412,11 @@ const Home: React.FC = () => {
           {(() => {
             const h = currentTime.getHours();
             const greetings = [
-              { range: [5, 12],  emoji: '☀️',  msg: 'Good Morning',   sub: 'Start your day strong!',         bg: 'from-amber-500/25 via-orange-500/15 to-yellow-600/10',  border: 'border-amber-400/20', dot: 'bg-amber-400' },
-              { range: [12, 17], emoji: '🌤️',  msg: 'Good Afternoon', sub: "Hope you're having a great day!", bg: 'from-sky-500/25 via-blue-500/15 to-indigo-600/10',      border: 'border-sky-400/20',  dot: 'bg-sky-400' },
-              { range: [17, 21], emoji: '🌆',  msg: 'Good Evening',   sub: 'Time to wind down & socialize.',  bg: 'from-violet-500/25 via-purple-500/15 to-fuchsia-600/10', border: 'border-violet-400/20', dot: 'bg-violet-400' },
-              { range: [21, 24], emoji: '🌙',  msg: 'Good Night',     sub: 'Still up? We got you! 😄',        bg: 'from-indigo-500/25 via-blue-800/15 to-slate-800/10',    border: 'border-indigo-400/20', dot: 'bg-indigo-400' },
-              { range: [0, 5],   emoji: '🌙',  msg: 'Good Night',     sub: 'Still up? We got you! 😄',        bg: 'from-indigo-500/25 via-blue-800/15 to-slate-800/10',    border: 'border-indigo-400/20', dot: 'bg-indigo-400' },
+              { range: [5, 12],  emoji: '☀️',  msg: 'Good Morning',   sub: 'Start your day strong!',         bg: 'from-amber-500/25 via-orange-500/15 to-yellow-600/10',  border: 'border-amber-400/20', dot: 'bg-amber-300' },
+              { range: [12, 17], emoji: '🌤️',  msg: 'Good Afternoon', sub: "Hope you're having a great day!", bg: 'from-blue-500/25 via-blue-500/15 to-blue-600/10',      border: 'border-blue-400/20',  dot: 'bg-sky-300' },
+              { range: [17, 21], emoji: '🌆',  msg: 'Good Evening',   sub: 'Time to wind down & socialize.',  bg: 'from-blue-600/25 via-blue-500/15 to-blue-400/10', border: 'border-blue-400/20', dot: 'bg-blue-200' },
+              { range: [21, 24], emoji: '🌙',  msg: 'Good Night',     sub: 'Still up? We got you! 😄',        bg: 'from-blue-500/25 via-blue-800/15 to-blue-900/10',    border: 'border-blue-400/20', dot: 'bg-indigo-200' },
+              { range: [0, 5],   emoji: '🌙',  msg: 'Good Night',     sub: 'Still up? We got you! 😄',        bg: 'from-blue-500/25 via-blue-800/15 to-blue-900/10',    border: 'border-blue-400/20', dot: 'bg-indigo-200' },
             ];
             const g = greetings.find(x => h >= x.range[0] && h < x.range[1])!;
             const displayName = activeUser.name?.split(' ')[0] || activeUser.username || 'Friend';
@@ -424,17 +424,17 @@ const Home: React.FC = () => {
               <div className={`relative mb-4 rounded-2xl bg-gradient-to-br ${g.bg} border ${g.border} backdrop-blur-sm overflow-hidden`}>
                 <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-white/40 uppercase tracking-[0.15em] mb-0.5 truncate">{displayName}</p>
+                    <p className="text-sm font-bold text-blue-100 uppercase tracking-[0.15em] mb-0.5 truncate">{displayName}</p>
                     <p className="text-lg sm:text-xl font-black text-white leading-tight tracking-tight">
                       {g.msg} <span className="inline-block">{g.emoji}</span>
                     </p>
-                    <p className="text-xs sm:text-sm text-white/50 font-medium mt-0.5">{g.sub}</p>
+                    <p className="text-xs sm:text-sm text-blue-100/90 font-medium mt-0.5">{g.sub}</p>
                   </div>
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t border-white/5 sm:border-none pt-2 sm:pt-0 shrink-0">
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t border-white/15 sm:border-none pt-2 sm:pt-0 shrink-0">
                     <p className="text-base sm:text-lg font-black text-white font-mono tabular-nums tracking-tight">{formattedTime}</p>
                     <div className="text-right sm:mt-0.5">
-                      <p className="text-sm text-white/60 font-bold hidden sm:block">{formattedDate}</p>
-                      <span className="inline-flex items-center gap-1 text-sm font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/10">
+                      <p className="text-sm text-blue-100 font-bold hidden sm:block">{formattedDate}</p>
+                      <span className="inline-flex items-center gap-1 text-sm font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20 text-white">
                         <span className={`inline-block w-1.5 h-1.5 rounded-full ${g.dot} animate-pulse`} />
                         Live
                       </span>
@@ -446,20 +446,20 @@ const Home: React.FC = () => {
           })()}
 
           {announcement && (
-            <div className="bg-white/10 backdrop-blur-sm border border-white/10 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
-              <span className="text-sm font-black uppercase tracking-widest text-purple-300 bg-purple-500/30 px-2 py-0.5 rounded shrink-0">📢 News</span>
+            <div className="bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
+              <span className="text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">📢 News</span>
               <div className="flex-1 overflow-hidden">
-                <div className="whitespace-nowrap animate-marquee text-xs sm:text-sm text-white/70 font-medium">{announcement}</div>
+                <div className="whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">{announcement}</div>
               </div>
             </div>
           )}
 
           <div className="flex items-center gap-2 mt-3.5">
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
             </span>
-            <span className="text-sm text-white/40 font-bold uppercase tracking-widest">{totalOnline} online now</span>
+            <span className="text-sm text-blue-100 font-bold uppercase tracking-widest">{totalOnline} online now</span>
           </div>
         </div>
       </header>
@@ -467,37 +467,37 @@ const Home: React.FC = () => {
       <div className="px-3 sm:px-4 -mt-14 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
           onClick={() => navigate('/profile/' + activeUser.username)}
-          className="bg-[#1C1C2E] border border-white/5 rounded-2xl sm:rounded-[2rem] p-3.5 flex flex-col sm:flex-row items-center sm:items-center gap-3.5 cursor-pointer hover:border-purple-500/30 active:scale-[0.99] transition-all shadow-xl w-full">
+          className="bg-white border border-blue-100 rounded-2xl sm:rounded-[2rem] p-3.5 flex flex-col sm:flex-row items-center sm:items-center gap-3.5 cursor-pointer hover:border-blue-300 active:scale-[0.99] transition-all shadow-sm shadow-blue-200/40 w-full">
           <div className="flex items-center gap-3.5 w-full sm:w-auto flex-1 min-w-0">
             <div className="relative shrink-0">
-              <img src={activeUser.avatar} className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl object-cover border-2 border-purple-500/30" alt="" />
-              <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#1C1C2E] rounded-full" />
+              <img src={activeUser.avatar} className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl object-cover border-2 border-blue-200" alt="" />
+              <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-sm font-black text-white truncate break-all">{activeUser.name}</span>
+                <span className="text-sm font-black text-slate-900 truncate break-all">{activeUser.name}</span>
                 {activeUser.isVerified && <span className="text-xs sm:text-sm">✔️</span>}
-                {activeUser.isPremium && <span className="text-sm bg-amber-400/20 text-amber-400 px-1.5 py-0.5 rounded-full font-black">👑</span>}
+                {activeUser.isPremium && <span className="text-sm bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded-full font-black">👑</span>}
               </div>
-              <p className="text-xs sm:text-sm text-purple-400/70 font-bold">@{activeUser.username}</p>
-              <p className="text-sm text-emerald-400 font-black flex items-center gap-1 mt-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-2 py-0.5 w-fit">
+              <p className="text-xs sm:text-sm text-blue-600 font-bold">@{activeUser.username}</p>
+              <p className="text-sm text-emerald-700 font-black flex items-center gap-1 mt-1 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5 w-fit">
                 🟢 {formatOnlineTime(activeUser.todayOnlineTime)}
               </p>
             </div>
           </div>
-            <div className="flex items-center justify-around sm:justify-end gap-3 border-t border-white/5 sm:border-none pt-3 sm:pt-0 w-full sm:w-auto shrink-0">
+            <div className="flex items-center justify-around sm:justify-end gap-3 border-t border-blue-100 sm:border-none pt-3 sm:pt-0 w-full sm:w-auto shrink-0">
             <div className="text-center">
-              <p className="text-base sm:text-lg font-black text-white">{activeUser.points || 0}</p>
-              <p className="text-sm text-white/60 font-bold uppercase tracking-widest">XP</p>
+              <p className="text-base sm:text-lg font-black text-slate-900">{activeUser.points || 0}</p>
+              <p className="text-sm text-slate-500 font-bold uppercase tracking-widest">XP</p>
             </div>
-            <div className="w-px h-6 bg-white/10" />
+            <div className="w-px h-6 bg-blue-100" />
             <div className="text-center">
-              <p className="text-base sm:text-lg font-black text-white">Lv.{activeUser.level || 1}</p>
-              <p className="text-sm text-white/60 font-bold uppercase tracking-widest">Level</p>
+              <p className="text-base sm:text-lg font-black text-slate-900">Lv.{activeUser.level || 1}</p>
+              <p className="text-sm text-slate-500 font-bold uppercase tracking-widest">Level</p>
             </div>
-            <div className="w-px h-6 bg-white/10" />
+            <div className="w-px h-6 bg-blue-100" />
             <button onClick={() => { localStorage.removeItem('auth_token'); localStorage.removeItem('user_session'); localStorage.removeItem('user'); navigate('/login'); window.location.reload(); }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 transition-all text-rose-400 text-sm font-black uppercase tracking-wider">
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 hover:bg-blue-100 transition-all text-blue-700 text-sm font-black uppercase tracking-wider">
               🚪 Sign Out
             </button>
           </div>
@@ -505,54 +505,54 @@ const Home: React.FC = () => {
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full">
           {[
-            { icon: '🟢', label: 'Online', value: totalOnline, filter: 'online', color: 'from-emerald-600/20 to-emerald-700/20 border-emerald-500/20' },
-            { icon: '👑', label: 'Premium', value: premiumCount, filter: 'premium', color: 'from-amber-500/20 to-orange-600/20 border-amber-500/20' },
-            { icon: '🛡️', label: 'Staff', value: staffCount, filter: 'staff', color: 'from-blue-600/20 to-indigo-600/20 border-blue-500/20' },
+            { icon: '🟢', label: 'Online', value: totalOnline, filter: 'online', color: 'bg-emerald-50 border-emerald-200' },
+            { icon: '👑', label: 'Premium', value: premiumCount, filter: 'premium', color: 'bg-amber-50 border-amber-200' },
+            { icon: '🛡️', label: 'Staff', value: staffCount, filter: 'staff', color: 'bg-blue-50 border-blue-200' },
           ].map(s => (
             <button key={s.label} onClick={() => navigate(`/members?filter=${s.filter}`)}
-              className={`bg-gradient-to-br ${s.color} border rounded-xl sm:rounded-2xl p-2 sm:p-3 text-center active:scale-[0.95] transition-all cursor-pointer outline-none min-w-0`}>
+              className={`${s.color} border rounded-xl sm:rounded-2xl p-2 sm:p-3 text-center active:scale-[0.95] transition-all cursor-pointer outline-none min-w-0`}>
               <span className="text-lg sm:text-xl block mb-0.5">{s.icon}</span>
-              <p className="text-sm sm:text-lg font-black text-white truncate">{s.value}</p>
-              <p className="text-sm sm:text-xs text-white/60 font-bold uppercase tracking-wider truncate">{s.label}</p>
+              <p className="text-sm sm:text-lg font-black text-slate-900 truncate">{s.value}</p>
+              <p className="text-sm sm:text-xs text-slate-600 font-bold uppercase tracking-wider truncate">{s.label}</p>
             </button>
           ))}
         </div>
 
         <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-          className={`bg-[#1C1C2E] border rounded-2xl sm:rounded-[2rem] overflow-hidden transition-colors ${editingShout ? 'border-amber-500/30' : 'border-white/5 focus-within:border-purple-500/30'} w-full`}>
+          className={`bg-white border border-blue-100 rounded-2xl sm:rounded-[2rem] overflow-hidden transition-colors shadow-sm shadow-blue-200/40 ${editingShout ? 'border-amber-300' : 'focus-within:border-blue-400'} w-full`}>
           {editingShout && (
-            <div className="bg-amber-500/10 border-b border-amber-500/20 px-3 py-1.5 flex items-center justify-between">
-              <span className="text-sm font-black uppercase tracking-widest text-amber-400">✏️ Editing</span>
-              <button onClick={() => { setEditingShout(null); setShoutText(''); }} className="text-sm font-black text-white/60 hover:text-white uppercase">Cancel</button>
+            <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 flex items-center justify-between">
+              <span className="text-sm font-black uppercase tracking-widest text-amber-700">✏️ Editing</span>
+              <button onClick={() => { setEditingShout(null); setShoutText(''); }} className="text-sm font-black text-slate-600 hover:text-slate-900 uppercase">Cancel</button>
             </div>
           )}
 
           {replyingTo && (
-            <div className="bg-purple-950/40 border-b border-purple-500/20 px-3 py-2 flex items-center justify-between">
+            <div className="bg-blue-50 border-b border-blue-100 px-3 py-2 flex items-center justify-between">
               <div className="min-w-0 flex-1 mr-2">
-                <span className="text-sm font-black uppercase tracking-widest text-purple-400">↩️ Reply to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
-                <p className="text-sm text-white/50 truncate mt-0.5">{replyingTo.content}</p>
+                <span className="text-sm font-black uppercase tracking-widest text-blue-700">↩️ Reply to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
+                <p className="text-sm text-slate-600 truncate mt-0.5">{replyingTo.content}</p>
               </div>
-              <button onClick={() => setReplyingTo(null)} className="text-xs sm:text-sm font-black text-white/60 bg-white/5 w-5 h-5 rounded-full flex items-center justify-center shrink-0">✕</button>
+              <button onClick={() => setReplyingTo(null)} className="text-xs sm:text-sm font-black text-slate-600 bg-white border border-blue-100 w-5 h-5 rounded-full flex items-center justify-center shrink-0">✕</button>
             </div>
           )}
 
           <div className="flex items-center gap-2.5 px-3 pt-3.5">
-            <img src={activeUser.avatar} className="w-8 h-8 rounded-lg object-cover border border-white/10 shrink-0" alt="" />
+            <img src={activeUser.avatar} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" alt="" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-white truncate">{activeUser.name}</p>
+              <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
             </div>
-            <span className="text-sm font-black text-white/50 font-mono">{shoutText.length} ch</span>
+            <span className="text-sm font-black text-slate-500 font-mono">{shoutText.length} ch</span>
           </div>
 
           {['admin', 'moderator'].includes(activeUser.role || '') && (
             <div className="flex gap-1.5 px-3 pt-2.5 pb-1 overflow-x-auto no-scrollbar">
               <button type="button" onClick={() => setShoutType('normal')}
-                className={`px-2.5 py-1 rounded-lg text-sm font-black uppercase tracking-wider shrink-0 transition-all ${shoutType === 'normal' ? 'bg-purple-600 text-white' : 'bg-white/5 text-white/40'}`}>
+                className={`px-2.5 py-1 rounded-lg text-sm font-black uppercase tracking-wider shrink-0 transition-all ${shoutType === 'normal' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'}`}>
                 📢 Normal
               </button>
               <button type="button" onClick={() => setShoutType('quiz')}
-                className={`px-2.5 py-1 rounded-lg text-sm font-black uppercase tracking-wider shrink-0 transition-all ${shoutType === 'quiz' ? 'bg-rose-600 text-white' : 'bg-white/5 text-white/40'}`}>
+                className={`px-2.5 py-1 rounded-lg text-sm font-black uppercase tracking-wider shrink-0 transition-all ${shoutType === 'quiz' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'}`}>
                 ❓ Quiz (3m)
               </button>
             </div>
@@ -561,21 +561,21 @@ const Home: React.FC = () => {
           <div className="px-3 pt-2 pb-1.5">
             <textarea ref={textareaRef} value={shoutText} onChange={e => setShoutText(e.target.value)} disabled={isLockdown}
               placeholder={isLockdown ? '🔒 Posting is locked' : "What's on your mind?"} rows={3}
-              className="w-full bg-transparent border-none text-sm text-white/80 placeholder-white/20 outline-none resize-none font-medium leading-normal" />
+              className="w-full bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 outline-none resize-none font-medium leading-normal" />
           </div>
 
-          <div className="flex flex-col gap-2.5 px-3 pb-3 border-t border-white/5 pt-2.5">
+          <div className="flex flex-col gap-2.5 px-3 pb-3 border-t border-blue-100 pt-2.5">
             <div className="flex items-center justify-between gap-2 w-full">
               <div className="flex gap-1 overflow-x-auto py-0.5 no-scrollbar flex-1 max-w-[70%] sm:max-w-none">
                 {QUICK_EMOJIS.map(e => (
                   <button key={e} onClick={() => !isLockdown && setShoutText(prev => prev + e)} disabled={isLockdown}
-                    className="w-7 h-7 shrink-0 rounded-lg bg-white/5 flex items-center justify-center text-sm active:scale-90 transition-all">
+                    className="w-7 h-7 shrink-0 rounded-lg bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all">
                     {e}
                   </button>
                 ))}
               </div>
               <button onClick={handleAddShout} disabled={!shoutText.trim() || isLockdown}
-                className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2 rounded-xl shrink-0 active:scale-95 transition-all disabled:opacity-30">
+                className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2 rounded-xl shrink-0 active:scale-95 transition-all disabled:opacity-30 shadow-md shadow-blue-600/20">
                 {editingShout ? 'Update' : 'Shout'}
               </button>
             </div>
@@ -585,10 +585,10 @@ const Home: React.FC = () => {
         <div className="w-full">
           <div className="flex items-center gap-1.5 mb-2.5 px-1">
             <span className="relative flex h-1.5 w-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-purple-600" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-blue-600" />
             </span>
-            <h3 className="text-sm font-black text-white/40 uppercase tracking-[0.2em]">Live Shout Stream</h3>
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">Live Shout Stream</h3>
           </div>
 
           <AnimatePresence mode="popLayout">
@@ -615,42 +615,42 @@ const Home: React.FC = () => {
                 ))}
 
                 <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={() => navigate('/shouts')}
-                  className="w-full flex items-center justify-between bg-[#1C1C2E] border border-white/5 rounded-2xl p-3.5 group active:scale-[0.99] transition-all">
+                  className="w-full flex items-center justify-between bg-white border border-blue-100 rounded-2xl p-3.5 group active:scale-[0.99] transition-all shadow-sm shadow-blue-200/40 hover:border-blue-300">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center text-sm shrink-0">📣</div>
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-sm shrink-0">📣</div>
                     <div className="text-left min-w-0">
-                      <p className="text-sm font-black text-white">See All Shouts</p>
-                      <p className="text-sm text-white/60 font-bold truncate mt-0.5">
+                      <p className="text-sm font-black text-slate-900">See All Shouts</p>
+                      <p className="text-sm text-slate-500 font-bold truncate mt-0.5">
                         {shouts.length > 3 ? `${shouts.length - 3} more shouts in history` : 'View history'}
                       </p>
                     </div>
                   </div>
-                  <span className="text-purple-400 text-sm font-black uppercase tracking-wider shrink-0">→</span>
+                  <span className="text-blue-600 text-sm font-black uppercase tracking-wider shrink-0">→</span>
                 </motion.button>
               </div>
             ) : (
-              <div className="py-12 text-center bg-[#1C1C2E] rounded-2xl border border-white/5 w-full">
+              <div className="py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
                 <span className="text-3xl block mb-2">📣</span>
-                <p className="text-sm font-black text-white/40 uppercase tracking-widest">No shouts yet</p>
+                <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No shouts yet</p>
               </div>
             )}
           </AnimatePresence>
         </div>
 
         {activities.length > 0 && (
-          <div className="bg-[#1C1C2E] border border-white/5 rounded-2xl p-4 w-full">
+          <div className="bg-white border border-blue-100 rounded-2xl p-4 w-full shadow-sm shadow-blue-200/40">
             <div className="flex items-center justify-between mb-3.5">
-              <h3 className="text-sm font-black text-purple-400/70 uppercase tracking-[0.2em]">🕒 Recent Activity</h3>
-              <button onClick={() => navigate('/timeline')} className="text-sm font-black text-white/60 hover:text-white uppercase tracking-wider">All →</button>
+              <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🕒 Recent Activity</h3>
+              <button onClick={() => navigate('/timeline')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">All →</button>
             </div>
             <div className="space-y-2.5">
               {activities.slice(0, 5).map((act, i) => (
                 <div key={act.id || i} className="flex items-start gap-2 min-w-0">
-                  <span className="text-sm font-mono text-white/40 bg-white/5 px-1.5 py-0.5 rounded shrink-0 mt-0.5">{act.time}</span>
-                  <p className="text-sm text-white/50 leading-normal truncate flex-1 min-w-0 break-all">
-                    <span onClick={() => navigate(`/profile/${act.username}`)} className="font-black text-white/70 cursor-pointer">{act.username}</span>{' '}
+                  <span className="text-sm font-mono text-blue-700 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded shrink-0 mt-0.5">{act.time}</span>
+                  <p className="text-sm text-slate-600 leading-normal truncate flex-1 min-w-0 break-all">
+                    <span onClick={() => navigate(`/profile/${act.username}`)} className="font-black text-slate-900 hover:text-blue-700 cursor-pointer">{act.username}</span>{' '}
                     {act.link ? (
-                      <span onClick={() => navigate(act.link)} className="cursor-pointer hover:underline text-cyan-400">
+                      <span onClick={() => navigate(act.link)} className="cursor-pointer hover:underline text-blue-600">
                         {act.isTopic ? `posted "${act.topicTitle}"` : act.msg}
                       </span>
                     ) : (
@@ -663,13 +663,13 @@ const Home: React.FC = () => {
           </div>
         )}
 
-        <div className="bg-[#090d16]/80 backdrop-blur-xl border border-[#30363d] shadow-xl rounded-2xl p-4 w-full relative overflow-hidden">
+        <div className="bg-white backdrop-blur-xl border border-blue-100 shadow-sm shadow-blue-200/40 rounded-2xl p-4 w-full relative overflow-hidden">
           <div className="flex items-center justify-between mb-3.5">
-            <h3 className="text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500 uppercase tracking-[0.2em] flex items-center gap-1.5">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               Highlights
             </h3>
-            <span className="text-sm font-bold text-slate-500 bg-[#161b22] px-2 py-0.5 rounded-full border border-[#30363d]">24H</span>
+            <span className="text-sm font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">24H</span>
           </div>
 
           <div className="flex flex-col gap-2 w-full">
@@ -679,14 +679,14 @@ const Home: React.FC = () => {
               { icon: '📸', label: 'Gallery', value: `${todayPhotos.length} photos`, sub: 'View photos', onClick: () => navigate('/highlights?tab=photos') },
             ].map(item => (
               <button key={item.label} onClick={item.onClick}
-                className="w-full flex items-center gap-3 p-3 rounded-xl bg-[#161b22]/50 border border-[#30363d] text-left min-w-0 active:bg-white/[0.02]">
+                className="w-full flex items-center gap-3 p-3 rounded-xl bg-blue-50/60 border border-blue-100 hover:bg-blue-50 hover:border-blue-300 text-left min-w-0">
                 <span className="text-xl shrink-0">{item.icon}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-slate-400 font-bold uppercase tracking-wider">{item.label}</p>
-                  <p className="text-sm font-black text-white truncate break-all">{item.value}</p>
+                  <p className="text-sm text-slate-500 font-bold uppercase tracking-wider">{item.label}</p>
+                  <p className="text-sm font-black text-slate-900 truncate break-all">{item.value}</p>
                   <p className="text-sm text-slate-500 font-medium truncate">{item.sub}</p>
                 </div>
-                <span className="text-slate-600 text-sm shrink-0">→</span>
+                <span className="text-blue-500 text-sm shrink-0">→</span>
               </button>
             ))}
           </div>
@@ -698,14 +698,14 @@ const Home: React.FC = () => {
           const suggested = usersList.filter(u => u.id !== s.id && !following.includes(u.id) && !u.isBot).slice(0, 5);
           if (suggested.length === 0) return null;
           return (
-            <div className="bg-[#090d16]/80 backdrop-blur-xl border border-[#30363d] rounded-2xl p-4 w-full">
-              <h3 className="text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500 uppercase tracking-[0.2em] mb-3">👥 Suggested</h3>
+            <div className="bg-white backdrop-blur-xl border border-blue-100 rounded-2xl p-4 w-full shadow-sm shadow-blue-200/40">
+              <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em] mb-3">👥 Suggested</h3>
               <div className="flex gap-2.5 overflow-x-auto pb-1.5 no-scrollbar w-full">
                 {suggested.map(u => (
-                  <button key={u.id} onClick={() => navigate(`/profile/${u.username}`)} className="w-24 p-2.5 text-center shrink-0 bg-[#1C1C2E] border border-white/5 rounded-xl min-w-0">
-                    <img src={u.avatar} className="w-10 h-10 rounded-full mx-auto border border-purple-500/30 mb-1.5 object-cover" alt="" />
-                    <p className="text-xs sm:text-sm font-bold text-white truncate">{u.name}</p>
-                    <p className="text-sm text-white/60 truncate">@{u.username}</p>
+                  <button key={u.id} onClick={() => navigate(`/profile/${u.username}`)} className="w-24 p-2.5 text-center shrink-0 bg-blue-50/60 border border-blue-100 hover:border-blue-300 rounded-xl min-w-0">
+                    <img src={u.avatar} className="w-10 h-10 rounded-full mx-auto border border-blue-200 mb-1.5 object-cover" alt="" />
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{u.name}</p>
+                    <p className="text-sm text-slate-500 truncate">@{u.username}</p>
                   </button>
                 ))}
               </div>
