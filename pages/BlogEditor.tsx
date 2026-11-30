@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const BlogEditor: React.FC = () => {
   const navigate = useNavigate();
@@ -36,11 +36,11 @@ const BlogEditor: React.FC = () => {
     try {
       const body = { authorId: session.id, authorName: session.name, authorAvatar: session.avatar, title, content, tags: tags.split(',').map(t => t.trim()).filter(Boolean) };
       if (id) {
-        const r = await fetch(`${API_BASE}/blog/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await fetch(`${API_BASE}/blog/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
         if (r.ok) { setMsg('✅ Updated!'); setTimeout(() => navigate('/blog'), 1000); }
         else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
       } else {
-        const r = await fetch(`${API_BASE}/blog`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await fetch(`${API_BASE}/blog`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
         if (r.ok) navigate('/blog');
         else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
       }

@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { API_BASE, mongoService } from '../services/mongoService';
+import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 const Challenges: React.FC = () => {
@@ -29,7 +29,7 @@ const Challenges: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/challenges/${id}/claim`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId })
       });
       if (!res.ok) throw new Error('Claim failed');
