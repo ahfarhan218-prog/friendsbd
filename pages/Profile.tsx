@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link, useParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { User, ShoutEntry } from '../types';
-import { API_BASE, mongoService } from '../services/mongoService';
-import { gameService } from '../services/gameService';
-import { BBCodeParser } from '../components/BBCodeParser';
+import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
+import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
@@ -52,6 +50,16 @@ const GAMIFIED_BADGES: Record<string, { label: string; icon: string; color: stri
   coin_tycoon:       { label: 'Coin Tycoon',       icon: '💎', color: 'text-cyan-700', bg: 'bg-cyan-50 border-cyan-200' },
   verified_merchant: { label: 'Verified Merchant', icon: '🛡️', color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' }
 };
+const BANNER_THEMES: Record<string, string> = {
+  default: 'from-blue-700 via-blue-600 to-blue-600',
+  sunset: 'from-orange-400 to-rose-500',
+  ocean: 'from-cyan-400 to-blue-600',
+  forest: 'from-emerald-400 to-teal-600',
+  cosmic: 'from-indigo-500 via-blue-500 to-blue-500',
+  midnight: 'from-slate-800 to-slate-900',
+  ember: 'from-red-500 to-orange-600',
+  amethyst: 'from-blue-600 to-blue-600',
+};
 
 const Profile: React.FC = () => {
   const navigate = useNavigate();
@@ -67,11 +75,9 @@ const Profile: React.FC = () => {
   const [authErr, setAuthErr] = useState('');
   const [editingBio, setEditingBio] = useState(false);
   const [bioText, setBioText] = useState('');
-  const [todayGrabs, setTodayGrabs] = useState(0);
   const [userThreads, setUserThreads] = useState<any[]>([]);
   const [allForumThreads, setAllForumThreads] = useState<any[]>([]);
   const [userPosts, setUserPosts] = useState<any[]>([]);
-  const [timelineActivities, setTimelineActivities] = useState<any[]>([]);
   const [activitySubTab, setActivitySubTab] = useState<'topics' | 'posts' | 'shouts'>('topics');
 
   const [editingAbout, setEditingAbout] = useState(false);
@@ -81,18 +87,25 @@ const Profile: React.FC = () => {
   const [editWork, setEditWork] = useState('');
 
   const [statusInput, setStatusInput] = useState('');
-  const [postText, setPostText] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarShoutId, setAvatarShoutId] = useState<string | null>(null);
   const [showShoutModal, setShowShoutModal] = useState<string | null>(null);
+  const [bannerTheme] = useState<string>(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+      const prefs = JSON.parse(localStorage.getItem(`settings_prefs_${s.id}`) || '{}');
+      return BANNER_THEMES[prefs.profileBanner] ? prefs.profileBanner : 'default';
+    } catch { return 'default'; }
+  });
+  const [shareCopied, setShareCopied] = useState(false);
 
 
   const saveAboutMe = async () => {
     if (!profile) return;
     const updates = { fromCountry: editLoc, gender: editGen, education: editEdu, work: editWork };
     try {
-      await fetch(`${API_BASE}/users/${profile.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) });
+      await mongoService.updateUser(profile.id, updates);
       setProfile((p: any) => p ? { ...p, ...updates } : p);
       const s = JSON.parse(localStorage.getItem('user_session') || '{}');
       if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, ...updates }));
@@ -131,16 +144,6 @@ const Profile: React.FC = () => {
             if (profileData.customStatus) setStatusInput(profileData.customStatus);
             if (isOwnProfile) localStorage.setItem('user_session', JSON.stringify(profileData));
             
-            // Fetch activities for the timeline
-            if (profileData.username) {
-              mongoService.getUserActivities(profileData.username).then(activities => {
-                if (active) setTimelineActivities(activities);
-              });
-            } else if (profileData.name) {
-              mongoService.getUserActivities(profileData.name).then(activities => {
-                if (active) setTimelineActivities(activities);
-              });
-            }
           } else {
             if (isOwnProfile) { setProfile(session); setBioText(session?.bio || ''); }
             else setAuthErr('User not found.');
@@ -148,8 +151,6 @@ const Profile: React.FC = () => {
           setLoading(false);
         });
 
-        if (active) setTodayGrabs(gameService.getTodayGrabCount(targetUid));
-        
         // Listen to all users
         unsubUsers = mongoService.listenUsers((usersData) => {
           if (active) setAllUsers(usersData.filter((u: any) => session && u.id !== session.id));
@@ -207,9 +208,9 @@ const Profile: React.FC = () => {
     setUploadingAvatar(true);
     try {
       const imageUrl = await uploadImageToImgBB(file);
-      await fetch(`${API_BASE}/users/${profile.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avatar: imageUrl }) });
+      await mongoService.updateUser(profile.id, { avatar: imageUrl });
       const newShout = { id: 'sh_' + Date.now(), displayId: Date.now(), user: profile.name, username: profile.username, userId: profile.id, avatar: imageUrl, content: `Updated their profile picture \n\n [img]${imageUrl}[/img]`, time: 'Just now', timestamp: Date.now(), userReactions: {}, replies: [], isPremium: !!profile.isPremium, isPinned: false, isClosed: false };
-      await fetch(`${API_BASE}/shouts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newShout) });
+      await mongoService.addShout(newShout as any);
       triggerToast({ id: 'avatar-update', type: 'SYSTEM', message: 'Profile picture updated!', senderId: 'system', senderName: 'System', senderAvatar: imageUrl, timestamp: Date.now(), isRead: false });
       setProfile({ ...profile, avatar: imageUrl });
       const s = JSON.parse(localStorage.getItem('user_session') || '{}');
@@ -221,7 +222,7 @@ const Profile: React.FC = () => {
   const saveBio = useCallback(async () => {
     if (!profile) return;
     setProfile((p: any) => p ? { ...p, bio: bioText } : p);
-    await fetch(`${API_BASE}/users/${profile.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bio: bioText }) });
+    await mongoService.updateUser(profile.id, { bio: bioText });
     const s = JSON.parse(localStorage.getItem('user_session') || '{}');
     localStorage.setItem('user_session', JSON.stringify({ ...s, bio: bioText }));
     setEditingBio(false);
@@ -230,7 +231,7 @@ const Profile: React.FC = () => {
   const updatePremiumSettings = useCallback(async (updates: any) => {
     if (!profile) return;
     setProfile((p: any) => ({ ...p, ...updates }));
-    await fetch(`${API_BASE}/users/${profile.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) });
+    await mongoService.updateUser(profile.id, updates);
     const s = JSON.parse(localStorage.getItem('user_session') || '{}');
     localStorage.setItem('user_session', JSON.stringify({ ...s, ...updates }));
   }, [profile]);
@@ -239,7 +240,7 @@ const Profile: React.FC = () => {
     const session = JSON.parse(localStorage.getItem('user_session') || 'null');
     if (!session) return;
     try {
-      const res = await fetch(`${API_BASE}/shouts/${shoutId}/react`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: session.id, reaction }) });
+      const res = await fetch(`${API_BASE}/shouts/${shoutId}/react`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify({ reaction }) });
       if (res.ok) { const { userReactions } = await res.json(); setShouts(prev => prev.map(s => s.id === shoutId ? { ...s, userReactions } : s)); }
     } catch (err) { console.error(err); }
   };
@@ -262,6 +263,17 @@ const Profile: React.FC = () => {
   const earned = ACHIEVEMENTS.filter(a => a.check(profile));
   const lvl = profile.level || 1;
   const progress = xpProgress(profile.points || 0, lvl);
+  const online = isUserOnline(profile);
+  const onlineLabel = isBotUser(profile) ? 'Always online' : profile.ghostMode ? 'Offline' : online ? 'Online now' : (lastSeenLabel(profile) || 'Offline');
+  const shareProfile = async () => {
+    const url = `${window.location.origin}/#/profile/${profile.username || profile.id}`;
+    try { await navigator.clipboard.writeText(url); } catch {
+      const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    setShareCopied(true);
+    triggerToast({ id: 'profile-share', type: 'SYSTEM', message: 'Profile link copied!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    setTimeout(() => setShareCopied(false), 2000);
+  };
 
   const walletItems = [
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
@@ -307,11 +319,15 @@ const Profile: React.FC = () => {
 
       {/* Header */}
       <div className="relative overflow-hidden">
-        <div className="h-48 bg-gradient-to-br from-blue-700 via-blue-600 to-blue-600" style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
+        <div className={`h-44 sm:h-48 bg-gradient-to-br ${BANNER_THEMES[bannerTheme]}`} style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
+          <button onClick={() => navigate(-1)} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">← Back</button>
+          <button onClick={shareProfile} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">{shareCopied ? '✓ Copied!' : '🔗 Share'}</button>
+        </div>
       </div>
 
-      <div className="max-w-full max-w-6xl mx-auto px-4 sm:px-6 mx-auto px-4 -mt-24 relative z-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 -mt-20 relative z-10">
         <div className="flex flex-col lg:flex-row gap-6">
 
           {/* Left Column */}
@@ -330,7 +346,7 @@ const Profile: React.FC = () => {
                     </button>
                   )}
                 </div>
-                <span className="absolute bottom-1 right-3 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-[#f0f7ff]" />
+                <span className={`absolute bottom-1 right-3 w-3.5 h-3.5 rounded-full border-2 border-[#f0f7ff] ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} title={onlineLabel} />
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -342,6 +358,15 @@ const Profile: React.FC = () => {
                 color: role === 'admin' ? '#fb7185' : role === 'moderator' ? '#fb923c' : '#2563eb'
               }}>
                 {role === 'admin' ? '🛡️' : role === 'moderator' ? '⚖️' : '👤'} {role.charAt(0).toUpperCase() + role.slice(1)}
+              </div>
+
+              <p className="text-sm font-bold text-slate-500 mt-1.5">@{profile.username}</p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${online ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                  <span className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                  {onlineLabel}
+                </span>
+                {isPremiumActive && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">💎 Elite</span>}
               </div>
 
               {profile.customStatus && (
@@ -383,7 +408,7 @@ const Profile: React.FC = () => {
               </div>
 
               {/* Quick Stats */}
-              <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2 mt-5">
+              <div className="grid grid-cols-2 gap-2 mt-5">
                 {[
                   { icon: '⚡', label: 'AP', value: profile.ap || 0, color: '#f97316' },
                   { icon: '👥', label: 'Followers', value: profile.followers?.length || allUsers.length || 0, color: '#3b82f6' },
@@ -406,7 +431,7 @@ const Profile: React.FC = () => {
                   </div>
                   <div className="text-left">
                     <p className="text-xs sm:text-sm font-bold text-emerald-600/80 uppercase tracking-wider mb-0.5">Total Online Time</p>
-                    <p className="text-sm font-black text-emerald-50">{formatOnlineTime(profile.totalOnlineTime || 0)}</p>
+                    <p className="text-sm font-black text-emerald-700">{formatOnlineTime(profile.totalOnlineTime || 0)}</p>
                   </div>
                 </div>
                 <div className="text-emerald-500/50">
@@ -485,7 +510,7 @@ const Profile: React.FC = () => {
                 <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden mb-3">
                   <div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-blue-500 transition-all duration-500" style={{ width: `${(earned.length / ACHIEVEMENTS.length) * 100}%` }} />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {ACHIEVEMENTS.map(a => {
                     const unlocked = a.check(profile);
                     return (
@@ -540,7 +565,7 @@ const Profile: React.FC = () => {
                 </div>
                 {isPremiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
                   { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb' },
                   { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
@@ -562,7 +587,7 @@ const Profile: React.FC = () => {
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
                 <span className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Live</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-2.5">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
                 {walletItems.map((s, i) => (
                   <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-3 border border-[#cfe0f5] flex flex-wrap items-center gap-3 hover:bg-[#eff6ff] transition-all">
                     <div className="text-xl shrink-0" style={{ color: s.color }}>{s.icon}</div>
@@ -737,6 +762,9 @@ const Profile: React.FC = () => {
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #bfdbfe; border-radius: 10px; }
       `}</style>
+      {showShoutModal && (
+        <ShoutModal shoutId={showShoutModal} onClose={() => setShowShoutModal(null)} currentUser={profile as any} />
+      )}
     </div>
   );
 };
