@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 interface Reaction {
   emoji: string;
@@ -104,6 +104,7 @@ const Stories: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/stories`, {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData
       });
       if (res.ok) {
@@ -150,7 +151,7 @@ const Stories: React.FC = () => {
     try {
       await fetch(`${API_BASE}/stories/${story.id}/view`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: session.id })
       });
     } catch (e) {
@@ -179,7 +180,7 @@ const Stories: React.FC = () => {
     try {
       await fetch(`${API_BASE}/stories/${activeStory.id}/react`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           userId: session.id,
           userName: session.name || session.username || 'User',

@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UserReminder } from '../types';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
 const Reminders: React.FC = () => {
@@ -24,7 +24,7 @@ const Reminders: React.FC = () => {
 
   useEffect(() => {
     if (!userId) return;
-    fetch(`${API_BASE}/reminders/${userId}`)
+    fetch(`${API_BASE}/reminders/${userId}`, { headers: getAuthHeaders() })
       .then(res => res.ok ? res.json() : [])
       .then(data => setReminders(data))
       .catch(() => {});
@@ -36,7 +36,7 @@ const Reminders: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/reminders`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           userId,
           title,
@@ -64,7 +64,7 @@ const Reminders: React.FC = () => {
 
   const deleteReminder = async (id: string) => {
     try {
-      await fetch(`${API_BASE}/reminders/${id}`, { method: 'DELETE' });
+      await fetch(`${API_BASE}/reminders/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
       setReminders(prev => prev.filter(r => r._id !== id));
     } catch (err) {
       console.error('Failed to delete reminder:', err);
