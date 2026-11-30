@@ -233,11 +233,25 @@ export const mongoService = {
   // (DB-role-checked server-side, with an audit log). The old path —
   // mongoService.updateUser → PATCH /users/:id — is self-only and its
   // allow-list excludes `role`, so admin role/premium/ban changes from
-  // the panel silently did nothing. post() sends the Authorization
-  // header via apiFetch/getAuthHeaders. Throws on failure so callers
-  // must only toast success after this resolves.
-  adminUpdateUser: async (userId: string, updates: Record<string, unknown>, reason: string): Promise<void> => {
-    await post(`/users/${userId}/admin-update`, { reason, updates });
+  // the panel silently did nothing. Throws on failure so callers must
+  // only toast success after this resolves, and returns the updated user
+  // (ManageUser refreshes its view from it). NOTE (Phase 1): workstream C
+  // added this helper while the old 5-arg definition below still existed,
+  // leaving TWO adminUpdateUser keys in this object (the later one won at
+  // runtime). They are unified here into this single definition; the
+  // duplicate below is deleted. adminId/adminName are passed through for
+  // the audit display — the server derives the acting admin from the JWT.
+  adminUpdateUser: async (userId: string, updates: Record<string, unknown>, reason: string, adminId?: string, adminName?: string): Promise<any> => {
+    const res = await fetch(`${API_BASE}/users/${userId}/admin-update`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ reason, adminId, adminName, updates })
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || 'Failed to update user');
+    }
+    return await res.json();
   },
 
   updateUser: async (userId: string, data: Partial<User>): Promise<void> => {
@@ -425,20 +439,6 @@ export const mongoService = {
   getChannels: () => get<any>('/channels'),
   getChannelStream: (channelId: string) => get<{streamUrl: string}>(`/channels/${channelId}/stream`),
   toggleFavoriteChannel: (channelId: string) => post<any>(`/channels/${channelId}/favorite`, {}),
-  adminUpdateUser: async (targetId: string, updates: any, reason: string, adminId: string, adminName: string): Promise<any> => {
-    try {
-      const res = await fetch(`${API_BASE}/users/${targetId}/admin-update`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ reason, adminId, adminName, updates })
-      });
-      if (!res.ok) throw new Error('Failed to update user');
-      return await res.json();
-    } catch (err) {
-      console.error(err);
-      return null;
-    }
-  },
 
   forceLogoutUser: async (targetId: string, reason: string, adminId: string, adminName: string): Promise<boolean> => {
     try {
@@ -451,6 +451,24 @@ export const mongoService = {
     } catch (err) {
       console.error(err);
       return false;
+    }
+  },
+
+  // Phase 1: issue one strike via POST /users/:id/strike (admin only).
+  // Server increments strikes, auto-bans at 3 (revoking sessions),
+  // logs to adminLogs and notifies the user. Returns { strikes, banned }.
+  issueStrike: async (targetId: string, reason: string): Promise<{ strikes: number; banned: boolean } | null> => {
+    try {
+      const res = await fetch(`${API_BASE}/users/${targetId}/strike`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ reason })
+      });
+      if (!res.ok) throw new Error('Failed to issue strike');
+      return await res.json();
+    } catch (err) {
+      console.error(err);
+      return null;
     }
   },
 

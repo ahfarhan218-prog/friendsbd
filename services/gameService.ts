@@ -140,206 +140,25 @@ export const gameService = {
     setInterval(pollGameStates, 1500);
     pollGameStates();
 
-    // Golden Spawner Loop — drops every 13–18 minutes during 5 PM–12 AM BDT
-    const goldLoop = async () => {
-      const bdNow = getDhakaDate();
-      const hours = bdNow.getHours();
-      const isGameActiveTime = hours >= 17 && hours < 24;
-
-      const isCoinActive = gameService.checkActiveCoin('gold');
-      if (isCoinActive) {
-        localStorage.removeItem(STORAGE_NEXT_SPAWN);
-        setTimeout(goldLoop, 2000);
-        return;
-      }
-
-      if (!isGameActiveTime) {
-        localStorage.removeItem(STORAGE_NEXT_SPAWN);
-        setTimeout(goldLoop, 5000);
-        return;
-      }
-
-      let nextSpawnStored = localStorage.getItem(STORAGE_NEXT_SPAWN);
-      if (!nextSpawnStored) {
-        try {
-          const data = await getGameState('golden_coin');
-          if (data?.nextSpawnTime) {
-            nextSpawnStored = data.nextSpawnTime.toString();
-            localStorage.setItem(STORAGE_NEXT_SPAWN, nextSpawnStored);
-          } else if (!data?.active) {
-            const randomDelay = Math.floor(Math.random() * (1080000 - 780000 + 1) + 780000);
-            const nextSpawnVal = Date.now() + randomDelay;
-            await updateGameState('golden_coin', { nextSpawnTime: nextSpawnVal });
-            nextSpawnStored = nextSpawnVal.toString();
-            localStorage.setItem(STORAGE_NEXT_SPAWN, nextSpawnStored);
-          }
-        } catch (e) {
-          const randomDelay = Math.floor(Math.random() * (1080000 - 780000 + 1) + 780000);
-          nextSpawnStored = (Date.now() + randomDelay).toString();
-          localStorage.setItem(STORAGE_NEXT_SPAWN, nextSpawnStored);
-        }
-      }
-
-      const delay = nextSpawnStored ? parseInt(nextSpawnStored) - Date.now() : 0;
-      if (delay > 0) {
-        setTimeout(goldLoop, 2000);
-        return;
-      }
-
-      try {
-        const data = await getGameState('golden_coin');
-        if (data?.active) {
-          setTimeout(goldLoop, 2000);
-          return;
-        }
-        await gameService.dropCoin('gold');
-      } catch (err) {
-        setTimeout(goldLoop, 5000);
-        return;
-      }
-
-      setTimeout(goldLoop, 2000);
-    };
-
-    // Silver Spawner Loop
-    const silverLoop = async () => {
-      const bdNow = getDhakaDate();
-      const hours = bdNow.getHours();
-      const isGameActiveTime = hours >= 10 && hours < 15;
-
-      const isSilverActive = gameService.checkActiveCoin('silver');
-      if (isSilverActive) {
-        localStorage.removeItem(STORAGE_NEXT_SILVER);
-        setTimeout(silverLoop, 2000);
-        return;
-      }
-
-      if (!isGameActiveTime) {
-        localStorage.removeItem(STORAGE_NEXT_SILVER);
-        setTimeout(silverLoop, 5000);
-        return;
-      }
-
-      let nextSilver = localStorage.getItem(STORAGE_NEXT_SILVER);
-      if (!nextSilver) {
-        try {
-          const data = await getGameState('silver_coin');
-          if (data?.nextSpawnTime) {
-            nextSilver = data.nextSpawnTime.toString();
-            localStorage.setItem(STORAGE_NEXT_SILVER, nextSilver);
-          } else if (!data?.active) {
-            const randomDelay = Math.floor(Math.random() * (900000 - 600000 + 1) + 600000);
-            const nextSpawnVal = Date.now() + randomDelay;
-            await updateGameState('silver_coin', { nextSpawnTime: nextSpawnVal });
-            nextSilver = nextSpawnVal.toString();
-            localStorage.setItem(STORAGE_NEXT_SILVER, nextSilver);
-          }
-        } catch (e) {
-          const randomDelay = Math.floor(Math.random() * (900000 - 600000 + 1) + 600000);
-          nextSilver = (Date.now() + randomDelay).toString();
-          localStorage.setItem(STORAGE_NEXT_SILVER, nextSilver);
-        }
-      }
-
-      const delay = nextSilver ? parseInt(nextSilver) - Date.now() : 0;
-      if (delay > 0) {
-        setTimeout(silverLoop, 2000);
-        return;
-      }
-
-      try {
-        const data = await getGameState('silver_coin');
-        if (data?.active) {
-          setTimeout(silverLoop, 2000);
-          return;
-        }
-        await gameService.dropCoin('silver');
-      } catch (err) {
-        setTimeout(silverLoop, 5000);
-        return;
-      }
-
-      setTimeout(silverLoop, 2000);
-    };
-
-    // Color Ball Spawner Loop
-    const colorLoop = async () => {
-      const bdNow = getDhakaDate();
-      const hours = bdNow.getHours();
-      const isGameActiveTime = hours >= 17 && hours < 24;
-
-      const isColorActive = gameService.checkActiveCoin('color');
-      if (isColorActive) {
-        localStorage.removeItem(STORAGE_NEXT_COLOR);
-        setTimeout(colorLoop, 2000);
-        return;
-      }
-
-      if (!isGameActiveTime) {
-        localStorage.removeItem(STORAGE_NEXT_COLOR);
-        setTimeout(colorLoop, 5000);
-        return;
-      }
-
-      let nextColor = localStorage.getItem(STORAGE_NEXT_COLOR);
-      if (!nextColor) {
-        try {
-          const data = await getGameState('color_ball');
-          if (data?.nextSpawnTime) {
-            nextColor = data.nextSpawnTime.toString();
-            localStorage.setItem(STORAGE_NEXT_COLOR, nextColor);
-          } else if (!data?.active) {
-            const randomDelay = Math.floor(Math.random() * (900000 - 600000 + 1) + 600000);
-            const nextSpawnVal = Date.now() + randomDelay;
-            await updateGameState('color_ball', { nextSpawnTime: nextSpawnVal });
-            nextColor = nextSpawnVal.toString();
-            localStorage.setItem(STORAGE_NEXT_COLOR, nextColor);
-          }
-        } catch (e) {
-          const randomDelay = Math.floor(Math.random() * (900000 - 600000 + 1) + 600000);
-          nextColor = (Date.now() + randomDelay).toString();
-          localStorage.setItem(STORAGE_NEXT_COLOR, nextColor);
-        }
-      }
-
-      const delay = nextColor ? parseInt(nextColor) - Date.now() : 0;
-      if (delay > 0) {
-        setTimeout(colorLoop, 2000);
-        return;
-      }
-
-      try {
-        const data = await getGameState('color_ball');
-        if (data?.active) {
-          setTimeout(colorLoop, 2000);
-          return;
-        }
-        await gameService.dropCoin('color');
-      } catch (err) {
-        setTimeout(colorLoop, 5000);
-        return;
-      }
-
-      setTimeout(colorLoop, 2000);
-    };
-
-    goldLoop();
-    silverLoop();
-    colorLoop();
+    // Phase 1: the client-side spawn loops are RETIRED. Coin drops and
+    // spawn timing are now owned by the server-side timer in
+    // server/routes/games.js (plus the admin-only POST /games/:id/spawn
+    // and /schedule endpoints, exposed here as dropCoin/setNextSpawnTime
+    // for the AdminPanel). Clients only poll state (pollGameStates above)
+    // and claim. Any client could previously drop coins at will.
   },
 
+  // Admin only (Phase 1): drops a coin NOW via POST /games/:id/spawn.
+  // The server creates the real Game spawn; every client sees it on its
+  // next poll. Non-admins get a 403 from the server (spawning is no
+  // longer something any client can do — the old code PATCHed the game
+  // doc directly). Used by the AdminPanel manual controls.
   dropCoin: async (type: 'gold' | 'silver' | 'color') => {
     const docName = type === 'gold' ? 'golden_coin' : type === 'silver' ? 'silver_coin' : 'color_ball';
     const nextKey = type === 'gold' ? STORAGE_NEXT_SPAWN : type === 'silver' ? STORAGE_NEXT_SILVER : STORAGE_NEXT_COLOR;
 
     try {
-      await updateGameState(docName, {
-        active: true,
-        spawnTime: Date.now(),
-        claimedBy: null,
-        claimTime: null,
-        nextSpawnTime: null
-      });
+      await apiFetch(`/games/${docName}/spawn`, { method: 'POST', body: JSON.stringify({}) });
       localStorage.removeItem(nextKey);
       window.dispatchEvent(new CustomEvent('coin-dropped', { detail: { type } }));
     } catch (err) {
@@ -348,11 +167,15 @@ export const gameService = {
     }
   },
 
+  // Admin only (Phase 1): schedule the next spawn via POST /games/:id/schedule.
   setNextSpawnTime: async (type: 'gold' | 'silver' | 'color', timestamp: number) => {
     const docName = type === 'gold' ? 'golden_coin' : type === 'silver' ? 'silver_coin' : 'color_ball';
     const nextKey = type === 'gold' ? STORAGE_NEXT_SPAWN : type === 'silver' ? STORAGE_NEXT_SILVER : STORAGE_NEXT_COLOR;
     try {
-      await updateGameState(docName, { nextSpawnTime: timestamp, active: false });
+      await apiFetch(`/games/${docName}/schedule`, {
+        method: 'POST',
+        body: JSON.stringify({ nextSpawnTime: timestamp })
+      });
       localStorage.setItem(nextKey, timestamp.toString());
       window.dispatchEvent(new Event('storage'));
     } catch (err) {
