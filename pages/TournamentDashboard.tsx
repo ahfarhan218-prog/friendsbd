@@ -48,12 +48,12 @@ const TournamentDashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-[#e1e1e1] font-sans antialiased pb-32 overflow-x-hidden">
-      <header className="pt-10 pb-6 px-3 sm:px-6 border-b border-[#1f293d]/50 bg-slate-950/20 backdrop-blur-md relative overflow-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 overflow-x-hidden">
+      <header className="pt-10 pb-6 px-3 sm:px-6 border-b border-[#cfe0f5]/50 bg-[#f0f7ff]/20 backdrop-blur-md relative overflow-hidden">
         <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto flex justify-between items-center relative z-10">
           <div>
-            <span className="text-xs sm:text-sm font-black text-indigo-400 uppercase tracking-[0.3em] block mb-1">Official Game</span>
-            <h1 className="text-2xl font-black text-white tracking-tight">Forum Cricket Tournament</h1>
+            <span className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-[0.3em] block mb-1">Official Game</span>
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Forum Cricket Tournament</h1>
           </div>
           <button 
             onClick={handleCreateMatch}
@@ -71,23 +71,23 @@ const TournamentDashboard: React.FC = () => {
             <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : matches.length === 0 ? (
-          <div className="text-center py-20 bg-[#121824] rounded-3xl border border-[#1f293d]">
+          <div className="text-center py-20 bg-white rounded-3xl border border-[#cfe0f5]">
             <span className="text-5xl block mb-4">🏏</span>
-            <h3 className="text-lg font-bold text-white mb-2">No Active Matches</h3>
+            <h3 className="text-lg font-bold text-slate-900 mb-2">No Active Matches</h3>
             <p className="text-slate-400 text-sm">Create a new match to get started.</p>
           </div>
         ) : (
           <div className="grid gap-6">
             {matches.map(match => (
               <div key={match.id} className="relative group">
-                <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-[1.5rem] blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200" />
+                <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-blue-600 rounded-[1.5rem] blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200" />
                 <div className="relative">
                   <MatchScoreboard matchData={match} />
                   <div className="mt-4">
                     <MatchGameControls matchData={match} currentUser={currentUser} />
                   </div>
                   <div className="absolute bottom-4 right-4 flex flex-wrap gap-2">
-                    <a href={`/forum/topic/${match.topicId}`} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-sm font-bold text-white uppercase tracking-wider rounded-lg transition-colors border border-slate-600">
+                    <a href={`/forum/topic/${match.topicId}`} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 uppercase tracking-wider rounded-lg transition-colors border border-slate-300">
                       Go to Topic ➜
                     </a>
                   </div>

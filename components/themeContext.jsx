@@ -2,16 +2,16 @@ import React, { createContext, useContext } from 'react';
 
 // Hexadecimal bounds for light mode theme
 export const LIGHT_THEME_TOKENS = {
-  GLOBAL_BACKGROUND: '#f8fafc',
+  GLOBAL_BACKGROUND: '#f0f7ff',
   SURFACE_CARDS: '#ffffff',
-  MUTED_BORDER: '#cbd5e1',
-  TEXT_PRIMARY: '#000000',
+  MUTED_BORDER: '#cfe0f5',
+  TEXT_PRIMARY: '#0f172a',
   TEXT_MUTED: '#64748b',
-  PRIMARY_ACTION: '#6d28d9',
+  PRIMARY_ACTION: '#2563eb',
   ACCENT_SUCCESS: '#0f766e',
   ACCENT_DANGER: '#dc2626',
   ACCENT_WARNING: '#b45309',
-  BRAND_NAVY: '#1e293b'
+  BRAND_NAVY: '#1e3a8a'
 };
 
 // Component level utility class mappings
@@ -25,23 +25,23 @@ export const LIGHT_THEME_CLASSES = {
   
   // B. User Tiers & Username styles
   userTiers: {
-    admin: 'text-[#6d28d9] font-bold inline-flex flex-wrap items-center gap-1',
-    seniorStaff: 'text-[#6d28d9] font-bold inline-flex flex-wrap items-center gap-1',
+    admin: 'text-[#2563eb] font-bold inline-flex flex-wrap items-center gap-1',
+    seniorStaff: 'text-[#2563eb] font-bold inline-flex flex-wrap items-center gap-1',
     premium: 'text-[#0f766e] font-semibold inline-flex flex-wrap items-center gap-1',
     trusted: 'text-[#0f766e] font-semibold inline-flex flex-wrap items-center gap-1',
     elite: 'text-[#0f766e] font-semibold inline-flex flex-wrap items-center gap-1',
-    basic: 'text-[#000000] font-normal inline-flex flex-wrap items-center gap-1'
+    basic: 'text-[#0f172a] font-normal inline-flex flex-wrap items-center gap-1'
   },
   
   // C. Smilies Grid Mappings
-  smilieCard: 'bg-[#ffffff] border border-[#cbd5e1] rounded-xl p-3 flex flex-col items-center justify-center gap-2 hover:shadow-sm transition-shadow',
+  smilieCard: 'bg-white border border-[#cfe0f5] rounded-xl p-3 flex flex-col items-center justify-center gap-2 hover:shadow-sm transition-shadow',
   smilieShortcut: 'font-mono text-sm text-[#0f766e] bg-[#0f766e]/10 px-1.5 py-0.5 rounded border border-[#0f766e]/20',
   
   // D. Forum Architecture Mappings
   forumLayout: {
-    pinnedTopic: 'bg-[#ffffff] border-l-4 border-[#6d28d9] shadow-sm rounded-r-xl p-4 transition-all hover:bg-slate-50/50',
-    liveTopic: 'bg-[#ffffff] border-l-4 border-[#0f766e] shadow-sm rounded-r-xl p-4 transition-all hover:bg-slate-50/50',
-    normalTopic: 'bg-[#ffffff] border border-[#cbd5e1] shadow-sm rounded-xl p-4 transition-all hover:bg-slate-50/50',
+    pinnedTopic: 'bg-white border-l-4 border-[#2563eb] shadow-sm rounded-r-xl p-4 transition-all hover:bg-[#EFF6FF]/60',
+    liveTopic: 'bg-white border-l-4 border-[#0f766e] shadow-sm rounded-r-xl p-4 transition-all hover:bg-[#EFF6FF]/60',
+    normalTopic: 'bg-white border border-[#cfe0f5] shadow-sm rounded-xl p-4 transition-all hover:bg-[#EFF6FF]/60',
     warningBanner: 'bg-red-50 text-red-700 border border-red-200 rounded-xl p-4 font-semibold text-sm flex flex-wrap items-center gap-2'
   }
 };

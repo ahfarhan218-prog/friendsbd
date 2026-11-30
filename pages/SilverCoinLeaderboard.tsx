@@ -43,20 +43,20 @@ const SilverCoinLeaderboard: React.FC = () => {
   const others = useMemo(() => users.slice(3), [users]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0a0a1a] via-[#0f0f2a] to-[#0a0a1a] pb-20 overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-20 overflow-x-hidden">
       <style>{`
         @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
-        .lb-card { background:#1C1C2E; border:1px solid rgba(255,255,255,0.06); border-radius:20px; transition:all .3s; }
+        .lb-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
         .lb-card:hover { border-color:rgba(148,163,184,0.15); }
         .custom-scrollbar::-webkit-scrollbar { width: 3px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cfe0f5; border-radius: 10px; }
       `}</style>
 
-      <header className="bg-gradient-to-r from-slate-600 via-slate-500 to-cyan-600 text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg shadow-slate-900/30">
+      <header className="bg-gradient-to-r from-slate-600 via-slate-500 to-cyan-600 text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg shadow-blue-900/30">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-4">
-            <button onClick={() => navigate(-1)} className="p-2 bg-white/10 rounded-full active:scale-90 transition-transform backdrop-blur-sm">
+            <button onClick={() => navigate(-1)} className="p-2 bg-blue-100 rounded-full active:scale-90 transition-transform backdrop-blur-sm">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
             </button>
             <div>
@@ -75,8 +75,8 @@ const SilverCoinLeaderboard: React.FC = () => {
               onClick={() => setPeriod(tab.key as any)}
               className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-black uppercase tracking-wider transition-all ${
                 period === tab.key
-                  ? 'bg-gradient-to-r from-slate-500 to-cyan-500 text-white shadow-lg shadow-slate-900/40 scale-105'
-                  : 'text-white/40 hover:text-white/80 hover:bg-white/5'
+                  ? 'bg-gradient-to-r from-slate-500 to-cyan-500 text-white shadow-lg shadow-blue-900/40 scale-105'
+                  : 'text-slate-900/40 hover:text-slate-900/80 hover:bg-blue-50'
               }`}
             >
               <span>{tab.icon}</span>
@@ -93,7 +93,7 @@ const SilverCoinLeaderboard: React.FC = () => {
           <>
             <div className="lb-card p-4 sm:p-6 flex flex-col items-center">
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-4xl mb-3">🥈</motion.div>
-              <p className="text-xs font-bold text-white/40 uppercase tracking-widest mb-4">{period === 'daily' ? "Today's" : period === 'weekly' ? "This Week's" : 'All Time'} Top Silver</p>
+              <p className="text-xs font-bold text-slate-900/40 uppercase tracking-widest mb-4">{period === 'daily' ? "Today's" : period === 'weekly' ? "This Week's" : 'All Time'} Top Silver</p>
               <div className="flex items-end justify-center gap-3 sm:gap-6 w-full min-h-[200px]">
                 {podium[1] && (
                   <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="flex flex-col items-center flex-1 max-w-[120px]">
@@ -102,21 +102,21 @@ const SilverCoinLeaderboard: React.FC = () => {
                       <span className="absolute -top-2 -right-2 text-xl">🥈</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-slate-700/40 to-slate-500/20 rounded-t-3xl h-20 sm:h-24 flex flex-col items-center justify-center p-2 text-center border-t border-slate-500/20">
-                      <p className="text-xs font-black uppercase text-slate-300">2nd</p>
-                      <p className="text-xs font-bold text-white truncate w-full px-1">{podium[1].name?.split(' ')[0]}</p>
-                      <p className="text-xs font-medium text-slate-200">{podium[1][field] || 0} pts</p>
+                      <p className="text-xs font-black uppercase text-slate-600">2nd</p>
+                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[1].name?.split(' ')[0]}</p>
+                      <p className="text-xs font-medium text-slate-700">{podium[1][field] || 0} pts</p>
                     </div>
                   </motion.div>
                 )}
                 {podium[0] && (
                   <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }} className="flex flex-col items-center flex-1 max-w-[140px]" style={{ animation: 'float 4s ease-in-out infinite' }}>
                     <div className="relative mb-2">
-                      <img src={podium[0].avatar} className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-cyan-400/50 object-cover shadow-xl shadow-slate-900/30" alt="" />
+                      <img src={podium[0].avatar} className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-cyan-400/50 object-cover shadow-xl shadow-blue-900/30" alt="" />
                       <span className="absolute -top-3 -right-2 text-2xl">👑</span>
                     </div>
-                    <div className="w-full bg-gradient-to-t from-slate-600 to-slate-400/30 rounded-t-3xl h-28 sm:h-32 flex flex-col items-center justify-center p-2 text-center border-t border-slate-400/30 shadow-lg shadow-slate-900/20">
-                      <p className="text-xs font-black uppercase text-cyan-300">#1</p>
-                      <p className="text-xs sm:text-sm font-black text-white truncate w-full px-1">{podium[0].name?.split(' ')[0]}</p>
+                    <div className="w-full bg-gradient-to-t from-slate-600 to-slate-400/30 rounded-t-3xl h-28 sm:h-32 flex flex-col items-center justify-center p-2 text-center border-t border-slate-400/30 shadow-lg shadow-blue-900/20">
+                      <p className="text-xs font-black uppercase text-cyan-700">#1</p>
+                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1">{podium[0].name?.split(' ')[0]}</p>
                       <p className="text-xs sm:text-sm font-bold text-cyan-200">{podium[0][field] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -129,8 +129,8 @@ const SilverCoinLeaderboard: React.FC = () => {
                     </div>
                     <div className="w-full bg-gradient-to-t from-slate-800/40 to-slate-600/20 rounded-t-3xl h-16 sm:h-20 flex flex-col items-center justify-center p-2 text-center border-t border-slate-500/10">
                       <p className="text-xs font-black uppercase text-slate-400">3rd</p>
-                      <p className="text-xs font-bold text-white truncate w-full px-1">{podium[2].name?.split(' ')[0]}</p>
-                      <p className="text-xs font-medium text-slate-300">{podium[2][field] || 0} pts</p>
+                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[2].name?.split(' ')[0]}</p>
+                      <p className="text-xs font-medium text-slate-600">{podium[2][field] || 0} pts</p>
                     </div>
                   </motion.div>
                 )}
@@ -144,7 +144,7 @@ const SilverCoinLeaderboard: React.FC = () => {
               </div>
               <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
                 {others.length === 0 && users.length === 0 && (
-                  <p className="text-center text-sm text-white/40 py-8">No users found.</p>
+                  <p className="text-center text-sm text-slate-900/40 py-8">No users found.</p>
                 )}
                 {others.map((rank, index) => {
                   const globalIndex = index + 4;
@@ -157,28 +157,28 @@ const SilverCoinLeaderboard: React.FC = () => {
                       className={`flex items-center gap-3 p-3 rounded-2xl transition-all ${
                         isSelf
                           ? 'bg-cyan-500/10 border border-cyan-500/30 shadow-md'
-                          : 'bg-[#161b22]/50 border border-transparent hover:bg-[#161b22] hover:border-white/5'
+                          : 'bg-white/50 border border-transparent hover:bg-white hover:border-[#cfe0f5]'
                       }`}
                     >
                       <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs ${
-                        globalIndex <= 10 ? 'bg-slate-500/20 text-slate-400' : 'bg-[#30363d]/50 text-white/40'
+                        globalIndex <= 10 ? 'bg-slate-500/20 text-slate-400' : 'bg-[#cfe0f5]/50 text-slate-900/40'
                       }`}>
                         {globalIndex}
                       </div>
                       <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <img src={rank.avatar} alt="" className="w-9 h-9 rounded-xl object-cover border border-white/10 shrink-0"
+                        <img src={rank.avatar} alt="" className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0"
                           onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${rank.id}/100`; }} />
                         <div className="min-w-0">
-                          <h4 className="font-bold text-sm text-white truncate">
-                            {rank.name} {isSelf && <span className="text-cyan-400 text-xs">(You)</span>}
-                            {rank.isVerified && <span className="ml-1 text-blue-400">✓</span>}
+                          <h4 className="font-bold text-sm text-slate-900 truncate">
+                            {rank.name} {isSelf && <span className="text-cyan-600 text-xs">(You)</span>}
+                            {rank.isVerified && <span className="ml-1 text-blue-600">✓</span>}
                           </h4>
-                          <p className="text-xs text-white/40 font-medium">Level {rank.level || 1}</p>
+                          <p className="text-xs text-slate-900/40 font-medium">Level {rank.level || 1}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-sm font-black text-slate-300">{rank[field]?.toLocaleString() || 0}</p>
-                        <p className="text-xs text-white/30">pts</p>
+                        <p className="text-sm font-black text-slate-600">{rank[field]?.toLocaleString() || 0}</p>
+                        <p className="text-xs text-slate-900/30">pts</p>
                       </div>
                     </motion.div>
                   );

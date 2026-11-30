@@ -37,14 +37,14 @@ const CricketMatch: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-transparent pb-32 overflow-x-hidden">
-      <header className="relative bg-[#090d16]/80 backdrop-blur-xl border-b border-[#30363d] p-4 sm:p-6 pt-12 pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-12 pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
          <div className="absolute top-0 left-0 p-32 bg-indigo-600/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
          <div className="absolute bottom-0 right-0 p-24 bg-emerald-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
          
           <div className="relative z-10 flex items-center justify-between flex-wrap gap-3">
            <div className="flex flex-wrap items-center gap-4">
-             <button onClick={() => navigate(-1)} className="p-3 bg-white/5 rounded-2xl active:scale-90 border border-white/10 hover:bg-white/10 transition-colors">
-                <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+             <button onClick={() => navigate(-1)} className="p-3 bg-blue-50 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 transition-colors">
+                <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
              </button>
              <div>
                <h2 className="text-2xl font-black italic tracking-tighter uppercase text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-400 drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]">Live Match</h2>
@@ -52,7 +52,7 @@ const CricketMatch: React.FC = () => {
              </div>
            </div>
            <div className="flex flex-wrap items-center gap-2 bg-rose-600/80 backdrop-blur-md px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-widest border border-rose-400/50 shadow-[0_0_15px_rgba(225,29,72,0.5)] animate-pulse">
-              <span className="w-2 h-2 bg-white rounded-full shadow-[0_0_10px_rgba(255,255,255,0.8)]"></span>
+              <span className="w-2 h-2 bg-white rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.8)]"></span>
               Live
            </div>
          </div>
@@ -60,75 +60,75 @@ const CricketMatch: React.FC = () => {
 
       <div className="px-5 -mt-16 flex flex-col gap-6 mb-24 relative z-10 max-w-lg mx-auto">
         {/* Dynamic Match Score Card */}
-        <div className="bg-[#161b22]/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-2xl border border-[#30363d] relative overflow-hidden">
+        <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-2xl border border-[#cfe0f5] relative overflow-hidden">
            <div className="absolute -top-10 -right-10 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
            <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
            
            <div className="flex justify-between items-center mb-10 relative z-10">
               <div className="flex flex-col items-center">
                  <div className="relative group">
-                    <img src="https://picsum.photos/seed/p1/100" className="w-16 h-16 rounded-[1.5rem] shadow-[0_0_20px_rgba(255,255,255,0.1)] border-2 border-slate-600 group-hover:scale-110 transition-transform" alt="" />
-                    <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-[#161b22] rounded-full shadow-[0_0_10px_rgba(16,185,129,0.5)]"></span>
+                    <img src="https://picsum.photos/seed/p1/100" className="w-16 h-16 rounded-[1.5rem] shadow-[0_0_20px_rgba(37, 99, 235,0.1)] border-2 border-slate-300 group-hover:scale-110 transition-transform" alt="" />
+                    <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-[#ffffff] rounded-full shadow-[0_0_10px_rgba(16,185,129,0.5)]"></span>
                  </div>
-                 <p className="text-xs sm:text-sm font-black text-white mt-3 uppercase tracking-tighter drop-shadow-md">DHAKA TIGERS</p>
-                 <span className="text-sm bg-emerald-900/40 text-emerald-300 px-3 py-1 rounded-full font-black mt-2 uppercase border border-emerald-500/30">Batting</span>
+                 <p className="text-xs sm:text-sm font-black text-slate-900 mt-3 uppercase tracking-tighter drop-shadow-md">DHAKA TIGERS</p>
+                 <span className="text-sm bg-emerald-900/40 text-emerald-600 px-3 py-1 rounded-full font-black mt-2 uppercase border border-emerald-500/30">Batting</span>
               </div>
               
               <div className="text-center px-4">
-                 <div className="bg-[#090d16]/90 px-3 sm:px-6 py-4 rounded-[2rem] shadow-inner border border-[#30363d] mb-3 relative overflow-hidden">
+                 <div className="bg-[#f0f7ff]/90 px-3 sm:px-6 py-4 rounded-[2rem] shadow-inner border border-[#cfe0f5] mb-3 relative overflow-hidden">
                     <div className="absolute inset-0 bg-gradient-to-b from-white/5 to-transparent pointer-events-none" />
                     <p className="text-xs sm:text-sm uppercase font-black tracking-[0.3em] text-slate-500 mb-1">SCORE</p>
-                    <p className="text-4xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-300 transition-all drop-shadow-[0_0_10px_rgba(255,255,255,0.2)]">
-                      {score.runs}<span className="text-slate-600 mx-1 text-2xl font-light">/</span><span className="text-rose-400">{score.wickets}</span>
+                    <p className="text-4xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-300 transition-all drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">
+                      {score.runs}<span className="text-slate-600 mx-1 text-2xl font-light">/</span><span className="text-rose-600">{score.wickets}</span>
                     </p>
                  </div>
-                 <p className="text-xs sm:text-sm font-black text-indigo-400 uppercase tracking-widest bg-indigo-900/20 py-1.5 rounded-full border border-indigo-500/20">
+                 <p className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest bg-indigo-900/20 py-1.5 rounded-full border border-indigo-500/20">
                     OVERS {score.overs}.{score.balls}
                  </p>
               </div>
 
               <div className="flex flex-col items-center">
                  <div className="relative group">
-                    <img src="https://picsum.photos/seed/p2/100" className="w-16 h-16 rounded-[1.5rem] shadow-[0_0_20px_rgba(0,0,0,0.5)] border-2 border-[#30363d] opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all" alt="" />
+                    <img src="https://picsum.photos/seed/p2/100" className="w-16 h-16 rounded-[1.5rem] shadow-[0_0_20px_rgba(0,0,0,0.5)] border-2 border-[#cfe0f5] opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all" alt="" />
                  </div>
-                 <p className="text-xs sm:text-sm font-black text-slate-500 mt-3 uppercase tracking-tighter group-hover:text-white transition-colors">SYLHET STRIKERS</p>
+                 <p className="text-xs sm:text-sm font-black text-slate-500 mt-3 uppercase tracking-tighter group-hover:text-slate-900 transition-colors">SYLHET STRIKERS</p>
                  <span className="text-sm text-amber-500/50 font-black mt-2 uppercase tracking-widest border border-amber-500/20 px-3 py-1 rounded-full bg-amber-900/10">Wait..</span>
               </div>
            </div>
 
            <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 relative z-10">
-             <div className="bg-[#090d16]/60 p-5 rounded-[2rem] border border-[#30363d] shadow-inner hover:border-emerald-500/30 transition-colors">
+             <div className="bg-[#f0f7ff]/60 p-5 rounded-[2rem] border border-[#cfe0f5] shadow-inner hover:border-emerald-500/30 transition-colors">
                 <p className="text-sm font-black text-slate-500 uppercase tracking-[0.2em] mb-1">Current Batter</p>
-                <p className="text-sm font-black text-white italic tracking-tight">S. Hasan <span className="text-emerald-400">(34*)</span></p>
+                <p className="text-sm font-black text-slate-900 italic tracking-tight">S. Hasan <span className="text-emerald-600">(34*)</span></p>
              </div>
-             <div className="bg-[#090d16]/60 p-5 rounded-[2rem] border border-[#30363d] shadow-inner hover:border-indigo-500/30 transition-colors">
+             <div className="bg-[#f0f7ff]/60 p-5 rounded-[2rem] border border-[#cfe0f5] shadow-inner hover:border-indigo-500/30 transition-colors">
                 <p className="text-sm font-black text-slate-500 uppercase tracking-[0.2em] mb-1">Current Bowler</p>
-                <p className="text-sm font-black text-white italic tracking-tight">M. Rahman <span className="text-indigo-400">(2/15)</span></p>
+                <p className="text-sm font-black text-slate-900 italic tracking-tight">M. Rahman <span className="text-blue-600">(2/15)</span></p>
              </div>
            </div>
         </div>
 
         {/* Live Match Feed Simulation */}
-        <div className="bg-[#161b22]/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#30363d]">
+        <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5]">
            <div className="flex items-center justify-between mb-8">
-              <h3 className="text-xs sm:text-sm font-black text-indigo-400 uppercase tracking-[0.2em] flex flex-wrap items-center gap-3">
+              <h3 className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-[0.2em] flex flex-wrap items-center gap-3">
                 <span className="text-xl">📢</span> Live Commentary
               </h3>
-              <span className="text-sm font-black text-slate-400 bg-white/5 px-3 py-1.5 rounded-full border border-white/10 uppercase tracking-widest">Updating...</span>
+              <span className="text-sm font-black text-slate-400 bg-blue-50 px-3 py-1.5 rounded-full border border-[#cfe0f5] uppercase tracking-widest">Updating...</span>
            </div>
            
            <div className="space-y-4">
               <div className="flex flex-wrap gap-4 items-start p-4 bg-indigo-900/20 rounded-[2rem] border border-indigo-500/30 shadow-inner group transition-all hover:bg-indigo-900/30">
-                 <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs sm:text-sm font-black shadow-[0_0_15px_rgba(99,102,241,0.4)] border border-indigo-400 group-hover:scale-110 transition-transform">4</div>
+                 <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white text-xs sm:text-sm font-black shadow-[0_0_15px_rgba(99,102,241,0.4)] border border-indigo-400 group-hover:scale-110 transition-transform">4</div>
                  <div>
-                    <p className="text-sm font-bold text-slate-200 leading-relaxed">FOUR! S. Hasan pulls it away beautifully into the deep square leg boundary.</p>
-                    <p className="text-sm text-indigo-300 mt-2 uppercase font-black tracking-widest opacity-80">Over 5.2 • Ball 2</p>
+                    <p className="text-sm font-bold text-slate-700 leading-relaxed">FOUR! S. Hasan pulls it away beautifully into the deep square leg boundary.</p>
+                    <p className="text-sm text-blue-700 mt-2 uppercase font-black tracking-widest opacity-80">Over 5.2 • Ball 2</p>
                  </div>
               </div>
-              <div className="flex flex-wrap gap-4 items-start p-4 bg-[#090d16]/60 rounded-[2rem] border border-[#30363d] shadow-inner group transition-all hover:bg-white/5">
-                 <div className="w-10 h-10 shrink-0 rounded-2xl bg-slate-800 flex items-center justify-center text-slate-300 text-xs sm:text-sm font-black border border-slate-600 group-hover:scale-110 transition-transform">1</div>
+              <div className="flex flex-wrap gap-4 items-start p-4 bg-[#f0f7ff]/60 rounded-[2rem] border border-[#cfe0f5] shadow-inner group transition-all hover:bg-blue-50">
+                 <div className="w-10 h-10 shrink-0 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-600 text-xs sm:text-sm font-black border border-slate-300 group-hover:scale-110 transition-transform">1</div>
                  <div>
-                    <p className="text-sm font-medium text-slate-400 leading-relaxed group-hover:text-slate-300 transition-colors">Single to mid-on, comfortably keeping the strike for the next ball.</p>
+                    <p className="text-sm font-medium text-slate-400 leading-relaxed group-hover:text-slate-600 transition-colors">Single to mid-on, comfortably keeping the strike for the next ball.</p>
                     <p className="text-sm text-slate-500 mt-2 uppercase font-black tracking-widest">Over 5.1 • Ball 1</p>
                  </div>
               </div>
@@ -145,9 +145,9 @@ const CricketMatch: React.FC = () => {
         </button>
 
         <p className="text-center text-sm text-slate-500 font-black uppercase tracking-[0.2em] mt-4 flex flex-wrap items-center justify-center gap-2">
-          <span>Data Stream: <span className="text-emerald-400 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)]">Optimized</span></span>
+          <span>Data Stream: <span className="text-emerald-600 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)]">Optimized</span></span>
           <span className="w-1 h-1 bg-slate-600 rounded-full"></span>
-          <span>Latency: <span className="text-emerald-400 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)]">24ms</span></span>
+          <span>Latency: <span className="text-emerald-600 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)]">24ms</span></span>
         </p>
       </div>
     </div>

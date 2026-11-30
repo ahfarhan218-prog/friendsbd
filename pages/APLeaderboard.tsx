@@ -28,9 +28,9 @@ const APLeaderboard: React.FC = () => {
 
   const getAPBadge = (ap: number) => {
      if (ap >= 1000) return { label: 'Oracle', bg: 'bg-gradient-to-r from-amber-400 via-yellow-500 to-orange-600', icon: '⚡', text: 'text-amber-900', border: 'border-yellow-300' };
-     if (ap >= 500) return { label: 'Community Legend', bg: 'bg-gradient-to-r from-indigo-500 to-purple-600', icon: '👑', text: 'text-white', border: 'border-purple-400' };
-     if (ap >= 200) return { label: 'Helpful Expert', bg: 'bg-gradient-to-r from-emerald-400 to-teal-500', icon: '🌟', text: 'text-white', border: 'border-emerald-300' };
-     if (ap >= 50) return { label: 'Rising Star', bg: 'bg-gradient-to-r from-blue-400 to-cyan-500', icon: '✨', text: 'text-white', border: 'border-blue-300' };
+     if (ap >= 500) return { label: 'Community Legend', bg: 'bg-gradient-to-r from-indigo-500 to-blue-600', icon: '👑', text: 'text-slate-900', border: 'border-blue-400' };
+     if (ap >= 200) return { label: 'Helpful Expert', bg: 'bg-gradient-to-r from-emerald-400 to-teal-500', icon: '🌟', text: 'text-slate-900', border: 'border-emerald-300' };
+     if (ap >= 50) return { label: 'Rising Star', bg: 'bg-gradient-to-r from-blue-400 to-cyan-500', icon: '✨', text: 'text-slate-900', border: 'border-blue-300' };
      return null;
   };
 
@@ -49,7 +49,7 @@ const APLeaderboard: React.FC = () => {
         
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <button onClick={() => navigate(-1)} className="p-2 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-full transition-all">
+            <button onClick={() => navigate(-1)} className="p-2 bg-blue-100 hover:bg-blue-200 backdrop-blur-md rounded-full transition-all">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
             </button>
             <div>
@@ -63,7 +63,7 @@ const APLeaderboard: React.FC = () => {
       <div className="px-4 -mt-10 sm:-mt-12 flex flex-col gap-6 max-w-4xl mx-auto relative z-20">
         
         {/* Toggle Categories */}
-        <div className="flex bg-white/80 p-1.5 rounded-2xl backdrop-blur-xl shadow-lg border border-white/40 mx-auto w-full sm:w-auto">
+        <div className="flex bg-blue-300 p-1.5 rounded-2xl backdrop-blur-xl shadow-lg border border-white/40 mx-auto w-full sm:w-auto">
           {(['daily', 'weekly', 'total'] as const).map(m => (
             <button 
               key={m}
@@ -116,11 +116,11 @@ const APLeaderboard: React.FC = () => {
                           <img src={displayUser.avatar} className={`${config.imgSize} relative rounded-full border-[3px] sm:border-4 ${config.border} object-cover shadow-lg group-hover:scale-105 transition-transform`} alt={displayUser.name} />
                           <span className="absolute -bottom-2 -right-2 text-xl sm:text-2xl z-10 drop-shadow-md">{config.icon}</span>
                         </div>
-                        <div className={`w-full ${config.bg} rounded-t-2xl sm:rounded-t-3xl ${config.h} flex flex-col items-center justify-start pt-3 sm:pt-4 text-white px-1 shadow-lg ${config.shadow} relative overflow-hidden`}>
-                          <div className="absolute inset-0 bg-white opacity-10 bg-[linear-gradient(45deg,transparent_25%,rgba(255,255,255,0.2)_50%,transparent_75%)] bg-[length:10px_10px]"></div>
-                          <p className="text-[10px] sm:text-xs font-black uppercase text-white/80 drop-shadow-sm tracking-widest z-10">{config.rank}</p>
+                        <div className={`w-full ${config.bg} rounded-t-2xl sm:rounded-t-3xl ${config.h} flex flex-col items-center justify-start pt-3 sm:pt-4 text-slate-900 px-1 shadow-lg ${config.shadow} relative overflow-hidden`}>
+                          <div className="absolute inset-0 bg-white opacity-10 bg-[linear-gradient(45deg,transparent_25%,rgba(37, 99, 235,0.2)_50%,transparent_75%)] bg-[length:10px_10px]"></div>
+                          <p className="text-[10px] sm:text-xs font-black uppercase text-slate-900/80 drop-shadow-sm tracking-widest z-10">{config.rank}</p>
                           <p className="text-xs sm:text-sm font-bold text-center truncate w-full px-1 drop-shadow-md z-10 mt-1">{displayUser.name.split(' ')[0]}</p>
-                          <div className="mt-auto mb-3 sm:mb-4 bg-black/20 px-3 py-1 rounded-full z-10 backdrop-blur-sm border border-white/10">
+                          <div className="mt-auto mb-3 sm:mb-4 bg-black/20 px-3 py-1 rounded-full z-10 backdrop-blur-sm border border-[#cfe0f5]">
                             <p className="text-xs sm:text-sm font-black drop-shadow-sm">{getScore(displayUser)}</p>
                           </div>
                         </div>

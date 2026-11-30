@@ -45,12 +45,12 @@ const ACHIEVEMENTS = [
 ];
 
 const GAMIFIED_BADGES: Record<string, { label: string; icon: string; color: string; bg: string }> = {
-  prediction_master: { label: 'Prediction Master', icon: '🔮', color: 'text-purple-400', bg: 'bg-purple-500/10 border-purple-500/20' },
-  league_champion:   { label: 'League Champion',   icon: '🥇', color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20' },
-  shout_king:        { label: 'Shout King',        icon: '💥', color: 'text-rose-400', bg: 'bg-rose-500/10 border-rose-500/20' },
-  night_owl:         { label: 'Night Owl',         icon: '🌙', color: 'text-indigo-400', bg: 'bg-indigo-500/10 border-indigo-500/20' },
-  coin_tycoon:       { label: 'Coin Tycoon',       icon: '💎', color: 'text-cyan-400', bg: 'bg-cyan-500/10 border-cyan-500/20' },
-  verified_merchant: { label: 'Verified Merchant', icon: '🛡️', color: 'text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' }
+  prediction_master: { label: 'Prediction Master', icon: '🔮', color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
+  league_champion:   { label: 'League Champion',   icon: '🥇', color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
+  shout_king:        { label: 'Shout King',        icon: '💥', color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
+  night_owl:         { label: 'Night Owl',         icon: '🌙', color: 'text-indigo-700', bg: 'bg-indigo-50 border-indigo-200' },
+  coin_tycoon:       { label: 'Coin Tycoon',       icon: '💎', color: 'text-cyan-700', bg: 'bg-cyan-50 border-cyan-200' },
+  verified_merchant: { label: 'Verified Merchant', icon: '🛡️', color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' }
 };
 
 const Profile: React.FC = () => {
@@ -245,14 +245,14 @@ const Profile: React.FC = () => {
   };
 
   if (loading) return (
-    <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center overflow-x-hidden">
-      <div className="w-10 h-10 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" />
+    <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden">
+      <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
     </div>
   );
   if (authErr || !profile) return (
-    <div className="min-h-screen bg-[#0a0a1a] flex flex-col items-center justify-center gap-4 p-4 sm:p-8 overflow-x-hidden">
-      <p className="text-red-400 font-bold text-sm">{authErr || 'Profile not found.'}</p>
-      <button onClick={() => navigate('/login')} className="bg-purple-600 text-white font-bold text-sm px-3 sm:px-6 py-3 rounded-xl hover:bg-purple-500">Go to Login</button>
+    <div className="min-h-screen bg-[#f0f7ff] flex flex-col items-center justify-center gap-4 p-4 sm:p-8 overflow-x-hidden">
+      <p className="text-red-600 font-bold text-sm">{authErr || 'Profile not found.'}</p>
+      <button onClick={() => navigate('/login')} className="bg-blue-600 text-white font-bold text-sm px-3 sm:px-6 py-3 rounded-xl hover:bg-blue-500">Go to Login</button>
     </div>
   );
 
@@ -270,9 +270,9 @@ const Profile: React.FC = () => {
     { label: 'Profile Points', value: profile.points || 0, icon: '⭐', color: '#fbbf24' },
     { label: 'Golden Coins', value: profile.goldenCoins || 0, icon: '🪙', color: '#f59e0b' },
     { label: 'Silver Points', value: profile.silverPoints || 0, icon: '🔘', color: '#94a3b8' },
-    { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#ec4899' },
-    { label: 'Magic Points', value: profile.magicPoints || 0, icon: '✨', color: '#a855f7' },
-    { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#8b5cf6' },
+    { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#3b82f6' },
+    { label: 'Magic Points', value: profile.magicPoints || 0, icon: '✨', color: '#3b82f6' },
+    { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#3b82f6' },
     { label: 'Total Plusses', value: profile.total_plusses || 0, icon: '📈', color: '#0284c7' },
     { label: 'Reputation', value: profile.reputation_points || 0, icon: '💎', color: '#3b82f6' },
     { label: 'Total RP', value: profile.total_rp || 0, icon: '🏅', color: '#ea580c' },
@@ -280,34 +280,34 @@ const Profile: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0a0a1a] via-[#0f0f2a] to-[#0a0a1a] font-sans pb-20 overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-sans pb-20 overflow-x-hidden text-slate-900">
       <style>{`
         @keyframes gradient-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
         @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
-        .pf-card { background:#1C1C2E; border:1px solid rgba(255,255,255,0.06); border-radius:20px; transition:all .3s; }
-        .pf-card:hover { border-color:rgba(168,85,247,0.15); }
-        .pf-gradient-text { background:linear-gradient(135deg,#a78bfa,#ec4899); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-        .pf-glass { background:rgba(22,27,34,0.5); border:1px solid #30363d; backdrop-filter:blur(20px); }
-        .pf-mini-stat { background:rgba(22,27,34,0.5); border:1px solid #30363d; border-radius:16px; padding:16px 12px; text-align:center; transition:all .3s; }
-        .pf-mini-stat:hover { border-color:rgba(168,85,247,0.3); transform:translateY(-2px); background:rgba(168,85,247,0.1); }
-        .pf-input { background:rgba(22,27,34,0.8); border:1px solid #30363d; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-        .pf-input:focus { border-color:#a78bfa; background:rgba(168,85,247,0.1); }
+        .pf-card { background:#fff; border:1px solid #dbeafe; border-radius:20px; box-shadow:0 2px 10px rgba(37,99,235,.07); transition:all .3s; }
+        .pf-card:hover { border-color:rgba(37,99,235,0.15); }
+        .pf-gradient-text { background:linear-gradient(135deg,#2563eb,#3b82f6); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .pf-glass { background:rgba(239,246,255,0.8); border:1px solid #dbeafe; backdrop-filter:blur(20px); }
+        .pf-mini-stat { background:#eff6ff; border:1px solid #dbeafe; border-radius:16px; padding:16px 12px; text-align:center; transition:all .3s; }
+        .pf-mini-stat:hover { border-color:rgba(37,99,235,0.3); transform:translateY(-2px); background:rgba(37,99,235,0.1); }
+        .pf-input { background:#eff6ff; border:1px solid #dbeafe; border-radius:12px; padding:10px 14px; color:#0f172a; font-size:0.85rem; outline:none; transition:all .3s; }
+        .pf-input:focus { border-color:#3b82f6; background:#fff; }
         .pf-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
-        .pf-btn-primary { background:linear-gradient(135deg,#7c3aed,#a855f7); color:#fff; }
-        .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(124,58,237,0.3); }
-        .pf-btn-ghost { background:rgba(255,255,255,0.05); color:#a78bfa; border:1px solid rgba(168,85,247,0.2); }
-        .pf-btn-ghost:hover { background:rgba(168,85,247,0.1); }
-        .pf-tab { padding:8px 16px; border-radius:12px; font-size:0.75rem; font-weight:700; color:rgba(255,255,255,0.5); cursor:pointer; transition:all .3s; background:transparent; border:none; white-space:nowrap; }
-        .pf-tab-active { background:rgba(168,85,247,0.15); color:#a78bfa; }
-        .pf-tab:hover { color:rgba(255,255,255,0.8); }
+        .pf-btn-primary { background:#2563eb; color:#fff; }
+        .pf-btn-primary:hover { transform:translateY(-1px); background:#1d4ed8; box-shadow:0 8px 25px rgba(37,99,235,0.3); }
+        .pf-btn-ghost { background:#eff6ff; color:#1d4ed8; border:1px solid #dbeafe; }
+        .pf-btn-ghost:hover { background:#dbeafe; }
+        .pf-tab { padding:8px 16px; border-radius:12px; font-size:0.75rem; font-weight:700; color:#64748b; cursor:pointer; transition:all .3s; background:transparent; border:none; white-space:nowrap; }
+        .pf-tab-active { background:rgba(37,99,235,0.15); color:#1d4ed8; }
+        .pf-tab:hover { color:#0f172a; }
         .pf-toggle { width:44px; height:24px; border-radius:12px; border:none; cursor:pointer; position:relative; transition:all .3s; }
-        .pf-toggle-knob { width:18px; height:18px; border-radius:50%; background:#fff; position:absolute; top:3px; transition:all .3s; box-shadow:0 2px 4px rgba(0,0,0,0.2); }
-        ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:rgba(168,85,247,0.3); border-radius:4px; }
+        .pf-toggle-knob { width:18px; height:18px; border-radius:50%; background:#fff; position:absolute; top:3px; transition:all .3s; box-shadow:0 2px 4px rgba(15,23,42,0.2); }
+        ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:#bfdbfe; border-radius:4px; }
       `}</style>
 
       {/* Header */}
       <div className="relative overflow-hidden">
-        <div className="h-48 bg-gradient-to-br from-purple-700 via-purple-600 to-pink-600" style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
+        <div className="h-48 bg-gradient-to-br from-blue-700 via-blue-600 to-blue-600" style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
       </div>
 
@@ -321,31 +321,31 @@ const Profile: React.FC = () => {
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
-                  <img src={profile.avatar} alt="" className="w-24 h-24 rounded-2xl object-cover border-2 border-purple-500/30 mx-auto shadow-xl" style={{ animation: 'float 4s ease-in-out infinite' }}
+                  <img src={profile.avatar} alt="" className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" style={{ animation: 'float 4s ease-in-out infinite' }}
                     onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${profile.id}/200`; }} />
                   {uploadingAvatar && <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
                   {isOwnProfile && (
-                    <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="absolute -bottom-1 -right-1 w-8 h-8 bg-purple-600 text-white rounded-xl flex items-center justify-center border-2 border-[#0a0a1a] shadow-lg hover:bg-purple-500 transition-all">
+                    <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="absolute -bottom-1 -right-1 w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
                       <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                     </button>
                   )}
                 </div>
-                <span className="absolute bottom-1 right-3 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-[#0a0a1a]" />
+                <span className="absolute bottom-1 right-3 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-[#f0f7ff]" />
               </div>
 
-              <h1 className="text-xl font-black text-white mt-4 flex flex-wrap items-center justify-center gap-2">
-                {profile.name} {profile.isVerified && <svg className="w-5 h-5 text-blue-400" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+              <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
+                {profile.name} {profile.isVerified && <svg className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
               </h1>
 
               <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
-                background: role === 'admin' ? 'rgba(244,63,94,0.15)' : role === 'moderator' ? 'rgba(249,115,22,0.15)' : 'rgba(124,58,237,0.12)',
-                color: role === 'admin' ? '#fb7185' : role === 'moderator' ? '#fb923c' : '#a78bfa'
+                background: role === 'admin' ? 'rgba(244,63,94,0.15)' : role === 'moderator' ? 'rgba(249,115,22,0.15)' : 'rgba(37,99,235,0.12)',
+                color: role === 'admin' ? '#fb7185' : role === 'moderator' ? '#fb923c' : '#2563eb'
               }}>
                 {role === 'admin' ? '🛡️' : role === 'moderator' ? '⚖️' : '👤'} {role.charAt(0).toUpperCase() + role.slice(1)}
               </div>
 
               {profile.customStatus && (
-                <p className="text-sm text-purple-300/60 mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                <p className="text-sm text-blue-600/60 mt-2 flex flex-wrap items-center justify-center gap-1.5">
                   <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
                   {profile.customStatus}
                 </p>
@@ -353,12 +353,12 @@ const Profile: React.FC = () => {
 
               {/* Level Bar */}
               <div className="mt-4 px-2">
-                <div className="flex justify-between text-xs sm:text-sm text-white/40 font-bold mb-1.5">
+                <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
                   <span>Level {lvl}</span>
                   <span>{profile.points || 0} / {lvl * 150} XP</span>
                 </div>
-                <div className="h-1.5 bg-[#161b22] rounded-full overflow-hidden">
-                  <div className="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-500" style={{ width: `${progress}%` }} />
+                <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden">
+                  <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-500 transition-all duration-500" style={{ width: `${progress}%` }} />
                 </div>
               </div>
 
@@ -368,7 +368,7 @@ const Profile: React.FC = () => {
                   <div className="space-y-2">
                     <textarea className="pf-input w-full resize-none" value={bioText} maxLength={150} rows={3} autoFocus onChange={e => setBioText(e.target.value)} placeholder="Tell people about yourself…" />
                     <div className="flex items-center justify-between">
-                      <span className="text-xs sm:text-sm text-white/60">{bioText.length}/150</span>
+                      <span className="text-xs sm:text-sm text-slate-500">{bioText.length}/150</span>
                       <div className="flex flex-wrap gap-2">
                         <button className="pf-btn pf-btn-ghost" onClick={() => setEditingBio(false)}>Cancel</button>
                         <button className="pf-btn pf-btn-primary" onClick={saveBio}>Save Bio</button>
@@ -376,7 +376,7 @@ const Profile: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-white/60 leading-relaxed cursor-pointer hover:text-white/80 transition-colors" onClick={() => isOwnProfile && setEditingBio(true)}>
+                  <p className="text-sm text-slate-500 leading-relaxed cursor-pointer hover:text-slate-900 transition-colors" onClick={() => isOwnProfile && setEditingBio(true)}>
                     {profile.bio || (isOwnProfile ? 'Tap to add your bio ✏️' : 'No bio yet.')}
                   </p>
                 )}
@@ -386,26 +386,26 @@ const Profile: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2 mt-5">
                 {[
                   { icon: '⚡', label: 'AP', value: profile.ap || 0, color: '#f97316' },
-                  { icon: '👥', label: 'Followers', value: profile.followers?.length || allUsers.length || 0, color: '#ec4899' },
+                  { icon: '👥', label: 'Followers', value: profile.followers?.length || allUsers.length || 0, color: '#3b82f6' },
                   { icon: '📝', label: 'Posts', value: shouts.length, color: '#60a5fa' },
                   { icon: '🏆', label: 'Badges', value: earned.length, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} className="pf-mini-stat">
                     <div className="text-lg mb-1" style={{ color: s.color }}>{s.icon}</div>
-                    <div className="text-lg font-black text-white">{s.value}</div>
-                    <div className="text-sm font-bold text-white/60 uppercase tracking-wider mt-0.5">{s.label}</div>
+                    <div className="text-lg font-black text-slate-900">{s.value}</div>
+                    <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
                 ))}
               </div>
 
               {/* Total Online Time */}
-              <div className="mt-3 bg-[#1C1C2E] border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between hover:bg-[#161b22] transition-colors cursor-default">
+              <div className="mt-3 bg-white border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between hover:bg-[#eff6ff] transition-colors cursor-default">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-xl shadow-inner border border-emerald-500/20">
                     ⏱️
                   </div>
                   <div className="text-left">
-                    <p className="text-xs sm:text-sm font-bold text-emerald-400/80 uppercase tracking-wider mb-0.5">Total Online Time</p>
+                    <p className="text-xs sm:text-sm font-bold text-emerald-600/80 uppercase tracking-wider mb-0.5">Total Online Time</p>
                     <p className="text-sm font-black text-emerald-50">{formatOnlineTime(profile.totalOnlineTime || 0)}</p>
                   </div>
                 </div>
@@ -415,11 +415,11 @@ const Profile: React.FC = () => {
               </div>
 
               {/* About Me */}
-              <div className="mt-5 pt-5 border-t border-[#30363d]">
+              <div className="mt-5 pt-5 border-t border-[#cfe0f5]">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-bold text-white/50 uppercase tracking-wider">About Me</h3>
+                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">About Me</h3>
                   {isOwnProfile && (
-                    <button onClick={() => setEditingAbout(!editingAbout)} className="text-xs sm:text-sm font-bold text-purple-400 hover:text-purple-300 transition-colors">
+                    <button onClick={() => setEditingAbout(!editingAbout)} className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-600 transition-colors">
                       {editingAbout ? 'Cancel' : 'Edit'}
                     </button>
                   )}
@@ -428,7 +428,7 @@ const Profile: React.FC = () => {
                   <div className="space-y-2.5 text-left">
                     {['Location', 'Gender', 'Education', 'Work'].map((field, i) => (
                       <div key={field}>
-                        <label className="text-xs sm:text-sm font-bold text-white/60 uppercase tracking-wider">{field}</label>
+                        <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider">{field}</label>
                         {field === 'Gender' ? (
                           <select className="pf-input w-full mt-1" value={editGen} onChange={e => setEditGen(e.target.value)}>
                             <option>Male</option><option>Female</option><option>Other</option><option>Not specified</option>
@@ -456,40 +456,40 @@ const Profile: React.FC = () => {
                     ].map((item, i) => (
                       <div key={i} className="flex flex-wrap items-center gap-2.5 text-sm">
                         <span className="text-base">{item.icon}</span>
-                        <span className="text-white/40 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">{item.label}</span>
-                        <span className="text-white/70 font-medium truncate">{item.val}</span>
+                        <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">{item.label}</span>
+                        <span className="text-slate-600 font-medium truncate">{item.val}</span>
                       </div>
                     ))}
                     {profile.createdAt && (
                       <div className="flex flex-wrap items-center gap-2.5 text-sm">
                         <span className="text-base">📅</span>
-                        <span className="text-white/40 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Joined</span>
-                        <span className="text-white/70 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
+                        <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Joined</span>
+                        <span className="text-slate-600 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
                       </div>
                     )}
                     <div className="flex flex-wrap items-center gap-2.5 text-sm">
                       <span className="text-base">⏱️</span>
-                      <span className="text-white/40 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
-                      <span className="text-white/70 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
+                      <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
+                      <span className="text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Achievements */}
-              <div className="mt-5 pt-5 border-t border-[#30363d]">
+              <div className="mt-5 pt-5 border-t border-[#cfe0f5]">
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-bold text-white/50 uppercase tracking-wider">Achievements</h3>
-                  <span className="text-xs sm:text-sm font-bold text-purple-400">{earned.length}/{ACHIEVEMENTS.length}</span>
+                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Achievements</h3>
+                  <span className="text-xs sm:text-sm font-bold text-blue-600">{earned.length}/{ACHIEVEMENTS.length}</span>
                 </div>
-                <div className="h-1.5 bg-[#161b22] rounded-full overflow-hidden mb-3">
-                  <div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-purple-500 transition-all duration-500" style={{ width: `${(earned.length / ACHIEVEMENTS.length) * 100}%` }} />
+                <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden mb-3">
+                  <div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-blue-500 transition-all duration-500" style={{ width: `${(earned.length / ACHIEVEMENTS.length) * 100}%` }} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2">
                   {ACHIEVEMENTS.map(a => {
                     const unlocked = a.check(profile);
                     return (
-                      <div key={a.id} className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold transition-all ${unlocked ? 'bg-purple-500/10 text-purple-300' : 'bg-[#161b22]/50 text-white/40'}`}>
+                      <div key={a.id} className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold transition-all ${unlocked ? 'bg-blue-500/10 text-blue-600' : 'bg-[#eff6ff]/50 text-slate-500'}`}>
                         <span className={unlocked ? '' : 'grayscale opacity-30'}>{a.icon}</span>
                         <span>{a.label}</span>
                       </div>
@@ -500,10 +500,10 @@ const Profile: React.FC = () => {
 
               {/* Special Badges */}
               {profile.badges && profile.badges.length > 0 && (
-                <div className="mt-5 pt-5 border-t border-[#30363d]">
+                <div className="mt-5 pt-5 border-t border-[#cfe0f5]">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-bold text-emerald-400/80 uppercase tracking-wider">🎮 Gamified Badges</h3>
-                    <span className="text-xs sm:text-sm font-bold text-emerald-400">{profile.badges.length} Unlocked</span>
+                    <h3 className="text-sm font-bold text-emerald-600/80 uppercase tracking-wider">🎮 Gamified Badges</h3>
+                    <span className="text-xs sm:text-sm font-bold text-emerald-600">{profile.badges.length} Unlocked</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {profile.badges.map((b: string) => {
@@ -535,22 +535,22 @@ const Profile: React.FC = () => {
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <p className="text-xs sm:text-sm font-bold text-purple-400 uppercase tracking-[0.15em]">Activity Overview</p>
-                  <h2 className="text-lg font-black text-white mt-0.5">Profile Activity</h2>
+                  <p className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Activity Overview</p>
+                  <h2 className="text-lg font-black text-slate-900 mt-0.5">Profile Activity</h2>
                 </div>
-                {isPremiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">🔥 Rising</span>}
+                {isPremiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-3">
                 {[
-                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#a78bfa' },
+                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb' },
                   { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
                   { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399' },
                   { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24' },
                 ].map((s, i) => (
-                  <div key={i} className="bg-[#161b22]/50 rounded-xl p-4 border border-[#30363d] hover:border-purple-500/30 transition-all">
+                  <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] hover:border-blue-500/30 transition-all">
                     <div className="text-lg mb-1">{s.icon}</div>
-                    <div className="text-xl font-black text-white">{s.value}</div>
-                    <div className="text-sm font-bold text-white/60 uppercase tracking-wider mt-1">{s.label}</div>
+                    <div className="text-xl font-black text-slate-900">{s.value}</div>
+                    <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-1">{s.label}</div>
                   </div>
                 ))}
               </div>
@@ -559,18 +559,18 @@ const Profile: React.FC = () => {
             {/* Wallet */}
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-black text-white flex flex-wrap items-center gap-2">🔥 Wallet</h2>
-                <span className="text-xs sm:text-sm font-bold text-purple-400 uppercase tracking-[0.15em]">Live</span>
+                <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
+                <span className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Live</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-2.5">
                 {walletItems.map((s, i) => (
-                  <div key={i} className="bg-[#161b22]/50 rounded-xl p-3 border border-[#30363d] flex flex-wrap items-center gap-3 hover:bg-[#161b22] transition-all">
+                  <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-3 border border-[#cfe0f5] flex flex-wrap items-center gap-3 hover:bg-[#eff6ff] transition-all">
                     <div className="text-xl shrink-0" style={{ color: s.color }}>{s.icon}</div>
                     <div className="min-w-0">
-                      <div className="text-base font-black text-white truncate" title={String(s.value)}>
+                      <div className="text-base font-black text-slate-900 truncate" title={String(s.value)}>
                         {typeof s.value === 'number' ? formatLargeNumber(s.value) : s.value}
                       </div>
-                      <div className="text-sm font-bold text-white/60 uppercase tracking-wider truncate">{s.label}</div>
+                      <div className="text-sm font-bold text-slate-500 uppercase tracking-wider truncate">{s.label}</div>
                     </div>
                   </div>
                 ))}
@@ -580,11 +580,11 @@ const Profile: React.FC = () => {
             {/* Activity Section */}
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-black text-white">📋 Activity</h2>
-                <div className="flex flex-wrap gap-1 text-xs sm:text-sm text-white/60">
-                  <span className="px-2 py-1 rounded-lg bg-[#161b22] border border-[#30363d]">🧵 {userThreads.length}</span>
-                  <span className="px-2 py-1 rounded-lg bg-[#161b22] border border-[#30363d]">💬 {userPosts.length}</span>
-                  <span className="px-2 py-1 rounded-lg bg-[#161b22] border border-[#30363d]">📣 {shouts.length}</span>
+                <h2 className="text-lg font-black text-slate-900">📋 Activity</h2>
+                <div className="flex flex-wrap gap-1 text-xs sm:text-sm text-slate-500">
+                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">🧵 {userThreads.length}</span>
+                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">💬 {userPosts.length}</span>
+                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">📣 {shouts.length}</span>
                 </div>
               </div>
 
@@ -592,8 +592,8 @@ const Profile: React.FC = () => {
                 {(['topics', 'posts', 'shouts'] as const).map(tab => (
                   <button key={tab} onClick={() => setActivitySubTab(tab)}
                     className={`px-4 py-2 rounded-xl text-sm font-black transition-all tracking-wider ${activitySubTab === tab 
-                      ? 'bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white shadow-lg shadow-purple-900/40 scale-105' 
-                      : 'bg-[#161b22] text-gray-400 border border-[#30363d] hover:border-purple-500/40 hover:text-gray-200'}`}>
+                      ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105' 
+                      : 'bg-[#eff6ff] text-slate-500 border border-[#cfe0f5] hover:border-blue-500/40 hover:text-slate-700'}`}>
                     {tab === 'topics' ? '📝 Topics' : tab === 'posts' ? '💬 Posts' : '📢 Shouts'}
                   </button>
                 ))}
@@ -602,30 +602,30 @@ const Profile: React.FC = () => {
 
 
               {activitySubTab === 'topics' && (
-                userThreads.length === 0 ? <p className="text-white/60 text-sm text-center py-8">No topics created yet.</p>
+                userThreads.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No topics created yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...userThreads].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(t => (
-                      <Link key={t.id} to={`/forum/thread/${t.id}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#161b22]/40 border border-[#30363d]/50 hover:bg-[#161b22] hover:border-purple-500/30 transition-all group">
-                        <div className="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center text-lg shrink-0">🧵</div>
+                      <Link key={t.id} to={`/forum/thread/${t.id}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
+                        <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-lg shrink-0">🧵</div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-white/80 truncate group-hover:text-purple-300 transition-colors">{t.title}</p>
-                          <p className="text-xs sm:text-sm text-white/60 flex flex-wrap items-center gap-2 mt-0.5">
+                          <p className="text-sm font-bold text-slate-700 truncate group-hover:text-blue-600 transition-colors">{t.title}</p>
+                          <p className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
                             <span>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : '—'}</span>
-                            <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                            <span className="w-1 h-1 rounded-full bg-slate-300"></span>
                             <span>{t.replyCount || 0} replies</span>
-                            {t.viewCount ? <><span className="w-1 h-1 rounded-full bg-white/20"></span><span>{t.viewCount} views</span></> : null}
-                            {t.lastActivity ? <><span className="w-1 h-1 rounded-full bg-white/20"></span><span>Last: {new Date(t.lastActivity).toLocaleDateString()}</span></> : null}
+                            {t.viewCount ? <><span className="w-1 h-1 rounded-full bg-slate-300"></span><span>{t.viewCount} views</span></> : null}
+                            {t.lastActivity ? <><span className="w-1 h-1 rounded-full bg-slate-300"></span><span>Last: {new Date(t.lastActivity).toLocaleDateString()}</span></> : null}
                           </p>
                         </div>
-                        {t.isPinned && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold">📌</span>}
-                        <svg className="w-4 h-4 text-white/40 shrink-0 group-hover:text-purple-400/40 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                        {t.isPinned && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold">📌</span>}
+                        <svg className="w-4 h-4 text-slate-500 shrink-0 group-hover:text-blue-600/40 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                       </Link>
                     ))}
                   </div>
               )}
 
               {activitySubTab === 'posts' && (
-                userPosts.length === 0 ? <p className="text-white/60 text-sm text-center py-8">No posts yet.</p>
+                userPosts.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No posts yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...userPosts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(p => {
                       const thread = allForumThreads.find((t: any) => t.id === p.threadId);
@@ -633,18 +633,18 @@ const Profile: React.FC = () => {
                       const reactions = Object.keys(p.userReactions || {}).length;
                       const isLiked = reactions > 0;
                       return (
-                        <Link key={p.id} to={`/forum/thread/${p.threadId}`} className="flex flex-wrap items-start gap-3 p-3 rounded-xl bg-[#161b22]/40 border border-[#30363d]/50 hover:bg-[#161b22] hover:border-purple-500/30 transition-all group">
+                        <Link key={p.id} to={`/forum/thread/${p.threadId}`} className="flex flex-wrap items-start gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
                           <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-lg shrink-0">💬</div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-purple-300/60 truncate group-hover:text-purple-300 transition-colors">{thread ? thread.title : `Thread #${p.threadId}`}</p>
-                            <p className="text-sm text-white/70 truncate mt-0.5">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
+                            <p className="text-xs sm:text-sm font-bold text-blue-600/60 truncate group-hover:text-blue-600 transition-colors">{thread ? thread.title : `Thread #${p.threadId}`}</p>
+                            <p className="text-sm text-slate-600 truncate mt-0.5">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
                             <div className="flex flex-wrap items-center gap-2 mt-1">
-                              <span className="text-xs sm:text-sm text-white/60">{p.timestamp ? new Date(p.timestamp).toLocaleDateString() : '—'}</span>
-                              {isLiked && <span className="text-xs sm:text-sm text-rose-400/60">❤️ {reactions}</span>}
-                              {p.replyTo && <span className="text-xs sm:text-sm text-white/40">↪️ reply</span>}
+                              <span className="text-xs sm:text-sm text-slate-500">{p.timestamp ? new Date(p.timestamp).toLocaleDateString() : '—'}</span>
+                              {isLiked && <span className="text-xs sm:text-sm text-rose-600/60">❤️ {reactions}</span>}
+                              {p.replyTo && <span className="text-xs sm:text-sm text-slate-500">↪️ reply</span>}
                             </div>
                           </div>
-                          {isLiked && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">{reactions}</span>}
+                          {isLiked && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 border border-rose-500/20 font-bold">{reactions}</span>}
                         </Link>
                       );
                     })}
@@ -652,7 +652,7 @@ const Profile: React.FC = () => {
               )}
 
               {activitySubTab === 'shouts' && (
-                shouts.length === 0 ? <p className="text-white/60 text-sm text-center py-8">No shouts yet.</p>
+                shouts.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No shouts yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...shouts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(s => {
                       const preview = (s.content || '').replace(/\[.*?\]/g, '').trim();
@@ -661,22 +661,22 @@ const Profile: React.FC = () => {
                       return (
                         <div key={s.id} className={`flex flex-wrap items-start gap-3 p-3 rounded-xl border transition-all ${s.isPinned
                           ? 'bg-amber-500/5 border-amber-500/20'
-                          : 'bg-[#161b22]/40 border-[#30363d]/50 hover:bg-[#161b22] hover:border-purple-500/30'}`}>
+                          : 'bg-[#eff6ff]/40 border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30'}`}>
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${s.isPinned ? 'bg-amber-500/10' : 'bg-emerald-500/10'}`}>📣</div>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              {s.isPinned && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold leading-none">📌 Pinned</span>}
+                              {s.isPinned && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold leading-none">📌 Pinned</span>}
                             </div>
-                            <p className="text-sm text-white/70 truncate mt-1">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
+                            <p className="text-sm text-slate-600 truncate mt-1">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
                             <div className="flex flex-wrap items-center gap-3 mt-1">
-                              <span className="text-xs sm:text-sm text-white/60">{s.timestamp ? new Date(s.timestamp).toLocaleDateString() : '—'}</span>
-                              {reactions > 0 && <span className="text-xs sm:text-sm text-rose-400/60">❤️ {reactions}</span>}
-                              {replies > 0 && <span className="text-xs sm:text-sm text-blue-400/60">💬 {replies}</span>}
+                              <span className="text-xs sm:text-sm text-slate-500">{s.timestamp ? new Date(s.timestamp).toLocaleDateString() : '—'}</span>
+                              {reactions > 0 && <span className="text-xs sm:text-sm text-rose-600/60">❤️ {reactions}</span>}
+                              {replies > 0 && <span className="text-xs sm:text-sm text-blue-600/60">💬 {replies}</span>}
                             </div>
                           </div>
                           <div className="flex flex-wrap gap-1 shrink-0">
-                            {reactions > 0 && <span className="text-xs sm:text-sm px-2 py-1 rounded-lg bg-rose-500/10 text-rose-400 font-bold">❤️{reactions}</span>}
-                            {replies > 0 && <span className="text-xs sm:text-sm px-2 py-1 rounded-lg bg-blue-500/10 text-blue-400 font-bold">💬{replies}</span>}
+                            {reactions > 0 && <span className="text-xs sm:text-sm px-2 py-1 rounded-lg bg-rose-500/10 text-rose-600 font-bold">❤️{reactions}</span>}
+                            {replies > 0 && <span className="text-xs sm:text-sm px-2 py-1 rounded-lg bg-blue-500/10 text-blue-600 font-bold">💬{replies}</span>}
                           </div>
                         </div>
                       );
@@ -690,7 +690,7 @@ const Profile: React.FC = () => {
             {/* Premium Tools */}
             {isPremiumActive && (
               <div className="pf-card p-5">
-                <h2 className="text-lg font-black text-white mb-4">💎 Elite Tools</h2>
+                <h2 className="text-lg font-black text-slate-900 mb-4">💎 Elite Tools</h2>
                 <div className="space-y-3">
                   <div className="flex flex-wrap gap-2">
                     <input type="text" maxLength={30} value={statusInput} onChange={e => setStatusInput(e.target.value)} placeholder="Custom status..." className="pf-input flex-1" />
@@ -700,12 +700,12 @@ const Profile: React.FC = () => {
                     { key: 'ghostMode', title: '👻 Ghost Mode', desc: 'Appear offline while browsing' },
                     { key: 'hiddenVisit', title: '🕵️ Hidden Visits', desc: 'Visit profiles anonymously' },
                   ].map(t => (
-                    <div key={t.key} className="flex items-center justify-between p-3 rounded-xl bg-[#161b22]/50">
+                    <div key={t.key} className="flex items-center justify-between p-3 rounded-xl bg-[#eff6ff]/50">
                       <div>
-                        <p className="text-sm font-bold text-white/80">{t.title}</p>
-                        <p className="text-xs sm:text-sm text-white/60">{t.desc}</p>
+                        <p className="text-sm font-bold text-slate-700">{t.title}</p>
+                        <p className="text-xs sm:text-sm text-slate-500">{t.desc}</p>
                       </div>
-                      <button className="pf-toggle" style={{ background: profile[t.key] ? '#7c3aed' : '#30363d' }}
+                      <button className="pf-toggle" style={{ background: profile[t.key] ? '#2563eb' : '#cfe0f5' }}
                         onClick={() => updatePremiumSettings({ [t.key]: !profile[t.key] })}>
                         <div className="pf-toggle-knob" style={{ left: profile[t.key] ? '23px' : '3px' }} />
                       </button>
@@ -719,8 +719,8 @@ const Profile: React.FC = () => {
             {isStaff && (
               <div className="pf-card p-4 sm:p-6 text-center">
                 <span className="text-4xl block mb-3">🛡️</span>
-                <h3 className="text-white font-black text-lg mb-1">Admin Control Panel</h3>
-                <p className="text-white/40 text-sm mb-4">Access site management and moderation tools.</p>
+                <h3 className="text-slate-900 font-black text-lg mb-1">Admin Control Panel</h3>
+                <p className="text-slate-500 text-sm mb-4">Access site management and moderation tools.</p>
                 <Link to="/admin" className="pf-btn pf-btn-primary inline-block">Go to Admin Panel</Link>
               </div>
             )}
@@ -735,7 +735,7 @@ const Profile: React.FC = () => {
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 3px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #bfdbfe; border-radius: 10px; }
       `}</style>
     </div>
   );

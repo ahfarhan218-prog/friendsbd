@@ -6,13 +6,13 @@ import { mongoService } from '../services/mongoService';
 // ── helpers ────────────────────────────────────────────────────────────────
 
 const TYPE_META: Record<string, { emoji: string; color: string; bg: string; label: string }> = {
-  LIKE:       { emoji: '❤️',  color: '#ec4899', bg: 'rgba(236,72,153,0.12)', label: 'Like' },
+  LIKE:       { emoji: '❤️',  color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)', label: 'Like' },
   REACTION:   { emoji: '🔥',  color: '#f97316', bg: 'rgba(249,115,22,0.12)', label: 'Reaction' },
   MENTION:    { emoji: '📢',  color: '#6366f1', bg: 'rgba(99,102,241,0.12)', label: 'Mention' },
   FRIEND_REQ: { emoji: '👥',  color: '#22c55e', bg: 'rgba(34,197,94,0.12)', label: 'Friend Request' },
   REWARD:     { emoji: '🎁',  color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', label: 'Reward' },
   GAME_ALERT: { emoji: '🎮',  color: '#3b82f6', bg: 'rgba(59,130,246,0.12)', label: 'Game' },
-  SYSTEM:     { emoji: '🔔',  color: '#7c3aed', bg: 'rgba(124,58,237,0.12)', label: 'System' },
+  SYSTEM:     { emoji: '🔔',  color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)', label: 'System' },
   MESSAGE:    { emoji: '💬',  color: '#0ea5e9', bg: 'rgba(14,165,233,0.12)', label: 'Message' },
 };
 
@@ -286,14 +286,14 @@ const Notifications: React.FC = () => {
 
         .notif-page {
           min-height: 100vh;
-          background: #f8fafc;
+          background: #f0f7ff;
           font-family: 'Inter', sans-serif;
           padding-bottom: 5rem;
         }
 
         /* ── Header ── */
         .notif-header {
-          background: linear-gradient(135deg, #4f0abf 0%, #7c3aed 50%, #6d28d9 100%);
+          background: linear-gradient(135deg, #2563eb 0%, #2563eb 50%, #2563eb 100%);
           padding: 1.25rem 1.25rem 0;
           border-radius: 0 0 2rem 2rem;
           position: relative;
@@ -304,7 +304,7 @@ const Notifications: React.FC = () => {
         .notif-header-glow {
           position: absolute;
           width: 250px; height: 250px;
-          background: radial-gradient(circle, rgba(255,255,255,0.12) 0%, transparent 70%);
+          background: radial-gradient(circle, rgba(37, 99, 235,0.12) 0%, transparent 70%);
           top: -80px; right: -60px;
           pointer-events: none;
         }
@@ -320,8 +320,8 @@ const Notifications: React.FC = () => {
         .notif-back-btn {
           width: 40px; height: 40px;
           border-radius: 12px;
-          background: rgba(255,255,255,0.15);
-          border: 1px solid rgba(255,255,255,0.2);
+          background: rgba(37, 99, 235,0.15);
+          border: 1px solid rgba(37, 99, 235,0.2);
           color: #fff;
           display: flex; align-items: center; justify-content: center;
           cursor: pointer;
@@ -329,7 +329,7 @@ const Notifications: React.FC = () => {
           flex-shrink: 0;
           backdrop-filter: blur(8px);
         }
-        .notif-back-btn:hover { background: rgba(255,255,255,0.25); }
+        .notif-back-btn:hover { background: rgba(37, 99, 235,0.25); }
         .notif-back-btn:active { transform: scale(0.93); }
 
         .notif-title-block {
@@ -341,16 +341,16 @@ const Notifications: React.FC = () => {
           letter-spacing: -0.02em; margin: 0;
         }
         .notif-unread-badge {
-          background: linear-gradient(135deg, #ec4899, #f43f5e);
+          background: linear-gradient(135deg, #2563eb, #f43f5e);
           color: #fff; font-size: 0.6rem; font-weight: 800;
           padding: 3px 10px; border-radius: 999px;
           letter-spacing: 0.04em;
-          box-shadow: 0 2px 10px rgba(236,72,153,0.4);
+          box-shadow: 0 2px 10px rgba(37, 99, 235,0.4);
           white-space: nowrap;
         }
         .notif-mark-all-btn {
-          background: rgba(255,255,255,0.15);
-          border: 1px solid rgba(255,255,255,0.2);
+          background: rgba(37, 99, 235,0.15);
+          border: 1px solid rgba(37, 99, 235,0.2);
           color: #fff; font-size: 0.65rem; font-weight: 700;
           padding: 7px 14px; border-radius: 10px;
           cursor: pointer; transition: all 0.2s;
@@ -358,7 +358,7 @@ const Notifications: React.FC = () => {
           backdrop-filter: blur(8px);
           letter-spacing: 0.02em;
         }
-        .notif-mark-all-btn:hover { background: rgba(255,255,255,0.25); }
+        .notif-mark-all-btn:hover { background: rgba(37, 99, 235,0.25); }
 
         .notif-clear-all-btn {
           background: rgba(239, 68, 68, 0.15);
@@ -385,31 +385,31 @@ const Notifications: React.FC = () => {
         .notif-filter-tab {
           display: inline-flex; align-items: center; gap: 5px;
           white-space: nowrap;
-          background: rgba(255,255,255,0.12);
-          border: 1px solid rgba(255,255,255,0.15);
-          color: rgba(255,255,255,0.75);
+          background: rgba(37, 99, 235,0.12);
+          border: 1px solid rgba(37, 99, 235,0.15);
+          color: rgba(15, 23, 42,0.75);
           font-size: 0.7rem; font-weight: 700;
           padding: 7px 14px; border-radius: 10px;
           cursor: pointer; transition: all 0.2s;
           flex-shrink: 0;
           backdrop-filter: blur(8px);
         }
-        .notif-filter-tab:hover { background: rgba(255,255,255,0.2); color: #fff; }
+        .notif-filter-tab:hover { background: rgba(37, 99, 235,0.2); color: #fff; }
         .filter-active {
           background: #fff !important;
-          color: #7c3aed !important;
+          color: #2563eb !important;
           border-color: #fff !important;
           box-shadow: 0 2px 12px rgba(0,0,0,0.15);
         }
         .filter-count {
-          background: rgba(255,255,255,0.2);
-          color: rgba(255,255,255,0.9);
+          background: rgba(37, 99, 235,0.2);
+          color: rgba(15, 23, 42,0.9);
           font-size: 0.58rem; font-weight: 800;
           padding: 1px 7px; border-radius: 999px;
           min-width: 18px; text-align: center;
         }
         .filter-count-active {
-          background: #7c3aed !important;
+          background: #2563eb !important;
           color: #fff !important;
         }
 
@@ -493,8 +493,8 @@ const Notifications: React.FC = () => {
         .notif-card:active { transform: scale(0.99); }
         .notif-card-unread {
           background: linear-gradient(135deg, #faf5ff 0%, #fdf4ff 100%);
-          border-color: #e9d5ff;
-          box-shadow: 0 2px 12px rgba(124,58,237,0.07);
+          border-color: #dbeafe;
+          box-shadow: 0 2px 12px rgba(37, 99, 235,0.07);
         }
         .notif-card-exit {
           opacity: 0;
@@ -505,8 +505,8 @@ const Notifications: React.FC = () => {
           position: absolute;
           left: 0; top: 20%; bottom: 20%;
           width: 3px; border-radius: 0 4px 4px 0;
-          background: linear-gradient(180deg, #7c3aed, #ec4899);
-          box-shadow: 0 0 8px rgba(124,58,237,0.4);
+          background: linear-gradient(180deg, #2563eb, #2563eb);
+          box-shadow: 0 0 8px rgba(37, 99, 235,0.4);
         }
 
         /* Avatar */
@@ -517,7 +517,7 @@ const Notifications: React.FC = () => {
         .notif-avatar {
           width: 52px; height: 52px;
           border-radius: 14px; object-fit: cover;
-          border: 2px solid #f8fafc;
+          border: 2px solid #f0f7ff;
           box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
         .notif-type-badge {
@@ -559,7 +559,7 @@ const Notifications: React.FC = () => {
           overflow: hidden;
         }
         .notif-sender {
-          font-weight: 800; color: #1e293b;
+          font-weight: 800; color: #0f172a;
         }
 
         /* Actions */
@@ -571,22 +571,22 @@ const Notifications: React.FC = () => {
           width: 30px; height: 30px;
           border-radius: 9px;
           border: 1px solid #e2e8f0;
-          background: #f8fafc;
+          background: #f0f7ff;
           color: #94a3b8;
           display: flex; align-items: center; justify-content: center;
           cursor: pointer; transition: all 0.18s;
         }
-        .notif-action-btn:hover { background: #e0f2fe; border-color: #7dd3fc; color: #0284c7; }
-        .notif-delete-btn:hover { background: #fef2f2 !important; border-color: #fca5a5 !important; color: #ef4444 !important; }
+        .notif-action-btn:hover { background: #e0f2fe; border-color: #93c5fd; color: #0284c7; }
+        .notif-delete-btn:hover { background: #fef2f2 !important; border-color: #dc2626 !important; color: #ef4444 !important; }
         .notif-action-btn:active { transform: scale(0.9); }
 
         /* Message type notification card */
         .notif-card-message {
           background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-          border-color: #bae6fd;
+          border-color: #bfdbfe;
         }
         .notif-card-message .notif-unread-bar {
-          background: linear-gradient(180deg, #0ea5e9, #38bdf8);
+          background: linear-gradient(180deg, #0ea5e9, #0284c7);
           box-shadow: 0 0 8px rgba(14,165,233,0.4);
         }
 
@@ -597,7 +597,7 @@ const Notifications: React.FC = () => {
           gap: 5px;
           margin-top: 6px;
           padding: 5px 12px;
-          background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+          background: linear-gradient(135deg, #0ea5e9, #0284c7);
           color: #fff;
           font-size: 0.65rem;
           font-weight: 800;

@@ -167,27 +167,27 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-[#0f2040]/70 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
-          className="relative w-full max-w-full max-w-3xl mx-auto px-4 sm:px-6 bg-[#121824] border border-[#1f293d] rounded-[2.5rem] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+          className="relative w-full max-w-full max-w-3xl mx-auto px-4 sm:px-6 bg-white border border-[#cfe0f5] rounded-[2.5rem] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
         >
           {/* Decorative glows */}
           <div className="absolute top-0 left-1/4 w-48 h-48 bg-indigo-500/10 rounded-full blur-[80px] pointer-events-none" />
-          <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-purple-500/10 rounded-full blur-[80px] pointer-events-none" />
+          <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-blue-500/10 rounded-full blur-[80px] pointer-events-none" />
 
           {/* Modal Header */}
-          <div className="p-4 sm:p-6 border-b border-[#1f293d] flex items-center justify-between bg-slate-900/40">
+          <div className="p-4 sm:p-6 border-b border-[#cfe0f5] flex items-center justify-between bg-blue-200">
             <div>
-              <h3 className="text-xl font-black text-white flex flex-wrap items-center gap-2">
+              <h3 className="text-xl font-black text-slate-900 flex flex-wrap items-center gap-2">
                 {quizToEdit ? '✏️ Edit Quiz' : '➕ Create New Quiz'}
                 <span className={`text-xs sm:text-sm font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full ${
                   type === 'live'
-                    ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                    : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
+                    ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
+                    : 'bg-indigo-500/10 text-blue-600 border border-indigo-500/20'
                 }`}>
                   {type === 'live' ? 'LIVE QUIZ' : 'STANDARD'}
                 </span>
@@ -198,7 +198,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="p-2.5 text-slate-400 hover:text-white bg-slate-800/50 hover:bg-slate-800 border border-[#1f293d] rounded-2xl transition-all"
+              className="p-2.5 text-slate-400 hover:text-slate-900 bg-slate-100/50 hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl transition-all"
             >
               <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
@@ -209,7 +209,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
           {/* Form Content */}
           <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
             {errorMsg && (
-              <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-2xl text-sm font-bold text-center">
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-600 rounded-2xl text-sm font-bold text-center">
                 ⚠️ {errorMsg}
               </div>
             )}
@@ -224,7 +224,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                   value={title}
                   onChange={e => setTitle(e.target.value)}
                   placeholder="Enter cricket, gaming or history topic..."
-                  className="w-full bg-[#090d16] border border-[#1f293d] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-white outline-none transition-all"
+                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
                 />
               </div>
 
@@ -238,7 +238,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                   value={rewardAp}
                   onChange={e => setRewardAp(Number(e.target.value))}
                   placeholder="e.g. 50"
-                  className="w-full bg-[#090d16] border border-[#1f293d] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-white outline-none transition-all"
+                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
                 />
               </div>
 
@@ -249,21 +249,21 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                   onChange={e => setDescription(e.target.value)}
                   rows={2}
                   placeholder="Briefly state rules, topic, and details..."
-                  className="w-full bg-[#090d16] border border-[#1f293d] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-white outline-none transition-all resize-none"
+                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all resize-none"
                 />
               </div>
 
               {/* Toggles */}
-              <div className="flex items-center justify-between p-4 bg-slate-900/40 border border-[#1f293d] rounded-2xl">
+              <div className="flex items-center justify-between p-4 bg-blue-200 border border-[#cfe0f5] rounded-2xl">
                 <div className="text-left">
-                  <h4 className="text-sm font-bold text-white">📌 Pin to Top</h4>
+                  <h4 className="text-sm font-bold text-slate-900">📌 Pin to Top</h4>
                   <p className="text-xs sm:text-sm text-slate-400">Featured quiz prioritised in search deck.</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsPinned(!isPinned)}
                   className={`w-12 h-6 rounded-full relative transition-all ${
-                    isPinned ? 'bg-amber-500' : 'bg-slate-700'
+                    isPinned ? 'bg-amber-500' : 'bg-slate-200'
                   }`}
                 >
                   <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${
@@ -272,12 +272,12 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-slate-900/40 border border-[#1f293d] rounded-2xl">
+              <div className="flex items-center justify-between p-4 bg-blue-200 border border-[#cfe0f5] rounded-2xl">
                 <div className="text-left">
-                  <h4 className="text-sm font-bold text-white">⚡ Launch Type</h4>
+                  <h4 className="text-sm font-bold text-slate-900">⚡ Launch Type</h4>
                   <p className="text-xs sm:text-sm text-slate-400">Live tournaments trigger glows & notifications.</p>
                 </div>
-                <div className="flex bg-[#090d16] border border-[#1f293d] p-1 rounded-xl">
+                <div className="flex bg-[#f0f7ff] border border-[#cfe0f5] p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => setType('standard')}
@@ -305,9 +305,9 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
             </div>
 
             {/* Questions Header */}
-            <div className="border-t border-[#1f293d] pt-6 flex items-center justify-between">
+            <div className="border-t border-[#cfe0f5] pt-6 flex items-center justify-between">
               <div>
-                <h4 className="text-sm font-black text-white">📝 Quiz Questions ({questions.length})</h4>
+                <h4 className="text-sm font-black text-slate-900">📝 Quiz Questions ({questions.length})</h4>
                 <p className="text-xs sm:text-sm text-slate-400">Compose questions, option arrays, and mark correct indices.</p>
               </div>
               <button
@@ -324,14 +324,14 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
               {questions.map((q, qIdx) => (
                 <div
                   key={qIdx}
-                  className="p-5 bg-slate-900/60 border border-[#1f293d] rounded-3xl relative space-y-4"
+                  className="p-5 bg-blue-200 border border-[#cfe0f5] rounded-3xl relative space-y-4"
                 >
                   {/* Remove button */}
                   {questions.length > 1 && (
                     <button
                       type="button"
                       onClick={() => handleRemoveQuestion(qIdx)}
-                      className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-rose-400 bg-slate-800/80 hover:bg-rose-500/10 border border-[#1f293d] hover:border-rose-500/20 rounded-xl transition-all"
+                      className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-rose-600 bg-slate-100/80 hover:bg-rose-500/10 border border-[#cfe0f5] hover:border-rose-500/20 rounded-xl transition-all"
                       title="Remove question"
                     >
                       <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -341,7 +341,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="w-6 h-6 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-xs sm:text-sm font-black text-indigo-400">
+                    <span className="w-6 h-6 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-xs sm:text-sm font-black text-blue-600">
                       {qIdx + 1}
                     </span>
                     <span className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Question Details</span>
@@ -355,7 +355,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                       value={q.q}
                       onChange={e => handleQuestionChange(qIdx, e.target.value)}
                       placeholder="Write the question text..."
-                      className="w-full bg-[#090d16] border border-[#1f293d] rounded-xl py-3 px-4 focus:border-indigo-500 text-sm text-white outline-none transition-all"
+                      className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
                     />
                   </div>
 
@@ -369,8 +369,8 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                           onClick={() => handleCorrectChange(qIdx, optIdx)}
                           className={`w-7 h-7 rounded-xl border flex items-center justify-center transition-all ${
                             q.correct === optIdx
-                              ? 'bg-green-500/10 border-green-500 text-green-400 shadow-[0_0_12px_rgba(34,197,94,0.2)]'
-                              : 'bg-[#090d16] border-[#1f293d] text-slate-500 hover:border-slate-700'
+                              ? 'bg-green-500/10 border-green-500 text-green-600 shadow-[0_0_12px_rgba(34,197,94,0.2)]'
+                              : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-500 hover:border-[#cfe0f5]'
                           }`}
                           title="Mark as correct option"
                         >
@@ -382,7 +382,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                           value={opt}
                           onChange={e => handleOptionChange(qIdx, optIdx, e.target.value)}
                           placeholder={`Option ${optIdx + 1}...`}
-                          className="flex-1 bg-[#090d16] border border-[#1f293d] rounded-xl py-2 px-3.5 focus:border-indigo-500 text-sm text-white outline-none transition-all"
+                          className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl py-2 px-3.5 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
                         />
                       </div>
                     ))}
@@ -393,11 +393,11 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
           </form>
 
           {/* Modal Footer */}
-          <div className="p-4 sm:p-6 border-t border-[#1f293d] bg-slate-900/40 flex flex-wrap items-center justify-end gap-3">
+          <div className="p-4 sm:p-6 border-t border-[#cfe0f5] bg-blue-200 flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-3 text-sm font-bold text-slate-400 hover:text-white bg-slate-800/40 hover:bg-slate-800 border border-[#1f293d] rounded-2xl transition-all"
+              className="px-5 py-3 text-sm font-bold text-slate-400 hover:text-slate-900 bg-slate-100/40 hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl transition-all"
             >
               Cancel
             </button>
@@ -408,7 +408,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
             >
               {isSubmitting ? (
                 <>
-                  <div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
                   Saving...
                 </>
               ) : (

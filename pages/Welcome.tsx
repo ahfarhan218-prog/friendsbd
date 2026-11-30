@@ -83,7 +83,7 @@ const Welcome: React.FC = () => {
       particles.forEach(p => {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(167,139,250,${p.alpha})`;
+        ctx.fillStyle = `rgba(96,165,250,${p.alpha})`;
         ctx.fill();
         p.x += p.dx;
         p.y += p.dy;
@@ -224,7 +224,7 @@ const Welcome: React.FC = () => {
 
         .welcome-root {
           min-height: 100vh;
-          background: #0a0612;
+          background: #f0f7ff;
           font-family: 'Inter', sans-serif;
           position: relative;
           overflow: hidden;
@@ -251,13 +251,13 @@ const Welcome: React.FC = () => {
         }
         .blob-1 {
           width: 500px; height: 500px;
-          background: #7c3aed;
+          background: #2563eb;
           top: -150px; left: -100px;
           animation-delay: 0s;
         }
         .blob-2 {
           width: 400px; height: 400px;
-          background: #db2777;
+          background: #2563eb;
           bottom: -100px; right: -100px;
           animation-delay: 3s;
         }
@@ -301,13 +301,13 @@ const Welcome: React.FC = () => {
         .brand-dot {
           width: 10px; height: 10px;
           border-radius: 50%;
-          background: linear-gradient(135deg, #a78bfa, #ec4899);
-          box-shadow: 0 0 10px #a78bfa99;
+          background: linear-gradient(135deg, #2563eb, #3b82f6);
+          box-shadow: 0 0 10px #2563eb99;
         }
         .brand-name {
           font-size: 1.1rem;
           font-weight: 900;
-          color: #fff;
+          color: #0f172a;
           letter-spacing: -0.02em;
           font-style: italic;
         }
@@ -315,13 +315,13 @@ const Welcome: React.FC = () => {
           display: flex;
           align-items: center;
           gap: 6px;
-          background: rgba(255,255,255,0.07);
-          border: 1px solid rgba(255,255,255,0.1);
+          background: #ffffff;
+          border: 1px solid #cfe0f5;
           border-radius: 999px;
           padding: 6px 14px;
           font-size: 0.7rem;
           font-weight: 700;
-          color: #e2e8f0;
+          color: #0f172a;
           backdrop-filter: blur(8px);
         }
         .live-dot {
@@ -359,11 +359,11 @@ const Welcome: React.FC = () => {
         .avatar-img {
           width: 52px; height: 52px;
           border-radius: 50%;
-          border: 2.5px solid #0a0612;
+          border: 2.5px solid #f0f7ff;
           object-fit: cover;
           position: relative;
           transition: transform 0.3s;
-          box-shadow: 0 0 20px rgba(167,139,250,0.3);
+          box-shadow: 0 0 20px rgba(96,165,250,0.3);
           animation: floatAv 3s ease-in-out infinite alternate;
           animation-delay: calc(var(--i) * 0.4s);
           margin-left: -10px;
@@ -378,14 +378,14 @@ const Welcome: React.FC = () => {
           bottom: -10px;
           left: 50%;
           transform: translateX(-50%);
-          background: linear-gradient(135deg, #7c3aed, #ec4899);
+          background: linear-gradient(135deg, #2563eb, #3b82f6);
           color: #fff;
           font-size: 0.6rem;
           font-weight: 800;
           padding: 3px 10px;
           border-radius: 999px;
           white-space: nowrap;
-          box-shadow: 0 4px 15px rgba(124,58,237,0.5);
+          box-shadow: 0 4px 15px rgba(37,99,235,0.5);
         }
 
         /* Rotating feature chip */
@@ -393,13 +393,13 @@ const Welcome: React.FC = () => {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          background: rgba(167,139,250,0.12);
-          border: 1px solid rgba(167,139,250,0.25);
+          background: rgba(96,165,250,0.12);
+          border: 1px solid rgba(96,165,250,0.25);
           border-radius: 999px;
           padding: 8px 18px;
           font-size: 0.72rem;
           font-weight: 700;
-          color: #c4b5fd;
+          color: #1d4ed8;
           backdrop-filter: blur(8px);
           transition: all 0.4s ease;
           margin-top: 0.75rem;
@@ -411,13 +411,13 @@ const Welcome: React.FC = () => {
         .hero-title {
           font-size: clamp(2rem, 8vw, 2.6rem);
           font-weight: 900;
-          color: #fff;
+          color: #0f172a;
           line-height: 1.1;
           letter-spacing: -0.03em;
           margin: 0;
         }
         .gradient-text {
-          background: linear-gradient(135deg, #a78bfa 0%, #ec4899 60%, #f59e0b 100%);
+          background: linear-gradient(135deg, #2563eb 0%, #3b82f6 60%, #f59e0b 100%);
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
           background-clip: text;
@@ -426,7 +426,7 @@ const Welcome: React.FC = () => {
         /* Sub */
         .hero-sub {
           font-size: 0.85rem;
-          color: #94a3b8;
+          color: #64748b;
           line-height: 1.65;
           max-width: 340px;
           margin: 0 auto;
@@ -447,7 +447,7 @@ const Welcome: React.FC = () => {
           justify-content: center;
           gap: 10px;
           width: 100%;
-          background: linear-gradient(135deg, #7c3aed, #9333ea);
+          background: linear-gradient(135deg, #2563eb, #2563eb);
           color: #fff;
           font-size: 0.8rem;
           font-weight: 800;
@@ -457,7 +457,7 @@ const Welcome: React.FC = () => {
           border-radius: 1.25rem;
           border: none;
           cursor: pointer;
-          box-shadow: 0 8px 30px rgba(124,58,237,0.45), inset 0 1px 0 rgba(255,255,255,0.15);
+          box-shadow: 0 8px 30px rgba(37,99,235,0.45), inset 0 1px 0 rgba(255,255,255,0.15);
           transition: all 0.22s ease;
           position: relative;
           overflow: hidden;
@@ -466,12 +466,12 @@ const Welcome: React.FC = () => {
           content: '';
           position: absolute;
           inset: 0;
-          background: linear-gradient(135deg, #8b5cf6, #a855f7);
+          background: linear-gradient(135deg, #3b82f6, #3b82f6);
           opacity: 0;
           transition: opacity 0.2s;
         }
         .cta-primary:hover::before { opacity: 1; }
-        .cta-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 35px rgba(124,58,237,0.6); }
+        .cta-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 35px rgba(37,99,235,0.6); }
         .cta-primary:active { transform: scale(0.97); }
         .cta-primary span, .cta-primary svg { position: relative; z-index: 1; }
 
@@ -481,24 +481,24 @@ const Welcome: React.FC = () => {
           justify-content: center;
           gap: 10px;
           width: 100%;
-          background: rgba(255,255,255,0.05);
-          color: #e2e8f0;
+          background: #ffffff;
+          color: #0f172a;
           font-size: 0.8rem;
           font-weight: 800;
           letter-spacing: 0.06em;
           text-transform: uppercase;
           padding: 17px 24px;
           border-radius: 1.25rem;
-          border: 1.5px solid rgba(255,255,255,0.12);
+          border: 1.5px solid #cfe0f5;
           cursor: pointer;
           backdrop-filter: blur(8px);
           transition: all 0.22s ease;
         }
         .cta-secondary:hover {
-          background: rgba(255,255,255,0.1);
-          border-color: rgba(167,139,250,0.4);
+          background: #eff6ff;
+          border-color: rgba(96, 165, 250,0.4);
           transform: translateY(-2px);
-          color: #fff;
+          color: #0f172a;
         }
         .cta-secondary:active { transform: scale(0.97); }
 
@@ -515,17 +515,17 @@ const Welcome: React.FC = () => {
         .trust-av {
           width: 24px; height: 24px;
           border-radius: 50%;
-          border: 2px solid #0a0612;
+          border: 2px solid #f0f7ff;
           object-fit: cover;
         }
-        .trust-text strong { color: #a78bfa; }
+        .trust-text strong { color: #2563eb; }
 
         /* STATS BAR */
         .stats-bar {
           display: grid;
           grid-template-columns: repeat(4, 1fr);
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.07);
+          background: #ffffff;
+          border: 1px solid #cfe0f5;
           border-radius: 1.5rem;
           padding: 1rem 0.5rem;
           backdrop-filter: blur(12px);
@@ -537,14 +537,14 @@ const Welcome: React.FC = () => {
           align-items: center;
           gap: 3px;
           padding: 0.25rem 0;
-          border-right: 1px solid rgba(255,255,255,0.06);
+          border-right: 1px solid #dbeafe;
         }
         .stat-item:last-child { border-right: none; }
         .stat-icon { font-size: 1rem; }
         .stat-value {
           font-size: 0.9rem;
           font-weight: 900;
-          color: #fff;
+          color: #0f172a;
           letter-spacing: -0.02em;
         }
         .stat-label {
@@ -571,22 +571,22 @@ const Welcome: React.FC = () => {
           align-items: center;
           gap: 6px;
           white-space: nowrap;
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.08);
+          background: #ffffff;
+          border: 1px solid #cfe0f5;
           border-radius: 999px;
           padding: 7px 14px;
           font-size: 0.68rem;
           font-weight: 700;
-          color: #94a3b8;
+          color: #64748b;
           transition: all 0.3s ease;
           cursor: default;
           flex-shrink: 0;
         }
         .pill-active {
-          background: rgba(167,139,250,0.15);
-          border-color: rgba(167,139,250,0.35);
-          color: #c4b5fd;
-          box-shadow: 0 0 15px rgba(167,139,250,0.15);
+          background: rgba(96,165,250,0.15);
+          border-color: rgba(96,165,250,0.35);
+          color: #1d4ed8;
+          box-shadow: 0 0 15px rgba(96,165,250,0.15);
         }
       `}</style>
     </div>

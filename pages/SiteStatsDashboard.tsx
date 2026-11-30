@@ -86,7 +86,7 @@ const SiteStatsDashboard: React.FC = () => {
 
   if (!isAdminOrStaff && !loading) {
     return (
-      <div className="min-h-screen bg-transparent text-[#e1e1e1] flex flex-col items-center justify-center p-4 sm:p-8 overflow-x-hidden">
+      <div className="min-h-screen bg-transparent text-[#0f172a] flex flex-col items-center justify-center p-4 sm:p-8 overflow-x-hidden">
         <span className="text-6xl mb-6">🔒</span>
         <h2 className="text-lg font-black uppercase tracking-wider text-rose-500">Access Restricted</h2>
         <p className="text-slate-500 text-sm font-bold uppercase tracking-widest mt-2 max-w-sm text-center">
@@ -103,29 +103,29 @@ const SiteStatsDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-transparent text-white font-sans antialiased pb-32 relative text-left overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-slate-900 font-sans antialiased pb-32 relative text-left overflow-x-hidden">
       <div className="absolute top-0 right-10 w-full max-w-sm h-96 bg-indigo-600/5 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-20 left-10 w-full max-w-sm h-96 bg-purple-600/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-20 left-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
 
-      <header className="p-4 sm:p-6 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto flex items-center justify-between border-b border-[#1f293d]/50 bg-slate-950/20 backdrop-blur-md rounded-b-[2rem]">
+      <header className="p-4 sm:p-6 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto flex items-center justify-between border-b border-[#cfe0f5]/50 bg-[#f0f7ff]/20 backdrop-blur-md rounded-b-[2rem]">
         <div className="flex flex-wrap items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="p-3 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-2xl text-slate-400 hover:text-white transition-all active:scale-95 shadow-sm"
+            className="p-3 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-400 hover:text-slate-900 transition-all active:scale-95 shadow-sm"
           >
             <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
           </button>
           <div>
-            <span className="text-sm font-black text-indigo-400 uppercase tracking-[0.3em] block mb-0.5">Admin Analytics</span>
-            <h1 className="text-lg font-black text-white tracking-tight">Member Status Engine</h1>
+            <span className="text-sm font-black text-blue-600 uppercase tracking-[0.3em] block mb-0.5">Admin Analytics</span>
+            <h1 className="text-lg font-black text-slate-900 tracking-tight">Member Status Engine</h1>
           </div>
         </div>
 
-        <div className="bg-[#121824] border border-[#1f293d] px-4 py-2 rounded-2xl text-right">
+        <div className="bg-white border border-[#cfe0f5] px-4 py-2 rounded-2xl text-right">
           <span className="text-sm text-slate-500 font-bold uppercase block tracking-wider">Total Members</span>
-          <span className="text-sm font-black text-indigo-400">{totalMembers} users</span>
+          <span className="text-sm font-black text-blue-600">{totalMembers} users</span>
         </div>
       </header>
 
@@ -137,7 +137,7 @@ const SiteStatsDashboard: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-[#1f293d]/50 pb-2">
+            <div className="flex items-center justify-between border-b border-[#cfe0f5]/50 pb-2">
               <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest">Plusses Status Tiers List</h2>
               <span className="text-sm text-slate-600 font-bold uppercase">Dynamic Aggregation</span>
             </div>
@@ -152,29 +152,29 @@ const SiteStatsDashboard: React.FC = () => {
                 return (
                   <div
                     key={tier.title}
-                    className="bg-[#121824] border border-[#1f293d] rounded-2xl overflow-hidden transition-all duration-200"
+                    className="bg-white border border-[#cfe0f5] rounded-2xl overflow-hidden transition-all duration-200"
                   >
                     <div
                       onClick={() => handleToggleExpand(tier.title)}
-                      className="p-4 flex flex-wrap items-center justify-between gap-4 cursor-pointer hover:bg-slate-900/10 transition-colors"
+                      className="p-4 flex flex-wrap items-center justify-between gap-4 cursor-pointer hover:bg-blue-100 transition-colors"
                     >
                       <div className="flex-1 min-w-0 text-left">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`text-sm font-black uppercase tracking-wider ${tier.color.split(' ')[0]}`}>
                             {tier.title}
                           </span>
-                          <span className="px-1.5 py-0.5 text-sm font-bold font-mono bg-[#090d16] border border-[#1f293d] rounded-md text-slate-500">
+                          <span className="px-1.5 py-0.5 text-sm font-bold font-mono bg-[#f0f7ff] border border-[#cfe0f5] rounded-md text-slate-500">
                             {tier.min} - {tier.max === Infinity ? '∞' : tier.max} Plusses
                           </span>
                         </div>
 
                         <div className="mt-2.5 flex flex-wrap items-center gap-3">
-                          <div className="flex-1 h-1.5 bg-[#090d16] rounded-full overflow-hidden border border-[#1f293d]/50">
+                          <div className="flex-1 h-1.5 bg-[#f0f7ff] rounded-full overflow-hidden border border-[#cfe0f5]/50">
                             <motion.div
                               initial={{ width: 0 }}
                               animate={{ width: `${percentage}%` }}
                               transition={{ duration: 0.8, ease: 'easeOut' }}
-                              className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full"
+                              className="h-full bg-gradient-to-r from-indigo-500 to-blue-500 rounded-full"
                             />
                           </div>
                           <span className="text-[9.5px] font-mono font-bold text-slate-500 shrink-0">
@@ -184,11 +184,11 @@ const SiteStatsDashboard: React.FC = () => {
                       </div>
 
                       <div className="shrink-0 flex flex-wrap items-center gap-2">
-                        <div className="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider shrink-0 shadow-sm shadow-indigo-500/5">
+                        <div className="bg-indigo-500/10 text-blue-600 border border-indigo-500/20 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider shrink-0 shadow-sm shadow-indigo-500/5">
                           {count} {count === 1 ? 'Member' : 'Members'}
                         </div>
                         <svg
-                          className={`w-4 h-4 text-slate-600 transition-transform ${isExpanded ? 'rotate-90 text-indigo-400' : ''}`}
+                          className={`w-4 h-4 text-slate-600 transition-transform ${isExpanded ? 'rotate-90 text-blue-600' : ''}`}
                           fill="none"
                           stroke="currentColor"
                           viewBox="0 0 24 24"
@@ -204,7 +204,7 @@ const SiteStatsDashboard: React.FC = () => {
                           initial={{ height: 0 }}
                           animate={{ height: 'auto' }}
                           exit={{ height: 0 }}
-                          className="border-t border-[#1f293d]/40 bg-[#090d16]/30 overflow-hidden"
+                          className="border-t border-[#cfe0f5]/40 bg-[#f0f7ff]/30 overflow-hidden"
                         >
                           {membersList.length === 0 ? (
                             <div className="py-4 text-center text-slate-600 text-xs sm:text-sm font-bold uppercase tracking-wider">
@@ -216,16 +216,16 @@ const SiteStatsDashboard: React.FC = () => {
                                 <div
                                   key={u.id}
                                   onClick={() => navigate(`/profile/${u.username}`)}
-                                  className="bg-[#090d16] border border-[#1f293d] p-2.5 rounded-xl flex flex-wrap items-center gap-3 cursor-pointer hover:border-indigo-500/30 transition-all hover:scale-[0.99] group text-left"
+                                  className="bg-[#f0f7ff] border border-[#cfe0f5] p-2.5 rounded-xl flex flex-wrap items-center gap-3 cursor-pointer hover:border-indigo-500/30 transition-all hover:scale-[0.99] group text-left"
                                 >
                                   <img
                                     src={u.avatar}
-                                    className="w-7 h-7 rounded-lg object-cover border border-[#1f293d]"
+                                    className="w-7 h-7 rounded-lg object-cover border border-[#cfe0f5]"
                                     alt={u.username}
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-1">
-                                      <span className="text-xs sm:text-sm font-bold text-white group-hover:text-indigo-400 transition-colors truncate">
+                                      <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
                                         @{u.username}
                                       </span>
                                     </div>

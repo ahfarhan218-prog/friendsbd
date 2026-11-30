@@ -186,13 +186,13 @@ const UniversalRewardForm: React.FC = () => {
 
 
   return (
-    <div className="min-h-screen bg-transparent text-[#e1e1e1] font-sans antialiased p-4 sm:p-6 flex flex-col justify-center items-center relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased p-4 sm:p-6 flex flex-col justify-center items-center relative overflow-x-hidden">
       {/* Decorative Orbs */}
       <div className="absolute top-10 left-10 w-64 h-64 bg-indigo-600/5 rounded-full blur-[85px] pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-64 h-64 bg-purple-600/5 rounded-full blur-[85px] pointer-events-none" />
+      <div className="absolute bottom-10 right-10 w-64 h-64 bg-blue-600/5 rounded-full blur-[85px] pointer-events-none" />
 
       {/* Form Card Container */}
-      <div className="bg-[#121824] rounded-3xl border border-[#1f293d] p-4 sm:p-8 max-w-lg w-full shadow-2xl mx-auto my-10 relative overflow-hidden">
+      <div className="bg-white rounded-3xl border border-[#cfe0f5] p-4 sm:p-8 max-w-lg w-full shadow-2xl mx-auto my-10 relative overflow-hidden">
         
         {/* Glow indicator aligned with transaction type */}
         <div className={`absolute top-0 inset-x-0 h-1 transition-all duration-300 ${
@@ -200,7 +200,7 @@ const UniversalRewardForm: React.FC = () => {
         }`} />
 
         <div className="text-center mb-6">
-          <h2 className="text-xl font-black text-white flex flex-wrap items-center justify-center gap-2">
+          <h2 className="text-xl font-black text-slate-900 flex flex-wrap items-center justify-center gap-2">
             🏆 Point Allocation Form
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 uppercase tracking-widest mt-1">
@@ -219,7 +219,7 @@ const UniversalRewardForm: React.FC = () => {
                 readOnly
                 value={targetUserId}
                 onChange={e => setTargetUserId(e.target.value)}
-                className="bg-[#090d16] border border-[#1f293d] text-slate-400 rounded-2xl p-3.5 w-full text-sm outline-none cursor-not-allowed"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-400 rounded-2xl p-3.5 w-full text-sm outline-none cursor-not-allowed"
               />
             </div>
             <div className="space-y-1">
@@ -228,7 +228,7 @@ const UniversalRewardForm: React.FC = () => {
                 type="text"
                 readOnly
                 value={targetUsername ? `@${targetUsername}` : ''}
-                className="bg-[#090d16] border border-[#1f293d] text-slate-400 rounded-2xl p-3.5 w-full text-sm outline-none cursor-not-allowed"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-400 rounded-2xl p-3.5 w-full text-sm outline-none cursor-not-allowed"
               />
             </div>
           </div>
@@ -236,14 +236,14 @@ const UniversalRewardForm: React.FC = () => {
           {/* Operation Toggle Switch */}
           <div className="space-y-1">
             <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Operation Type</label>
-            <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 bg-[#090d16] border border-[#1f293d] p-1 rounded-2xl">
+            <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 bg-[#f0f7ff] border border-[#cfe0f5] p-1 rounded-2xl">
               <button
                 type="button"
                 onClick={() => setTransactionType('ADD')}
                 className={`py-3.5 text-sm font-black uppercase rounded-xl transition-all ${
                   transactionType === 'ADD'
-                    ? 'bg-green-500/10 text-green-400 border border-green-500/20 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-300'
+                    ? 'bg-green-500/10 text-green-600 border border-green-500/20 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-600'
                 }`}
               >
                 Award Points (+)
@@ -253,8 +253,8 @@ const UniversalRewardForm: React.FC = () => {
                 onClick={() => setTransactionType('MINUS')}
                 className={`py-3.5 text-sm font-black uppercase rounded-xl transition-all ${
                   transactionType === 'MINUS'
-                    ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-300'
+                    ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-600'
                 }`}
               >
                 Deduct Points (-)
@@ -274,7 +274,7 @@ const UniversalRewardForm: React.FC = () => {
                 disabled={isSubmitting}
                 value={plussesAmount}
                 onChange={e => setPlussesAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm font-mono font-bold"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm font-mono font-bold"
               />
             </div>
             <div className="space-y-1">
@@ -287,18 +287,18 @@ const UniversalRewardForm: React.FC = () => {
                 disabled={isSubmitting}
                 value={rpAmount}
                 onChange={e => setRpAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm font-mono font-bold"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm font-mono font-bold"
               />
             </div>
             {validationErrors.points && (
-              <span className="col-span-2 text-xs sm:text-sm font-bold text-rose-400 px-2 block animate-pulse">
+              <span className="col-span-2 text-xs sm:text-sm font-bold text-rose-600 px-2 block animate-pulse">
                 ⚠️ {validationErrors.points}
               </span>
             )}
           </div>
 
           {/* Associated Quiz Fields */}
-          <div className="p-4 bg-[#090d16]/60 border border-[#1f293d] rounded-2xl space-y-3">
+          <div className="p-4 bg-[#f0f7ff]/60 border border-[#cfe0f5] rounded-2xl space-y-3">
             <span className="text-sm font-black uppercase text-slate-400 tracking-widest block">Associated Quiz Attributions</span>
             
             <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
@@ -311,7 +311,7 @@ const UniversalRewardForm: React.FC = () => {
                   disabled={isSubmitting}
                   value={quizId}
                   onChange={e => setQuizId(e.target.value)}
-                  className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-xl p-2.5 w-full text-sm"
+                  className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-xl p-2.5 w-full text-sm"
                 />
               </div>
               <div className="space-y-1">
@@ -323,7 +323,7 @@ const UniversalRewardForm: React.FC = () => {
                   disabled={isSubmitting}
                   value={quizTitle}
                   onChange={e => setQuizTitle(e.target.value)}
-                  className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-xl p-2.5 w-full text-sm"
+                  className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-xl p-2.5 w-full text-sm"
                 />
               </div>
             </div>
@@ -337,11 +337,11 @@ const UniversalRewardForm: React.FC = () => {
                 disabled={isSubmitting}
                 value={quizLink}
                 onChange={e => setQuizLink(e.target.value)}
-                className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-xl p-2.5 w-full text-sm font-mono"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-xl p-2.5 w-full text-sm font-mono"
               />
             </div>
             {validationErrors.quizId && (
-              <span className="text-xs sm:text-sm font-bold text-rose-400 px-1 block animate-pulse">
+              <span className="text-xs sm:text-sm font-bold text-rose-600 px-1 block animate-pulse">
                 ⚠️ Missing quiz configuration credentials.
               </span>
             )}
@@ -362,12 +362,12 @@ const UniversalRewardForm: React.FC = () => {
               }}
               placeholder="State the detailed reason for this point audit ledger entry..."
               rows={3}
-              className={`bg-[#090d16] border text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm resize-none transition-all ${
-                validationErrors.reason ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#1f293d]'
+              className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm resize-none transition-all ${
+                validationErrors.reason ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
               }`}
             />
             {validationErrors.reason && (
-              <span className="text-xs sm:text-sm font-bold text-rose-400 px-2 block animate-pulse">
+              <span className="text-xs sm:text-sm font-bold text-rose-600 px-2 block animate-pulse">
                 ⚠️ {validationErrors.reason}
               </span>
             )}
@@ -386,7 +386,7 @@ const UniversalRewardForm: React.FC = () => {
             >
               {isSubmitting ? (
                 <>
-                  <div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
                   Submitting Ledger...
                 </>
               ) : (
@@ -402,7 +402,7 @@ const UniversalRewardForm: React.FC = () => {
           <button
             onClick={() => navigate(`/profile/${targetUserId}`)}
             disabled={isSubmitting}
-            className="text-sm font-bold text-slate-400 hover:text-indigo-400 transition-colors bg-transparent border-none cursor-pointer disabled:opacity-50"
+            className="text-sm font-bold text-slate-400 hover:text-blue-600 transition-colors bg-transparent border-none cursor-pointer disabled:opacity-50"
           >
             ← Back to User Profile
           </button>

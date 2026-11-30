@@ -170,9 +170,9 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
     <div className="min-h-screen bg-transparent p-5 md:p-8 font-sans pb-32 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto overflow-x-hidden">
       
       {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 pb-6 border-b border-[#30363d] gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 pb-6 border-b border-[#cfe0f5] gap-4">
         <div>
-          <h1 className="text-3xl font-black text-white m-0 tracking-tight flex flex-wrap items-center gap-3 drop-shadow-md">
+          <h1 className="text-3xl font-black text-slate-900 m-0 tracking-tight flex flex-wrap items-center gap-3 drop-shadow-md">
             <span className="text-4xl">🏏</span> 
             <span className="bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-400">Match Controller v2</span>
           </h1>
@@ -183,7 +183,7 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
         {phase === 'playing' && (
           <button 
             onClick={() => { setPhase('setup'); saveState({phase: 'setup'}) }} 
-            className="bg-[#161b22]/80 backdrop-blur-md border border-[#30363d] px-5 py-2.5 rounded-xl text-white font-bold cursor-pointer hover:bg-white/10 transition-colors shadow-lg active:scale-95 flex flex-wrap items-center gap-2"
+            className="bg-white/80 backdrop-blur-md border border-[#cfe0f5] px-5 py-2.5 rounded-xl text-slate-900 font-bold cursor-pointer hover:bg-blue-100 transition-colors shadow-lg active:scale-95 flex flex-wrap items-center gap-2"
           >
             <span>⚙️</span> Edit Setup
           </button>
@@ -192,10 +192,10 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
 
       {phase === 'setup' && (
         <div className="setup-phase animate-in fade-in zoom-in-95 duration-300">
-          <div className="bg-[#090d16]/80 backdrop-blur-xl border border-[#30363d] rounded-[2rem] p-4 sm:p-6 md:p-8 mb-8 shadow-2xl relative overflow-hidden">
+          <div className="bg-[#f0f7ff]/80 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 md:p-8 mb-8 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 right-0 p-32 bg-emerald-500/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
             
-            <h3 className="text-sm font-black text-emerald-400 tracking-[0.15em] uppercase mb-6 flex flex-wrap items-center gap-2 relative z-10">
+            <h3 className="text-sm font-black text-emerald-600 tracking-[0.15em] uppercase mb-6 flex flex-wrap items-center gap-2 relative z-10">
               <span className="w-2 h-2 bg-emerald-500 rounded-full shadow-[0_0_10px_rgba(16,185,129,0.5)] animate-pulse"></span>
               Match Information
             </h3>
@@ -214,8 +214,8 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
           </div>
 
           <div className="flex flex-col md:flex-row gap-6">
-            <TeamTable title="First Innings Batters" data={setup.team1Batters} onChange={(i, v) => handleArrayChange('team1Batters', i, v)} color="text-sky-400" borderColor="border-sky-500/30" />
-            <TeamTable title="First Innings Bowlers" data={setup.team1Bowlers} onChange={(i, v) => handleArrayChange('team1Bowlers', i, v)} color="text-indigo-400" borderColor="border-indigo-500/30" hasBackup />
+            <TeamTable title="First Innings Batters" data={setup.team1Batters} onChange={(i, v) => handleArrayChange('team1Batters', i, v)} color="text-sky-600" borderColor="border-sky-500/30" />
+            <TeamTable title="First Innings Bowlers" data={setup.team1Bowlers} onChange={(i, v) => handleArrayChange('team1Bowlers', i, v)} color="text-blue-600" borderColor="border-indigo-500/30" hasBackup />
           </div>
 
           <div className="mt-10 flex justify-center">
@@ -233,62 +233,62 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
         <div className="playing-phase grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 animate-in fade-in slide-in-from-bottom-8 duration-500">
           {/* Main Controls */}
           <div className="flex flex-col gap-6">
-            <div className="bg-[#090d16]/90 backdrop-blur-xl border border-[#30363d] rounded-[2.5rem] p-4 sm:p-8 text-center shadow-2xl relative overflow-hidden">
+            <div className="bg-[#f0f7ff]/90 backdrop-blur-xl border border-[#cfe0f5] rounded-[2.5rem] p-4 sm:p-8 text-center shadow-2xl relative overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-b from-white/5 to-transparent pointer-events-none" />
               <p className="text-xs sm:text-sm uppercase font-black tracking-[0.3em] text-slate-500 mb-2">CURRENT SCORE</p>
-              <h2 className="text-6xl md:text-7xl font-black text-white m-0 mb-4 drop-shadow-[0_0_15px_rgba(255,255,255,0.1)]">
+              <h2 className="text-6xl md:text-7xl font-black text-slate-900 m-0 mb-4 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.1)]">
                 {gameState.runs} <span className="text-slate-600 text-5xl font-light mx-2">/</span> <span className="text-rose-500 drop-shadow-[0_0_15px_rgba(244,63,94,0.3)]">{gameState.wickets}</span>
               </h2>
-              <div className="inline-block bg-slate-800/80 px-3 sm:px-6 py-2 rounded-full border border-slate-700 shadow-inner">
+              <div className="inline-block bg-slate-100/80 px-3 sm:px-6 py-2 rounded-full border border-[#cfe0f5] shadow-inner">
                 <span className="text-sm text-slate-400 font-bold uppercase tracking-widest mr-2">Overs</span>
-                <span className="text-lg text-white font-black">{formatOvers(gameState.balls)}</span>
+                <span className="text-lg text-slate-900 font-black">{formatOvers(gameState.balls)}</span>
               </div>
             </div>
 
             {/* Current Players */}
             <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="bg-[#161b22]/80 backdrop-blur-md border border-[#30363d] rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-sky-500/50 transition-colors">
+              <div className="bg-white/80 backdrop-blur-md border border-[#cfe0f5] rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-sky-500/50 transition-colors">
                 <div className="absolute -right-4 -top-4 w-16 h-16 bg-sky-500/10 rounded-full blur-xl pointer-events-none" />
-                <div className="text-sm text-sky-400 font-black uppercase tracking-widest mb-3 flex flex-wrap items-center gap-2">
+                <div className="text-sm text-sky-600 font-black uppercase tracking-widest mb-3 flex flex-wrap items-center gap-2">
                   <span>🏏</span> Current Batter
                 </div>
                 <input 
                   value={gameState.batterName} 
                   onChange={e => setGameState({...gameState, batterName: e.target.value})} 
-                  className="w-full bg-[#090d16]/60 border border-slate-700 rounded-xl px-4 py-3 text-white font-bold outline-none focus:border-sky-500/50 transition-colors mb-3 shadow-inner"
+                  className="w-full bg-[#f0f7ff]/60 border border-[#cfe0f5] rounded-xl px-4 py-3 text-slate-900 font-bold outline-none focus:border-sky-500/50 transition-colors mb-3 shadow-inner"
                   placeholder="Batter Name"
                 />
-                <div className="text-sm text-slate-400 font-medium bg-slate-800/50 py-2 px-3 rounded-lg border border-slate-700/50">
-                  Batter Runs: <strong className="text-white text-lg ml-2">{gameState.batterRuns}</strong>
+                <div className="text-sm text-slate-400 font-medium bg-slate-100/50 py-2 px-3 rounded-lg border border-[#cfe0f5]/50">
+                  Batter Runs: <strong className="text-slate-900 text-lg ml-2">{gameState.batterRuns}</strong>
                 </div>
               </div>
               
-              <div className="bg-[#161b22]/80 backdrop-blur-md border border-[#30363d] rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-indigo-500/50 transition-colors">
+              <div className="bg-white/80 backdrop-blur-md border border-[#cfe0f5] rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-indigo-500/50 transition-colors">
                 <div className="absolute -right-4 -top-4 w-16 h-16 bg-indigo-500/10 rounded-full blur-xl pointer-events-none" />
-                <div className="text-sm text-indigo-400 font-black uppercase tracking-widest mb-3 flex flex-wrap items-center gap-2">
+                <div className="text-sm text-blue-600 font-black uppercase tracking-widest mb-3 flex flex-wrap items-center gap-2">
                   <span>🎯</span> Current Bowler
                 </div>
                 <input 
                   value={gameState.bowlerName} 
                   onChange={e => setGameState({...gameState, bowlerName: e.target.value})} 
-                  className="w-full bg-[#090d16]/60 border border-slate-700 rounded-xl px-4 py-3 text-white font-bold outline-none focus:border-indigo-500/50 transition-colors mb-3 shadow-inner"
+                  className="w-full bg-[#f0f7ff]/60 border border-[#cfe0f5] rounded-xl px-4 py-3 text-slate-900 font-bold outline-none focus:border-indigo-500/50 transition-colors mb-3 shadow-inner"
                   placeholder="Bowler Name"
                 />
-                <div className="text-sm text-slate-400 font-medium bg-slate-800/50 py-2 px-3 rounded-lg border border-slate-700/50">
-                  Overs Bowled: <strong className="text-white text-lg ml-2">{formatOvers(gameState.bowlerBalls)}</strong>
+                <div className="text-sm text-slate-400 font-medium bg-slate-100/50 py-2 px-3 rounded-lg border border-[#cfe0f5]/50">
+                  Overs Bowled: <strong className="text-slate-900 text-lg ml-2">{formatOvers(gameState.bowlerBalls)}</strong>
                 </div>
               </div>
             </div>
 
             {/* Score Actions */}
-            <div className="bg-[#161b22]/80 backdrop-blur-xl border border-[#30363d] rounded-[2rem] p-4 sm:p-6 shadow-xl">
+            <div className="bg-white/80 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 shadow-xl">
               <h3 className="text-sm font-black text-slate-400 uppercase tracking-[0.2em] mb-4">Log Action</h3>
               <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 gap-3">
                 {[0, 1, 2, 3, 4, 6].map(run => (
                   <button 
                     key={run} 
                     onClick={() => scoreBall(run, false)} 
-                    className="bg-[#090d16] border border-slate-700 rounded-xl py-4 text-white text-2xl font-black cursor-pointer hover:bg-slate-800 hover:border-slate-500 transition-all active:scale-95 shadow-inner hover:shadow-lg"
+                    className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl py-4 text-slate-900 text-2xl font-black cursor-pointer hover:bg-slate-100 hover:border-slate-500 transition-all active:scale-95 shadow-inner hover:shadow-lg"
                   >
                     {run}
                   </button>
@@ -307,11 +307,11 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
 
           {/* BBCode Output */}
           <div className="h-full">
-            <div className="bg-[#161b22]/90 backdrop-blur-xl border border-[#30363d] rounded-[2rem] p-4 sm:p-6 h-full flex flex-col shadow-2xl relative overflow-hidden">
+            <div className="bg-white/90 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 h-full flex flex-col shadow-2xl relative overflow-hidden">
               <div className="absolute -top-20 -right-20 w-40 h-40 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
               
               <div className="flex justify-between items-center mb-4 relative z-10">
-                <h3 className="text-sm font-black text-emerald-400 uppercase tracking-widest m-0 flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-black text-emerald-600 uppercase tracking-widest m-0 flex flex-wrap items-center gap-2">
                   <span className="text-lg">📋</span> BBCode Output
                 </h3>
                 <button 
@@ -324,10 +324,10 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
               <textarea 
                 readOnly 
                 value={gameState.bbcode}
-                className="flex-1 bg-[#090d16] border border-slate-700/80 rounded-xl p-4 text-sky-300 text-sm font-mono resize-none outline-none focus:border-emerald-500/50 transition-colors shadow-inner relative z-10 w-full min-h-[300px] leading-relaxed"
+                className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5]/80 rounded-xl p-4 text-sky-700 text-sm font-mono resize-none outline-none focus:border-emerald-500/50 transition-colors shadow-inner relative z-10 w-full min-h-[300px] leading-relaxed"
               />
               {gameState.latestCommentary && (
-                <div className="mt-4 p-4 bg-amber-900/20 border border-amber-500/30 rounded-xl text-sm text-amber-400 italic font-medium shadow-inner relative z-10 leading-relaxed">
+                <div className="mt-4 p-4 bg-amber-900/20 border border-amber-500/30 rounded-xl text-sm text-amber-600 italic font-medium shadow-inner relative z-10 leading-relaxed">
                   <span className="text-sm not-italic mr-2">💬</span> {gameState.latestCommentary}
                 </div>
               )}
@@ -348,14 +348,14 @@ const InputBox: React.FC<{label: string, val: string, onChange: (v:string)=>void
       type="text" 
       value={val} 
       onChange={e => onChange(e.target.value)} 
-      className="bg-[#090d16]/80 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm font-semibold outline-none focus:border-emerald-500/50 transition-colors shadow-inner w-full"
+      className="bg-[#f0f7ff]/80 border border-[#cfe0f5] rounded-xl px-4 py-3 text-slate-900 text-sm font-semibold outline-none focus:border-emerald-500/50 transition-colors shadow-inner w-full"
     />
   </div>
 );
 
 const TeamTable: React.FC<{ title: string, data: string[], onChange: (i:number, v:string)=>void, color: string, borderColor: string, hasBackup?: boolean }> = ({ title, data, onChange, color, borderColor, hasBackup }) => (
-  <div className="flex-1 bg-[#161b22]/80 backdrop-blur-md border border-[#30363d] rounded-2xl overflow-hidden shadow-xl">
-    <div className={`px-5 py-4 bg-[#090d16] border-b ${borderColor} text-sm font-black ${color} uppercase tracking-widest`}>
+  <div className="flex-1 bg-white/80 backdrop-blur-md border border-[#cfe0f5] rounded-2xl overflow-hidden shadow-xl">
+    <div className={`px-5 py-4 bg-[#f0f7ff] border-b ${borderColor} text-sm font-black ${color} uppercase tracking-widest`}>
       {title}
     </div>
     <div className="p-5 space-y-3">
@@ -367,17 +367,17 @@ const TeamTable: React.FC<{ title: string, data: string[], onChange: (i:number, 
             value={player} 
             onChange={e => onChange(i, e.target.value)} 
             placeholder={`Player ${i + 1}`} 
-            className="flex-1 bg-[#090d16]/60 border border-slate-700 rounded-lg px-3 py-2.5 text-white text-sm font-semibold outline-none focus:border-slate-400 transition-colors shadow-inner"
+            className="flex-1 bg-[#f0f7ff]/60 border border-[#cfe0f5] rounded-lg px-3 py-2.5 text-slate-900 text-sm font-semibold outline-none focus:border-slate-400 transition-colors shadow-inner"
           />
         </div>
       ))}
       {hasBackup && (
-        <div className="flex flex-wrap items-center gap-3 mt-5 pt-5 border-t border-slate-700/50">
+        <div className="flex flex-wrap items-center gap-3 mt-5 pt-5 border-t border-[#cfe0f5]/50">
           <span className="w-6 text-sm text-amber-500 font-black flex items-center justify-center shrink-0">B</span>
           <input 
             type="text" 
             placeholder="Backup Player" 
-            className="flex-1 bg-amber-900/10 border border-amber-500/30 rounded-lg px-3 py-2.5 text-white text-sm font-semibold outline-none focus:border-amber-500/60 transition-colors shadow-inner"
+            className="flex-1 bg-amber-900/10 border border-amber-500/30 rounded-lg px-3 py-2.5 text-slate-900 text-sm font-semibold outline-none focus:border-amber-500/60 transition-colors shadow-inner"
           />
         </div>
       )}

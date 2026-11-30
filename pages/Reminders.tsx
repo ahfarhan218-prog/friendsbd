@@ -76,19 +76,19 @@ const Reminders: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent font-inter pb-32 overflow-x-hidden">
       <header className="bg-indigo-600 text-white p-4 sm:p-6 pb-20 rounded-b-[4rem] shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 p-32 bg-white/10 rounded-full blur-3xl -mr-16 -mt-16" />
+        <div className="absolute top-0 right-0 p-32 bg-blue-100 rounded-full blur-3xl -mr-16 -mt-16" />
             <div className="relative z-10 flex justify-between items-center mb-8 flex-wrap gap-3">
-           <button onClick={() => navigate('/apps')} className="p-3 bg-white/10 rounded-2xl active:scale-90 border border-white/10">
+           <button onClick={() => navigate('/apps')} className="p-3 bg-blue-100 rounded-2xl active:scale-90 border border-[#cfe0f5]">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <h2 className="text-2xl font-black uppercase tracking-tighter italic">Reminders</h2>
-           <button onClick={() => setShowForm(true)} className="p-3 bg-white/10 rounded-2xl active:scale-90 border border-white/10 text-xl">
+           <button onClick={() => setShowForm(true)} className="p-3 bg-blue-100 rounded-2xl active:scale-90 border border-[#cfe0f5] text-xl">
              ➕
            </button>
         </div>
 
         <div className="relative z-10 text-center space-y-2">
-           <p className="text-xs sm:text-sm font-black uppercase tracking-[0.4em] text-indigo-200">Temporal Protocols</p>
+           <p className="text-xs sm:text-sm font-black uppercase tracking-[0.4em] text-blue-700">Temporal Protocols</p>
            <h3 className="text-4xl font-black italic tracking-tighter drop-shadow-lg">SESSION TIMERS</h3>
         </div>
       </header>
@@ -157,7 +157,7 @@ const Reminders: React.FC = () => {
                        <span className="text-sm font-black text-slate-400 uppercase">{new Date(rem.dueTime).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                  </div>
-                 <button onClick={() => deleteReminder(rem.id)} className="w-10 h-10 bg-slate-50 text-slate-300 rounded-xl flex items-center justify-center hover:bg-rose-50 hover:text-rose-500 transition-colors">
+                 <button onClick={() => deleteReminder(rem.id)} className="w-10 h-10 bg-slate-50 text-slate-600 rounded-xl flex items-center justify-center hover:bg-rose-50 hover:text-rose-500 transition-colors">
                     ✕
                  </button>
               </motion.div>
@@ -171,10 +171,10 @@ const Reminders: React.FC = () => {
            )}
         </div>
 
-        <div className="bg-slate-900 rounded-[3rem] p-4 sm:p-8 text-white relative overflow-hidden shadow-2xl">
+        <div className="bg-white rounded-[3rem] p-4 sm:p-8 text-slate-900 relative overflow-hidden shadow-2xl">
            <div className="absolute -top-10 -right-10 w-48 h-48 bg-indigo-600/10 rounded-full blur-3xl" />
            <div className="relative z-10">
-              <h3 className="text-sm font-black uppercase tracking-[0.3em] text-indigo-400 mb-4">Neural Link Note</h3>
+              <h3 className="text-sm font-black uppercase tracking-[0.3em] text-blue-600 mb-4">Neural Link Note</h3>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed font-medium">
                 Establish session timers for your community duties. The system will broadcast a neural toast as soon as the scheduled interval is reached. Ephemeral storage only.
               </p>

@@ -61,7 +61,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     // Category A: Viewer Context Aware Tags (Dynamic Real-time)
     if (lower === '[member]') {
       const name = currentUser?.username || currentUser?.name || 'Guest';
-      return <span key={index} className="font-extrabold text-indigo-300">{name}</span>;
+      return <span key={index} className="font-extrabold text-blue-700">{name}</span>;
     }
 
     if (lower === '[/user]' || lower === '[user]') {
@@ -71,7 +71,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to={`/profile/${uid}`}
-          className="font-extrabold text-indigo-400 hover:underline hover:text-indigo-300 transition-colors"
+          className="font-extrabold text-blue-600 hover:underline hover:text-blue-700 transition-colors"
         >
           {name}
         </Link>
@@ -89,7 +89,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
           <Link
             key={index}
             to={linkUrl}
-            className="text-indigo-400 font-bold hover:underline transition-all inline-flex flex-wrap items-center gap-1 bg-[#121824]/30 px-2 py-0.5 rounded-lg border border-[#1f293d]"
+            className="text-blue-600 font-bold hover:underline transition-all inline-flex flex-wrap items-center gap-1 bg-white/30 px-2 py-0.5 rounded-lg border border-[#cfe0f5]"
           >
             🔗 {linkText}
           </Link>
@@ -110,7 +110,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to={`/profile/${uid}`}
-          className="text-indigo-400 font-extrabold hover:underline transition-colors"
+          className="text-blue-600 font-extrabold hover:underline transition-colors"
         >
           @{username}
         </Link>
@@ -124,7 +124,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to={`/search?q=%23${tag}`}
-          className="text-sky-400 font-bold hover:underline transition-colors"
+          className="text-sky-600 font-bold hover:underline transition-colors"
         >
           #{tag}
         </Link>
@@ -144,7 +144,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to={`/profile/${uid}`}
-          className="text-indigo-400 font-extrabold hover:underline transition-colors"
+          className="text-blue-600 font-extrabold hover:underline transition-colors"
         >
           @{username}
         </Link>
@@ -157,7 +157,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <img
           key={index}
           src={avatarUrl}
-          className="w-7 h-7 rounded-full border border-[#1f293d] inline-block align-middle mx-1 shadow-sm object-cover"
+          className="w-7 h-7 rounded-full border border-[#cfe0f5] inline-block align-middle mx-1 shadow-sm object-cover"
           alt="User Avatar"
         />
       );
@@ -168,7 +168,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to="/settings"
-          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 hover:text-white transition-all active:scale-95 mx-0.5 shadow-sm"
+          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-all active:scale-95 mx-0.5 shadow-sm"
           title="Mood Status"
         >
           🎭 Mood
@@ -181,7 +181,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to="/friends"
-          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 hover:text-white transition-all active:scale-95 mx-0.5 shadow-sm"
+          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-all active:scale-95 mx-0.5 shadow-sm"
           title="Relationship"
         >
           💍 Relationship
@@ -194,7 +194,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to="/shop"
-          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 hover:text-white transition-all active:scale-95 mx-0.5 shadow-sm"
+          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-all active:scale-95 mx-0.5 shadow-sm"
           title="My Inventory"
         >
           🎒 Inventory
@@ -207,7 +207,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to="/shop"
-          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 hover:text-white transition-all active:scale-95 mx-0.5 shadow-sm"
+          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-all active:scale-95 mx-0.5 shadow-sm"
           title="Member Shop"
         >
           🏪 Shop
@@ -220,7 +220,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to="/settings"
-          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 hover:text-white transition-all active:scale-95 mx-0.5 shadow-sm"
+          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-all active:scale-95 mx-0.5 shadow-sm"
           title="Extended Settings"
         >
           ⚙️ Settings
@@ -233,7 +233,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
         <Link
           key={index}
           to="/support"
-          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 hover:text-white transition-all active:scale-95 mx-0.5 shadow-sm"
+          className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-all active:scale-95 mx-0.5 shadow-sm"
           title="Help Support"
         >
           🎧 Support
@@ -251,7 +251,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const videoId = ytMatch[1];
       const label = ytMatch[2];
       return (
-        <div key={index} className="my-4 max-w-lg rounded-3xl overflow-hidden border border-[#1f293d] bg-slate-950/40 shadow-inner group">
+        <div key={index} className="my-4 max-w-lg rounded-3xl overflow-hidden border border-[#cfe0f5] bg-[#f0f7ff]/40 shadow-inner group">
           <div className="relative aspect-video w-full">
             <iframe
               src={`https://www.youtube.com/embed/${videoId}`}
@@ -263,9 +263,9 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
             />
           </div>
           {label && (
-            <div className="p-3 bg-[#121824]/50 border-t border-[#1f293d]/50 text-left">
-              <span className="text-sm font-black text-indigo-400 uppercase tracking-wider block mb-0.5">YouTube Video</span>
-              <span className="text-sm font-bold text-slate-300">{label}</span>
+            <div className="p-3 bg-white/50 border-t border-[#cfe0f5]/50 text-left">
+              <span className="text-sm font-black text-blue-600 uppercase tracking-wider block mb-0.5">YouTube Video</span>
+              <span className="text-sm font-bold text-slate-600">{label}</span>
             </div>
           )}
         </div>
@@ -274,7 +274,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
 
     const boldMatch = token.match(/^\[b\]([\s\S]*?)\[\/b\]$/i);
     if (boldMatch) {
-      return <strong key={index} className="font-extrabold text-white">{renderRecursive(boldMatch[1])}</strong>;
+      return <strong key={index} className="font-extrabold text-slate-900">{renderRecursive(boldMatch[1])}</strong>;
     }
 
     const underlineMatch = token.match(/^\[u\]([\s\S]*?)\[\/u\]$/i);
@@ -284,12 +284,12 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
 
     const italicMatch = token.match(/^\[i\]([\s\S]*?)\[\/i\]$/i);
     if (italicMatch) {
-      return <em key={index} className="italic text-slate-300">{renderRecursive(italicMatch[1])}</em>;
+      return <em key={index} className="italic text-slate-600">{renderRecursive(italicMatch[1])}</em>;
     }
 
     const bigMatch = token.match(/^\[big\]([\s\S]*?)\[\/big\]$/i);
     if (bigMatch) {
-      return <span key={index} className="text-xl font-bold tracking-tight text-white">{renderRecursive(bigMatch[1])}</span>;
+      return <span key={index} className="text-xl font-bold tracking-tight text-slate-900">{renderRecursive(bigMatch[1])}</span>;
     }
 
     const smallMatch = token.match(/^\[small\]([\s\S]*?)\[\/small\]$/i);
@@ -311,9 +311,9 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const author = quoteMatch[1];
       const text = quoteMatch[2];
       return (
-        <blockquote key={index} className="border-l-4 border-indigo-500/40 bg-white/5 pl-4 py-2 pr-2 my-3 rounded-r-xl italic text-slate-300">
+        <blockquote key={index} className="border-l-4 border-indigo-500/40 bg-blue-50 pl-4 py-2 pr-2 my-3 rounded-r-xl italic text-slate-600">
           {author && (
-            <span className="block text-xs sm:text-sm font-black uppercase text-indigo-400 mb-1 not-italic">
+            <span className="block text-xs sm:text-sm font-black uppercase text-blue-600 mb-1 not-italic">
               {author} wrote:
             </span>
           )}
@@ -332,13 +332,13 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
           ? url.split(window.location.host)[1]
           : url;
         return (
-          <Link key={index} to={path} className="text-indigo-400 hover:underline font-bold transition-all">
+          <Link key={index} to={path} className="text-blue-600 hover:underline font-bold transition-all">
             {renderRecursive(text)}
           </Link>
         );
       }
       return (
-        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline font-bold transition-all inline-flex flex-wrap items-center gap-1">
+        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-bold transition-all inline-flex flex-wrap items-center gap-1">
           {renderRecursive(text)} 🔗
         </a>
       );
@@ -348,7 +348,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     if (imgMatch) {
       const src = imgMatch[1];
       return (
-        <img key={index} src={src} alt="BBCode Attachment" className="max-w-full h-auto rounded-2xl border border-white/10 my-3 inline-block shadow-md" />
+        <img key={index} src={src} alt="BBCode Attachment" className="max-w-full h-auto rounded-2xl border border-[#cfe0f5] my-3 inline-block shadow-md" />
       );
     }
 
@@ -356,7 +356,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     if (sphotoMatch) {
       const src = sphotoMatch[1] || sphotoMatch[2];
       return (
-        <div key={index} className="my-6 p-1 bg-gradient-to-tr from-amber-400 via-purple-500 to-rose-500 rounded-[2.2rem] shadow-xl max-w-sm mx-auto">
+        <div key={index} className="my-6 p-1 bg-gradient-to-tr from-amber-400 via-blue-500 to-rose-500 rounded-[2.2rem] shadow-xl max-w-sm mx-auto">
           <img src={src} className="w-full rounded-[2rem] border-2 border-white object-cover" alt="S-Photo" />
         </div>
       );
@@ -390,7 +390,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const topicId = topicMatch[1];
       const text = topicMatch[2];
       return (
-        <Link key={index} to={`/forum/thread/${topicId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/forum/thread/${topicId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -401,7 +401,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const archiveId = archiveMatch[1];
       const text = archiveMatch[2];
       return (
-        <Link key={index} to={`/timeline?archiveId=${archiveId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/timeline?archiveId=${archiveId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -412,7 +412,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const blogId = blogMatch[1];
       const text = blogMatch[2];
       return (
-        <Link key={index} to={`/blog/${blogId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/blog/${blogId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -423,7 +423,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const clubId = clubMatch[1];
       const text = clubMatch[2];
       return (
-        <Link key={index} to={`/club/${clubId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/club/${clubId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -434,7 +434,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const userId = userMatch[1];
       const text = userMatch[2];
       return (
-        <Link key={index} to={`/profile/${userId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/profile/${userId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -445,7 +445,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const gbId = gbMatch[1];
       const text = gbMatch[2];
       return (
-        <Link key={index} to={`/profile/${gbId}?tab=Guestbook`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/profile/${gbId}?tab=Guestbook`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -456,7 +456,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const pollId = pollMatch[1];
       const text = pollMatch[2];
       return (
-        <Link key={index} to={`/poll/${pollId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/poll/${pollId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -467,7 +467,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const pollId = pollMatchShort[1];
       const text = pollMatchShort[2];
       return (
-        <Link key={index} to={`/poll/${pollId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/poll/${pollId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );
@@ -478,7 +478,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
       const roomId = roomMatch[1];
       const text = roomMatch[2];
       return (
-        <Link key={index} to={`/conference/${roomId}`} className="text-indigo-400 hover:underline hover:text-indigo-300 font-bold transition-all">
+        <Link key={index} to={`/conference/${roomId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
           {renderRecursive(text)}
         </Link>
       );

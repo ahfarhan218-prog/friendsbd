@@ -103,7 +103,7 @@ function Toggle({ on, onChange, disabled }: { on: boolean; onChange: () => void;
       disabled={disabled}
       style={{
         width: '44px', height: '24px', borderRadius: '12px', border: 'none', cursor: disabled ? 'not-allowed' : 'pointer',
-        background: on ? '#7c3aed' : '#374151', position: 'relative', transition: 'background 0.2s',
+        background: on ? '#2563eb' : '#374151', position: 'relative', transition: 'background 0.2s',
         opacity: disabled ? 0.5 : 1, flexShrink: 0,
       }}
     >
@@ -176,9 +176,9 @@ function SystemAuditLogs() {
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.6rem', fontFamily: 'monospace' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid rgba(124,58,237,0.3)' }}>
+              <tr style={{ borderBottom: '1px solid rgba(37, 99, 235,0.3)' }}>
                 {['Time', 'Staff', 'Target', 'Action', 'Reason'].map(h => (
-                  <th key={h} style={{ padding: '6px 8px', textAlign: 'left', color: '#7c3aed', fontWeight: 800, letterSpacing: '0.1em', whiteSpace: 'nowrap', textTransform: 'uppercase' }}>{h}</th>
+                  <th key={h} style={{ padding: '6px 8px', textAlign: 'left', color: '#2563eb', fontWeight: 800, letterSpacing: '0.1em', whiteSpace: 'nowrap', textTransform: 'uppercase' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -194,7 +194,7 @@ function SystemAuditLogs() {
                   </td>
                   <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
                     <span style={{
-                      background: 'rgba(124,58,237,0.15)', color: '#a78bfa', padding: '2px 6px',
+                      background: 'rgba(37, 99, 235,0.15)', color: '#a78bfa', padding: '2px 6px',
                       borderRadius: '4px', fontWeight: 800, letterSpacing: '0.05em',
                     }}>{log.action_type}</span>
                   </td>
@@ -366,7 +366,7 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
           placeholder="Search by username…"
           style={{
             width: '100%', boxSizing: 'border-box', background: 'rgba(255,255,255,0.05)',
-            border: '1px solid rgba(124,58,237,0.4)', borderRadius: '8px',
+            border: '1px solid rgba(37, 99, 235,0.4)', borderRadius: '8px',
             color: '#e1e1e1', fontSize: '0.7rem', fontFamily: 'monospace',
             padding: '10px 14px', outline: 'none',
           }}
@@ -374,7 +374,7 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
         {searchResults.length > 0 && (
           <div style={{
             position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50,
-            background: '#131f25', border: '1px solid rgba(124,58,237,0.4)',
+            background: '#0f2040', border: '1px solid rgba(37, 99, 235,0.4)',
             borderRadius: '8px', marginTop: '4px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
           }}>
             {searchResults.map(u => (
@@ -384,7 +384,7 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
                   padding: '10px 14px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
                   borderBottom: '1px solid rgba(255,255,255,0.05)',
                 }}
-                onMouseEnter={e => (e.currentTarget.style.background = 'rgba(124,58,237,0.15)')}
+                onMouseEnter={e => (e.currentTarget.style.background = 'rgba(37, 99, 235,0.15)')}
                 onMouseLeave={e => (e.currentTarget.style.background = 'none')}
               >
                 <img src={u.avatar || `https://picsum.photos/seed/${u.id}/40`} alt="" style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover' }} />
@@ -411,8 +411,8 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
           {/* Target User Card */}
-          <div style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.3)', borderRadius: '10px', padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <img src={selectedUser.avatar || `https://picsum.photos/seed/${selectedUser.id}/60`} alt="" style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover', border: '2px solid rgba(124,58,237,0.5)' }} />
+          <div style={{ background: 'rgba(37, 99, 235,0.08)', border: '1px solid rgba(37, 99, 235,0.3)', borderRadius: '10px', padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <img src={selectedUser.avatar || `https://picsum.photos/seed/${selectedUser.id}/60`} alt="" style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover', border: '2px solid rgba(37, 99, 235,0.5)' }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: '#e1e1e1', fontSize: '0.75rem', fontWeight: 800, fontFamily: 'monospace' }}>@{selectedUser.username}</div>
               <div style={{ color: '#9ca3af', fontSize: '0.6rem', fontFamily: 'monospace', marginTop: '2px' }}>
@@ -522,7 +522,7 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
                     <button
                       onClick={() => handleUpdateNumeric(dbField, val, label)}
                       disabled={busy}
-                      style={{ background: 'rgba(124,58,237,0.25)', border: '1px solid rgba(124,58,237,0.4)', color: '#a78bfa', borderRadius: '6px', padding: '6px 10px', fontSize: '0.6rem', fontFamily: 'monospace', fontWeight: 800, cursor: busy ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }}>
+                      style={{ background: 'rgba(37, 99, 235,0.25)', border: '1px solid rgba(37, 99, 235,0.4)', color: '#a78bfa', borderRadius: '6px', padding: '6px 10px', fontSize: '0.6rem', fontFamily: 'monospace', fontWeight: 800, cursor: busy ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }}>
                       Set
                     </button>
                   </div>
@@ -533,14 +533,14 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
 
           {/* Section: Role Change (Admin Only) */}
           <AdminOnly isAdmin={isAdmin}>
-            <div style={{ background: 'rgba(167,139,250,0.05)', border: '1px solid rgba(167,139,250,0.2)', borderRadius: '10px', padding: '14px' }}>
+            <div style={{ background: 'rgba(37, 99, 235,0.05)', border: '1px solid rgba(37, 99, 235,0.2)', borderRadius: '10px', padding: '14px' }}>
               <div style={{ fontSize: '0.6rem', fontWeight: 800, color: '#a78bfa', fontFamily: 'monospace', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '10px' }}>🛡️ System Role Shift (Admin Only)</div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <select
                   value={newRole}
                   onChange={e => setNewRole(e.target.value)}
                   style={{
-                    flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(167,139,250,0.4)',
+                    flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(37, 99, 235,0.4)',
                     borderRadius: '6px', color: '#e1e1e1', fontSize: '0.65rem', fontFamily: 'monospace',
                     padding: '8px 10px', outline: 'none',
                   }}
@@ -555,7 +555,7 @@ function UserManagementTools({ currentUser, isAdmin, preSelectUser }: {
                 <button
                   onClick={handleRoleChange}
                   disabled={busy || !isAdmin}
-                  style={{ background: 'rgba(167,139,250,0.2)', border: '1px solid rgba(167,139,250,0.4)', color: '#a78bfa', borderRadius: '6px', padding: '8px 14px', fontSize: '0.6rem', fontFamily: 'monospace', fontWeight: 800, cursor: busy ? 'not-allowed' : 'pointer' }}>
+                  style={{ background: 'rgba(37, 99, 235,0.2)', border: '1px solid rgba(37, 99, 235,0.4)', color: '#a78bfa', borderRadius: '6px', padding: '8px 14px', fontSize: '0.6rem', fontFamily: 'monospace', fontWeight: 800, cursor: busy ? 'not-allowed' : 'pointer' }}>
                   Apply Role
                 </button>
               </div>
@@ -706,7 +706,7 @@ const AdminPanelContainer: React.FC<AdminPanelContainerProps> = ({ currentUser, 
   const premiumCount = allUsers.filter(u => u.role === 'premium' || (u as any).isPremium).length;
 
   const statCards: StatCard[] = [
-    { label: 'Total Users', value: totalUsers, icon: '👥', color: '#7c3aed', bg: 'rgba(124,58,237,0.12)' },
+    { label: 'Total Users', value: totalUsers, icon: '👥', color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)' },
     { label: 'Banned', value: bannedUsers, icon: '🚫', color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
     { label: 'Online Now', value: onlineUsers, icon: '🟢', color: '#22c55e', bg: 'rgba(34,197,94,0.12)' },
     { label: 'Premium', value: premiumCount, icon: '👑', color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
@@ -721,11 +721,11 @@ const AdminPanelContainer: React.FC<AdminPanelContainerProps> = ({ currentUser, 
   ];
 
   return (
-    <div style={{ background: '#0e1e24', borderRadius: '12px', overflow: 'hidden', border: '1px solid rgba(124,58,237,0.25)', fontFamily: 'monospace' }}>
+    <div style={{ background: '#0a1628', borderRadius: '12px', overflow: 'hidden', border: '1px solid rgba(37, 99, 235,0.25)', fontFamily: 'monospace' }}>
 
       {/* Panel Header */}
-      <div style={{ background: 'linear-gradient(135deg, rgba(124,58,237,0.25) 0%, rgba(14,30,36,0.8) 100%)', borderBottom: '1px solid rgba(124,58,237,0.3)', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(124,58,237,0.25)', border: '1px solid rgba(124,58,237,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem' }}>
+      <div style={{ background: 'linear-gradient(135deg, rgba(37, 99, 235,0.25) 0%, rgba(14,30,36,0.8) 100%)', borderBottom: '1px solid rgba(37, 99, 235,0.3)', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(37, 99, 235,0.25)', border: '1px solid rgba(37, 99, 235,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem' }}>
           {isAdmin ? '🛡️' : '⚖️'}
         </div>
         <div>
@@ -749,7 +749,7 @@ const AdminPanelContainer: React.FC<AdminPanelContainerProps> = ({ currentUser, 
             onClick={() => setActiveSection(item.key)}
             style={{
               flex: 1, padding: '10px 8px', background: 'none', border: 'none', cursor: 'pointer',
-              borderBottom: activeSection === item.key ? '2px solid #7c3aed' : '2px solid transparent',
+              borderBottom: activeSection === item.key ? '2px solid #2563eb' : '2px solid transparent',
               color: activeSection === item.key ? '#a78bfa' : '#6b7280',
               fontSize: '0.6rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase',
               fontFamily: 'monospace', transition: 'color 0.15s',

@@ -26,7 +26,7 @@ const PLANS: Plan[] = [
     days: 7,
     emoji: '⚡',
     badge: null,
-    color: 'from-indigo-500 to-purple-600',
+    color: 'from-indigo-500 to-blue-600',
     highlight: false,
     features: [
       'Golden Coin next-drop radar',
@@ -159,13 +159,13 @@ const Premium: React.FC = () => {
       {/* Header */}
       <header className="relative overflow-hidden px-3 sm:px-6 pt-8 pb-16">
         {/* Background glow orbs */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[20rem] sm:w-80 h-80 bg-purple-600/20 rounded-full blur-3xl" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/20 rounded-full blur-3xl" />
         <div className="absolute top-10 right-0 w-40 h-40 bg-amber-400/10 rounded-full blur-2xl" />
 
         <div className="relative z-10">
           <button
             onClick={() => navigate(-1)}
-            className="p-3 bg-white/5 border border-white/10 rounded-2xl text-white/70 hover:text-white transition-colors mb-8"
+            className="p-3 bg-blue-50 border border-[#cfe0f5] rounded-2xl text-slate-900/70 hover:text-slate-900 transition-colors mb-8"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/>
@@ -178,8 +178,8 @@ const Premium: React.FC = () => {
               transition={{ duration: 3, repeat: Infinity }}
               className="text-6xl mb-4"
             >👑</motion.div>
-            <h1 className="text-3xl font-black text-white tracking-tight">FriendsBD Premium</h1>
-            <p className="text-sm text-white/50 mt-2 font-medium">Unlock exclusive Golden Coin radar & more</p>
+            <h1 className="text-3xl font-black text-slate-900 tracking-tight">FriendsBD Premium</h1>
+            <p className="text-sm text-slate-900/50 mt-2 font-medium">Unlock exclusive Golden Coin radar & more</p>
           </div>
         </div>
       </header>
@@ -196,14 +196,14 @@ const Premium: React.FC = () => {
             >
               <div className="text-3xl">✅</div>
               <div className="flex-1">
-                <p className="text-sm font-black text-amber-300">Premium Active</p>
-                <p className="text-sm text-white/50 mt-0.5">
+                <p className="text-sm font-black text-amber-700">Premium Active</p>
+                <p className="text-sm text-slate-900/50 mt-0.5">
                   Expires {formatExpiry(premiumExpiry)} &nbsp;·&nbsp; {getDaysLeft(premiumExpiry)} days left
                 </p>
               </div>
               <button
                 onClick={() => navigate('/coin-game')}
-                className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-400 bg-amber-400/10 border border-amber-400/20 px-3 py-2 rounded-xl hover:bg-amber-400/20 transition-colors"
+                className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-600 bg-amber-400/10 border border-amber-400/20 px-3 py-2 rounded-xl hover:bg-amber-400/20 transition-colors"
               >
                 Open Radar
               </button>
@@ -221,15 +221,15 @@ const Premium: React.FC = () => {
               className="bg-gradient-to-r from-green-500/20 to-emerald-500/10 border border-green-500/30 rounded-3xl p-4 sm:p-6 text-center"
             >
               <div className="text-4xl mb-2">🎉</div>
-              <p className="text-sm font-black text-green-400">Premium Activated!</p>
-              <p className="text-sm text-white/50 mt-1">Golden Coin radar is now unlocked</p>
+              <p className="text-sm font-black text-green-600">Premium Activated!</p>
+              <p className="text-sm text-slate-900/50 mt-1">Golden Coin radar is now unlocked</p>
             </motion.div>
           )}
         </AnimatePresence>
 
         {/* Plan Selector */}
         <div className="space-y-4">
-          <h2 className="text-xs sm:text-sm font-black uppercase tracking-widest text-white/60 text-center">Choose Your Plan</h2>
+          <h2 className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-900/60 text-center">Choose Your Plan</h2>
 
           {PLANS.map((plan) => (
             <motion.div
@@ -239,7 +239,7 @@ const Premium: React.FC = () => {
               className={`relative rounded-3xl p-1 cursor-pointer transition-all ${
                 selectedPlan === plan.id
                   ? `bg-gradient-to-br ${plan.color} shadow-2xl`
-                  : 'bg-white/5 border border-white/10'
+                  : 'bg-blue-50 border border-[#cfe0f5]'
               }`}
             >
               {plan.badge && (
@@ -253,28 +253,28 @@ const Premium: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-3">
                     {/* Radio dot */}
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
-                      selectedPlan === plan.id ? 'border-white bg-white' : 'border-white/20'
+                      selectedPlan === plan.id ? 'border-white bg-white' : 'border-[#cfe0f5]'
                     }`}>
                       {selectedPlan === plan.id && (
-                        <div className="w-2.5 h-2.5 rounded-full bg-purple-600" />
+                        <div className="w-2.5 h-2.5 rounded-full bg-blue-600" />
                       )}
                     </div>
                     <div>
-                      <p className="text-sm font-black text-white">{plan.emoji} {plan.label}</p>
-                      <p className="text-sm text-white/40 uppercase font-bold">Premium Access</p>
+                      <p className="text-sm font-black text-slate-900">{plan.emoji} {plan.label}</p>
+                      <p className="text-sm text-slate-900/40 uppercase font-bold">Premium Access</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-2xl font-black text-white">৳{plan.price}</p>
-                    <p className="text-sm text-white/40 font-bold uppercase">for {plan.days} days</p>
+                    <p className="text-2xl font-black text-slate-900">৳{plan.price}</p>
+                    <p className="text-sm text-slate-900/40 font-bold uppercase">for {plan.days} days</p>
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   {plan.features.map((f, i) => (
                     <div key={i} className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm text-green-400">✓</span>
-                      <span className="text-xs sm:text-sm text-white/60 font-medium">{f}</span>
+                      <span className="text-sm text-green-600">✓</span>
+                      <span className="text-xs sm:text-sm text-slate-900/60 font-medium">{f}</span>
                     </div>
                   ))}
                 </div>
@@ -293,8 +293,8 @@ const Premium: React.FC = () => {
               disabled={isProcessing !== null}
               className={`w-full py-5 rounded-[2rem] font-black text-lg text-white shadow-2xl transition-all relative overflow-hidden ${
                 isProcessing
-                  ? 'bg-white/10 cursor-not-allowed'
-                  : `bg-gradient-to-r ${plan.color} shadow-purple-500/30 hover:brightness-110`
+                  ? 'bg-blue-100 cursor-not-allowed'
+                  : `bg-gradient-to-r ${plan.color} shadow-blue-500/30 hover:brightness-110`
               }`}
             >
               {isProcessing === plan.id ? (
@@ -313,20 +313,20 @@ const Premium: React.FC = () => {
                 <motion.div
                   animate={{ x: ['-100%', '200%'] }}
                   transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute inset-y-0 w-20 bg-white/20 skew-x-12"
+                  className="absolute inset-y-0 w-20 bg-blue-100 skew-x-12"
                 />
               )}
             </motion.button>
           );
         })()}
 
-        <p className="text-xs sm:text-sm text-white/40 text-center font-medium">
+        <p className="text-xs sm:text-sm text-slate-900/40 text-center font-medium">
           Payment is simulated. Plans auto-renew via bKash / Nagad. Cancel anytime.
         </p>
 
         {/* Feature Highlights */}
-        <div className="bg-white/5 border border-white/10 rounded-3xl p-4 sm:p-6 space-y-5">
-          <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-white/60 text-center">Why Premium?</h3>
+        <div className="bg-blue-50 border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 space-y-5">
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-900/60 text-center">Why Premium?</h3>
           {[
             { icon: '🎯', title: 'Golden Coin Radar', desc: 'See exactly when the next Golden Coin will drop — 13 to 18 minute countdown timer.' },
             { icon: '🪙', title: '5 Grabs Per Day', desc: 'Maximize all 5 daily grabs with the radar. Normal users miss coins — you won\'t.' },
@@ -334,12 +334,12 @@ const Premium: React.FC = () => {
             { icon: '👑', title: 'Premium Badge', desc: 'Stand out with an exclusive crown badge displayed on your profile.' },
           ].map((item, i) => (
             <div key={i} className="flex flex-wrap gap-4 items-start">
-              <div className="w-11 h-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-xl shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-xl shrink-0">
                 {item.icon}
               </div>
               <div>
-                <h4 className="text-sm font-black text-white">{item.title}</h4>
-                <p className="text-xs sm:text-sm text-white/40 mt-0.5 leading-relaxed">{item.desc}</p>
+                <h4 className="text-sm font-black text-slate-900">{item.title}</h4>
+                <p className="text-xs sm:text-sm text-slate-900/40 mt-0.5 leading-relaxed">{item.desc}</p>
               </div>
             </div>
           ))}
@@ -347,15 +347,15 @@ const Premium: React.FC = () => {
 
         {/* FAQ */}
         <div className="space-y-3">
-          <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-white/40 text-center">FAQ</h3>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-900/40 text-center">FAQ</h3>
           {[
             { q: 'When does my premium start?', a: 'Immediately after purchase. If you already have premium, your plan extends from your current expiry date.' },
             { q: 'What happens when it expires?', a: 'The radar timer gets hidden and you return to the free experience. Your coins and AP remain.' },
             { q: 'Can I grab coins without premium?', a: 'Yes! The 5-grabs-per-day limit applies to all users. Premium just gives you the radar to not miss any drop.' },
           ].map((item, i) => (
-            <div key={i} className="bg-white/5 border border-white/5 rounded-2xl p-4">
-              <p className="text-sm font-black text-white/60">{item.q}</p>
-              <p className="text-xs sm:text-sm text-white/60 mt-1 leading-relaxed">{item.a}</p>
+            <div key={i} className="bg-blue-50 border border-[#cfe0f5] rounded-2xl p-4">
+              <p className="text-sm font-black text-slate-900/60">{item.q}</p>
+              <p className="text-xs sm:text-sm text-slate-900/60 mt-1 leading-relaxed">{item.a}</p>
             </div>
           ))}
         </div>

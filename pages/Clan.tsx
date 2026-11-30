@@ -35,15 +35,15 @@ const Clan: React.FC = () => {
 
   const isMember = (c: any) => c.members?.some((m: any) => m.userId === session?.id);
 
-  if (loading) return <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" /></div>;
+  if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0a0a1a] via-[#0f0f2a] to-[#0a0a1a] p-4 sm:p-6 overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-white">⚔️ Clans</h1>
-            <p className="text-sm text-white/40 mt-1">Join or create a clan</p>
+            <h1 className="text-2xl font-black text-slate-900">⚔️ Clans</h1>
+            <p className="text-sm text-slate-900/40 mt-1">Join or create a clan</p>
           </div>
           <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ Create Clan'}</button>
         </div>
@@ -58,7 +58,7 @@ const Clan: React.FC = () => {
         )}
 
         {clans.length === 0 ? (
-          <div className="text-center py-20 text-white/60">
+          <div className="text-center py-20 text-slate-900/60">
             <p className="text-5xl mb-4">⚔️</p>
             <p className="font-bold">No clans yet</p>
           </div>
@@ -68,13 +68,13 @@ const Clan: React.FC = () => {
               <div key={c.id} className="pf-card p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div>
-                    <h3 className="text-lg font-black text-white">{c.name}</h3>
-                    <span className="text-xs sm:text-sm font-bold text-purple-400 px-2 py-1 rounded-full bg-purple-500/10">[{c.tag}]</span>
+                    <h3 className="text-lg font-black text-slate-900">{c.name}</h3>
+                    <span className="text-xs sm:text-sm font-bold text-blue-600 px-2 py-1 rounded-full bg-blue-500/10">[{c.tag}]</span>
                   </div>
-                  <span className="text-sm text-white/60">Lv.{c.level}</span>
+                  <span className="text-sm text-slate-900/60">Lv.{c.level}</span>
                 </div>
-                <p className="text-sm text-white/50 mb-3">{c.description || 'No description'}</p>
-                <div className="flex items-center justify-between text-sm text-white/60 mb-3">
+                <p className="text-sm text-slate-900/50 mb-3">{c.description || 'No description'}</p>
+                <div className="flex items-center justify-between text-sm text-slate-900/60 mb-3">
                   <span>👥 {c.members?.length || 0} members</span>
                   <span>👑 {c.leaderName}</span>
                 </div>
@@ -94,14 +94,14 @@ const Clan: React.FC = () => {
 };
 
 const pfStyles = `
-  .pf-card { background:#1C1C2E; border:1px solid rgba(255,255,255,0.06); border-radius:20px; transition:all .3s; }
-  .pf-card:hover { border-color:rgba(168,85,247,0.15); }
-  .pf-input { background:rgba(22,27,34,0.8); border:1px solid #30363d; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-  .pf-input:focus { border-color:#a78bfa; }
+  .pf-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
+  .pf-card:hover { border-color:rgba(37, 99, 235,0.15); }
+  .pf-input { background:rgba(22,27,34,0.8); border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
+  .pf-input:focus { border-color:#93c5fd; }
   .pf-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
-  .pf-btn-primary { background:linear-gradient(135deg,#7c3aed,#a855f7); color:#fff; }
-  .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(124,58,237,0.3); }
-  .pf-btn-ghost { background:rgba(255,255,255,0.05); color:#a78bfa; border:1px solid rgba(168,85,247,0.2); }
+  .pf-btn-primary { background:linear-gradient(135deg,#2563eb,#2563eb); color:#fff; }
+  .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(37, 99, 235,0.3); }
+  .pf-btn-ghost { background:rgba(37, 99, 235,0.05); color:#93c5fd; border:1px solid rgba(37, 99, 235,0.2); }
 `;
 
 export default Clan;

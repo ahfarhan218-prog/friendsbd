@@ -177,17 +177,17 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[9999] flex flex-col bg-[#090d16] overflow-hidden"
+      className="fixed inset-0 z-[9999] flex flex-col bg-[#f0f7ff] overflow-hidden"
     >
       {/* Ambient glows */}
       <div className="absolute top-0 right-0 w-full max-w-[20rem] sm:w-80 h-80 bg-indigo-600/5 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-purple-600/5 rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute bottom-0 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/5 rounded-full blur-[100px] pointer-events-none" />
 
       {/* ── TOP HEADER ── */}
-      <div className="shrink-0 border-b border-[#1f293d]/60 px-5 py-4 flex flex-wrap items-center gap-4 bg-slate-950/50 backdrop-blur-xl">
+      <div className="shrink-0 border-b border-[#cfe0f5]/60 px-5 py-4 flex flex-wrap items-center gap-4 bg-[#f0f7ff]/50 backdrop-blur-xl">
         <button
           onClick={onClose}
-          className="p-2.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] rounded-2xl text-slate-400 hover:text-white transition-all active:scale-95 shrink-0"
+          className="p-2.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-400 hover:text-slate-900 transition-all active:scale-95 shrink-0"
         >
           <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -195,14 +195,14 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
         </button>
 
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-black text-indigo-400 uppercase tracking-[0.3em]">Topic Options</p>
-          <h1 className="text-sm font-black text-white truncate">{thread.title}</h1>
+          <p className="text-sm font-black text-blue-600 uppercase tracking-[0.3em]">Topic Options</p>
+          <h1 className="text-sm font-black text-slate-900 truncate">{thread.title}</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {thread.isPinned  && <span className="text-amber-400 text-base">📌</span>}
-          {thread.isLocked  && <span className="text-rose-400 text-base">🔒</span>}
-          <span className="px-2 py-0.5 text-sm font-black uppercase bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-lg">#{thread.id}</span>
+          {thread.isPinned  && <span className="text-amber-600 text-base">📌</span>}
+          {thread.isLocked  && <span className="text-rose-600 text-base">🔒</span>}
+          <span className="px-2 py-0.5 text-sm font-black uppercase bg-indigo-500/10 border border-indigo-500/20 text-blue-600 rounded-lg">#{thread.id}</span>
         </div>
       </div>
 
@@ -214,8 +214,8 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
             onClick={() => setActiveTab(tab.id)}
             className={`flex flex-wrap items-center gap-1.5 px-4 py-2.5 rounded-t-2xl text-xs sm:text-sm font-black uppercase tracking-widest whitespace-nowrap transition-all border-b-2 ${
               activeTab === tab.id
-                ? 'bg-[#121824] border-b-indigo-500 text-white shadow-lg'
-                : 'bg-transparent border-b-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-900/30'
+                ? 'bg-white border-b-indigo-500 text-slate-900 shadow-lg'
+                : 'bg-transparent border-b-transparent text-slate-500 hover:text-slate-600 hover:bg-blue-200'
             }`}
           >
             <span>{tab.icon}</span>
@@ -234,24 +234,24 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
               <motion.div key="general" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
 
                 {/* Author card */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl p-5 flex flex-wrap items-center gap-4">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl p-5 flex flex-wrap items-center gap-4">
                   <img
                     src={thread.authorAvatar || 'https://picsum.photos/seed/anon/200'}
                     alt={thread.authorName}
-                    className="w-12 h-12 rounded-2xl object-cover border-2 border-[#1f293d]"
+                    className="w-12 h-12 rounded-2xl object-cover border-2 border-[#cfe0f5]"
                     onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-black text-white">@{thread.authorName}</p>
+                    <p className="text-sm font-black text-slate-900">@{thread.authorName}</p>
                     <p className="text-xs sm:text-sm text-slate-500 font-bold mt-0.5">Topic Author</p>
                     <p className="text-sm text-slate-600 font-bold mt-1">
                       Created {new Date(thread.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-black text-indigo-400">{thread.replyCount || 0}</p>
+                    <p className="text-sm font-black text-blue-600">{thread.replyCount || 0}</p>
                     <p className="text-sm text-slate-500 font-bold">replies</p>
-                    <p className="text-sm font-black text-slate-300 mt-1">{thread.views || 0}</p>
+                    <p className="text-sm font-black text-slate-600 mt-1">{thread.views || 0}</p>
                     <p className="text-sm text-slate-500 font-bold">views</p>
                   </div>
                 </div>
@@ -285,14 +285,14 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                 </div>
 
                 {/* Report section */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl overflow-hidden">
-                  <div className="px-5 py-4 border-b border-[#1f293d]/50">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl overflow-hidden">
+                  <div className="px-5 py-4 border-b border-[#cfe0f5]/50">
                     <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Report Topic</h3>
                   </div>
                   {reported ? (
                     <div className="px-5 py-4 flex flex-wrap items-center gap-3">
-                      <span className="text-emerald-400 text-lg">✅</span>
-                      <p className="text-sm font-bold text-emerald-400">Report submitted successfully. Moderators will review it.</p>
+                      <span className="text-emerald-600 text-lg">✅</span>
+                      <p className="text-sm font-bold text-emerald-600">Report submitted successfully. Moderators will review it.</p>
                     </div>
                   ) : showReportForm ? (
                     <div className="p-5 space-y-3">
@@ -301,8 +301,8 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                           <button key={r} onClick={() => setReportReason(r)}
                             className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all text-left ${
                               reportReason === r
-                                ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                                : 'bg-[#090d16] border-[#1f293d] text-slate-400 hover:border-slate-700'
+                                ? 'bg-rose-500/20 border-rose-500/40 text-rose-600'
+                                : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-400 hover:border-[#cfe0f5]'
                             }`}
                           >
                             {r}
@@ -314,11 +314,11 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                         value={reportReason}
                         onChange={e => setReportReason(e.target.value)}
                         placeholder="Describe the issue..."
-                        className="w-full bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-rose-500/60 rounded-2xl px-4 py-3 text-sm font-medium transition-colors placeholder-slate-600"
+                        className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-rose-500/60 rounded-2xl px-4 py-3 text-sm font-medium transition-colors placeholder-slate-600"
                       />
                       <div className="flex flex-wrap gap-2">
                         <button onClick={() => setShowReportForm(false)}
-                          className="flex-1 py-2.5 border border-[#1f293d] hover:bg-slate-800 text-slate-400 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">
+                          className="flex-1 py-2.5 border border-[#cfe0f5] hover:bg-slate-100 text-slate-400 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">
                           Cancel
                         </button>
                         <button
@@ -333,7 +333,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                   ) : (
                     <button
                       onClick={() => setShowReportForm(true)}
-                      className="w-full px-5 py-4 flex flex-wrap items-center gap-3 text-rose-400 hover:bg-rose-500/5 transition-colors text-left group"
+                      className="w-full px-5 py-4 flex flex-wrap items-center gap-3 text-rose-600 hover:bg-rose-500/5 transition-colors text-left group"
                     >
                       <span className="text-lg group-hover:scale-110 transition-transform">🚨</span>
                       <div>
@@ -351,12 +351,12 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
               <motion.div key="edit" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
 
                 {/* Title edit */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl p-5 space-y-3">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl p-5 space-y-3">
                   <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Topic Title</h3>
                   <input
                     type="text" maxLength={100}
                     value={editedTitle} onChange={e => setEditedTitle(e.target.value)}
-                    className="w-full bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3 text-sm font-semibold transition-colors"
+                    className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3 text-sm font-semibold transition-colors"
                   />
                   <div className="text-right text-sm text-slate-600 font-bold">{editedTitle.length}/100</div>
 
@@ -365,12 +365,12 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     type="text"
                     value={editedTags} onChange={e => setEditedTags(e.target.value)}
                     placeholder="e.g. cricket, news, discussion"
-                    className="w-full bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3 text-sm font-medium transition-colors placeholder-slate-600"
+                    className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3 text-sm font-medium transition-colors placeholder-slate-600"
                   />
                   {editedTags && (
                     <div className="flex flex-wrap gap-1">
                       {editedTags.split(',').map(t => t.trim()).filter(Boolean).map(tag => (
-                        <span key={tag} className="px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-sm font-black rounded-lg">#{tag}</span>
+                        <span key={tag} className="px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/20 text-blue-600 text-sm font-black rounded-lg">#{tag}</span>
                       ))}
                     </div>
                   )}
@@ -380,20 +380,20 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     disabled={isSavingMeta || !editedTitle.trim()}
                     className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.98] flex flex-wrap items-center justify-center gap-2"
                   >
-                    {isSavingMeta ? <><div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" /> Saving...</> : '💾 Save Title & Tags'}
+                    {isSavingMeta ? <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Saving...</> : '💾 Save Title & Tags'}
                   </button>
                 </div>
 
                 {/* Content edit */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl p-5 space-y-3">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Main Post Content</h3>
                     <button
                       onClick={() => setPreviewMode(!previewMode)}
                       className={`px-3 py-1.5 rounded-xl text-sm font-black uppercase tracking-widest border transition-all ${
                         previewMode
-                          ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-400'
-                          : 'bg-[#090d16] border-[#1f293d] text-slate-500 hover:text-slate-300'
+                          ? 'bg-indigo-500/20 border-indigo-500/30 text-blue-600'
+                          : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-500 hover:text-slate-600'
                       }`}
                     >
                       {previewMode ? '✏️ Edit' : '👁 Preview'}
@@ -401,18 +401,18 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                   </div>
 
                   {previewMode ? (
-                    <div className="min-h-[200px] bg-[#090d16] border border-[#1f293d] rounded-2xl p-4 text-sm text-slate-200 leading-relaxed">
+                    <div className="min-h-[200px] bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-4 text-sm text-slate-700 leading-relaxed">
                       <BBCodeParser rawText={editedContent} />
                     </div>
                   ) : (
                     <>
                       {/* Toolbar */}
-                      <div className="flex flex-wrap gap-1 p-1.5 bg-[#090d16] rounded-2xl border border-[#1f293d]/60">
+                      <div className="flex flex-wrap gap-1 p-1.5 bg-[#f0f7ff] rounded-2xl border border-[#cfe0f5]/60">
                         {TOOLBAR_ACTIONS.map(action => (
                           <button key={action.label} type="button"
                             onClick={() => insertFormat(action.wrap, action.sample)}
                             title={action.title}
-                            className="h-7 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-[#1f293d] text-slate-400 hover:text-white active:scale-95 transition-all text-xs sm:text-sm font-black"
+                            className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-[#cfe0f5] text-slate-400 hover:text-slate-900 active:scale-95 transition-all text-xs sm:text-sm font-black"
                           >{action.label}</button>
                         ))}
                       </div>
@@ -421,7 +421,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                         value={editedContent}
                         onChange={e => setEditedContent(e.target.value)}
                         rows={10}
-                        className="w-full bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-y leading-relaxed transition-colors placeholder-slate-600"
+                        className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-y leading-relaxed transition-colors placeholder-slate-600"
                       />
                       <div className="flex justify-between text-sm text-slate-600 font-bold px-1">
                         <span>Markdown supported: **bold**, *italic*, `code`, &gt; quote</span>
@@ -435,7 +435,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     disabled={isSavingContent || !editedContent.trim()}
                     className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.98] flex flex-wrap items-center justify-center gap-2"
                   >
-                    {isSavingContent ? <><div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" /> Saving...</> : '💾 Update Post Content'}
+                    {isSavingContent ? <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Saving...</> : '💾 Update Post Content'}
                   </button>
                 </div>
               </motion.div>
@@ -446,11 +446,11 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
               <motion.div key="manage" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
 
                 {/* Status controls */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#1f293d]/50">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#cfe0f5]/50">
                     <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Thread Controls</h3>
                   </div>
-                  <div className="divide-y divide-[#1f293d]/50">
+                  <div className="divide-y divide-[#cfe0f5]/50">
                     <StaffToggleRow
                       icon="📌" label="Pin Topic"
                       desc={thread.isPinned ? 'Currently pinned at top' : 'Not pinned'}
@@ -477,8 +477,8 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                 </div>
 
                 {/* Staff quick actions */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#1f293d]/50">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#cfe0f5]/50">
                     <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Staff Actions</h3>
                   </div>
                   <div className="p-5 grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
@@ -501,7 +501,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                   {!showDeleteConfirm ? (
                     <button
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="w-full px-5 py-4 flex flex-wrap items-center gap-3 text-rose-400 hover:bg-rose-500/10 transition-colors text-left group"
+                      className="w-full px-5 py-4 flex flex-wrap items-center gap-3 text-rose-600 hover:bg-rose-500/10 transition-colors text-left group"
                     >
                       <span className="text-lg group-hover:scale-110 transition-transform">🗑️</span>
                       <div>
@@ -513,17 +513,17 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     <div className="p-5 space-y-3">
                       <div className="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-4 text-center">
                         <span className="text-3xl block mb-2">⚠️</span>
-                        <p className="text-sm font-black text-rose-400">Are you absolutely sure?</p>
-                        <p className="text-xs sm:text-sm text-slate-500 font-bold mt-1">This will delete "{thread.title}" and <strong className="text-rose-400">{thread.replyCount} replies</strong> permanently.</p>
+                        <p className="text-sm font-black text-rose-600">Are you absolutely sure?</p>
+                        <p className="text-xs sm:text-sm text-slate-500 font-bold mt-1">This will delete "{thread.title}" and <strong className="text-rose-600">{thread.replyCount} replies</strong> permanently.</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button onClick={() => setShowDeleteConfirm(false)} disabled={isDeletingThread}
-                          className="flex-1 py-3 border border-[#1f293d] hover:bg-slate-800 text-slate-400 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">
+                          className="flex-1 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-400 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">
                           Cancel
                         </button>
                         <button onClick={handleDeleteThread} disabled={isDeletingThread}
                           className="flex flex-wrap-1 py-3 bg-rose-600 hover:bg-rose-500 disabled:opacity-70 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all flex flex-wrap items-center justify-center gap-2">
-                          {isDeletingThread ? <><div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" /> Deleting...</> : '🗑️ Yes, Delete'}
+                          {isDeletingThread ? <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Deleting...</> : '🗑️ Yes, Delete'}
                         </button>
                       </div>
                     </div>
@@ -536,11 +536,11 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
             {activeTab === 'info' && (
               <motion.div key="info" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
 
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#1f293d]/50">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#cfe0f5]/50">
                     <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Thread Information</h3>
                   </div>
-                  <div className="divide-y divide-[#1f293d]/40">
+                  <div className="divide-y divide-[#cfe0f5]/40">
                     {[
                       { label: 'Thread ID',      value: `#${thread.id}` },
                       { label: 'Author',          value: `@${thread.authorName}` },
@@ -555,7 +555,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     ].map(row => (
                       <div key={row.label} className="px-5 py-3 flex flex-wrap items-center justify-between gap-4">
                         <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest shrink-0">{row.label}</span>
-                        <span className="text-xs sm:text-sm font-bold text-slate-200 text-right truncate">{row.value}</span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-700 text-right truncate">{row.value}</span>
                       </div>
                     ))}
                   </div>
@@ -568,18 +568,18 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     { icon: '👁️', value: thread.views || 0, label: 'Views' },
                     { icon: '🏷️', value: (thread.tags || []).length, label: 'Tags' },
                   ].map(s => (
-                    <div key={s.label} className="bg-[#121824] border border-[#1f293d] rounded-2xl p-4 text-center">
+                    <div key={s.label} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center">
                       <span className="text-xl block mb-1">{s.icon}</span>
-                      <p className="text-lg font-black text-white">{s.value}</p>
+                      <p className="text-lg font-black text-slate-900">{s.value}</p>
                       <p className="text-sm text-slate-500 font-bold uppercase tracking-widest">{s.label}</p>
                     </div>
                   ))}
                 </div>
 
                 {/* Thread permalink */}
-                <div className="bg-[#121824] border border-[#1f293d] rounded-3xl p-5 space-y-2">
+                <div className="bg-white border border-[#cfe0f5] rounded-3xl p-5 space-y-2">
                   <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Permalink</h3>
-                  <div className="flex flex-wrap items-center gap-2 bg-[#090d16] border border-[#1f293d] rounded-2xl px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2 bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3">
                     <span className="text-slate-500 text-sm shrink-0">🔗</span>
                     <p className="text-xs sm:text-sm text-slate-400 font-mono truncate flex-1">
                       {window.location.origin}/#/forum/thread/{thread.id}
@@ -597,10 +597,10 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
       </div>
 
       {/* ── BOTTOM CLOSE BAR ── */}
-      <div className="shrink-0 border-t border-[#1f293d]/60 bg-slate-950/50 backdrop-blur-xl px-4 py-3">
+      <div className="shrink-0 border-t border-[#cfe0f5]/60 bg-[#f0f7ff]/50 backdrop-blur-xl px-4 py-3">
         <button
           onClick={onClose}
-          className="w-full max-w-2xl mx-auto block py-3.5 bg-[#121824] hover:bg-slate-800 border border-[#1f293d] text-slate-300 hover:text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all flex flex-wrap items-center justify-center gap-2"
+          className="w-full max-w-2xl mx-auto block py-3.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] text-slate-600 hover:text-slate-900 font-black text-sm uppercase tracking-widest rounded-2xl transition-all flex flex-wrap items-center justify-center gap-2"
         >
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -622,11 +622,11 @@ interface ActionBtnProps {
 }
 
 const COLOR_MAP: Record<string, string> = {
-  default: 'bg-[#090d16] border-[#1f293d] text-slate-300 hover:border-slate-700 hover:text-white',
-  amber:   'bg-amber-500/10 border-amber-500/20 text-amber-400 hover:bg-amber-500/20 hover:border-amber-500/40',
-  teal:    'bg-teal-500/10 border-teal-500/20 text-teal-400 hover:bg-teal-500/20 hover:border-teal-500/40',
-  rose:    'bg-rose-500/10 border-rose-500/20 text-rose-400 hover:bg-rose-500/20 hover:border-rose-500/40',
-  indigo:  'bg-indigo-500/10 border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20 hover:border-indigo-500/40',
+  default: 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-600 hover:border-[#cfe0f5] hover:text-slate-900',
+  amber:   'bg-amber-500/10 border-amber-500/20 text-amber-600 hover:bg-amber-500/20 hover:border-amber-500/40',
+  teal:    'bg-teal-500/10 border-teal-500/20 text-teal-600 hover:bg-teal-500/20 hover:border-teal-500/40',
+  rose:    'bg-rose-500/10 border-rose-500/20 text-rose-600 hover:bg-rose-500/20 hover:border-rose-500/40',
+  indigo:  'bg-indigo-500/10 border-indigo-500/20 text-blue-600 hover:bg-indigo-500/20 hover:border-indigo-500/40',
 };
 
 const ActionBtn: React.FC<ActionBtnProps> = ({ icon, label, color = 'default', onClick }) => (
@@ -660,14 +660,14 @@ const StaffToggleRow: React.FC<StaffToggleRowProps> = ({ icon, label, desc, isAc
     <div className="flex flex-wrap items-center gap-3 min-w-0">
       <span className="text-lg shrink-0">{icon}</span>
       <div className="min-w-0">
-        <p className="text-sm font-black text-white">{label}</p>
+        <p className="text-sm font-black text-slate-900">{label}</p>
         <p className="text-xs sm:text-sm text-slate-500 font-bold">{desc}</p>
       </div>
     </div>
     <button
       onClick={!disabled ? onToggle : undefined}
       disabled={disabled}
-      className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${isActive ? TOGGLE_COLORS[activeColor] : 'bg-slate-700'}`}
+      className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${isActive ? TOGGLE_COLORS[activeColor] : 'bg-slate-200'}`}
     >
       <div className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow-md transition-all ${isActive ? 'left-7' : 'left-1'}`} />
     </button>

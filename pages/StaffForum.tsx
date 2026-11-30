@@ -84,22 +84,22 @@ const StaffForum: React.FC = () => {
   if (!currentUser) return null;
 
   return (
-    <div className="min-h-screen bg-transparent text-[#e1e1e1] font-sans antialiased pb-32 relative flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative flex flex-col overflow-x-hidden">
       {/* Background Glow */}
       <div className="absolute top-0 left-10 w-full max-w-sm h-96 bg-amber-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-40 right-10 w-full max-w-sm h-96 bg-red-600/5 rounded-full blur-[120px] pointer-events-none" />
 
       {/* Header */}
-      <div className="sticky top-0 z-40 bg-[#090d16]/80 backdrop-blur-xl border-b border-[#30363d] p-4 flex items-center justify-between shadow-2xl">
+      <div className="sticky top-0 z-40 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 flex items-center justify-between shadow-2xl">
         <div className="flex flex-wrap items-center gap-3">
           <button 
             onClick={() => navigate('/forum')}
-            className="w-10 h-10 rounded-xl bg-[#161b22] border border-[#30363d] flex items-center justify-center text-slate-400 hover:text-white hover:border-slate-500 transition-colors"
+            className="w-10 h-10 rounded-xl bg-white border border-[#cfe0f5] flex items-center justify-center text-slate-400 hover:text-slate-900 hover:border-slate-500 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           </button>
           <div>
-            <h1 className="text-xl font-black text-white tracking-tight flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
               <span className="text-amber-500">🛡️</span> STAFF FORUM
             </h1>
             <p className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">Private Discussion Area</p>
@@ -107,10 +107,10 @@ const StaffForum: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="hidden md:block text-right">
-            <p className="text-sm font-bold text-white">{currentUser.name}</p>
+            <p className="text-sm font-bold text-slate-900">{currentUser.name}</p>
             <p className="text-xs sm:text-sm text-amber-500 font-bold uppercase">{currentUser.role}</p>
           </div>
-          <img src={currentUser.avatar} alt="You" className="w-10 h-10 rounded-xl border border-[#30363d] shadow-lg" />
+          <img src={currentUser.avatar} alt="You" className="w-10 h-10 rounded-xl border border-[#cfe0f5] shadow-lg" />
         </div>
       </div>
 
@@ -133,13 +133,13 @@ const StaffForum: React.FC = () => {
               >
                 {/* Avatar */}
                 <div className="shrink-0">
-                  <img src={post.authorAvatar} alt={post.authorName} className="w-10 h-10 rounded-xl border border-[#30363d] shadow-lg shadow-black/50" />
+                  <img src={post.authorAvatar} alt={post.authorName} className="w-10 h-10 rounded-xl border border-[#cfe0f5] shadow-lg shadow-black/50" />
                 </div>
                 
                 {/* Message Bubble */}
                 <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
                   <div className="flex flex-wrap items-center gap-2 mb-1 px-1">
-                    <Link to={`/profile/${post.authorName}`} className="text-sm font-bold text-slate-300 hover:text-amber-400 hover:underline transition-colors">
+                    <Link to={`/profile/${post.authorName}`} className="text-sm font-bold text-slate-600 hover:text-amber-600 hover:underline transition-colors">
                       {post.authorName}
                     </Link>
                     <span className="text-sm font-medium text-slate-500 uppercase tracking-wider">
@@ -148,9 +148,9 @@ const StaffForum: React.FC = () => {
                   </div>
                   
                   <div className={`group relative p-4 rounded-2xl text-[14px] leading-relaxed shadow-xl border ${
-                    post.is_deleted ? 'bg-[#161b22] border-[#30363d] text-slate-500 italic' :
+                    post.is_deleted ? 'bg-white border-[#cfe0f5] text-slate-500 italic' :
                     isMe ? 'bg-gradient-to-br from-amber-600/20 to-orange-600/10 border-amber-500/30 text-amber-50' : 
-                    'bg-[#161b22] border-[#30363d] text-slate-200'
+                    'bg-white border-[#cfe0f5] text-slate-700'
                   }`}>
                     {post.content}
                     
@@ -160,7 +160,7 @@ const StaffForum: React.FC = () => {
                         <button 
                           onClick={() => handleDelete(post.id)}
                           disabled={deletingId === post.id}
-                          className="w-8 h-8 rounded-full bg-[#1a1f27] border border-red-500/30 text-red-400 flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors disabled:opacity-50"
+                          className="w-8 h-8 rounded-full bg-white border border-red-500/30 text-red-400 flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors disabled:opacity-50"
                           title="Delete Message"
                         >
                           {deletingId === post.id ? '...' : (
@@ -179,9 +179,9 @@ const StaffForum: React.FC = () => {
       </main>
 
       {/* Fixed Composer Bottom */}
-      <div className="fixed bottom-0 left-0 right-0 bg-[#090d16]/90 backdrop-blur-xl border-t border-[#30363d] p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+      <div className="fixed bottom-0 left-0 right-0 bg-[#f0f7ff]/90 backdrop-blur-xl border-t border-[#cfe0f5] p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
         <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
-          <div className="bg-[#161b22] border border-[#30363d] rounded-2xl p-2 flex flex-wrap items-end gap-2 focus-within:border-amber-500/50 focus-within:shadow-[0_0_20px_rgba(245,158,11,0.1)] transition-all">
+          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-2 flex flex-wrap items-end gap-2 focus-within:border-amber-500/50 focus-within:shadow-[0_0_20px_rgba(245,158,11,0.1)] transition-all">
             <textarea
               value={shoutlyText}
               onChange={e => setShoutlyText(e.target.value)}
@@ -192,7 +192,7 @@ const StaffForum: React.FC = () => {
                 }
               }}
               placeholder="Type a secure message to staff..."
-              className="flex-1 bg-transparent border-none outline-none text-[#e1e1e1] placeholder-slate-500 p-3 min-h-[50px] max-h-[150px] resize-y text-sm font-medium"
+              className="flex-1 bg-transparent border-none outline-none text-[#0f172a] placeholder-slate-500 p-3 min-h-[50px] max-h-[150px] resize-y text-sm font-medium"
             />
             <button 
               onClick={handlePublish}
@@ -203,7 +203,7 @@ const StaffForum: React.FC = () => {
             </button>
           </div>
           <p className="text-center mt-2 text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">
-            Press <kbd className="bg-[#1a1f27] px-1.5 py-0.5 rounded border border-[#30363d]">Enter</kbd> to send
+            Press <kbd className="bg-white px-1.5 py-0.5 rounded border border-[#cfe0f5]">Enter</kbd> to send
           </p>
         </div>
       </div>

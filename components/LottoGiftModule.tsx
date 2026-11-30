@@ -163,7 +163,7 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
   return (
     <div className="space-y-6">
       {/* Gift Input Card */}
-      <div className="bg-white border border-[#cbd5e1] rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-6 shadow-sm">
         <h4 className="text-sm font-black text-black uppercase tracking-wider mb-2">🎁 Gift Lotto to Friend</h4>
         <p className="text-sm text-slate-500 font-medium mb-4">
           Deduct 15 Golden Coins from your balance to activate 7 days of 3x AP lotto boost for a friend.
@@ -175,13 +175,13 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
             value={targetUsername}
             onChange={(e) => setTargetUsername(e.target.value)}
             placeholder="Type friend's username..."
-            className="flex-1 bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#6d28d9] focus:bg-white rounded-xl px-4 py-2.5 text-sm outline-none transition-all"
+            className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5] focus:border-[#2563eb] focus:bg-white rounded-xl px-4 py-2.5 text-sm outline-none transition-all"
             disabled={giftLoading}
           />
           <button
             onClick={handleValidateUsername}
             disabled={isValidating || giftLoading || !targetUsername.trim()}
-            className="px-4 bg-slate-900 text-white font-bold text-sm rounded-xl hover:bg-slate-800 transition-colors uppercase tracking-wider active:scale-95 disabled:opacity-30"
+            className="px-4 bg-white text-slate-900 font-bold text-sm rounded-xl hover:bg-slate-100 transition-colors uppercase tracking-wider active:scale-95 disabled:opacity-30"
           >
             {isValidating ? 'Checking...' : 'Verify'}
           </button>
@@ -196,19 +196,19 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
         <button
           onClick={handleGiftLotto}
           disabled={giftLoading || !targetUsername.trim() || !!(validationMsg && validationMsg.isError)}
-          className="w-full mt-4 bg-[#6d28d9] hover:bg-[#6d28d9]/90 active:scale-95 text-white font-bold py-3 px-3 sm:px-6 rounded-xl shadow-sm transition-all uppercase tracking-wider text-sm disabled:opacity-30"
+          className="w-full mt-4 bg-[#2563eb] hover:bg-[#2563eb]/90 active:scale-95 text-slate-900 font-bold py-3 px-3 sm:px-6 rounded-xl shadow-sm transition-all uppercase tracking-wider text-sm disabled:opacity-30"
         >
           {giftLoading ? 'SENDING GIFT...' : 'SEND 7-DAY SUBSCRIPTION GIFT'}
         </button>
       </div>
 
       {/* Gift History Card */}
-      <div className="bg-white border border-[#cbd5e1] rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-6 shadow-sm">
         <h4 className="text-sm font-black text-black uppercase tracking-wider mb-4">📜 Gift Transaction History</h4>
         
         {historyLoading ? (
           <div className="flex justify-center py-6">
-            <div className="w-5 h-5 border-2 border-slate-200 border-t-purple-600 rounded-full animate-spin" />
+            <div className="w-5 h-5 border-2 border-slate-200 border-t-blue-600 rounded-full animate-spin" />
           </div>
         ) : giftHistory.length === 0 ? (
           <p className="text-sm text-slate-500 font-bold text-center py-4">No gifting history logged yet.</p>
@@ -217,18 +217,18 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
             {giftHistory.map((log) => {
               const isOutgoing = log.sender_uid === currentUser.id;
               return (
-                <div key={log.id} className="flex items-center justify-between p-3 bg-[#f8fafc] border border-slate-100 rounded-xl text-sm">
+                <div key={log.id} className="flex items-center justify-between p-3 bg-[#f0f7ff] border border-slate-100 rounded-xl text-sm">
                   <div className="space-y-1">
                     <p className="font-bold text-black">
                       {isOutgoing ? (
-                        <span>Gifted to <strong className="text-[#6d28d9]">@{log.receiver_username}</strong></span>
+                        <span>Gifted to <strong className="text-[#2563eb]">@{log.receiver_username}</strong></span>
                       ) : (
                         <span>Received from <strong className="text-[#0f766e]">@{log.sender_username}</strong></span>
                       )}
                     </p>
                     <p className="text-xs sm:text-sm text-slate-400 font-semibold">{formatDate(log.timestamp)}</p>
                   </div>
-                  <span className={`font-black uppercase tracking-wider text-xs sm:text-sm px-2 py-0.5 rounded-full ${isOutgoing ? 'text-purple-700 bg-purple-100' : 'text-teal-700 bg-teal-100'}`}>
+                  <span className={`font-black uppercase tracking-wider text-xs sm:text-sm px-2 py-0.5 rounded-full ${isOutgoing ? 'text-blue-700 bg-blue-100' : 'text-teal-700 bg-teal-100'}`}>
                     {isOutgoing ? 'Sent' : 'Received'}
                   </span>
                 </div>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>FriendsBD</title>
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#7c3aed">
+    <meta name="theme-color" content="#2563eb">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <script>window.__API_BASE__ = "https://friendsbd-production.up.railway.app/api";</script>
@@ -18,16 +18,17 @@
         theme: {
           extend: {
             colors: {
-              'custom-bg': '#f8fafc',          // GLOBAL_BACKGROUND
+              'custom-bg': '#f0f7ff',          // GLOBAL_BACKGROUND
               'custom-surface': '#ffffff',     // SURFACE_CARDS
-              'custom-border': '#cbd5e1',      // MUTED_BORDER
-              'custom-text-primary': '#000000', // TEXT_PRIMARY
+              'custom-border': '#cfe0f5',      // MUTED_BORDER
+              'custom-text-primary': '#0f172a', // TEXT_PRIMARY
               'custom-text-muted': '#64748b',   // TEXT_MUTED
-              'custom-purple': '#6d28d9',      // PRIMARY_ACTION
+              'custom-purple': '#2563eb',      // PRIMARY_ACTION (blue)
+              'custom-blue': '#2563eb',        // SECONDARY_ACTION
               'custom-teal': '#0f766e',        // ACCENT_SUCCESS
               'custom-crimson': '#dc2626',     // ACCENT_DANGER
               'custom-amber': '#b45309',       // ACCENT_WARNING
-              'custom-navy': '#1e293b',        // BRAND_NAVY
+              'custom-navy': '#1e3a8a',        // BRAND_NAVY
             }
           }
         }
@@ -43,7 +44,7 @@
         /* গ্লোবাল রুট রিসেট: সাইটের যেকোনো ফিক্সড উইডথ ব্লিডিং আটকে মোবাইল ফ্রেন্ডলি রাখবে */
         html, body, #root {
             font-family: 'Inter', sans-serif;
-            background-color: #f8fafc;
+            background-color: #f0f7ff;
             width: 100%;
             min-height: 100vh;
             overflow-x: hidden !important;
@@ -62,10 +63,10 @@
         .glass-purple {
             background: rgba(255, 255, 255, 0.7);
             backdrop-filter: blur(20px);
-            border: 1px solid rgba(147, 51, 234, 0.2);
+            border: 1px solid rgba(37, 99, 235, 0.2);
         }
         .shout-glow:focus-within {
-            box-shadow: 0 0 25px rgba(147, 51, 234, 0.15);
+            box-shadow: 0 0 25px rgba(37, 99, 235, 0.15);
         }
         /* Custom scrollbar for admin logs */
         .admin-scroll::-webkit-scrollbar {
@@ -75,7 +76,7 @@
             background: #0f172a;
         }
         .admin-scroll::-webkit-scrollbar-thumb {
-            background: #8B5CF6;
+            background: #3b82f6;
             border-radius: 10px;
         }
 
@@ -96,7 +97,7 @@
             margin: 1.5rem 0;
             padding: 1.25rem 1.5rem;
             background-color: #f8fafc;
-            border-left: 5px solid #7c3aed;
+            border-left: 5px solid #2563eb;
             border-radius: 0 1.25rem 1.25rem 0;
             font-style: italic;
             box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.03);
@@ -113,17 +114,17 @@
             border: 1px solid rgba(0,0,0,0.05);
         }
         .bbcode-render a {
-            color: #7c3aed;
+            color: #2563eb;
             font-weight: 700;
             text-decoration: none;
-            border-bottom: 2px solid rgba(124, 58, 237, 0.15);
+            border-bottom: 2px solid rgba(37, 99, 235, 0.15);
             transition: all 0.2s;
             word-break: break-all;
         }
         .bbcode-render a:hover {
-            color: #6d28d9;
-            border-bottom-color: #7c3aed;
-            background: rgba(124, 58, 237, 0.05);
+            color: #2563eb;
+            border-bottom-color: #2563eb;
+            background: rgba(37, 99, 235, 0.05);
         }
         .bbcode-render .text-center {
             text-align: center;
@@ -153,17 +154,17 @@
         }
         .bbcode-render-dark blockquote {
             background-color: rgba(255, 255, 255, 0.03) !important;
-            border-left: 5px solid #8b5cf6 !important;
+            border-left: 5px solid #3b82f6 !important;
             color: rgba(255, 255, 255, 0.6) !important;
         }
         .bbcode-render-dark a {
-            color: #c084fc !important;
-            border-bottom: 2px solid rgba(192, 132, 252, 0.3) !important;
+            color: #60a5fa !important;
+            border-bottom: 2px solid rgba(96, 165, 250, 0.3) !important;
         }
         .bbcode-render-dark a:hover {
-            color: #d8b4fe !important;
-            border-bottom-color: #c084fc !important;
-            background: rgba(192, 132, 252, 0.1) !important;
+            color: #93c5fd !important;
+            border-bottom-color: #60a5fa !important;
+            background: rgba(96, 165, 250, 0.1) !important;
         }
 
         /* Golden Coin Pulsing Effect */

@@ -68,22 +68,22 @@ const CommunityMembers: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0a0a1a] via-[#0f0f2a] to-[#0a0a1a] pb-24 font-inter overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-24 font-inter overflow-x-hidden">
       <style>{`
         @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
-        .mb-card { background:#1C1C2E; border:1px solid rgba(255,255,255,0.06); border-radius:20px; transition:all .3s; }
-        .mb-card:hover { border-color:rgba(168,85,247,0.15); }
-        .mb-input { background:rgba(22,27,34,0.8); border:1px solid #30363d; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-        .mb-input:focus { border-color:#a78bfa; }
+        .mb-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
+        .mb-card:hover { border-color:rgba(37, 99, 235,0.15); }
+        .mb-input { background:rgba(22,27,34,0.8); border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
+        .mb-input:focus { border-color:#93c5fd; }
         .custom-scrollbar::-webkit-scrollbar { width: 3px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cfe0f5; border-radius: 10px; }
       `}</style>
 
       {/* Header */}
-      <header className="bg-gradient-to-r from-purple-700 via-purple-600 to-pink-600 text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg shadow-purple-900/30">
+      <header className="bg-gradient-to-r from-blue-700 via-blue-600 to-blue-600 text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg shadow-blue-900/30">
         <div className="flex items-center gap-4">
-          <button onClick={() => navigate('/home')} className="p-2 bg-white/10 rounded-full active:scale-90 transition-transform backdrop-blur-sm">
+          <button onClick={() => navigate('/home')} className="p-2 bg-blue-100 rounded-full active:scale-90 transition-transform backdrop-blur-sm">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
           </button>
           <div>
@@ -96,13 +96,13 @@ const CommunityMembers: React.FC = () => {
       <div className="px-4 -mt-16 flex flex-col gap-4 max-w-4xl mx-auto relative z-20">
         {/* Search */}
         <div className="mb-card p-1 flex items-center px-4 gap-3">
-          <svg className="w-5 h-5 text-white/40 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-5 h-5 text-slate-900/40 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input type="text" placeholder="Search members..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-transparent border-none text-sm text-white/80 placeholder-white/20 py-3 outline-none font-medium" />
+            className="w-full bg-transparent border-none text-sm text-slate-900/80 placeholder-slate-400/20 py-3 outline-none font-medium" />
           {searchQuery && (
-            <button onClick={() => setSearchQuery('')} className="text-white/40 hover:text-white transition-colors text-sm font-black">✕</button>
+            <button onClick={() => setSearchQuery('')} className="text-slate-900/40 hover:text-slate-900 transition-colors text-sm font-black">✕</button>
           )}
         </div>
 
@@ -115,13 +115,13 @@ const CommunityMembers: React.FC = () => {
               <button key={f.id} onClick={() => setFilter(f.id)}
                 className={`flex items-center gap-1.5 py-2.5 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all ${
                   isActive
-                    ? 'bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white shadow-lg shadow-purple-900/40 scale-105'
-                    : 'text-white/40 hover:text-white/80 hover:bg-white/5'
+                    ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105'
+                    : 'text-slate-900/40 hover:text-slate-900/80 hover:bg-blue-50'
                 }`}>
                 <span>{f.icon}</span>
                 <span className="hidden sm:inline">{f.label}</span>
                 {count !== null && (
-                  <span className={`text-xs font-black px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/20' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                  <span className={`text-xs font-black px-1.5 py-0.5 rounded-full ${isActive ? 'bg-blue-100' : 'bg-emerald-500/20 text-emerald-600'}`}>
                     {count}
                   </span>
                 )}
@@ -145,25 +145,25 @@ const CommunityMembers: React.FC = () => {
                   <motion.div key={u.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}
                     className="mb-card p-5 flex flex-col items-center gap-3 text-center">
                     <div className="relative shrink-0">
-                      <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`} className="w-16 h-16 rounded-full object-cover border-2 border-white/10 mx-auto" alt=""
+                      <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`} className="w-16 h-16 rounded-full object-cover border-2 border-[#cfe0f5] mx-auto" alt=""
                         onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${u.id}/100`; }} />
-                      <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 border-2 border-[#1C1C2E] rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-gray-500'}`}
+                      <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 border-2 border-[#ffffff] rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-gray-500'}`}
                         style={isOnline ? { animation: 'pulse-dot 2s infinite' } : {}} />
                     </div>
 
                     <div className="min-w-0">
                       <div className="flex items-center justify-center gap-1.5 flex-wrap">
                         <Link to={u.id === activeUser?.id ? '/profile' : `/profile/${u.username}`} className="hover:underline">
-                          <span className="text-sm font-black text-white truncate max-w-[160px] block">{u.name}</span>
+                          <span className="text-sm font-black text-slate-900 truncate max-w-[160px] block">{u.name}</span>
                         </Link>
-                        {u.isVerified && <span className="text-blue-400 text-xs">✓</span>}
+                        {u.isVerified && <span className="text-blue-600 text-xs">✓</span>}
                       </div>
-                      <p className="text-xs text-white/40 font-medium mt-0.5">@{u.username}</p>
+                      <p className="text-xs text-slate-900/40 font-medium mt-0.5">@{u.username}</p>
                     </div>
 
                     <div className="flex flex-wrap gap-1.5 justify-center">
                       {isOnline && (
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
                           🟢 {u.lastActiveTime ? (() => { const s = Math.floor((timeTick - u.lastActiveTime) / 1000); if (s < 60) return 'Active now'; const m = Math.floor(s / 60); return `${m}m ago`; })() : 'Online'}
                         </span>
                       )}
@@ -172,20 +172,20 @@ const CommunityMembers: React.FC = () => {
                           ⚫ Offline
                         </span>
                       )}
-                      {u.role === 'admin' && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">🛡️ Admin</span>}
-                      {u.role === 'moderator' && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">⚖️ Mod</span>}
-                      {u.isPremium && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">👑 Premium</span>}
+                      {u.role === 'admin' && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 border border-red-500/20">🛡️ Admin</span>}
+                      {u.role === 'moderator' && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 border border-blue-500/20">⚖️ Mod</span>}
+                      {u.isPremium && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20">👑 Premium</span>}
                       {(u.id === 'bot_chatgirl' || u.username === 'chatgirl' || u.userId === 1) && (
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">🤖 Bot</span>
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 border border-blue-500/20">🤖 Bot</span>
                       )}
                       {u.gender && (u.gender.toLowerCase() === 'male' || u.gender.toLowerCase() === 'female') && (
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/5 text-white/40 border border-white/10">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-slate-900/40 border border-[#cfe0f5]">
                           {u.gender.toLowerCase() === 'male' ? '♂️' : '♀️'}
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-center gap-3 text-xs text-white/40 font-medium">
+                    <div className="flex items-center justify-center gap-3 text-xs text-slate-900/40 font-medium">
                       <span>Lv.{u.level || 1}</span>
                       <span>•</span>
                       <span>{u.points || 0} XP</span>
@@ -194,7 +194,7 @@ const CommunityMembers: React.FC = () => {
                     </div>
 
                     <button onClick={() => navigate(`/chat?userId=${u.id}`)}
-                      className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black py-2.5 rounded-xl transition-all text-sm text-center shadow-lg shadow-purple-900/20 active:scale-[0.98]">
+                      className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black py-2.5 rounded-xl transition-all text-sm text-center shadow-lg shadow-blue-900/20 active:scale-[0.98]">
                       💬 Message
                     </button>
                   </motion.div>
@@ -203,8 +203,8 @@ const CommunityMembers: React.FC = () => {
             ) : (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="col-span-full py-20 text-center mb-card p-8">
                 <span className="text-5xl block mb-4">👥</span>
-                <p className="text-sm font-black text-white/40 uppercase tracking-widest">No members found</p>
-                <p className="text-xs text-white/10 font-bold mt-1">Try another filter or search query</p>
+                <p className="text-sm font-black text-slate-900/40 uppercase tracking-widest">No members found</p>
+                <p className="text-xs text-slate-900/10 font-bold mt-1">Try another filter or search query</p>
               </motion.div>
             )}
           </AnimatePresence>

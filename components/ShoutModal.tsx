@@ -41,14 +41,14 @@ const ShoutModal: React.FC<ShoutModalProps> = ({ shoutId, onClose, currentUser }
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-2xl bg-[#090d16] rounded-[2rem] border border-white/5 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          className="relative w-full max-w-2xl bg-[#f0f7ff] rounded-[2rem] border border-[#cfe0f5] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-3 sm:px-6 py-4 border-b border-white/5 bg-white/[0.02]">
-            <h3 className="text-sm font-black text-white uppercase tracking-widest">Avatar Post</h3>
+          <div className="flex items-center justify-between px-3 sm:px-6 py-4 border-b border-[#cfe0f5] bg-white/[0.02]">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">Avatar Post</h3>
             <button 
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/50 hover:text-white transition-colors"
+              className="w-8 h-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-slate-900/50 hover:text-slate-900 transition-colors"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
@@ -59,7 +59,7 @@ const ShoutModal: React.FC<ShoutModalProps> = ({ shoutId, onClose, currentUser }
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
             {loading ? (
-              <div className="flex items-center justify-center py-20 text-white/50 text-sm font-bold">
+              <div className="flex items-center justify-center py-20 text-slate-900/50 text-sm font-bold">
                 Loading...
               </div>
             ) : shout ? (
@@ -88,7 +88,7 @@ const ShoutModal: React.FC<ShoutModalProps> = ({ shoutId, onClose, currentUser }
                 onClose={() => {}}
               />
             ) : (
-              <div className="flex items-center justify-center py-20 text-white/50 text-sm font-bold">
+              <div className="flex items-center justify-center py-20 text-slate-900/50 text-sm font-bold">
                 Post not found.
               </div>
             )}
