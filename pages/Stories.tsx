@@ -26,7 +26,7 @@ interface UserGroup {
   stories: Story[];
 }
 
-const BG_COLORS = ['#0a0a1a', '#8B5CF6', '#EC4899', '#EF4444', '#F59E0B', '#10B981', '#3B82F6'];
+const BG_COLORS = ['#f0f7ff', '#2563eb', '#2563eb', '#EF4444', '#F59E0B', '#10B981', '#3B82F6'];
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 const Stories: React.FC = () => {
@@ -287,16 +287,16 @@ const Stories: React.FC = () => {
   }, [isPaused]);
 
 
-  if (loading) return <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" /></div>;
+  if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] p-4 sm:p-6 relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 relative overflow-x-hidden">
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-black text-white">📖 Stories</h1>
+          <h1 className="text-2xl font-black text-slate-900">📖 Stories</h1>
           <button 
             onClick={() => setCreateModalOpen(true)}
-            className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 rounded-lg text-white font-bold text-sm hover:opacity-90 transition-opacity flex flex-wrap items-center gap-2 shadow-lg"
+            className="px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-600 rounded-lg text-white font-bold text-sm hover:opacity-90 transition-opacity flex flex-wrap items-center gap-2 shadow-lg"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
             Add Story
@@ -304,7 +304,7 @@ const Stories: React.FC = () => {
         </div>
 
         {feed.length === 0 ? (
-          <div className="text-center py-20 text-white/60">
+          <div className="text-center py-20 text-slate-900/60">
             <p className="text-5xl mb-4">📖</p>
             <p className="font-bold">No stories right now</p>
           </div>
@@ -318,8 +318,8 @@ const Stories: React.FC = () => {
                   onClick={() => openPlayer(idx)} 
                   className="flex flex-col items-center shrink-0 w-20 space-y-2 group"
                 >
-                  <div className={`p-[2px] rounded-full transition-all duration-300 ${allViewed ? 'bg-gray-600' : 'bg-gradient-to-tr from-yellow-400 via-red-500 to-purple-500 group-hover:scale-105'}`}>
-                    <div className="bg-[#0a0a1a] p-[3px] rounded-full">
+                  <div className={`p-[2px] rounded-full transition-all duration-300 ${allViewed ? 'bg-gray-600' : 'bg-gradient-to-tr from-yellow-400 via-red-500 to-blue-500 group-hover:scale-105'}`}>
+                    <div className="bg-[#f0f7ff] p-[3px] rounded-full">
                       <img 
                         src={group.userAvatar || 'https://picsum.photos/200'} 
                         className="w-16 h-16 rounded-full object-cover" 
@@ -327,7 +327,7 @@ const Stories: React.FC = () => {
                       />
                     </div>
                   </div>
-                  <p className="text-sm font-medium text-white/80 truncate w-full text-center">
+                  <p className="text-sm font-medium text-slate-900/80 truncate w-full text-center">
                     {group.userName}
                   </p>
                 </button>
@@ -339,10 +339,10 @@ const Stories: React.FC = () => {
         {/* --- Create Story Modal --- */}
         {createModalOpen && (
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-            <div className="bg-[#1C1C2E] rounded-2xl w-full max-w-md overflow-hidden border border-white/10 shadow-2xl">
-              <div className="flex justify-between items-center p-4 border-b border-white/10">
-                <h3 className="text-white font-bold text-lg">Create Story</h3>
-                <button onClick={closeCreateModal} className="text-white/50 hover:text-white">✕</button>
+            <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden border border-[#cfe0f5] shadow-2xl">
+              <div className="flex justify-between items-center p-4 border-b border-[#cfe0f5]">
+                <h3 className="text-slate-900 font-bold text-lg">Create Story</h3>
+                <button onClick={closeCreateModal} className="text-slate-900/50 hover:text-slate-900">✕</button>
               </div>
               
               <div className="p-4 space-y-4">
@@ -362,14 +362,14 @@ const Stories: React.FC = () => {
                   {/* Text Overlay in Preview */}
                   {newStoryText && (
                     <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6">
-                      <p className={`text-white text-2xl font-bold text-center leading-snug drop-shadow-lg ${newStoryFile ? 'bg-black/40 px-4 py-2 rounded-xl backdrop-blur-sm' : ''}`}>
+                      <p className={`text-slate-900 text-2xl font-bold text-center leading-snug drop-shadow-lg ${newStoryFile ? 'bg-black/40 px-4 py-2 rounded-xl backdrop-blur-sm' : ''}`}>
                         {newStoryText}
                       </p>
                     </div>
                   )}
 
                   {!newStoryFile && !newStoryText && (
-                    <p className="text-white/60 text-sm font-medium">Type something or upload a file</p>
+                    <p className="text-slate-900/60 text-sm font-medium">Type something or upload a file</p>
                   )}
                 </div>
 
@@ -379,14 +379,14 @@ const Stories: React.FC = () => {
                     placeholder="Add text..." 
                     value={newStoryText}
                     onChange={(e) => setNewStoryText(e.target.value)}
-                    className="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white placeholder-white/30 resize-none outline-none focus:border-purple-500"
+                    className="w-full bg-black/30 border border-[#cfe0f5] rounded-lg p-3 text-slate-900 placeholder-slate-400/30 resize-none outline-none focus:border-blue-500"
                     rows={2}
                   />
                 </div>
 
                 {!newStoryFile && (
                   <div>
-                    <p className="text-sm text-white/50 mb-2 uppercase tracking-wider font-bold">Background Color</p>
+                    <p className="text-sm text-slate-900/50 mb-2 uppercase tracking-wider font-bold">Background Color</p>
                     <div className="flex flex-wrap gap-2">
                       {BG_COLORS.map(color => (
                         <button 
@@ -411,12 +411,12 @@ const Stories: React.FC = () => {
                     />
                     <button 
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-4 py-2 bg-white/5 hover:bg-white/10 rounded-lg text-white text-sm font-medium transition-colors"
+                      className="px-4 py-2 bg-blue-50 hover:bg-blue-100 rounded-lg text-slate-900 text-sm font-medium transition-colors"
                     >
                       {newStoryFile ? 'Change File' : '🖼️ Add Media'}
                     </button>
                     {newStoryFile && (
-                      <button onClick={() => { setNewStoryFile(null); setNewStoryFileUrl(null); }} className="ml-2 text-red-400 text-sm hover:underline">
+                      <button onClick={() => { setNewStoryFile(null); setNewStoryFileUrl(null); }} className="ml-2 text-red-600 text-sm hover:underline">
                         Remove
                       </button>
                     )}
@@ -425,7 +425,7 @@ const Stories: React.FC = () => {
                   <button 
                     onClick={handlePostStory}
                     disabled={uploading || (!newStoryFile && !newStoryText.trim())}
-                    className="px-3 sm:px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:bg-purple-600/50 rounded-lg text-white font-bold transition-colors"
+                    className="px-3 sm:px-6 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-600/50 rounded-lg text-white font-bold transition-colors"
                   >
                     {uploading ? 'Posting...' : 'Post'}
                   </button>
@@ -445,14 +445,14 @@ const Stories: React.FC = () => {
               onPointerLeave={() => setIsPaused(false)}
             >
               {/* Segmented Progress Bars */}
-              <div className="absolute top-0 left-0 right-0 z-30 flex flex-wrap gap-1 p-2 pt-4 px-3 bg-gradient-to-b from-black/60 to-transparent pointer-events-none">
+              <div className="absolute top-0 left-0 right-0 z-30 flex flex-wrap gap-1 p-2 pt-4 px-3 bg-gradient-to-b from-[#ffffff]/60 to-transparent pointer-events-none">
                 {activeGroup.stories.map((s, idx) => {
                   let width = '0%';
                   if (idx < activeStoryIndex) width = '100%';
                   else if (idx === activeStoryIndex) width = `${progress}%`;
 
                   return (
-                    <div key={s.id} className="h-1 rounded-full bg-white/30 flex-1 overflow-hidden">
+                    <div key={s.id} className="h-1 rounded-full bg-blue-200 flex-1 overflow-hidden">
                       <div className="h-full bg-white transition-all duration-75 ease-linear" style={{ width }} />
                     </div>
                   );
@@ -462,17 +462,17 @@ const Stories: React.FC = () => {
               {/* User Header */}
               <div className="absolute top-6 left-0 right-0 z-30 flex items-center justify-between px-4 pointer-events-none">
                 <div className="flex flex-wrap items-center gap-3">
-                  <img src={activeGroup.userAvatar} className="w-10 h-10 rounded-full border border-white/20" alt="" />
+                  <img src={activeGroup.userAvatar} className="w-10 h-10 rounded-full border border-[#cfe0f5]" alt="" />
                   <div>
-                    <p className="text-white font-semibold text-sm shadow-black drop-shadow-md">{activeGroup.userName}</p>
-                    <p className="text-white/70 text-sm drop-shadow-md">
+                    <p className="text-slate-900 font-semibold text-sm shadow-black drop-shadow-md">{activeGroup.userName}</p>
+                    <p className="text-slate-900/70 text-sm drop-shadow-md">
                       {new Date(activeStory.createdAt).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
                 </div>
                 <button 
                   onClick={(e) => { e.stopPropagation(); closePlayer(); }} 
-                  className="p-2 text-white/80 hover:text-white pointer-events-auto"
+                  className="p-2 text-slate-900/80 hover:text-slate-900 pointer-events-auto"
                 >
                   ✕
                 </button>
@@ -483,9 +483,9 @@ const Stories: React.FC = () => {
                 {activeStory.mediaType === 'text' ? (
                   <div 
                     className="w-full h-full flex items-center justify-center p-4 sm:p-8"
-                    style={{ backgroundColor: activeStory.backgroundColor || '#0a0a1a' }}
+                    style={{ backgroundColor: activeStory.backgroundColor || '#f0f7ff' }}
                   >
-                    <p className="text-white text-3xl font-bold text-center leading-snug drop-shadow-lg">
+                    <p className="text-slate-900 text-3xl font-bold text-center leading-snug drop-shadow-lg">
                       {activeStory.content}
                     </p>
                   </div>
@@ -518,7 +518,7 @@ const Stories: React.FC = () => {
                 {/* Text Overlay for Image/Video */}
                 {activeStory.mediaType !== 'text' && activeStory.content && (
                   <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 p-4 text-center z-20 pointer-events-none">
-                    <p className="text-white text-2xl font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-4 py-2 bg-black/40 rounded-xl inline-block backdrop-blur-sm">
+                    <p className="text-slate-900 text-2xl font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-4 py-2 bg-black/40 rounded-xl inline-block backdrop-blur-sm">
                       {activeStory.content}
                     </p>
                   </div>
@@ -536,12 +536,12 @@ const Stories: React.FC = () => {
                     </div>
                   ) : null)}
                   {activeStory.reactions && activeStory.reactions.length > 3 && (
-                    <div className="z-0 w-8 h-8 rounded-full border-2 border-[#111] bg-gray-800 flex items-center justify-center text-xs sm:text-sm text-white">
+                    <div className="z-0 w-8 h-8 rounded-full border-2 border-[#111] bg-slate-100 flex items-center justify-center text-xs sm:text-sm text-slate-900">
                       +{activeStory.reactions.length - 3}
                     </div>
                   )}
                   {activeStory.reactions && activeStory.reactions.length > 0 && (
-                    <div className="absolute bottom-full left-0 mb-2 hidden group-hover:flex flex-col bg-black/80 rounded p-2 text-sm text-white whitespace-nowrap z-50">
+                    <div className="absolute bottom-full left-0 mb-2 hidden group-hover:flex flex-col bg-black/80 rounded p-2 text-sm text-slate-900 whitespace-nowrap z-50">
                       {activeStory.reactions.map(r => (
                         <div key={r.userId} className="flex flex-wrap items-center gap-2">
                           <img src={r.userAvatar} className="w-4 h-4 rounded-full" />
@@ -553,7 +553,7 @@ const Stories: React.FC = () => {
                 </div>
 
                 {/* Send Reaction */}
-                <div className="flex flex-wrap gap-2 pointer-events-auto bg-black/40 backdrop-blur-md rounded-full px-3 py-2 border border-white/10">
+                <div className="flex flex-wrap gap-2 pointer-events-auto bg-black/40 backdrop-blur-md rounded-full px-3 py-2 border border-[#cfe0f5]">
                   {REACTIONS.map(emoji => (
                     <button 
                       key={emoji}

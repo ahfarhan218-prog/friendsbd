@@ -124,21 +124,21 @@ const Apps: React.FC = () => {
     <div className="min-h-screen bg-transparent font-inter pb-32 overflow-x-hidden">
       {/* Header Accent */}
       <div className="w-full flex justify-center pt-5 pb-3">
-        <div className="w-16 h-1 bg-white/20 rounded-full shadow-[0_0_10px_rgba(255,255,255,0.2)]"></div>
+        <div className="w-16 h-1 bg-blue-100 rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.2)]"></div>
       </div>
 
       {/* Header & Description */}
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 pt-4 space-y-5">
         <div className="text-center space-y-2">
-          <h2 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400 uppercase tracking-tight drop-shadow-[0_0_15px_rgba(168,85,247,0.4)]">App Center</h2>
-          <p className="text-sm text-white/50 font-medium max-w-md mx-auto leading-relaxed">
+          <h2 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400 uppercase tracking-tight drop-shadow-[0_0_15px_rgba(37, 99, 235,0.4)]">App Center</h2>
+          <p className="text-sm text-slate-900/50 font-medium max-w-md mx-auto leading-relaxed">
             Browse and launch all community modules, interactive games, and social tools.
           </p>
         </div>
 
         {/* Real-time Search Input */}
         <div className="relative max-w-md mx-auto group">
-          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-white/40 group-focus-within:text-purple-400 transition-colors">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-900/40 group-focus-within:text-blue-600 transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           </div>
           <input
@@ -146,12 +146,12 @@ const Apps: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search apps or categories..."
-            className="w-full bg-[#110a2a]/60 backdrop-blur-xl border border-white/10 focus:border-purple-500/50 focus:shadow-[0_0_20px_rgba(168,85,247,0.2)] rounded-2xl py-3.5 px-5 pl-12 text-sm text-white font-medium transition-all outline-none placeholder:text-white/60"
+            className="w-full bg-[#1e3a8a]/60 backdrop-blur-xl border border-[#cfe0f5] focus:border-blue-500/50 focus:shadow-[0_0_20px_rgba(37, 99, 235,0.2)] rounded-2xl py-3.5 px-5 pl-12 text-sm text-slate-900 font-medium transition-all outline-none placeholder:text-slate-900/60"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute inset-y-0 right-0 pr-4 flex items-center text-white/40 hover:text-white text-xs sm:text-sm font-black uppercase tracking-widest transition-colors"
+              className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-900/40 hover:text-slate-900 text-xs sm:text-sm font-black uppercase tracking-widest transition-colors"
             >
               ✕ Clear
             </button>
@@ -162,10 +162,10 @@ const Apps: React.FC = () => {
       {/* Categories / Grid Lists */}
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 mt-10 space-y-8">
         {filteredSections.length === 0 ? (
-          <div className="bg-[#1C1C2E]/60 backdrop-blur-xl border border-white/5 rounded-[2rem] p-4 sm:p-6 sm:p-12 text-center space-y-3 shadow-xl max-w-md mx-auto">
-            <span className="text-5xl block drop-shadow-[0_0_15px_rgba(255,255,255,0.2)]">🔍</span>
-            <h4 className="font-black text-sm text-white">No Apps Match Your Search</h4>
-            <p className="text-xs sm:text-sm text-white/40 font-medium leading-relaxed max-w-xs mx-auto">
+          <div className="bg-white/60 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 sm:p-12 text-center space-y-3 shadow-xl max-w-md mx-auto">
+            <span className="text-5xl block drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">🔍</span>
+            <h4 className="font-black text-sm text-slate-900">No Apps Match Your Search</h4>
+            <p className="text-xs sm:text-sm text-slate-900/40 font-medium leading-relaxed max-w-xs mx-auto">
               We couldn't find any tools matching "{searchQuery}". Try double-checking your spelling.
             </p>
           </div>
@@ -173,22 +173,22 @@ const Apps: React.FC = () => {
           filteredSections.map((section) => (
             <div
               key={section.id}
-              className="bg-[#1C1C2E]/40 backdrop-blur-xl border border-white/10 rounded-[2rem] p-4 sm:p-6 shadow-2xl hover:border-purple-500/30 transition-all duration-500 animate-fade-in relative overflow-hidden group"
+              className="bg-white/40 backdrop-blur-xl border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-6 shadow-2xl hover:border-blue-500/30 transition-all duration-500 animate-fade-in relative overflow-hidden group"
             >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/5 rounded-full blur-3xl group-hover:bg-purple-500/10 transition-colors pointer-events-none" />
+              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-3xl group-hover:bg-blue-500/10 transition-colors pointer-events-none" />
               
               {/* Category Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-white/5 relative z-10">
+              <div className="flex items-center justify-between pb-4 border-b border-[#cfe0f5] relative z-10">
                 <div className="flex flex-wrap items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl shadow-inner shadow-white/5">
+                  <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-2xl shadow-inner shadow-white/5">
                     {section.icon || '✨'}
                   </div>
                   <div>
-                    <h3 className="font-black text-base text-white tracking-tight">{section.name}</h3>
-                    <p className="text-xs sm:text-sm text-white/40 font-bold uppercase tracking-widest mt-1">{section.desc}</p>
+                    <h3 className="font-black text-base text-slate-900 tracking-tight">{section.name}</h3>
+                    <p className="text-xs sm:text-sm text-slate-900/40 font-bold uppercase tracking-widest mt-1">{section.desc}</p>
                   </div>
                 </div>
-                <span className="text-xs sm:text-sm font-black text-purple-300 bg-purple-500/20 border border-purple-500/30 px-3 py-1 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.2)]">
+                <span className="text-xs sm:text-sm font-black text-blue-700 bg-blue-500/20 border border-blue-500/30 px-3 py-1 rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">
                   {section.apps.length} {section.apps.length === 1 ? 'App' : 'Apps'}
                 </span>
               </div>
@@ -203,7 +203,7 @@ const Apps: React.FC = () => {
                   >
                     <div className="relative">
                       {/* Squirclish Icon Container */}
-                      <div className={`${app.color} w-16 h-16 rounded-[1.25rem] flex items-center justify-center text-3xl shadow-lg border backdrop-blur-md transition-all duration-300 group-hover/app:scale-110 group-hover/app:shadow-purple-500/20 group-hover/app:border-purple-500/50`}>
+                      <div className={`${app.color} w-16 h-16 rounded-[1.25rem] flex items-center justify-center text-3xl shadow-lg border backdrop-blur-md transition-all duration-300 group-hover/app:scale-110 group-hover/app:shadow-blue-500/20 group-hover/app:border-blue-500/50`}>
                         <span className="drop-shadow-md select-none group-hover/app:animate-bounce">{app.icon}</span>
                       </div>
 
@@ -219,14 +219,14 @@ const Apps: React.FC = () => {
                         const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!app.badge;
                         if (!showBadge) return null;
                         return (
-                          <span className="absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-pink-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.5)] z-10 whitespace-nowrap">
+                          <span className="absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.5)] z-10 whitespace-nowrap">
                             {realBadge !== undefined ? realBadge : app.badge}
                           </span>
                         );
                       })()}
                     </div>
 
-                    <span className="text-xs sm:text-sm font-black text-white/60 mt-3 text-center leading-tight truncate w-full px-1 group-hover/app:text-purple-300 transition-colors duration-300">
+                    <span className="text-xs sm:text-sm font-black text-slate-900/60 mt-3 text-center leading-tight truncate w-full px-1 group-hover/app:text-blue-700 transition-colors duration-300">
                       {app.name}
                     </span>
                   </button>

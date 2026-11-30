@@ -146,31 +146,31 @@ const VideoCall: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-black relative overflow-x-hidden">
-      {msg && <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-purple-900/80 text-white text-sm px-4 py-2 rounded-xl">{msg}</div>}
+      {msg && <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-blue-900/80 text-slate-900 text-sm px-4 py-2 rounded-xl">{msg}</div>}
 
       <div className="relative h-screen flex flex-col">
-        <div className="flex-1 relative bg-[#0a0a1a]">
+        <div className="flex-1 relative bg-[#f0f7ff]">
           <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-contain" />
           {callStatus === 'idle' && (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="text-center">
                 <p className="text-6xl mb-4">📹</p>
-                <p className="text-white/60">Waiting to connect...</p>
+                <p className="text-slate-900/60">Waiting to connect...</p>
                 <button onClick={startCall} className="mt-4 bg-emerald-600 text-white font-bold px-8 py-3 rounded-2xl">Start Call</button>
               </div>
             </div>
           )}
-          <div className="absolute bottom-4 right-4 w-32 h-48 rounded-2xl overflow-hidden border-2 border-white/20 bg-[#1a1a2e] shadow-2xl">
+          <div className="absolute bottom-4 right-4 w-32 h-48 rounded-2xl overflow-hidden border-2 border-[#cfe0f5] bg-[#f0f7ff] shadow-2xl">
             <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
           </div>
         </div>
 
-        <div className="bg-[#0f0f1a]/90 backdrop-blur-xl p-4 flex items-center justify-center gap-4">
-          <button onClick={toggleMute} className={`p-4 rounded-full ${isMuted ? 'bg-red-600' : 'bg-white/10'} text-white text-xl`}>
+        <div className="bg-[#f0f7ff]/90 backdrop-blur-xl p-4 flex items-center justify-center gap-4">
+          <button onClick={toggleMute} className={`p-4 rounded-full ${isMuted ? 'bg-red-600' : 'bg-blue-100'} text-white text-xl`}>
             {isMuted ? '🔇' : '🎤'}
           </button>
           <button onClick={endCall} className="p-4 rounded-full bg-red-600 text-white text-xl shadow-lg shadow-red-600/30">📞</button>
-          <button onClick={toggleVideo} className={`p-4 rounded-full ${isVideoOff ? 'bg-red-600' : 'bg-white/10'} text-white text-xl`}>
+          <button onClick={toggleVideo} className={`p-4 rounded-full ${isVideoOff ? 'bg-red-600' : 'bg-blue-100'} text-white text-xl`}>
             {isVideoOff ? '🚫' : '📷'}
           </button>
         </div>
