@@ -4,25 +4,111 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
+// Manage User (User Edit) — tabbed admin page.
+// Tabs: Profile | Roles & Permissions | Wallet & Coins | Moderation | History.
+// Every mutation goes through a real server endpoint with an audit log:
+//   - admin-update (POST /users/:id/admin-update) for role / verify /
+//     premium / bans / badges / strikes-reset (absolute values)
+//   - adjust-balance (POST /users/:id/adjust-balance) for wallet deltas
+//     (atomic, non-negative guard — never a local-only "Set")
+//   - strike (POST /users/:id/strike) — server auto-bans at 3
+//   - force-logout (POST /users/:id/force-logout) — bumps tokenVersion,
+//     so it actually revokes the user's sessions (H-2)
+//   - appeals / reports (GET + PATCH) for the History tab
+// Nothing here only changes local state: a button that cannot call the
+// server does not exist on this page.
+
+type TabId = 'profile' | 'roles' | 'wallet' | 'moderation' | 'history';
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'profile', label: '👤 Profile' },
+  { id: 'roles', label: '🛡️ Roles & Permissions' },
+  { id: 'wallet', label: '💰 Wallet & Coins' },
+  { id: 'moderation', label: '🚨 Moderation' },
+  { id: 'history', label: '📋 History' },
+];
+
+// Role tiers shown on the Roles tab. `role` is the real auth role
+// (User.role enum: admin | moderator | user) — the field the server's
+// requireAdmin / moderation checks actually read. `user_role` is the
+// display tier. Granting a moderation tier MUST set both, otherwise the
+// user looks like a moderator in the UI but has no powers server-side.
+// Non-staff tiers keep role 'user'.
+const ROLE_TIERS: { group: string; roles: { id: string; label: string }[] }[] = [
+  {
+    group: 'General & VIP Tiers',
+    roles: [
+      { id: 'starter', label: 'Starter' },
+      { id: 'user', label: 'User' },
+      { id: 'trusted_member', label: 'Trusted Member' },
+      { id: 'veteran_member', label: 'Veteran Member' },
+      { id: 'premium', label: 'Premium' },
+      { id: 'elite_vip', label: 'Elite VIP' },
+    ],
+  },
+  {
+    group: 'Moderation Team',
+    roles: [
+      { id: 'junior_moderator', label: '🟢 Jr. Moderator' },
+      { id: 'moderator', label: '🔵 Moderator' },
+      { id: 'senior_moderator', label: '🟡 Sr. Moderator' },
+      { id: 'head_moderator', label: '🔥 Head Moderator' },
+      { id: 'admin', label: '👑 Admin' },
+    ],
+  },
+  {
+    group: 'Functional Staff',
+    roles: [
+      { id: 'content_creator', label: '✍️ Content Creator' },
+      { id: 'event_organizer', label: '🏏 Event Organizer' },
+      { id: 'support_staff', label: '🛠️ Support Staff' },
+      { id: 'system_bot', label: '🤖 System Bot' },
+    ],
+  },
+];
+
+const MODERATOR_TIERS = ['junior_moderator', 'moderator', 'senior_moderator', 'head_moderator'];
+
+function rolePayloadForTier(tier: string): Record<string, string> {
+  if (tier === 'admin') return { role: 'admin', user_role: 'admin' };
+  if (MODERATOR_TIERS.includes(tier)) return { role: 'moderator', user_role: tier };
+  return { role: 'user', user_role: tier };
+}
+
+// Wallet fields the admin adjust-balance endpoint accepts (Phase 1).
+// `ap` deltas also mirror to balance_ap server-side.
+const WALLET_FIELDS: { field: string; label: string; key: string }[] = [
+  { field: 'plusses', label: '👍 Plusses', key: 'plusses' },
+  { field: 'goldenCoins', label: '🪙 Gold Coins', key: 'goldenCoins' },
+  { field: 'silverPoints', label: '🔘 Silver Coins', key: 'silverPoints' },
+  { field: 'colorBalls', label: '🎱 Color Balls', key: 'colorBalls' },
+  { field: 'balance_taka', label: '💵 Taka Balance', key: 'balance_taka' },
+  { field: 'points', label: '⭐ Points', key: 'points' },
+  { field: 'ap', label: '⚡ AP', key: 'ap' },
+  { field: 'reputation_points', label: '🏅 Reputation', key: 'reputation_points' },
+];
+
 const AdminUserManagement: React.FC = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [targetUser, setTargetUser] = useState<any>(null);
 
-  // Tab State
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'tools' | 'audit'>('tools');
+  const [activeTab, setActiveTab] = useState<TabId>('profile');
 
-  // Tools Form States
+  // Action reason — required by the server for admin-update,
+  // adjust-balance, strike and force-logout (audit log).
   const [reason, setReason] = useState('');
-  const [plusses, setPlusses] = useState('0');
-  const [goldCoins, setGoldCoins] = useState('0');
-  const [silverCoins, setSilverCoins] = useState('0');
-  const [takaBalance, setTakaBalance] = useState('0');
+
+  // Roles tab
   const [selectedRole, setSelectedRole] = useState('user');
+  const [confirmRemoveRole, setConfirmRemoveRole] = useState(false);
   const [badges, setBadges] = useState<string[]>([]);
 
-  // Restrictions States
+  // Wallet tab — per-field give/take amounts
+  const [walletAmounts, setWalletAmounts] = useState<Record<string, string>>({});
+
+  // Moderation tab
   const [banStates, setBanStates] = useState({
     fullBan: false,
     pmBan: false,
@@ -30,22 +116,15 @@ const AdminUserManagement: React.FC = () => {
     chatBan: false,
     shadowBan: false,
   });
-
-  // Automated Strike System
   const [strikes, setStrikes] = useState(0);
-
-  // 2FA Security
-  const [disable2FAConfirm, setDisable2FAConfirm] = useState(false);
-
-  // Direct System Notice
+  const [activeSession, setActiveSession] = useState(false);
   const [systemNotice, setSystemNotice] = useState('');
 
-  // Dashboard States
-  const [activeSession, setActiveSession] = useState(false);
+  // History tab
   const [activityTimeline, setActivityTimeline] = useState<any[]>([]);
-
-  // Audit States
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [userReports, setUserReports] = useState<any[]>([]);
+  const [userAppeals, setUserAppeals] = useState<any[]>([]);
 
   // Admin identity comes from the real logged-in session (the server
   // derives the acting admin from the JWT anyway; these are only passed
@@ -72,106 +151,216 @@ const AdminUserManagement: React.FC = () => {
       .catch(() => navigate('/home'));
   }, []);
 
+  const loadUser = async () => {
+    if (!userId) return;
+    try {
+      // FIX (2026-12-01, "Edit This User" target broken): this raw fetch
+      // sent no Authorization header, but GET /users/:userId requires
+      // authenticateToken since the security hardening (H-7) — the same
+      // bug PR #22 fixed in UserProfile. The server answered 401 and the
+      // page showed "User not found" even when the link was reached.
+      // Send the token (same PR #22 pattern); only a real 404 means the
+      // user does not exist. No security fix weakened — the endpoint
+      // stays authenticated.
+      const res = await fetch(`${API_BASE}/users/${userId}`, { headers: getAuthHeaders() });
+      if (!res.ok) throw new Error('User not found');
+      const userData = await res.json();
+
+      setTargetUser(userData);
+      setSelectedRole(userData.user_role || userData.role || 'user');
+      setBadges(userData.badges || []);
+      setStrikes(userData.strikes || 0);
+      setBanStates({
+        fullBan: !!userData.isBanned,
+        pmBan: !!userData.pmBan,
+        shoutBan: !!userData.shoutBan,
+        chatBan: !!userData.chatBan,
+        shadowBan: !!userData.isShadowBanned,
+      });
+      setActiveSession(!!userData.sessionToken);
+
+      // Fetch activities
+      const username = userData.username || userData.name;
+      if (username) {
+        const acts = await mongoService.getUserActivities(username);
+        setActivityTimeline(acts);
+      }
+      setLoading(false);
+    } catch (err) {
+      console.error(err);
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    const loadUser = async () => {
-      if (!userId) return;
-      try {
-        // FIX (2026-12-01, "Edit This User" target broken): this raw fetch
-        // sent no Authorization header, but GET /users/:userId requires
-        // authenticateToken since the security hardening (H-7) — the same
-        // bug PR #22 fixed in UserProfile. The server answered 401 and the
-        // page showed "User not found" even when the link was reached.
-        // Send the token (same PR #22 pattern); only a real 404 means the
-        // user does not exist. No security fix weakened — the endpoint
-        // stays authenticated.
-        const res = await fetch(`${API_BASE}/users/${userId}`, { headers: getAuthHeaders() });
-        if (!res.ok) throw new Error('User not found');
-        const userData = await res.json();
-        
-        if (active) {
-          setTargetUser(userData);
-          setPlusses(userData.plusses?.toString() || '0');
-          setGoldCoins(userData.goldenCoins?.toString() || '0');
-          setSilverCoins(userData.silverPoints?.toString() || '0');
-          setTakaBalance(userData.balance_taka?.toString() || '0');
-          setSelectedRole(userData.user_role || userData.role || 'user');
-          setBadges(userData.badges || []);
-          setStrikes(userData.strikes || 0);
-          setBanStates({
-            fullBan: !!userData.isBanned,
-            pmBan: !!userData.pmBan,
-            shoutBan: !!userData.shoutBan,
-            chatBan: !!userData.chatBan,
-            shadowBan: !!userData.isShadowBanned,
-          });
-          setActiveSession(!!userData.sessionToken);
-
-          // Fetch activities
-          const username = userData.username || userData.name;
-          if (username) {
-             const acts = await mongoService.getUserActivities(username);
-             setActivityTimeline(acts);
-          }
-          setLoading(false);
-        }
-      } catch (err) {
-        console.error(err);
-        if (active) setLoading(false);
-      }
-    };
-    loadUser();
+    (async () => { if (active) await loadUser(); })();
     return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
-  // Load audit logs when switching to audit tab
+  // History tab data — loaded when the tab opens.
   useEffect(() => {
-    if (activeTab === 'audit' && userId) {
-      mongoService.getUserAuditLogs(userId).then(setAuditLogs);
+    if (activeTab !== 'history' || !userId || !targetUser) return;
+    mongoService.getUserAuditLogs(userId).then(setAuditLogs);
+    fetchReports().then((all) => {
+      setUserReports((all || []).filter((r: any) => r.targetId === targetUser.id));
+    });
+    fetchAppeals().then((all) => {
+      setUserAppeals((all || []).filter((a: any) => a.userId === targetUser.id));
+    });
+  }, [activeTab, userId, targetUser]);
+
+  // Small admin API helpers used only by this page (Phase 1 endpoints).
+  // All send the Bearer token via getAuthHeaders(); failures return a
+  // safe empty value so the page degrades instead of crashing.
+  const fetchReports = async (): Promise<any[]> => {
+    try {
+      const res = await fetch(`${API_BASE}/reports`, { headers: getAuthHeaders() });
+      if (!res.ok) return [];
+      return await res.json();
+    } catch { return []; }
+  };
+
+  const fetchAppeals = async (): Promise<any[]> => {
+    try {
+      const res = await fetch(`${API_BASE}/appeals`, { headers: getAuthHeaders() });
+      if (!res.ok) return [];
+      return await res.json();
+    } catch { return []; }
+  };
+
+  // POST /users/:id/adjust-balance (Phase 1): signed delta, applied
+  // atomically with a non-negative guard. Returns the server payload
+  // ({ success, balances }) or null on failure.
+  const adjustUserBalance = async (targetId: string, field: string, delta: number, reasonText: string): Promise<any | null> => {
+    try {
+      const res = await fetch(`${API_BASE}/users/${targetId}/adjust-balance`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ field, delta, reason: reasonText }),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch { return null; }
+  };
+
+  // Authed PATCH helper for the admin-only reports/appeals endpoints.
+  const patchAdmin = async (path: string, body: any): Promise<boolean> => {
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(body),
+      });
+      return res.ok;
+    } catch { return false; }
+  };
+
+  const toastOk = (message: string) =>
+    triggerToast({ id: `ok-${Date.now()}`, type: 'SYSTEM', message, senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+  const toastErr = (message: string) =>
+    triggerToast({ id: `err-${Date.now()}`, type: 'SYSTEM', message, senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+
+  const requireReason = (): boolean => {
+    if (!reason.trim()) {
+      toastErr('Action Reason is required!');
+      return false;
     }
-  }, [activeTab, userId]);
+    return true;
+  };
 
   const handleAdminUpdate = async (updates: any) => {
-    if (!reason.trim()) {
-      triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
-      return;
-    }
+    if (!requireReason()) return;
     // adminUpdateUser throws on failure (and returns the updated user),
     // so success is only toasted after it resolves.
     try {
       const res = await mongoService.adminUpdateUser(targetUser.id, updates, reason, adminId, adminName);
-      if (res) setTargetUser(res);
-      triggerToast({ id: `ok-${Date.now()}`, type: 'SYSTEM', message: 'User updated successfully.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      if (res) {
+        setTargetUser(res);
+        // Keep the role highlight in sync — the old code only set it on
+        // load, so the "current role" stayed stale after assigning one.
+        setSelectedRole(res.user_role || res.role || 'user');
+        setBanStates({
+          fullBan: !!res.isBanned,
+          pmBan: !!res.pmBan,
+          shoutBan: !!res.shoutBan,
+          chatBan: !!res.chatBan,
+          shadowBan: !!res.isShadowBanned,
+        });
+        setStrikes(res.strikes || 0);
+        setBadges(res.badges || []);
+      }
+      toastOk('User updated successfully.');
       setReason(''); // clear reason
     } catch (err: any) {
       console.error(err);
-      triggerToast({ id: `err-${Date.now()}`, type: 'SYSTEM', message: `Failed to update user: ${err?.message || 'Unknown error'}`, senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      toastErr(`Failed to update user: ${err?.message || 'Unknown error'}`);
     }
   };
 
-  const handleToggleBan = async (key: string, dbField: string) => {
-    if (!reason.trim()) {
-      triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+  // ── Roles ─────────────────────────────────────────────────────────────
+  const assignRole = (tier: string) => handleAdminUpdate(rolePayloadForTier(tier));
+
+  const removeRole = async () => {
+    if (!confirmRemoveRole) {
+      setConfirmRemoveRole(true);
       return;
     }
+    setConfirmRemoveRole(false);
+    // Back to a normal user: BOTH fields — `role` is what the server
+    // checks for admin/mod powers, `user_role` is the display tier.
+    // The server bumps tokenVersion on a role change, so the user's
+    // sessions are revoked immediately.
+    await handleAdminUpdate({ role: 'user', user_role: 'user' });
+  };
+
+  const hasAnyRole = (targetUser?.role && targetUser.role !== 'user') || (targetUser?.user_role && targetUser.user_role !== 'user');
+
+  const handleToggleBadge = async (badgeId: string) => {
+    if (!requireReason()) return;
+    const hasBadge = badges.includes(badgeId);
+    const updatedBadges = hasBadge
+      ? badges.filter(b => b !== badgeId)
+      : [...badges, badgeId];
+    setBadges(updatedBadges);
+    await handleAdminUpdate({ badges: updatedBadges });
+  };
+
+  const extendPremium = async () => {
+    if (!requireReason()) return;
+    const now = Date.now();
+    const currentExpiry = targetUser.premiumExpiry || 0;
+    const newExpiry = Math.max(now, currentExpiry) + 30 * 24 * 3600 * 1000;
+    await handleAdminUpdate({ isPremium: true, premiumExpiry: newExpiry });
+  };
+
+  // ── Wallet ────────────────────────────────────────────────────────────
+  const adjustBalance = async (field: string, sign: 1 | -1) => {
+    if (!requireReason()) return;
+    const amount = parseInt(walletAmounts[field] || '0', 10);
+    if (!amount || amount <= 0) {
+      toastErr('Enter an amount greater than 0.');
+      return;
+    }
+    const res = await adjustUserBalance(targetUser.id, field, sign * amount, reason);
+    if (res?.balances) {
+      setTargetUser((prev: any) => (prev ? { ...prev, ...res.balances } : prev));
+      toastOk(`${sign > 0 ? 'Gave' : 'Took'} ${amount} ${field}. New balance: ${res.balances[field]}.`);
+      setWalletAmounts((prev) => ({ ...prev, [field]: '' }));
+      setReason('');
+    } else {
+      toastErr('Failed to adjust balance (insufficient balance or server error).');
+    }
+  };
+
+  // ── Moderation ────────────────────────────────────────────────────────
+  const handleToggleBan = async (key: string, dbField: string) => {
+    if (!requireReason()) return;
     const isActive = (banStates as any)[key];
     const newState = !isActive;
     setBanStates(prev => ({ ...prev, [key]: newState }));
     await handleAdminUpdate({ [dbField]: newState });
-  };
-
-  const handleToggleBadge = async (badgeId: string) => {
-    if (!reason.trim()) {
-      triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
-      return;
-    }
-    const hasBadge = badges.includes(badgeId);
-    const updatedBadges = hasBadge 
-      ? badges.filter(b => b !== badgeId)
-      : [...badges, badgeId];
-    
-    setBadges(updatedBadges);
-    await handleAdminUpdate({ badges: updatedBadges });
   };
 
   // Strike via the dedicated endpoint (Phase 1): increments strikes
@@ -179,32 +368,35 @@ const AdminUserManagement: React.FC = () => {
   // The old code set strikes through admin-update, which logged the change
   // but never notified the user.
   const issueStrike = async () => {
-    if (!reason.trim()) {
-      triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
-      return;
-    }
+    if (!requireReason()) return;
     const result = await mongoService.issueStrike(targetUser.id, reason);
     if (result) {
       setStrikes(result.strikes);
       setBanStates(prev => ({ ...prev, fullBan: result.banned || prev.fullBan }));
       setTargetUser((prev: any) => prev ? { ...prev, strikes: result.strikes, isBanned: result.banned || prev.isBanned } : prev);
-      triggerToast({ id: `ok-${Date.now()}`, type: 'SYSTEM', message: result.banned ? 'Strike issued — user auto-banned at 3 strikes.' : `Strike issued (${result.strikes}/3).`, senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      toastOk(result.banned ? 'Strike issued — user auto-banned at 3 strikes.' : `Strike issued (${result.strikes}/3).`);
       setReason('');
     } else {
-      triggerToast({ id: `err-${Date.now()}`, type: 'SYSTEM', message: 'Failed to issue strike.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      toastErr('Failed to issue strike.');
     }
   };
 
+  const resetStrikes = async () => {
+    if (!requireReason()) return;
+    // admin-update allows `strikes`; setting 0 clears the count (the ban
+    // itself is a separate flag — unban with the Full Ban toggle).
+    await handleAdminUpdate({ strikes: 0 });
+  };
+
   const forceLogout = async () => {
-    if (!reason.trim()) {
-      triggerToast({ id: 'err-reason', type: 'SYSTEM', message: 'Action Reason is required!', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
-      return;
-    }
+    if (!requireReason()) return;
     const success = await mongoService.forceLogoutUser(targetUser.id, reason, adminId, adminName);
     if (success) {
       setActiveSession(false);
-      triggerToast({ id: 'logout', type: 'SYSTEM', message: 'User forcefully logged out.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      toastOk('User forcefully logged out.');
       setReason(''); // clear reason
+    } else {
+      toastErr('Failed to force logout.');
     }
   };
 
@@ -213,7 +405,31 @@ const AdminUserManagement: React.FC = () => {
     const success = await mongoService.sendSystemNotice(targetUser.id, systemNotice);
     if (success) {
       setSystemNotice('');
-      triggerToast({ id: 'alert', type: 'SYSTEM', message: 'System alert injected successfully.', senderId: 'sys', senderName: 'System', timestamp: Date.now(), isRead: true });
+      toastOk('System alert injected successfully.');
+    } else {
+      toastErr('Failed to send system notice.');
+    }
+  };
+
+  // ── History ───────────────────────────────────────────────────────────
+  const decideReport = async (reportId: string, status: 'resolved' | 'dismissed') => {
+    const ok = await patchAdmin(`/reports/${reportId}`, { status });
+    if (ok) {
+      setUserReports((prev) => prev.map((r: any) => (r.id === reportId ? { ...r, status } : r)));
+      toastOk(`Report ${status}.`);
+    } else {
+      toastErr('Failed to update report.');
+    }
+  };
+
+  const decideAppeal = async (appealId: string, status: 'approved' | 'rejected') => {
+    const ok = await patchAdmin(`/appeals/${appealId}`, { status, note: reason || undefined });
+    if (ok) {
+      setUserAppeals((prev) => prev.map((a: any) => (a.id === appealId ? { ...a, status } : a)));
+      toastOk(status === 'approved' ? 'Appeal approved — user unbanned, strikes reset.' : 'Appeal rejected.');
+      if (status === 'approved') await loadUser();
+    } else {
+      toastErr('Failed to decide appeal.');
     }
   };
 
@@ -234,6 +450,11 @@ const AdminUserManagement: React.FC = () => {
     return `${m}m`;
   }
 
+  function formatDate(ts: number) {
+    if (!ts) return '—';
+    return new Date(ts).toLocaleDateString();
+  }
+
   if (loading) {
     return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center text-slate-900 font-black animate-pulse">LOADING USER DATA...</div>;
   }
@@ -247,115 +468,341 @@ const AdminUserManagement: React.FC = () => {
     );
   }
 
+  const currentTier = targetUser.user_role || targetUser.role || 'user';
+  const currentRole = targetUser.role || 'user';
+  const premiumActive = !!targetUser.isPremium;
+
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-12 font-inter w-full overflow-x-hidden text-sm sm:text-base">
 
-      {/* HEADER SECTION */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] pt-8 pb-16 px-4">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb23,_transparent_70%)]" />
-        <div className="relative z-10 max-w-4xl mx-auto flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">🛡️</span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight uppercase">Admin Control Panel</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-900/70 bg-blue-50 border border-[#cfe0f5] px-3 py-2 rounded-xl w-fit">
-            <span>Managing <span className="text-blue-600 font-bold">@{targetUser.username || targetUser.name}</span></span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[11px] bg-red-500/20 text-red-600 font-black px-2 py-0.5 rounded uppercase tracking-wider">RBAC Active</span>
-          </div>
+      {/* HEADER SECTION — clean white header, same pattern as the other redesigns */}
+      <header className="bg-white border-b border-[#cfe0f5] px-4 pt-6 pb-5">
+        <div className="max-w-4xl mx-auto">
+          <button onClick={() => navigate('/admin')} className="text-blue-600 text-sm font-bold mb-2 hover:underline">← Back to Admin Panel</button>
+          <p className="text-blue-600 text-xs font-black uppercase tracking-widest">FriendsBD · Manage User</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] mt-1">Edit User</h1>
+          <p className="text-slate-500 text-sm mt-1">Managing <span className="text-blue-600 font-bold">@{targetUser.username || targetUser.name}</span> — every change is saved to the server and written to the audit log.</p>
         </div>
       </header>
 
       {/* MAIN CONTAINER */}
-      <div className="px-4 -mt-8 space-y-5 relative z-10 max-w-4xl mx-auto w-full">
-
-        {/* TOP SUB-NAV BAR */}
-        <div className="grid grid-cols-3 gap-2 bg-white border border-[#cfe0f5] p-1.5 rounded-2xl relative z-20">
-          <button 
-            onClick={() => setActiveTab('dashboard')} 
-            className={`py-2.5 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === 'dashboard' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-900/40 hover:text-slate-900/70 hover:bg-blue-50'}`}>
-            📊 Dashboard
-          </button>
-          <button 
-            onClick={() => setActiveTab('tools')} 
-            className={`py-2.5 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === 'tools' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-900/40 hover:text-slate-900/70 hover:bg-blue-50'}`}>
-            🔧 User Tools
-          </button>
-          <button 
-            onClick={() => setActiveTab('audit')} 
-            className={`py-2.5 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === 'audit' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-900/40 hover:text-slate-900/70 hover:bg-blue-50'}`}>
-            📋 Audit Log
-          </button>
-        </div>
+      <div className="px-4 mt-5 space-y-5 relative z-10 max-w-4xl mx-auto w-full">
 
         {/* TARGET USER PROFILE CARD (Always Visible) */}
-        <div className="bg-white border border-blue-500/30 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-lg shadow-blue-900/10">
-          <div className="flex items-center gap-3 min-w-0">
-            <img src={targetUser.avatar} alt="avatar" className="w-12 h-12 rounded-full object-cover border border-[#cfe0f5]" />
-            <div>
-              <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+        <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <img src={targetUser.avatar} alt="avatar" className="w-14 h-14 rounded-full object-cover border border-[#cfe0f5]" />
+            <div className="min-w-0">
+              <h3 className="text-lg sm:text-xl font-black text-slate-900 flex flex-wrap items-center gap-2">
                 @{targetUser.username || targetUser.name}
                 {targetUser.isBanned || targetUser.strikes >= 3 ? (
                   <span className="text-xs bg-red-500/20 text-red-600 font-black px-2.5 py-1 rounded-full uppercase">Banned</span>
                 ) : (
                   <span className="text-xs bg-emerald-500/20 text-emerald-600 font-black px-2.5 py-1 rounded-full uppercase">Clean</span>
                 )}
+                {premiumActive && (
+                  <span className="text-xs bg-amber-500/20 text-amber-700 font-black px-2.5 py-1 rounded-full uppercase">👑 Premium</span>
+                )}
+                {targetUser.isVerified && (
+                  <span className="text-xs bg-blue-500/20 text-blue-700 font-black px-2.5 py-1 rounded-full uppercase">✓ Verified</span>
+                )}
               </h3>
-              <p className="text-sm text-slate-900/50 font-mono mt-1 truncate">ID: {targetUser.id} · Role: {targetUser.user_role || targetUser.role}</p>
+              <p className="text-sm text-slate-500 font-mono mt-1 truncate">ID: {targetUser.id}</p>
+              <p className="text-sm text-slate-500 mt-0.5">
+                Role: <span className="font-bold text-slate-900">{currentRole}</span>
+                {' · '}Tier: <span className="font-bold text-slate-900">{currentTier}</span>
+                {targetUser.premiumExpiry ? ` · Premium until ${formatDate(targetUser.premiumExpiry)}` : ''}
+              </p>
             </div>
           </div>
+          <Link to={`/profile/${targetUser.username || targetUser.id}`} className="shrink-0 px-4 py-2 bg-blue-50 border border-[#cfe0f5] text-blue-700 font-bold text-sm rounded-xl hover:bg-blue-100 text-center">
+            View Profile →
+          </Link>
+        </div>
+
+        {/* ACTION REASON — required for all modifications, always visible */}
+        <div className="bg-white border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+          <label className="text-sm sm:text-base font-black text-amber-600 uppercase tracking-wider flex items-center gap-2">
+            ⚠️ Action Reason <span className="text-red-500 text-xs sm:text-sm">(Required for all modifications)</span>
+          </label>
+          <input
+            type="text"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Provide a valid reason for auditing logs (e.g. 'Spamming in shoutbox')..."
+            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-amber-500/50 rounded-xl px-4 py-3.5 text-base sm:text-lg text-slate-900 placeholder-slate-400/60 outline-none transition-all font-medium"
+          />
+        </div>
+
+        {/* TAB BAR */}
+        <div className="flex gap-2 bg-white border border-[#cfe0f5] p-1.5 rounded-2xl relative z-20 overflow-x-auto">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 whitespace-nowrap py-2.5 px-3 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900 hover:bg-blue-50'}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         <AnimatePresence mode="wait">
 
           {/* =========================================
-              DASHBOARD TAB
+              PROFILE TAB
           ========================================= */}
-          {activeTab === 'dashboard' && (
-            <motion.div 
-              key="dashboard"
+          {activeTab === 'profile' && (
+            <motion.div
+              key="profile"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
               className="space-y-5"
             >
-              {/* 5. USER ENGAGEMENT STATS ANALYTICS MINI-DASHBOARD */}
+              {/* Identity */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  📈 Engagement Analytics
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-white border border-[#cfe0f5] rounded-xl p-4">
-                    <p className="text-xs sm:text-sm font-bold text-slate-900/40 uppercase tracking-wider mb-1">Avg Online/Day</p>
-                    <p className="text-xl sm:text-2xl font-black text-slate-900">{formatTime(targetUser.todayOnlineTime || 0)}</p>
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">👤 Identity</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  {[
+                    { label: 'Name', value: targetUser.name || '—' },
+                    { label: 'Username', value: targetUser.username ? `@${targetUser.username}` : '—' },
+                    { label: 'Email', value: targetUser.email || '—' },
+                    { label: 'User ID', value: String(targetUser.id) },
+                    { label: 'Joined', value: formatDate(targetUser.createdAt) },
+                    { label: 'Country', value: targetUser.fromCountry || targetUser.country || '—' },
+                    { label: 'Gender', value: targetUser.gender || '—' },
+                    { label: 'Location', value: targetUser.currentLocation || '—' },
+                    { label: 'Education', value: targetUser.education || '—' },
+                    { label: 'Work', value: targetUser.work || '—' },
+                  ].map((row) => (
+                    <div key={row.label} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{row.label}</p>
+                      <p className="font-bold text-slate-900 mt-0.5 break-words">{row.value}</p>
+                    </div>
+                  ))}
+                </div>
+                {targetUser.bio && (
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Bio</p>
+                    <p className="font-medium text-slate-900 mt-0.5">{targetUser.bio}</p>
                   </div>
-                  <div className="bg-white border border-[#cfe0f5] rounded-xl p-4">
-                    <p className="text-xs sm:text-sm font-bold text-slate-900/40 uppercase tracking-wider mb-1">Total Points</p>
-                    <p className="text-xl sm:text-2xl font-black text-amber-600">{targetUser.points?.toLocaleString() || 0}</p>
+                )}
+                {targetUser.customStatus && (
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Custom Status</p>
+                    <p className="font-medium text-slate-900 mt-0.5">{targetUser.customStatus}</p>
                   </div>
-                  <div className="bg-white border border-[#cfe0f5] rounded-xl p-4">
-                    <p className="text-xs sm:text-sm font-bold text-slate-900/40 uppercase tracking-wider mb-1">Level</p>
-                    <p className="text-xl sm:text-2xl font-black text-blue-600 truncate">Lvl {targetUser.level || 1}</p>
+                )}
+              </div>
+
+              {/* Engagement stats */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">📈 Engagement</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Avg Online/Day</p>
+                    <p className="text-xl font-black text-slate-900">{formatTime(targetUser.todayOnlineTime || 0)}</p>
+                  </div>
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Total Online</p>
+                    <p className="text-xl font-black text-slate-900">{formatTime(targetUser.totalOnlineTime || 0)}</p>
+                  </div>
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Level</p>
+                    <p className="text-xl font-black text-blue-600">Lvl {targetUser.level || 1}</p>
+                  </div>
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Points</p>
+                    <p className="text-xl font-black text-amber-600">{targetUser.points?.toLocaleString() || 0}</p>
+                  </div>
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Followers</p>
+                    <p className="text-xl font-black text-slate-900">{targetUser.followers?.length || 0}</p>
+                  </div>
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Following</p>
+                    <p className="text-xl font-black text-slate-900">{targetUser.following?.length || 0}</p>
                   </div>
                 </div>
               </div>
+            </motion.div>
+          )}
 
-              {/* 3. DETAILED USER ACTIVITY TIMELINE */}
+          {/* =========================================
+              ROLES & PERMISSIONS TAB
+          ========================================= */}
+          {activeTab === 'roles' && (
+            <motion.div
+              key="roles"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-5"
+            >
+              {/* Current role + Remove */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-3">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🎖️ Current Role</h4>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Auth role · Tier</p>
+                    <p className="font-black text-slate-900 text-lg mt-0.5">{currentRole} · {currentTier}</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Moderation tiers also set the auth role, so the powers work server-side — a tier alone is only a label.
+                    </p>
+                  </div>
+                  {hasAnyRole ? (
+                    <button
+                      onClick={removeRole}
+                      className={`shrink-0 px-5 py-3 rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 ${confirmRemoveRole ? 'bg-red-600 text-white shadow-lg' : 'bg-red-500/10 border border-red-500/50 text-red-600 hover:bg-red-500/20'}`}
+                    >
+                      {confirmRemoveRole ? '⚠️ Tap again to confirm removal' : '🗑️ Remove Role'}
+                    </button>
+                  ) : (
+                    <span className="shrink-0 px-4 py-3 rounded-xl bg-blue-50 text-slate-500 font-bold text-sm">Normal user — no role to remove</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Role tier groups */}
+              {ROLE_TIERS.map((group) => (
+                <div key={group.group} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">{group.group}</h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {group.roles.map((role) => (
+                      <button
+                        key={role.id}
+                        onClick={() => assignRole(role.id)}
+                        className={`min-h-[44px] py-2.5 px-3 rounded-xl text-sm font-black uppercase tracking-wider transition-all border ${
+                          selectedRole === role.id
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-lg'
+                            : 'bg-[#f0f7ff] text-slate-500 border-[#cfe0f5] hover:bg-blue-50'
+                        }`}
+                      >
+                        {role.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              {/* Account status: Verify / Premium */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  🕒 24h Activity Timeline
-                </h4>
-                <div className="bg-white border border-[#cfe0f5] rounded-xl p-4 max-h-[250px] overflow-y-auto custom-scrollbar space-y-4">
-                  {activityTimeline.length === 0 ? (
-                    <p className="text-sm text-slate-900/40 font-bold text-center py-4">No recent activity found.</p>
-                  ) : activityTimeline.map((act, idx) => (
-                    <div key={act.id || idx} className="flex gap-4 relative">
-                      <div className="absolute top-2.5 left-2 w-0.5 h-full bg-blue-50 -z-10" />
-                      <div className="w-4 h-4 rounded-full bg-blue-500 border-4 border-[#ffffff] shrink-0 mt-1" />
-                      <div>
-                        <p className="text-sm sm:text-base font-bold text-slate-900/90">{act.msg || (act.isTopic ? 'Created a new topic' : 'Activity logged')}</p>
-                        <p className="text-xs sm:text-sm font-bold text-slate-900/40 mt-0.5">{timeAgo(act.timestamp)}</p>
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">✅ Account Status</h4>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <div>
+                      <p className="font-bold text-slate-900">Verified badge</p>
+                      <p className="text-xs text-slate-500">Shows the ✓ Verified badge on the profile.</p>
+                    </div>
+                    <button
+                      onClick={() => handleAdminUpdate({ isVerified: !targetUser.isVerified })}
+                      className={`shrink-0 px-4 py-2 rounded-xl font-black text-sm transition-all ${targetUser.isVerified ? 'bg-blue-600 text-white' : 'bg-blue-100 text-slate-500'}`}
+                    >
+                      {targetUser.isVerified ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <div>
+                      <p className="font-bold text-slate-900">Premium</p>
+                      <p className="text-xs text-slate-500">
+                        {premiumActive ? `Active until ${formatDate(targetUser.premiumExpiry)}` : 'Not premium.'}
+                      </p>
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      {premiumActive && (
+                        <button onClick={extendPremium} className="px-4 py-2 rounded-xl font-black text-sm bg-amber-500/10 border border-amber-500/50 text-amber-700 hover:bg-amber-500/20">
+                          +30 days
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleAdminUpdate(premiumActive ? { isPremium: false, premiumExpiry: 0 } : { isPremium: true, premiumExpiry: Date.now() + 30 * 24 * 3600 * 1000 })}
+                        className={`px-4 py-2 rounded-xl font-black text-sm transition-all ${premiumActive ? 'bg-amber-500 text-white' : 'bg-blue-100 text-slate-500'}`}
+                      >
+                        {premiumActive ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-400">Premium ON grants 30 days by default. Use +30 days to extend an active Premium.</p>
+              </div>
+
+              {/* Gamified badges */}
+              <div className="bg-white border border-emerald-500/20 rounded-2xl p-4 sm:p-5 space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-emerald-600 uppercase tracking-widest">🎮 Gamified Badges</h4>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { id: 'prediction_master', label: '🔮 Prediction Master' },
+                    { id: 'league_champion', label: '🥇 League Champion' },
+                    { id: 'shout_king', label: '💥 Shout King' },
+                    { id: 'night_owl', label: '🌙 Night Owl' },
+                    { id: 'coin_tycoon', label: '💎 Coin Tycoon' },
+                    { id: 'verified_merchant', label: '🛡️ Verified Merchant' },
+                  ].map((badge) => {
+                    const isActive = badges.includes(badge.id);
+                    return (
+                      <button
+                        key={badge.id}
+                        onClick={() => handleToggleBadge(badge.id)}
+                        className={`min-h-[44px] py-2.5 px-3 rounded-xl text-sm font-black transition-all border flex flex-col items-center justify-center gap-1 ${
+                          isActive
+                            ? 'bg-emerald-600/20 text-emerald-600 border-emerald-500/50'
+                            : 'bg-[#f0f7ff] text-slate-400 border-[#cfe0f5] hover:border-emerald-500/30 hover:text-emerald-600/60'
+                        }`}
+                      >
+                        <span>{badge.label}</span>
+                        <span className={`text-[10px] sm:text-xs uppercase tracking-widest px-2 py-0.5 rounded-full ${isActive ? 'bg-emerald-500 text-white' : 'bg-blue-100'}`}>
+                          {isActive ? 'ENABLED' : 'DISABLED'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* =========================================
+              WALLET & COINS TAB
+          ========================================= */}
+          {activeTab === 'wallet' && (
+            <motion.div
+              key="wallet"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-5"
+            >
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">💰 Wallet &amp; Coins — Give / Take</h4>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  Amounts are applied as atomic deltas on the server (never below zero) and written to the audit log. Use Give to reward, Take to deduct.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {WALLET_FIELDS.map((item) => (
+                    <div key={item.field} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-bold text-slate-600">{item.label}</span>
+                        <span className="text-lg font-black text-slate-900 font-mono">{(targetUser[item.key] ?? 0).toLocaleString()}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="1"
+                          value={walletAmounts[item.field] || ''}
+                          onChange={(e) => setWalletAmounts((prev) => ({ ...prev, [item.field]: e.target.value }))}
+                          placeholder="Amount"
+                          className="flex-1 min-w-0 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-base text-slate-900 font-mono outline-none"
+                        />
+                        <button onClick={() => adjustBalance(item.field, 1)} className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-sm px-4 rounded-xl shrink-0 transition-all">
+                          + Give
+                        </button>
+                        <button onClick={() => adjustBalance(item.field, -1)} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-600 font-black text-sm px-4 rounded-xl shrink-0 transition-all">
+                          − Take
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -365,97 +812,79 @@ const AdminUserManagement: React.FC = () => {
           )}
 
           {/* =========================================
-              USER TOOLS TAB
+              MODERATION TAB
           ========================================= */}
-          {activeTab === 'tools' && (
-            <motion.div 
-              key="tools"
+          {activeTab === 'moderation' && (
+            <motion.div
+              key="moderation"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
               className="space-y-5"
             >
-              {/* ACTION REASON - INPUT (Must be prominent at the top) */}
-              <div className="bg-white border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg shadow-amber-900/10">
-                <label className="text-sm sm:text-base font-black text-amber-600 uppercase tracking-wider flex items-center gap-2">
-                  ⚠️ Action Reason <span className="text-red-500 text-xs sm:text-sm">(Required for all modifications)</span>
-                </label>
-                <input
-                  type="text"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Provide a valid reason for auditing logs (e.g. 'Spamming in shoutbox')..."
-                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-amber-500/50 rounded-xl px-4 py-3.5 text-base sm:text-lg text-slate-900 placeholder-slate-400/20 outline-none transition-all font-medium"
-                />
-              </div>
-
-              {/* 1. ACTIVE DEVICES & SESSION TRACKER */}
+              {/* Sessions */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                    📱 Active Sessions
-                  </h4>
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">📱 Active Sessions</h4>
                   <button onClick={forceLogout} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-600 font-black text-sm uppercase tracking-wider py-2.5 px-4 rounded-xl active:scale-95 transition-all w-full sm:w-auto">
                     Force Logout All
                   </button>
                 </div>
-                <div className="space-y-2">
-                  {activeSession ? (
-                    <div className="bg-white border border-[#cfe0f5] rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-                          Primary Session
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        </p>
-                        <p className="text-xs sm:text-sm font-medium text-slate-900/40 mt-1">Logged in via Auth Token</p>
-                      </div>
-                      <div className="text-xs sm:text-sm font-bold text-slate-900/30 uppercase tracking-wider bg-blue-50 px-3 py-1.5 rounded-lg w-fit">
-                        Active
-                      </div>
+                {activeSession ? (
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                        Primary Session
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      </p>
+                      <p className="text-xs sm:text-sm font-medium text-slate-400 mt-1">Logged in via Auth Token — force logout revokes it immediately.</p>
                     </div>
-                  ) : (
-                    <p className="text-sm text-slate-900/40 font-bold p-2">No active sessions found.</p>
-                  )}
-                </div>
+                    <div className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-wider bg-blue-50 px-3 py-1.5 rounded-lg w-fit">Active</div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-400 font-bold p-2">No active sessions found.</p>
+                )}
               </div>
 
-              {/* 4. AUTOMATED STRIKE & WARNING SYSTEM */}
+              {/* Strike system */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  🚨 Automated Strike System
-                </h4>
-                <div className="bg-white border border-[#cfe0f5] p-4 sm:p-5 rounded-xl space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🚨 Strike &amp; Warning System</h4>
+                <div className="bg-[#f0f7ff] border border-[#cfe0f5] p-4 sm:p-5 rounded-xl space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm sm:text-base font-bold text-slate-900/80 uppercase">Warning Level</span>
+                    <span className="text-sm sm:text-base font-bold text-slate-700 uppercase">Warning Level</span>
                     <span className="text-sm sm:text-base font-black text-amber-600">{strikes} / 3 Strikes</span>
                   </div>
-                  
-                  {/* Progress Bar */}
                   <div className="flex gap-2 h-3">
                     {[1, 2, 3].map(s => (
-                      <div key={s} className={`flex-1 rounded-full ${s <= strikes ? (s === 3 ? 'bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]' : 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]') : 'bg-blue-100'}`} />
+                      <div key={s} className={`flex-1 rounded-full ${s <= strikes ? (s === 3 ? 'bg-red-500' : 'bg-amber-500') : 'bg-blue-100'}`} />
                     ))}
                   </div>
-                  
-                  <p className="text-xs sm:text-sm text-slate-900/40 font-medium">
-                    Hitting 3 strikes automatically triggers a system restriction (Full Ban).
+                  <p className="text-xs sm:text-sm text-slate-400 font-medium">
+                    Hitting 3 strikes automatically triggers a system restriction (Full Ban) and notifies the user.
                   </p>
-                  
-                  <button 
-                    onClick={issueStrike}
-                    className="w-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/50 text-amber-600 font-black text-sm sm:text-base uppercase tracking-wider py-3 px-4 rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-                  >
-                    <span className="text-lg">⚠️</span> Issue +1 Strike
-                  </button>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      onClick={issueStrike}
+                      className="flex-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/50 text-amber-600 font-black text-sm sm:text-base uppercase tracking-wider py-3 px-4 rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                    >
+                      <span className="text-lg">⚠️</span> Issue +1 Strike
+                    </button>
+                    {strikes > 0 && (
+                      <button
+                        onClick={resetStrikes}
+                        className="flex-1 bg-blue-50 hover:bg-blue-100 border border-[#cfe0f5] text-blue-700 font-black text-sm sm:text-base uppercase tracking-wider py-3 px-4 rounded-xl active:scale-[0.98] transition-all"
+                      >
+                        Reset Strikes to 0
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* RESTRICTION TOGGLES & 2. SHADOW BAN */}
+              {/* Restriction toggles */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  🚫 Restriction Toggles
-                </h4>
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🚫 Restriction Toggles</h4>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {[
                     { key: 'fullBan', label: 'Full Ban', dbField: 'isBanned' },
@@ -469,10 +898,10 @@ const AdminUserManagement: React.FC = () => {
                       <button
                         key={toggle.key}
                         onClick={() => handleToggleBan(toggle.key, toggle.dbField)}
-                        className={`p-3.5 sm:p-4 rounded-xl border text-center transition-all flex flex-col items-center justify-center min-w-0 active:scale-[0.95] ${isActive ? (toggle.key === 'shadowBan' ? 'bg-indigo-900/40 border-indigo-500 text-blue-700 font-black shadow-[0_0_15px_rgba(99,102,241,0.2)]' : 'bg-red-600/30 border-red-500 text-slate-900 font-black') : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-900/60 font-medium hover:bg-blue-50'}`}
+                        className={`p-3.5 sm:p-4 rounded-xl border text-center transition-all flex flex-col items-center justify-center min-w-0 active:scale-[0.95] ${isActive ? 'bg-red-600/10 border-red-500 text-slate-900 font-black' : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-500 font-medium hover:bg-blue-50'}`}
                       >
                         <span className="text-sm sm:text-base font-bold truncate w-full mb-1.5">{toggle.label}</span>
-                        <span className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-full font-black uppercase tracking-wider ${isActive ? (toggle.key === 'shadowBan' ? 'bg-indigo-500 text-white' : 'bg-red-500 text-white') : 'bg-blue-100 text-slate-900/40'}`}>
+                        <span className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-full font-black uppercase tracking-wider ${isActive ? 'bg-red-500 text-white' : 'bg-blue-100 text-slate-400'}`}>
                           {isActive ? 'ON' : 'OFF'}
                         </span>
                       </button>
@@ -480,239 +909,156 @@ const AdminUserManagement: React.FC = () => {
                   })}
                 </div>
                 {banStates.shadowBan && (
-                  <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="text-xs sm:text-sm text-blue-700/80 font-medium bg-indigo-900/20 border border-indigo-500/20 p-3 rounded-xl mt-3">
+                  <p className="text-xs sm:text-sm text-blue-700/80 font-medium bg-indigo-50 border border-indigo-200 p-3 rounded-xl">
                     Ghost Restrict Active: User can post normally, but their content is globally hidden from other users.
-                  </motion.p>
+                  </p>
                 )}
               </div>
 
-              {/* 7. DIRECT SYSTEM SCREEN NOTICE */}
-              <div className="bg-white border border-cyan-500/30 rounded-2xl p-4 sm:p-5 space-y-4 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-                <h4 className="text-sm sm:text-base font-black text-cyan-600 uppercase tracking-widest flex items-center gap-2 relative z-10">
-                  ✉️ Send Direct System Notice Alert
-                </h4>
-                <p className="text-xs sm:text-sm text-slate-900/50 relative z-10">
-                  This notice will pop up natively on the user's active viewport and lock their screen until they acknowledge it.
+              {/* Direct system notice */}
+              <div className="bg-white border border-cyan-500/30 rounded-2xl p-4 sm:p-5 space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-cyan-600 uppercase tracking-widest">✉️ Send Direct System Notice</h4>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  This notice will pop up natively on the user&apos;s active viewport and lock their screen until they acknowledge it.
                 </p>
-                <div className="space-y-3 relative z-10">
+                <div className="space-y-3">
                   <textarea
                     value={systemNotice}
                     onChange={(e) => setSystemNotice(e.target.value)}
                     placeholder="e.g., Please avoid using bad words..."
-                    className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-cyan-500/50 rounded-xl px-4 py-3.5 text-sm sm:text-base text-slate-900 placeholder-slate-400/20 outline-none min-h-[100px] resize-y"
+                    className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-cyan-500/50 rounded-xl px-4 py-3.5 text-sm sm:text-base text-slate-900 placeholder-slate-400/60 outline-none min-h-[100px] resize-y"
                   />
-                  <button onClick={injectAlert} className="w-full bg-cyan-500 hover:bg-cyan-600 text-[#f0f7ff] font-black text-sm sm:text-base uppercase tracking-wider py-3.5 rounded-xl active:scale-[0.98] transition-all">
+                  <button onClick={injectAlert} className="w-full bg-cyan-500 hover:bg-cyan-600 text-white font-black text-sm sm:text-base uppercase tracking-wider py-3.5 rounded-xl active:scale-[0.98] transition-all">
                     Inject Alert Now
                   </button>
-                </div>
-              </div>
-
-              {/* WALLET & STAT DRIVERS */}
-              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-5">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  💰 Wallet & Stat Drivers
-                </h4>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {[
-                    { label: '👍 Plusses', val: plusses, set: setPlusses, dbField: 'plusses' },
-                    { label: '🪙 Gold Coins', val: goldCoins, set: setGoldCoins, dbField: 'goldenCoins' },
-                    { label: '🔘 Silver Coins', val: silverCoins, set: setSilverCoins, dbField: 'silverPoints' },
-                    { label: '💵 Taka Balance', val: takaBalance, set: setTakaBalance, dbField: 'balance_taka' },
-                  ].map((inputItem) => (
-                    <div key={inputItem.label} className="flex flex-col gap-2">
-                      <label className="text-xs sm:text-sm font-bold text-slate-900/60 uppercase tracking-wider">{inputItem.label}</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="number"
-                          value={inputItem.val}
-                          onChange={(e) => inputItem.set(e.target.value)}
-                          className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3 text-base text-slate-900 font-mono outline-none"
-                        />
-                        <button onClick={() => handleAdminUpdate({ [inputItem.dbField]: Number(inputItem.val) })} className="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-black text-sm uppercase tracking-wider px-5 rounded-xl shrink-0 transition-all">
-                          Set
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 🌟 GROUP 1: GENERAL & VIP TIERS */}
-              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  👥 General & VIP Tiers
-                </h4>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {[
-                    { id: 'starter', label: 'Starter' },
-                    { id: 'user', label: 'User' },
-                    { id: 'trusted_member', label: 'Trusted Member' },
-                    { id: 'veteran_member', label: 'Veteran Member' },
-                    { id: 'premium', label: 'Premium' },
-                    { id: 'elite_vip', label: 'Elite VIP' }
-                  ].map((role) => (
-                    <button
-                      key={role.id}
-                      onClick={() => handleAdminUpdate({ user_role: role.id })}
-                      className={`min-h-[44px] py-2.5 px-3 rounded-xl text-sm font-black uppercase tracking-wider transition-all border ${
-                        selectedRole === role.id 
-                          ? 'bg-blue-100 text-slate-900 border-white/30 shadow-inner' 
-                          : 'bg-[#f0f7ff] text-slate-900/40 border-[#cfe0f5] hover:bg-blue-50'
-                      }`}
-                    >
-                      {role.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 🛡️ GROUP 2: MODERATION TEAM */}
-              <div className="bg-white border border-indigo-500/20 rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_0_20px_rgba(79,70,229,0.05)]">
-                <h4 className="text-sm sm:text-base font-black text-blue-600 uppercase tracking-widest flex items-center gap-2">
-                  🛡️ Moderation Team
-                </h4>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { id: 'junior_moderator', label: '🟢 Jr. Moderator' },
-                    { id: 'moderator', label: '🔵 Moderator' },
-                    { id: 'senior_moderator', label: '🟡 Sr. Moderator' },
-                    { id: 'head_moderator', label: '🔥 Head Moderator' },
-                    { id: 'admin', label: '👑 Admin' }
-                  ].map((role) => (
-                    <button
-                      key={role.id}
-                      onClick={() => handleAdminUpdate({ user_role: role.id })}
-                      className={`min-h-[44px] py-2.5 px-3 rounded-xl text-sm font-black uppercase tracking-wider transition-all border ${
-                        selectedRole === role.id 
-                          ? 'bg-indigo-600/20 text-blue-700 border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.3)]' 
-                          : 'bg-[#f0f7ff] text-blue-700/40 border-indigo-500/10 hover:border-indigo-500/30'
-                      }`}
-                    >
-                      {role.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* ⚡ GROUP 3: FUNCTIONAL STAFF */}
-              <div className="bg-white border border-amber-500/20 rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_0_20px_rgba(245,158,11,0.05)]">
-                <h4 className="text-sm sm:text-base font-black text-amber-600 uppercase tracking-widest flex items-center gap-2">
-                  ⚡ Functional Staff
-                </h4>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { id: 'content_creator', label: '✍️ Content Creator' },
-                    { id: 'event_organizer', label: '🏏 Event Organizer' },
-                    { id: 'support_staff', label: '🛠️ Support Staff' },
-                    { id: 'system_bot', label: '🤖 System Bot' }
-                  ].map((role) => (
-                    <button
-                      key={role.id}
-                      onClick={() => handleAdminUpdate({ user_role: role.id })}
-                      className={`min-h-[44px] py-2.5 px-3 rounded-xl text-sm font-black uppercase tracking-wider transition-all border ${
-                        selectedRole === role.id 
-                          ? 'bg-amber-600/20 text-amber-700 border-amber-500/50 shadow-[0_0_15px_rgba(245,158,11,0.3)]' 
-                          : 'bg-[#f0f7ff] text-amber-700/40 border-amber-500/10 hover:border-amber-500/30'
-                      }`}
-                    >
-                      {role.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 🎮 GROUP 4: GAMIFIED BADGES */}
-              <div className="bg-white border border-emerald-500/20 rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_0_20px_rgba(16,185,129,0.05)]">
-                <h4 className="text-sm sm:text-base font-black text-emerald-600 uppercase tracking-widest flex items-center gap-2">
-                  🎮 Gamified Badges
-                </h4>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { id: 'prediction_master', label: '🔮 Prediction Master' },
-                    { id: 'league_champion', label: '🥇 League Champion' },
-                    { id: 'shout_king', label: '💥 Shout King' },
-                    { id: 'night_owl', label: '🌙 Night Owl' },
-                    { id: 'coin_tycoon', label: '💎 Coin Tycoon' },
-                    { id: 'verified_merchant', label: '🛡️ Verified Merchant' }
-                  ].map((badge) => {
-                    const isActive = badges.includes(badge.id);
-                    return (
-                      <button
-                        key={badge.id}
-                        onClick={() => handleToggleBadge(badge.id)}
-                        className={`min-h-[44px] py-2.5 px-3 rounded-xl text-sm font-black transition-all border flex flex-col items-center justify-center gap-1 ${
-                          isActive 
-                            ? 'bg-emerald-600/20 text-emerald-600 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.2)]' 
-                            : 'bg-[#f0f7ff] text-slate-900/40 border-[#cfe0f5] hover:border-emerald-500/30 hover:text-emerald-600/60'
-                        }`}
-                      >
-                        <span>{badge.label}</span>
-                        <span className={`text-[10px] sm:text-xs uppercase tracking-widest px-2 py-0.5 rounded-full ${isActive ? 'bg-emerald-500 text-[#f0f7ff]' : 'bg-blue-100'}`}>
-                          {isActive ? 'ENABLED' : 'DISABLED'}
-                        </span>
-                      </button>
-                    );
-                  })}
                 </div>
               </div>
             </motion.div>
           )}
 
           {/* =========================================
-              AUDIT LOG TAB
+              HISTORY TAB
           ========================================= */}
-          {activeTab === 'audit' && (
-            <motion.div 
-              key="audit"
+          {activeTab === 'history' && (
+            <motion.div
+              key="history"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
-              className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4"
+              className="space-y-5"
             >
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm sm:text-base font-black text-slate-900/60 uppercase tracking-widest flex items-center gap-2">
-                  📋 Administrative Audit Log
-                </h4>
-                <span className="text-xs bg-blue-50 text-slate-900/40 px-3 py-1 rounded-full font-bold">
-                  {auditLogs.length} Events Logged
-                </span>
+              {/* Reports about this user */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🚩 Reports About This User</h4>
+                  <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{userReports.length} reports</span>
+                </div>
+                {userReports.length === 0 ? (
+                  <p className="text-sm text-slate-400 font-bold text-center py-4">No reports filed against this user.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {userReports.map((rep: any) => (
+                      <div key={rep.id} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-bold text-slate-900 text-sm">{rep.reason || 'Report'}</p>
+                          <span className={`text-[11px] px-2 py-1 rounded-full font-black uppercase ${rep.status === 'pending' ? 'bg-amber-500/20 text-amber-700' : rep.status === 'resolved' ? 'bg-emerald-500/20 text-emerald-700' : 'bg-blue-100 text-slate-500'}`}>{rep.status}</span>
+                        </div>
+                        {rep.details && <p className="text-sm text-slate-600 italic border-l-2 border-amber-500/50 pl-3">&quot;{rep.details}&quot;</p>}
+                        <p className="text-xs text-slate-400 font-bold">By {rep.reporterName || rep.reporterId || 'Unknown'} · {rep.createdAt ? new Date(rep.createdAt).toLocaleString() : ''}</p>
+                        {rep.status === 'pending' && (
+                          <div className="flex gap-2 pt-1">
+                            <button onClick={() => decideReport(rep.id, 'resolved')} className="px-4 py-2 bg-emerald-600 text-white font-black text-xs uppercase rounded-xl hover:bg-emerald-700">Resolve</button>
+                            <button onClick={() => decideReport(rep.id, 'dismissed')} className="px-4 py-2 bg-blue-100 text-slate-500 font-black text-xs uppercase rounded-xl hover:bg-blue-100">Dismiss</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {auditLogs.length === 0 ? (
-                <div className="bg-white border border-[#cfe0f5] rounded-xl p-8 text-center">
-                  <p className="text-slate-900/40 font-bold text-sm sm:text-base">No administrative actions have been logged for this user.</p>
+              {/* Appeals by this user */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🙏 Ban Appeals</h4>
+                  <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{userAppeals.length} appeals</span>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {auditLogs.map((log) => (
-                    <div key={log.id} className="bg-white border border-[#cfe0f5] rounded-xl p-4 flex flex-col gap-2">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#cfe0f5] pb-2">
-                        <p className="text-sm sm:text-base font-black text-slate-900">
-                          {log.action}
-                        </p>
-                        <p className="text-[11px] sm:text-xs font-bold text-slate-900/40 bg-blue-50 px-2 py-1 rounded w-fit">
-                          {new Date(log.timestamp).toLocaleString()}
-                        </p>
+                {userAppeals.length === 0 ? (
+                  <p className="text-sm text-slate-400 font-bold text-center py-4">No appeals from this user.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {userAppeals.map((ap: any) => (
+                      <div key={ap.id} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-bold text-slate-900 text-sm">Appeal</p>
+                          <span className={`text-[11px] px-2 py-1 rounded-full font-black uppercase ${ap.status === 'pending' ? 'bg-amber-500/20 text-amber-700' : ap.status === 'approved' ? 'bg-emerald-500/20 text-emerald-700' : 'bg-blue-100 text-slate-500'}`}>{ap.status}</span>
+                        </div>
+                        {ap.reason && <p className="text-sm text-slate-600 italic border-l-2 border-amber-500/50 pl-3">&quot;{ap.reason}&quot;</p>}
+                        <p className="text-xs text-slate-400 font-bold">{ap.createdAt ? new Date(ap.createdAt).toLocaleString() : ''}</p>
+                        {ap.status === 'pending' && (
+                          <div className="flex gap-2 pt-1">
+                            <button onClick={() => decideAppeal(ap.id, 'approved')} className="px-4 py-2 bg-emerald-600 text-white font-black text-xs uppercase rounded-xl hover:bg-emerald-700">Approve — Unban</button>
+                            <button onClick={() => decideAppeal(ap.id, 'rejected')} className="px-4 py-2 bg-blue-100 text-slate-500 font-black text-xs uppercase rounded-xl hover:bg-blue-100">Reject</button>
+                          </div>
+                        )}
                       </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Activity timeline */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🕒 Activity Timeline</h4>
+                <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 max-h-[250px] overflow-y-auto space-y-4">
+                  {activityTimeline.length === 0 ? (
+                    <p className="text-sm text-slate-400 font-bold text-center py-4">No recent activity found.</p>
+                  ) : activityTimeline.map((act, idx) => (
+                    <div key={act.id || idx} className="flex gap-4 relative">
+                      <div className="w-4 h-4 rounded-full bg-blue-500 border-4 border-white shrink-0 mt-1" />
                       <div>
-                        <p className="text-xs sm:text-sm font-bold text-slate-900/60 uppercase tracking-wider mb-1">Moderator Reason</p>
-                        <p className="text-sm text-slate-900/90 font-medium italic border-l-2 border-amber-500/50 pl-3">
-                          "{log.details}"
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-600 flex items-center justify-center text-[10px] font-black">
-                          {log.deletedByName ? log.deletedByName.charAt(0) : 'S'}
-                        </span>
-                        <p className="text-xs font-bold text-slate-900/40">Action taken by: {log.deletedByName || 'System'}</p>
+                        <p className="text-sm sm:text-base font-bold text-slate-900/90">{act.msg || (act.isTopic ? 'Created a new topic' : 'Activity logged')}</p>
+                        <p className="text-xs sm:text-sm font-bold text-slate-400 mt-0.5">{timeAgo(act.timestamp)}</p>
                       </div>
                     </div>
                   ))}
                 </div>
-              )}
+              </div>
+
+              {/* Audit log */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">📋 Administrative Audit Log</h4>
+                  <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{auditLogs.length} Events Logged</span>
+                </div>
+                {auditLogs.length === 0 ? (
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-8 text-center">
+                    <p className="text-slate-400 font-bold text-sm sm:text-base">No administrative actions have been logged for this user.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {auditLogs.map((log) => (
+                      <div key={log.id} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 flex flex-col gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#cfe0f5] pb-2">
+                          <p className="text-sm sm:text-base font-black text-slate-900">{log.action}</p>
+                          <p className="text-[11px] sm:text-xs font-bold text-slate-400 bg-blue-50 px-2 py-1 rounded w-fit">{new Date(log.timestamp).toLocaleString()}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider mb-1">Moderator Reason</p>
+                          <p className="text-sm text-slate-900/90 font-medium italic border-l-2 border-amber-500/50 pl-3">&quot;{log.details}&quot;</p>
+                        </div>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-600 flex items-center justify-center text-[10px] font-black">
+                            {log.deletedByName ? log.deletedByName.charAt(0) : 'S'}
+                          </span>
+                          <p className="text-xs font-bold text-slate-400">Action taken by: {log.deletedByName || 'System'}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
