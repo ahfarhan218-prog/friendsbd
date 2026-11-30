@@ -7,6 +7,7 @@ import { PageWrapper } from './PageWrapper';
 import { gameService } from '../services/gameService';
 import { triggerToast } from './NotificationToast';
 import { mongoService } from '../services/mongoService';
+import { countOnline } from '../services/presence';
 import { getSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
 
@@ -165,21 +166,24 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
   }, [user.id]);
 
   useEffect(() => {
+    // Sidebar "online now" count. Uses the shared presence rule
+    // (services/presence.ts) on the RAW /users response — the stored
+    // isOnline flag alone is stale-prone (see presence.ts header), so it
+    // is never counted on its own. The old code counted the raw flag and
+    // incremented the count on EVERY 'user:online' event (online AND
+    // offline), so the number only ever grew.
+    const fetchOnlineCount = () => {
+      fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:5000/api'}/users`).then(r => r.json()).then(u => {
+        setOnlineCount(countOnline(Array.isArray(u) ? u : []));
+      }).catch(() => {});
+    };
     const socket = getSocket();
     if (socket) {
-      socket.on('user:online', () => {
-        setOnlineCount(prev => prev + 1);
-      });
-      socket.emit('users:count', null, (count: number) => {
-        if (typeof count === 'number') setOnlineCount(count);
-      });
+      socket.on('user:online', fetchOnlineCount);
     }
-    const interval = setInterval(() => {
-      fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:5000/api'}/users`).then(r => r.json()).then(u => {
-        setOnlineCount(u.filter((x: any) => x.isOnline).length);
-      }).catch(() => {});
-    }, 30000);
-    return () => { clearInterval(interval); if (socket) { socket.off('user:online'); } };
+    fetchOnlineCount();
+    const interval = setInterval(fetchOnlineCount, 30000);
+    return () => { clearInterval(interval); if (socket) { socket.off('user:online', fetchOnlineCount); } };
   }, [user.id]);
 
   useEffect(() => {

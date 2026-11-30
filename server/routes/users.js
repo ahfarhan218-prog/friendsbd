@@ -32,6 +32,25 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/users/online — live Socket.io presence (source of truth)
+// Returns the ids whose socket is connected to THIS server process right
+// now. The frontend (Members page) polls this every 5s and ORs it with
+// the 5-minute recency rule. MUST be registered BEFORE /:userId below,
+// otherwise Express would treat "online" as a user id. Public, like
+// GET /users — presence is already visible in the public user listing.
+// On Vercel serverless there is no socket server, so the no-op emitter
+// returns [] and clients fall back to the recency rule alone.
+router.get('/online', async (req, res) => {
+  try {
+    const ids = (global.__socketEmitter && typeof global.__socketEmitter.getOnlineUsers === 'function')
+      ? global.__socketEmitter.getOnlineUsers()
+      : [];
+    res.json({ userIds: ids });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET single user by id field
 router.get('/:userId', optionalAuth, async (req, res) => {
   try {

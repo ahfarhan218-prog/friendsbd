@@ -5,6 +5,7 @@ import { ShoutEntry, SiteNotification, User } from '../types';
 import ShoutCard from '../components/ShoutCard';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { countOnline } from '../services/presence';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
 
@@ -351,7 +352,12 @@ const Home: React.FC = () => {
     return b.timestamp - a.timestamp;
   }).slice(0, 20);
 
-  const totalOnline = usersList.filter(u => u.isOnline && (!u.lastActiveTime || (Date.now() - u.lastActiveTime) <= 30 * 60 * 1000)).length || 1;
+  // Shared presence rule (services/presence.ts): online = stored flag
+  // true AND lastActiveTime within 5 min — a missing/old timestamp is
+  // offline. The old code used a 30-min window, treated a missing
+  // timestamp as online, and forced a minimum of 1 (`|| 1`), so the
+  // count showed online users who were not online at all.
+  const totalOnline = countOnline(usersList);
   const premiumCount = usersList.filter(u => u.isPremium).length;
   const staffCount = usersList.filter(u => u.role === 'admin' || u.role === 'moderator').length;
   const newestUser = usersList.length > 0 ? usersList[usersList.length - 1] : activeUser;
