@@ -64,8 +64,12 @@ export async function createSession(userId: string): Promise<{ sessionToken: str
 /**
  * Validate the current session.
  * Returns a reason string if invalid, or null if valid.
+ * 'must_change_password' is new (H-2): the server answered /auth/me with
+ * 403 MUST_CHANGE_PASSWORD — the account's seed/one-time password must be
+ * changed before any other API use. The caller should send the user to
+ * the password-reset flow instead of logging them out.
  */
-export async function validateSession(): Promise<'no_session' | 'expired' | 'other_device' | null> {
+export async function validateSession(): Promise<'no_session' | 'expired' | 'other_device' | 'must_change_password' | null> {
   // First check JWT token
   const jwtToken = localStorage.getItem('auth_token');
   const raw = localStorage.getItem(SESSION_KEY);
@@ -78,9 +82,28 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
         headers: { 'Authorization': `Bearer ${jwtToken}` }
       });
       if (!res.ok) {
+        const data = await res.json().catch(() => ({} as any));
+        if (res.status === 403 && (data as any)?.code === 'MUST_CHANGE_PASSWORD') {
+          return 'must_change_password';
+        }
         localStorage.removeItem('auth_token');
         return 'expired';
       }
+      // H-2: persist the mustChangePassword flag from /auth/me into the
+      // stored session (the login response carries it top-level, where
+      // Auth.tsx does not copy it into the session object), so
+      // requiresPasswordChange() and the UI can see it.
+      try {
+        const data = await res.clone().json().catch(() => null as any);
+        if (data && typeof (data as any).mustChangePassword === 'boolean') {
+          const stored = localStorage.getItem(SESSION_KEY);
+          if (stored) {
+            const sess = JSON.parse(stored);
+            sess.mustChangePassword = (data as any).mustChangePassword;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+          }
+        }
+      } catch (_) {}
       return null; // JWT is valid
     } catch (_) {
       // Offline — fall back to local check
@@ -110,22 +133,51 @@ export function clearLocalSession(): void {
   localStorage.removeItem('auth_token');
 }
 
-/** Invalidate the MongoDB session token on explicit logout so other devices see it immediately */
+/** H-2: does the stored session say this user must change their password?
+ *  Read from the login response flag (persisted in user_session by App's
+ *  handleLogin). The server enforces the same flag on every API call, so
+ *  this is only a UI convenience — never the control itself. */
+export function requiresPasswordChange(): boolean {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return false;
+    return (JSON.parse(raw) as any)?.mustChangePassword === true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** Invalidate the session on explicit logout (H-2: real server-side
+ * logout). POST /auth/logout bumps the user's tokenVersion, revoking this
+ * JWT and every other session. Falls back to the legacy PATCH
+ * /users/:id/session null-write for servers that predate /auth/logout. */
 export async function invalidateSession(userId: string): Promise<void> {
-  // Capture the token BEFORE removing it: PATCH /users/:id/session requires
-  // auth, so removing it first would make this call 401 every time.
+  // Capture the token BEFORE removing it: the logout call requires auth,
+  // so removing it first would make this call 401 every time.
   const token = localStorage.getItem('auth_token');
   try {
-    await fetch(`${API_BASE}/users/${userId}/session`, {
-      method: 'PATCH',
+    const res = await fetch(`${API_BASE}/auth/logout`, {
+      method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ sessionToken: null, sessionExpiry: null })
     });
+    if (!res.ok) throw new Error(`Logout failed: ${res.status}`);
   } catch (err) {
-    console.warn('[sessionService] Could not invalidate MongoDB session:', err);
+    console.warn('[sessionService] /auth/logout failed, falling back to legacy session clear:', err);
+    try {
+      await fetch(`${API_BASE}/users/${userId}/session`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ sessionToken: null, sessionExpiry: null })
+      });
+    } catch (err2) {
+      console.warn('[sessionService] Could not invalidate MongoDB session:', err2);
+    }
   } finally {
     localStorage.removeItem('auth_token');
   }

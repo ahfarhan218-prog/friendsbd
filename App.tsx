@@ -89,6 +89,7 @@ import Groups from './pages/Groups';
 import Gallery from './pages/Gallery';
 import Stories from './pages/Stories';
 import VerifyEmail from './pages/VerifyEmail';
+import ResetPassword from './pages/ResetPassword';
 
 // New Feature Pages
 import ClanWars from './pages/ClanWars';
@@ -121,7 +122,7 @@ const isLottoActive = (userData: any) => {
   return time > Date.now();
 };
 
-const PUBLIC_PATHS = ['/welcome', '/login', '/signup', '/verify-email'];
+const PUBLIC_PATHS = ['/welcome', '/login', '/signup', '/verify-email', '/reset-password'];
 
 // Non-privileged guest placeholder for logged-out renders of the Layout
 // shell. It is NOT a user identity: empty id, plain 'user' role, no premium
@@ -383,6 +384,7 @@ const AppContent: React.FC = () => {
         <Route path="/login"   element={<Auth mode="login"  onAuth={handleLogin} />} />
         <Route path="/signup"  element={<Auth mode="signup" onAuth={handleLogin} />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         {/* Authenticated pages — wrapped in Layout + ProtectedRoute */}
         <Route element={<Layout user={user || GUEST_USER} onLogout={handleLogout} />}>

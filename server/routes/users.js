@@ -5,9 +5,9 @@ const Activity = require('../models/Activity');
 const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 
-const { authenticateToken, optionalAuth } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
 
 function sanitizeUser(user, includeEmail = false) {
   if (!user) return user;
@@ -21,12 +21,57 @@ function sanitizeUser(user, includeEmail = false) {
   return safe;
 }
 
-// GET all users (public, no auth required)
-router.get('/', async (req, res) => {
+// H-7: public projection for OTHER users. Economy, moderation and activity
+// fields are never in it. Extra fields vs. the audit's minimum are load-
+// bearing, not leakage: lastActiveTime + isOnline + ghostMode + isBot drive
+// the shared presence rule (services/presence.ts — a missing timestamp
+// means "offline"), gender drives the Members Male/Female filters, and
+// isVerified/userId/customStatus/createdAt are what MemberCard renders.
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt'];
+
+function publicUser(user) {
+  if (!user) return user;
+  const out = {};
+  for (const f of PUBLIC_FIELDS) {
+    if (user[f] !== undefined) out[f] = user[f];
+  }
+  // The frontend reads both `fromCountry` and `country` in places.
+  if (out.country === undefined && user.fromCountry !== undefined) out.country = user.fromCountry;
+  return out;
+}
+
+// Full record for self / admin, public projection for everyone else.
+async function isAdminUser(userId) {
+  const u = await User.findOne({ id: userId }).lean();
+  return !!u && u.role === 'admin';
+}
+
+function viewOf(user, reqUserId, requesterIsAdmin) {
+  if (!user) return user;
+  if (requesterIsAdmin || reqUserId === user.id) {
+    return sanitizeUser(user, reqUserId === user.id);
+  }
+  return publicUser(user);
+}
+
+async function requireAdmin(req, res, next) {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    next();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+// GET all users — H-7: authenticated only, public projection for others.
+router.get('/', authenticateToken, async (req, res) => {
   try {
     const users = await User.find({}).lean();
-    // Strip email from public listing
-    res.json(users.map(u => sanitizeUser(u, false)));
+    const admin = await isAdminUser(req.user.id);
+    res.json(users.map(u => viewOf(u, req.user.id, admin)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -36,8 +81,9 @@ router.get('/', async (req, res) => {
 // Returns the ids whose socket is connected to THIS server process right
 // now. The frontend (Members page) polls this every 5s and ORs it with
 // the 5-minute recency rule. MUST be registered BEFORE /:userId below,
-// otherwise Express would treat "online" as a user id. Public, like
-// GET /users — presence is already visible in the public user listing.
+// otherwise Express would treat "online" as a user id. Public by design:
+// presence is already visible in the (authenticated) user listing, and
+// socket ids alone reveal nothing else.
 // On Vercel serverless there is no socket server, so the no-op emitter
 // returns [] and clients fall back to the recency rule alone.
 router.get('/online', async (req, res) => {
@@ -51,31 +97,42 @@ router.get('/online', async (req, res) => {
   }
 });
 
-// GET single user by id field
-router.get('/:userId', optionalAuth, async (req, res) => {
+// GET next sequential user ID — M-4: admin-only, and READ-ONLY. The old
+// code incremented the global counter on every read (anyone could inflate
+// it). The counter now advances only inside registration
+// (server/routes/auth.js getNextUserId).
+// NOTE: registered BEFORE /:userId — Express matches in order, and
+// otherwise "meta" would be swallowed as a user id.
+router.get('/meta/next-user-id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const user = await User.findOne({ 
-      $or: [ { id: req.params.userId }, { username: req.params.userId } ] 
-    }).lean();
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    // Include email only if viewing own profile
-    const showEmail = req.user && req.user.id === user.id;
-    const safe = sanitizeUser(user, showEmail);
-    if (req.user && req.user.id !== user.id) {
-      delete safe.sessionToken;
-      delete safe.sessionExpiry;
-    }
-    res.json(safe);
+    const meta = await Meta.findOne({ id: 'user_counter' }).lean();
+    res.json({ nextId: (meta && typeof meta.count === 'number' ? meta.count : 0) + 1 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET user by username
-router.get('/by-username/:username', async (req, res) => {
+// GET single user by id field — H-7: authenticated only; others get the
+// public projection (economy/moderation fields are self/admin only).
+router.get('/:userId', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findOne({
+      $or: [ { id: req.params.userId }, { username: req.params.userId } ]
+    }).lean();
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const admin = await isAdminUser(req.user.id);
+    res.json(viewOf(user, req.user.id, admin));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET user by username — H-7: authenticated only, public projection.
+router.get('/by-username/:username', authenticateToken, async (req, res) => {
   try {
     const users = await User.find({ username: req.params.username }).lean();
-    res.json(users.map(sanitizeUser));
+    const admin = await isAdminUser(req.user.id);
+    res.json(users.map(u => viewOf(u, req.user.id, admin)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -106,57 +163,60 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // PATCH update user (own profile only, field whitelist)
+// C-3 / H-9: the allow-list is profile fields ONLY. Economy
+// (isPremium, points, plusses, ap, totalAp, weeklyAp, balance_ap),
+// presence (isOnline, lastActiveTime) and social-graph fields
+// (following, followers — managed only by the /follow routes) are NOT
+// client-settable any more. Premium comes from payment/admin only;
+// points/AP only from server-side award routes with fixed deltas.
+// (Callers that used to PATCH economy fields — Lotto/Premium/Shop pages
+// and the apService local sync — now get those fields silently dropped;
+// they need server-side endpoints, which is follow-up work, not a
+// regression of any server-enforced rule: the old behaviour was the bug.)
 router.patch('/:userId', authenticateToken, async (req, res) => {
   try {
     if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'You can only update your own profile.' });
     }
     const ALLOWED_UPDATE_FIELDS = [
-      // Profile fields
       'name', 'username', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation',
       'customStatus', 'ghostMode', 'hiddenVisit', 'education', 'work',
-      // Presence & activity
-      'isOnline', 'lastActiveTime',
-      // Social
-      'following', 'followers',
-      // Economy
-      'plusses', 'points',
-      // AP (M1): whitelisted so apService.awardAP can sync its local AP state.
-      // Every value is validated server-side below (numeric, non-negative,
-      // sane upper bound). NOTE: these are absolute values asserted by the
-      // client, not deltas — a client can still set its own AP within the
-      // bounds. Delta-only server-side awards (POST /ap/adjust) remain the
-      // trusted path for earning AP; this whitelist exists only for the
-      // legacy local-state sync.
-      'ap', 'totalAp', 'weeklyAp', 'lastApReset', 'balance_ap',
-      // Security
       'e2ePublicKey',
-      // Premium/subscription
-      'isPremium', 'goldenRevealUntil',
     ];
-    // Server-side validation for the AP fields (M1).
-    const AP_NUMERIC_BOUNDS = { ap: 1000000, totalAp: 10000000, weeklyAp: 1000000, balance_ap: 1000000 };
-    for (const [field, max] of Object.entries(AP_NUMERIC_BOUNDS)) {
-      if (req.body[field] !== undefined) {
-        const v = req.body[field];
-        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) {
-          return res.status(400).json({ error: `Invalid ${field}: must be a number between 0 and ${max}.` });
-        }
+    const STRING_FIELDS = ['name', 'username', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus', 'education', 'work', 'e2ePublicKey'];
+    const BOOLEAN_FIELDS = ['ghostMode', 'hiddenVisit'];
+    for (const f of STRING_FIELDS) {
+      if (req.body[f] !== undefined && typeof req.body[f] !== 'string') {
+        return res.status(400).json({ error: `Invalid ${f}: must be a string.` });
       }
     }
-    if (req.body.lastApReset !== undefined) {
-      const v = req.body.lastApReset;
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > Date.now() + 24 * 60 * 60 * 1000) {
-        return res.status(400).json({ error: 'Invalid lastApReset: must be a valid timestamp.' });
+    for (const f of BOOLEAN_FIELDS) {
+      if (req.body[f] !== undefined && typeof req.body[f] !== 'boolean') {
+        return res.status(400).json({ error: `Invalid ${f}: must be a boolean.` });
       }
+    }
+    // C-3: username changes enforce the same rules as register — uniqueness
+    // and restricted words (admin/moderator/staff/founder names) — so a
+    // user cannot impersonate staff by renaming themselves.
+    if (req.body.username !== undefined) {
+      const newUsername = req.body.username.toLowerCase().trim();
+      if (!newUsername) {
+        return res.status(400).json({ error: 'Username cannot be empty.' });
+      }
+      const restrictedKeywords = ['admin', 'moderator', 'staff', 'hasu', 'shahriar', 'hasmot', 'founder'];
+      if (restrictedKeywords.some(kw => newUsername.includes(kw))) {
+        return res.status(400).json({ error: "You cannot use restricted words like admin, moderator, staff, or the founder's name." });
+      }
+      const clash = await User.findOne({ username: newUsername }).lean();
+      if (clash && clash.id !== req.params.userId) {
+        return res.status(409).json({ error: 'This Username is already taken! Please choose another one.' });
+      }
+      req.body.username = newUsername;
     }
     const safeData = {};
     for (const key of ALLOWED_UPDATE_FIELDS) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
     }
-    // M11: keep the legacy `balance_ap` mirror in sync with canonical `ap`.
-    if (safeData.ap !== undefined) safeData.balance_ap = safeData.ap;
-    else if (safeData.balance_ap !== undefined) safeData.ap = safeData.balance_ap;
     const updated = await User.findOneAndUpdate(
       { id: req.params.userId },
       { $set: safeData },
@@ -193,20 +253,36 @@ router.patch('/:userId/online-time', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'Not authorized.' });
     }
     const { seconds, dateStr } = req.body;
+    // M-10: validate bounds — seconds is a small per-call increment, and
+    // dateStr must be a real YYYY-MM-DD date (no leaderboard inflation
+    // via huge seconds or a bogus date that resets the daily counter).
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > 3600) {
+      return res.status(400).json({ error: 'Invalid seconds: must be a number between 0 and 3600.' });
+    }
+    if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(Date.parse(dateStr + 'T00:00:00Z'))) {
+      return res.status(400).json({ error: 'Invalid dateStr: must be a valid YYYY-MM-DD date.' });
+    }
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    // H-9: presence timestamps are server-stamped here, never client-set.
+    // This authenticated heartbeat is one of the only writers of
+    // lastActiveTime (with login and socket connect/disconnect), which
+    // keeps the shared 5-minute presence rule working now that PATCH
+    // can no longer set isOnline/lastActiveTime directly.
     let update;
     if (user.lastOnlineDate !== dateStr) {
       update = {
         todayOnlineTime: seconds,
         $inc: { totalOnlineTime: seconds },
-        lastOnlineDate: dateStr
+        lastOnlineDate: dateStr,
+        lastActiveTime: Date.now()
       };
     } else {
       update = {
         $inc: { todayOnlineTime: seconds, totalOnlineTime: seconds },
-        lastOnlineDate: dateStr
+        lastOnlineDate: dateStr,
+        lastActiveTime: Date.now()
       };
     }
     await User.findOneAndUpdate({ id: req.params.userId }, update);
@@ -217,26 +293,59 @@ router.patch('/:userId/online-time', authenticateToken, async (req, res) => {
 });
 
 // POST /api/users/:userId/award-points - Increment points (daily/weekly/all-time)
+// C-3: capped — max 100 points per call, max 500 per day (Dhaka date,
+// tracked server-side in awardPointsDay/awardPointsToday), and a reason
+// string is required so awards are attributable. The only in-repo caller
+// is mongoService.awardPoints, which must now pass { points, reason }.
+// Unbounded self-awards were the bug: +999,999,999 points in one call.
+const AWARD_POINTS_MAX_PER_CALL = 100;
+const AWARD_POINTS_MAX_PER_DAY = 500;
 router.post('/:userId/award-points', authenticateToken, async (req, res) => {
   try {
     if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Not authorized.' });
     }
-    const { points } = req.body;
-    if (!points || typeof points !== 'number' || points <= 0) {
-      return res.status(400).json({ error: 'Invalid points value' });
+    const { points, reason } = req.body;
+    if (!points || typeof points !== 'number' || !Number.isFinite(points) || points <= 0 || points > AWARD_POINTS_MAX_PER_CALL) {
+      return res.status(400).json({ error: `Invalid points value: must be a number between 1 and ${AWARD_POINTS_MAX_PER_CALL}.` });
+    }
+    if (typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'A reason is required for awarding points.' });
     }
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
     const user = await User.findOne({ id: req.params.userId }).lean();
-    const update = { $inc: { points, dailyPoints: points, weeklyPoints: points } };
-    if (user.lastDailyReset !== bd) { update.$set = { lastDailyReset: bd }; update.$inc.dailyPoints = points; }
-    if (user.lastWeeklyReset !== weekKey) { if (!update.$set) update.$set = {}; update.$set.lastWeeklyReset = weekKey; update.$inc.weeklyPoints = points; }
-    const updated = await User.findOneAndUpdate({ id: req.params.userId }, update, { new: true }).lean();
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    // Per-day cap, enforced atomically: the update only applies while the
+    // stored daily total for today is still under the cap, so concurrent
+    // calls cannot both slip through. A new day resets the counter.
+    const alreadyToday = user.awardPointsDay === bd ? (user.awardPointsToday || 0) : 0;
+    if (alreadyToday + points > AWARD_POINTS_MAX_PER_DAY) {
+      return res.status(429).json({ error: `Daily award limit reached (${AWARD_POINTS_MAX_PER_DAY} points/day).`, awardedToday: alreadyToday });
+    }
+    const isNewDay = user.awardPointsDay !== bd;
+    const update = { $inc: { points, dailyPoints: points, weeklyPoints: points }, $set: { awardPointsDay: bd } };
+    if (user.lastDailyReset !== bd) { update.$set.lastDailyReset = bd; }
+    if (user.lastWeeklyReset !== weekKey) { update.$set.lastWeeklyReset = weekKey; }
+    if (isNewDay) {
+      // First award of the day: reset the daily counter to this award
+      // instead of incrementing yesterday's total.
+      update.$set.awardPointsToday = points;
+    } else {
+      update.$inc.awardPointsToday = points;
+    }
+    const filter = { id: req.params.userId };
+    if (user.awardPointsDay === bd) {
+      filter.awardPointsToday = { $lte: AWARD_POINTS_MAX_PER_DAY - points };
+    }
+    const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
+    if (!updated) {
+      return res.status(429).json({ error: `Daily award limit reached (${AWARD_POINTS_MAX_PER_DAY} points/day).` });
+    }
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('users', 'user:points', { userId: req.params.userId, points: updated?.points, dailyPoints: updated?.dailyPoints, weeklyPoints: updated?.weeklyPoints });
     }
-    res.json({ success: true, points });
+    res.json({ success: true, points, awardedToday: updated.awardPointsToday || alreadyToday + points });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -365,19 +474,9 @@ router.delete('/:userId', authenticateToken, async (req, res) => {
   }
 });
 
-// GET next sequential user ID
-router.get('/meta/next-user-id', async (req, res) => {
-  try {
-    const meta = await Meta.findOneAndUpdate(
-      { id: 'user_counter' },
-      { $inc: { count: 1 } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-    res.json({ nextId: meta.count });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// (GET /meta/next-user-id now lives above GET /:userId — see the M-4 note
+// there. It is admin-only and read-only; the counter advances only in
+// registration.)
 
 // POST /api/users/:id/follow - Follow a user
 router.post('/:id/follow', authenticateToken, async (req, res) => {
@@ -430,19 +529,21 @@ router.delete('/:id/follow', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/users/:id/suggested - Get suggested users to follow
-router.get('/:id/suggested', async (req, res) => {
+// GET /api/users/:id/suggested - Get suggested users to follow — H-7:
+// authenticated only, public projection.
+router.get('/:id/suggested', authenticateToken, async (req, res) => {
   try {
     const user = await User.findOne({ id: req.params.id }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     const following = user.following || [];
     const allUsers = await User.find({}).lean();
+    const admin = await isAdminUser(req.user.id);
     const suggested = allUsers
       .filter(u => u.id !== req.params.id && !following.includes(u.id) && !u.isBot)
       .sort(() => Math.random() - 0.5)
       .slice(0, 10)
-      .map(u => sanitizeUser(u));
+      .map(u => viewOf(u, req.user.id, admin));
 
     res.json(suggested);
   } catch (err) {
@@ -474,7 +575,9 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
 
     const updated = await User.findOneAndUpdate(
       { id: req.params.userId },
-      { $set: safeUpdates },
+      // H-2: a ban or a role change revokes the target's sessions, so a
+      // banned/demoted user cannot keep using an old JWT.
+      { $set: safeUpdates, ...((safeUpdates.isBanned !== undefined || safeUpdates.role !== undefined || safeUpdates.user_role !== undefined) ? { $inc: { tokenVersion: 1 } } : {}) },
       { new: true }
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });
@@ -507,9 +610,12 @@ router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
     const { reason } = req.body;
     if (!reason) return res.status(400).json({ error: 'Reason is required' });
 
+    // H-2: force-logout now actually revokes JWT sessions by bumping
+    // tokenVersion (nulling the legacy sessionToken alone was a no-op —
+    // JWT auth never read it).
     const updated = await User.findOneAndUpdate(
       { id: req.params.userId },
-      { $set: { sessionToken: null, sessionExpiry: 0 } },
+      { $set: { sessionToken: null, sessionExpiry: 0 }, $inc: { tokenVersion: 1 } },
       { new: true }
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });

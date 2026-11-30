@@ -1,13 +1,38 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const { Meta } = require('../models/ApTransaction');
 const crypto = require('crypto');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../mailService');
-const { generateToken } = require('../middleware/auth');
+const { generateToken, authenticateToken } = require('../middleware/auth');
 
 const SALT_ROUNDS = 12;
+// M-3: minimum password length raised from 6 to 10 characters.
+const MIN_PASSWORD_LENGTH = 10;
+// C-1: reset / verification tokens are crypto.randomBytes(32).toString('hex')
+// — exactly 64 lowercase hex chars. Anything else is rejected before it
+// ever reaches a Mongoose query, so an object like {"$ne": null} can never
+// be interpreted as query operators.
+const TOKEN_RE = /^[a-f0-9]{64}$/;
+const RESTRICTED_KEYWORDS = ['admin', 'moderator', 'staff', 'hasu', 'shahriar', 'hasmot'];
+
+// H-12: strict register rate limiting — 5 accounts per hour per IP.
+// (The global auth limiter in server/index.js also applies; this is the
+// tighter, register-specific bucket.) No CAPTCHA is added: there is no
+// CAPTCHA key configured — see the PR report; that remains an open gap.
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: { error: 'Too many accounts created from this address. Please try again later.' },
+});
+// M-3: check-username is an account-existence oracle — rate-limit it.
+const checkUsernameLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  message: { error: 'Too many username checks. Please try again later.' },
+});
 
 const getNextUserId = async () => {
   const meta = await Meta.findOneAndUpdate(
@@ -18,7 +43,7 @@ const getNextUserId = async () => {
   return meta.count;
 };
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
 
 function sanitizeUser(user) {
   const safe = { ...user };
@@ -28,22 +53,43 @@ function sanitizeUser(user) {
   return safe;
 }
 
+// C-1: every value that is about to be lower-cased / used in a query must
+// be a real string first. An object/array in the JSON body previously threw
+// a 500 (or worse, became a query operator); now it is a clean 400.
+function isNonEmptyString(v) {
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
+function validToken(token) {
+  return typeof token === 'string' && TOKEN_RE.test(token);
+}
+
+function validPassword(pw) {
+  return typeof pw === 'string' && pw.length >= MIN_PASSWORD_LENGTH && pw.length <= 128;
+}
+
+// H-12: signup rewards (100 points / 30 silver / 5 golden) are NOT credited
+// at register time any more — they are credited once, in /verify-email,
+// when the email is actually verified. Register creates a zero-balance
+// pending account.
+const SIGNUP_REWARD = { points: 100, silverPoints: 30, goldenCoins: 5 };
+
 // POST /api/auth/register
-router.post('/register', async (req, res) => {
+router.post('/register', registerLimiter, async (req, res) => {
   try {
     const { email, password, fullName, username, gender } = req.body;
 
-    if (!email || !password || !fullName || !username || !gender) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(password) || !isNonEmptyString(fullName) || !isNonEmptyString(username) || !isNonEmptyString(gender)) {
       return res.status(400).json({ error: 'All fields are required.' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
     }
     if (password.length > 128) {
       return res.status(400).json({ error: 'Password too long (max 128 characters).' });
     }
 
-    const restrictedKeywords = ['admin', 'moderator', 'staff', 'hasu', 'shahriar', 'hasmot'];
+    const restrictedKeywords = RESTRICTED_KEYWORDS;
     const nameLower = fullName.toLowerCase();
     const usernameLower = username.toLowerCase();
     if (restrictedKeywords.some(kw => nameLower.includes(kw) || usernameLower.includes(kw))) {
@@ -82,9 +128,9 @@ router.post('/register', async (req, res) => {
       username: username.toLowerCase().trim(),
       avatar: `https://picsum.photos/seed/${userId}/200`,
       level: 1,
-      points: 100,
-      silverPoints: 30,
-      goldenCoins: 5,
+      points: 0,
+      silverPoints: 0,
+      goldenCoins: 0,
       ap: 0,
       plusses: 0,
       isOnline: true,
@@ -125,7 +171,7 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({ error: 'Email or username and password are required.' });
     }
 
@@ -133,21 +179,24 @@ router.post('/login', async (req, res) => {
       ? { email: email.toLowerCase().trim() }
       : { $or: [{ username: email.toLowerCase().trim() }, { name: email.trim() }] };
     const user = await User.findOne(query).lean();
+    // M-3: one generic error for both "no such account" and "wrong
+    // password" — login must not reveal whether an account exists.
     if (!user) {
-      return res.status(401).json({ error: 'No account found with this email/username. Please sign up first.' });
+      return res.status(401).json({ error: 'Invalid email/username or password.' });
     }
 
     // Some accounts (e.g. seed bot user "chatgirl") have no password hash.
     // That is a bad credential, not a server error — never let
     // bcrypt.compare(undefined) throw a 500 here.
     if (!user.passwordHash) {
-      return res.status(401).json({ error: 'This account cannot log in with a password.' });
+      return res.status(401).json({ error: 'Invalid email/username or password.' });
     }
 
     const passwordMatch = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatch) {
-      console.log(`🔐 Login FAIL for ${email} — hash length: ${user.passwordHash?.length || 0}, hash prefix: ${user.passwordHash?.substring(0, 7) || 'N/A'}`);
-      return res.status(401).json({ error: 'Incorrect password.' });
+      // M-3: no hash logging — failed logins log no password material at all.
+      console.log(`🔐 Login FAIL for ${email}`);
+      return res.status(401).json({ error: 'Invalid email/username or password.' });
     }
 
     await User.findOneAndUpdate(
@@ -155,12 +204,15 @@ router.post('/login', async (req, res) => {
       { $set: { isOnline: !user.ghostMode, lastActiveTime: Date.now() } }
     );
 
-    const token = generateToken({ id: user.id, role: user.role, user_role: user.user_role });
+    const token = generateToken(user);
     const safeUser = sanitizeUser(user);
     safeUser.isOnline = !user.ghostMode;
     safeUser.lastActiveTime = Date.now();
 
-    res.json({ success: true, user: safeUser, token });
+    // H-2: surface the flag so the client can force the user to the
+    // password-change/reset flow. authenticateToken also enforces it
+    // server-side on every other route.
+    res.json({ success: true, user: safeUser, token, mustChangePassword: !!user.mustChangePassword });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -179,17 +231,29 @@ router.get('/me', async (req, res) => {
     const decoded = jwt.verify(token, JWT_SECRET);
     const user = await User.findOne({ id: decoded.id }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json(sanitizeUser(user));
+    // H-2: /me honours the same revocation/ban checks as authenticateToken
+    // (but not the mustChangePassword gate — the client needs this endpoint
+    // to learn the flag).
+    if (user.isBanned) return res.status(403).json({ error: 'This account has been banned.' });
+    if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+      return res.status(401).json({ error: 'Session revoked. Please log in again.', code: 'SESSION_REVOKED' });
+    }
+    const safeUser = sanitizeUser(user);
+    safeUser.mustChangePassword = !!user.mustChangePassword;
+    res.json(safeUser);
   } catch (err) {
     res.status(401).json({ error: 'Invalid or expired token' });
   }
 });
 
 // POST /api/auth/check-username
-router.post('/check-username', async (req, res) => {
+router.post('/check-username', checkUsernameLimiter, async (req, res) => {
   try {
     const { username } = req.body;
-    const existing = await User.findOne({ username: username?.toLowerCase() }).lean();
+    if (!isNonEmptyString(username)) {
+      return res.status(400).json({ error: 'Username is required.' });
+    }
+    const existing = await User.findOne({ username: username.toLowerCase().trim() }).lean();
     res.json({ taken: !!existing });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -200,12 +264,21 @@ router.post('/check-username', async (req, res) => {
 router.post('/verify-email', async (req, res) => {
   try {
     const { token } = req.body;
-    if (!token) return res.status(400).json({ error: 'Token required.' });
+    // C-1: reject non-string / malformed tokens before querying.
+    if (!validToken(token)) return res.status(400).json({ error: 'Invalid token.' });
     // Token must exist AND not be expired; tokens issued before the expiry
     // field existed have no expiry stored and are rejected here.
     const user = await User.findOne({ verificationToken: token, verificationTokenExpiry: { $gt: Date.now() } });
     if (!user) return res.status(400).json({ error: 'Invalid or expired token.' });
-    await User.findOneAndUpdate({ id: user.id }, { $set: { isVerified: true }, $unset: { verificationToken: '', verificationTokenExpiry: '' } });
+    // H-12: signup rewards are credited here, once, on verification —
+    // never at register. The token is unset in the same update, so a
+    // replayed token cannot credit twice; and an already-verified account
+    // (no live token) never reaches this code.
+    const update = { $set: { isVerified: true }, $unset: { verificationToken: '', verificationTokenExpiry: '' } };
+    if (!user.isVerified) {
+      update.$inc = { ...SIGNUP_REWARD };
+    }
+    await User.findOneAndUpdate({ id: user.id }, update);
     res.json({ success: true, message: 'Email verified!' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -216,7 +289,7 @@ router.post('/verify-email', async (req, res) => {
 router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ error: 'Email required.' });
+    if (!isNonEmptyString(email)) return res.status(400).json({ error: 'Email required.' });
     const user = await User.findOne({ email: email.toLowerCase().trim() });
     // Generic response either way: do not reveal whether the email is
     // registered (no account enumeration).
@@ -234,16 +307,66 @@ router.post('/forgot-password', async (req, res) => {
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, newPassword } = req.body;
-    if (!token || !newPassword) return res.status(400).json({ error: 'Token and new password required.' });
-    if (newPassword.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    // C-1: reject non-string / malformed tokens before querying.
+    if (!validToken(token)) return res.status(400).json({ error: 'Invalid token.' });
+    if (!validPassword(newPassword)) return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
     const user = await User.findOne({ resetToken: token, resetTokenExpiry: { $gt: Date.now() } });
     if (!user) return res.status(400).json({ error: 'Invalid or expired token.' });
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    // H-2: a password reset revokes all other sessions and clears the
+    // must-change flag (the password has now been changed).
     await User.findOneAndUpdate({ id: user.id }, {
-      $set: { passwordHash: newHash },
+      $set: { passwordHash: newHash, mustChangePassword: false },
+      $inc: { tokenVersion: 1 },
       $unset: { resetToken: '', resetTokenExpiry: '' }
     });
     res.json({ success: true, message: 'Password reset successfully!' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/change-password — change password while logged in.
+// This is the route authenticateToken allows through for users flagged
+// mustChangePassword; it is also the normal in-app change route. On
+// success the flag is cleared and every other session is revoked, so a
+// fresh token (new tokenVersion) is returned for this session.
+router.post('/change-password', authenticateToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!isNonEmptyString(currentPassword) || !validPassword(newPassword)) {
+      return res.status(400).json({ error: `Current password is required and the new password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+    }
+    const user = await User.findOne({ id: req.user.id });
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    if (!user.passwordHash) {
+      return res.status(400).json({ error: 'This account cannot change its password.' });
+    }
+    const ok = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!ok) return res.status(401).json({ error: 'Current password is incorrect.' });
+    const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: { passwordHash: newHash, mustChangePassword: false }, $inc: { tokenVersion: 1 } },
+      { new: true }
+    ).lean();
+    const token = generateToken(updated);
+    res.json({ success: true, message: 'Password changed successfully!', token });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/logout — H-2: real server-side logout. Bumping
+// tokenVersion revokes this JWT and every other session for the user, so
+// logout actually ends sessions (previously it was client-side only).
+router.post('/logout', authenticateToken, async (req, res) => {
+  try {
+    await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: { sessionToken: null, sessionExpiry: 0 }, $inc: { tokenVersion: 1 } }
+    );
+    res.json({ success: true, message: 'Logged out on all devices.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

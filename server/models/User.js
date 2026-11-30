@@ -59,6 +59,14 @@ const userSchema = new mongoose.Schema({
   userId: { type: Number, index: true },
   sessionToken: String,
   sessionExpiry: Number,
+  // H-2 session revocation: embedded in the JWT as `tv` and verified in
+  // authenticateToken. Bumped on logout, password change/reset,
+  // force-logout, ban and role change — instantly revoking older tokens.
+  tokenVersion: { type: Number, default: 0 },
+  // C-3 award-points per-day cap bookkeeping (Dhaka date + points awarded
+  // via POST /users/:userId/award-points that day). Internal only.
+  awardPointsDay: String,
+  awardPointsToday: { type: Number, default: 0 },
   verificationToken: String,
   verificationTokenExpiry: Date,
   resetToken: String,
