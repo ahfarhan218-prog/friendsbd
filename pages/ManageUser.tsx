@@ -72,22 +72,6 @@ const AdminUserManagement: React.FC = () => {
       .catch(() => navigate('/home'));
   }, []);
 
-  // H-8 (defense in depth, same as AdminPanel): the link to this page is
-  // staff-gated in UserProfile, but the route itself must also verify the
-  // role live via /auth/me — a localStorage session proves nothing, and a
-  // moderator (who sees the profile link) cannot use the admin-only
-  // admin-update endpoint the tools below call. The server remains the
-  // real control; this only keeps non-admins out of the UI.
-  useEffect(() => {
-    fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Not authorized');
-        const me = await res.json();
-        if (me?.role !== 'admin') throw new Error('Not an admin');
-      })
-      .catch(() => navigate('/home'));
-  }, []);
-
   useEffect(() => {
     let active = true;
     const loadUser = async () => {
