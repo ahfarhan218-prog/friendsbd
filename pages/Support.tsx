@@ -42,8 +42,8 @@ const Support: React.FC = () => {
 
   return (
     <div className="flex flex-col h-[calc(100vh-120px)] md:h-[calc(100vh-64px)] bg-slate-50 w-full max-w-5xl mx-auto px-4 sm:px-6 overflow-x-hidden md:rounded-3xl md:border md:border-slate-100 md:shadow-sm">
-      <header className="bg-purple-700 text-white p-4 sm:p-6 pb-12 rounded-b-[3rem] flex flex-wrap items-center gap-4 shrink-0">
-        <button onClick={() => navigate(-1)} className="p-2 bg-purple-600 rounded-full">
+      <header className="bg-blue-700 text-white p-4 sm:p-6 pb-12 rounded-b-[3rem] flex flex-wrap items-center gap-4 shrink-0">
+        <button onClick={() => navigate(-1)} className="p-2 bg-blue-600 rounded-full">
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
         </button>
         <div>
@@ -60,7 +60,7 @@ const Support: React.FC = () => {
           <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[80%] p-4 rounded-3xl text-sm ${
               m.role === 'user' 
-                ? 'bg-purple-600 text-white rounded-br-none' 
+                ? 'bg-blue-600 text-white rounded-br-none' 
                 : 'bg-white text-slate-700 shadow-sm border border-slate-100 rounded-bl-none'
             }`}>
               {m.text}
@@ -70,9 +70,9 @@ const Support: React.FC = () => {
         {loading && (
           <div className="flex justify-start">
             <div className="bg-white p-4 rounded-3xl shadow-sm border border-slate-100 flex flex-wrap gap-2">
-              <span className="w-2 h-2 bg-purple-300 rounded-full animate-bounce"></span>
-              <span className="w-2 h-2 bg-purple-400 rounded-full animate-bounce [animation-delay:0.2s]"></span>
-              <span className="w-2 h-2 bg-purple-600 rounded-full animate-bounce [animation-delay:0.4s]"></span>
+              <span className="w-2 h-2 bg-blue-300 rounded-full animate-bounce"></span>
+              <span className="w-2 h-2 bg-blue-400 rounded-full animate-bounce [animation-delay:0.2s]"></span>
+              <span className="w-2 h-2 bg-blue-600 rounded-full animate-bounce [animation-delay:0.4s]"></span>
             </div>
           </div>
         )}
@@ -86,12 +86,12 @@ const Support: React.FC = () => {
             onChange={e => setInput(e.target.value)}
             onKeyPress={e => e.key === 'Enter' && handleSend()}
             placeholder="Type your message..."
-            className="flex-1 bg-slate-50 border-none rounded-2xl px-4 py-3 text-sm focus:ring-2 focus:ring-purple-200 outline-none"
+            className="flex-1 bg-slate-50 border-none rounded-2xl px-4 py-3 text-sm focus:ring-2 focus:ring-blue-200 outline-none"
           />
           <button 
             onClick={handleSend}
             disabled={loading}
-            className="bg-purple-600 text-white p-3 rounded-2xl shadow-lg shadow-purple-100 disabled:opacity-50"
+            className="bg-blue-600 text-white p-3 rounded-2xl shadow-lg shadow-blue-100 disabled:opacity-50"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
           </button>

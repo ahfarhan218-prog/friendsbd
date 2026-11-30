@@ -7,16 +7,16 @@ import { User } from '../types';
 
 const RARITY_COLORS = {
   Common: 'text-gray-400 bg-gray-500/10 border-gray-500/20',
-  Uncommon: 'text-green-400 bg-green-500/10 border-green-500/20',
-  Rare: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
-  Legendary: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20'
+  Uncommon: 'text-green-600 bg-green-500/10 border-green-500/20',
+  Rare: 'text-blue-600 bg-blue-500/10 border-blue-500/20',
+  Legendary: 'text-yellow-600 bg-yellow-500/10 border-yellow-500/20'
 };
 
 const ZONES = [
   { name: 'Forest', icon: '🌲', cost: 3, stamina: 10, durationText: '10-15m', desc: 'A safe zone for beginners.', color: 'from-green-600/20 to-emerald-800/20' },
   { name: 'Cave', icon: '🦇', cost: 10, stamina: 20, durationText: '20-30m', desc: 'Dark and humid, home to uncommon beasts.', color: 'from-gray-600/20 to-stone-800/20' },
   { name: 'Volcano', icon: '🌋', cost: 25, stamina: 40, durationText: '40-60m', desc: 'Extreme heat, high rare encounter rate.', color: 'from-red-600/20 to-orange-800/20' },
-  { name: 'Shadow Peak', icon: '⛰️', cost: 50, stamina: 60, durationText: '90-120m', desc: 'Only for the elite. Legends await.', color: 'from-purple-600/20 to-indigo-900/20' }
+  { name: 'Shadow Peak', icon: '⛰️', cost: 50, stamina: 60, durationText: '90-120m', desc: 'Only for the elite. Legends await.', color: 'from-blue-600/20 to-indigo-900/20' }
 ];
 
 const MonsterCatcher: React.FC = () => {
@@ -330,32 +330,32 @@ const MonsterCatcher: React.FC = () => {
     return `${m}m ${remS}s`;
   };
 
-  if (loading) return <div className="text-white text-center mt-20">Loading...</div>;
+  if (loading) return <div className="text-slate-900 text-center mt-20">Loading...</div>;
 
   return (
-    <div className="min-h-screen bg-[#0f172a] text-white font-sans pb-20 overflow-x-hidden">
+    <div className="min-h-screen bg-white text-slate-900 font-sans pb-20 overflow-x-hidden">
       {/* Header */}
-      <div className="bg-slate-900 p-4 sticky top-0 z-10 border-b border-slate-800 flex justify-between items-center shadow-lg">
-        <button onClick={() => navigate(-1)} className="p-2 bg-slate-800 rounded-full">
-          <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+      <div className="bg-white p-4 sticky top-0 z-10 border-b border-[#cfe0f5] flex justify-between items-center shadow-lg">
+        <button onClick={() => navigate(-1)} className="p-2 bg-slate-100 rounded-full">
+          <svg className="w-5 h-5 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
         </button>
         <h1 className="text-lg font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-500 uppercase">Monster Catcher</h1>
-        <div className="w-9 text-sm text-right text-emerald-400 font-bold">Streak: {dailyStreak}</div>
+        <div className="w-9 text-sm text-right text-emerald-600 font-bold">Streak: {dailyStreak}</div>
       </div>
 
       {/* Stats Bar */}
-      <div className="px-4 py-3 bg-slate-800/50 flex justify-around border-b border-slate-700/50">
+      <div className="px-4 py-3 bg-slate-100/50 flex justify-around border-b border-[#cfe0f5]/50">
         <div className="text-center">
           <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase">Stamina</p>
-          <p className="font-black text-amber-400 flex flex-wrap items-center justify-center gap-1 text-sm">⚡ {stamina}/{maxStamina}</p>
+          <p className="font-black text-amber-600 flex flex-wrap items-center justify-center gap-1 text-sm">⚡ {stamina}/{maxStamina}</p>
         </div>
         <div className="text-center">
           <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase">Balls</p>
-          <p className="font-black text-emerald-400 flex flex-wrap items-center justify-center gap-1 text-sm">🎨 {colorBalls} | 🌟 {goldenBalls}</p>
+          <p className="font-black text-emerald-600 flex flex-wrap items-center justify-center gap-1 text-sm">🎨 {colorBalls} | 🌟 {goldenBalls}</p>
         </div>
         <div className="text-center">
           <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase">Plusses</p>
-          <p className="font-black text-cyan-400 flex flex-wrap items-center justify-center gap-1 text-sm">➕ {plusses}</p>
+          <p className="font-black text-cyan-600 flex flex-wrap items-center justify-center gap-1 text-sm">➕ {plusses}</p>
         </div>
       </div>
 
@@ -363,8 +363,8 @@ const MonsterCatcher: React.FC = () => {
       {canClaimDaily && (
         <div className="m-4 p-4 bg-gradient-to-r from-emerald-500/20 to-teal-600/20 border border-emerald-500/30 rounded-xl flex items-center justify-between">
           <div>
-            <p className="font-black text-emerald-400 text-sm">Daily Streak Bonus!</p>
-            <p className="text-sm text-emerald-200/70">{dailyStreak >= 6 ? 'Claim your +1 Golden Ball' : 'Claim your +5 free Color Balls'}</p>
+            <p className="font-black text-emerald-600 text-sm">Daily Streak Bonus!</p>
+            <p className="text-sm text-emerald-700/70">{dailyStreak >= 6 ? 'Claim your +1 Golden Ball' : 'Claim your +5 free Color Balls'}</p>
           </div>
           <button onClick={handleDaily} className="px-4 py-2 bg-emerald-500 text-white font-black text-sm rounded-lg shadow-lg hover:bg-emerald-400 active:scale-95 transition">
             CLAIM
@@ -373,12 +373,12 @@ const MonsterCatcher: React.FC = () => {
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap px-2 py-4 gap-2 overflow-x-auto no-scrollbar border-b border-slate-800">
+      <div className="flex flex-wrap px-2 py-4 gap-2 overflow-x-auto no-scrollbar border-b border-[#cfe0f5]">
         {['hunt', 'collection', 'shop', 'fuse', 'arena', 'market'].map(t => (
           <button
             key={t}
             onClick={() => setActiveTab(t as any)}
-            className={`px-4 py-2 rounded-full font-black text-sm uppercase tracking-wider shrink-0 transition ${activeTab === t ? 'bg-cyan-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]' : 'bg-slate-800 text-slate-400'}`}
+            className={`px-4 py-2 rounded-full font-black text-sm uppercase tracking-wider shrink-0 transition ${activeTab === t ? 'bg-cyan-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]' : 'bg-slate-100 text-slate-400'}`}
           >
             {t}
           </button>
@@ -392,12 +392,12 @@ const MonsterCatcher: React.FC = () => {
         {activeTab === 'hunt' && (
           <div className="space-y-4">
             {activeSession ? (
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-4 sm:p-6 text-center shadow-xl">
+              <div className="bg-slate-100 border border-[#cfe0f5] rounded-2xl p-4 sm:p-6 text-center shadow-xl">
                 <div className="text-6xl mb-4 animate-bounce">🏃💨</div>
-                <h3 className="text-lg font-black text-white mb-2">Hunting in {activeSession.zoneName}...</h3>
+                <h3 className="text-lg font-black text-slate-900 mb-2">Hunting in {activeSession.zoneName}...</h3>
                 <p className="text-sm text-slate-400 mb-6">Your monster catcher is searching the area.</p>
                 
-                <div className="w-full bg-slate-900 rounded-full h-4 mb-4 overflow-hidden border border-slate-700">
+                <div className="w-full bg-white rounded-full h-4 mb-4 overflow-hidden border border-[#cfe0f5]">
                   <div 
                     className="bg-gradient-to-r from-emerald-400 to-cyan-500 h-full transition-all duration-1000 ease-linear"
                     style={{ width: `${Math.max(0, Math.min(100, 100 - (timeLeft / (activeSession.endTime - activeSession.startTime)) * 100))}%` }}
@@ -405,7 +405,7 @@ const MonsterCatcher: React.FC = () => {
                 </div>
                 
                 {timeLeft > 0 ? (
-                  <p className="text-2xl font-black text-emerald-400 font-mono tracking-widest">{formatTime(timeLeft)}</p>
+                  <p className="text-2xl font-black text-emerald-600 font-mono tracking-widest">{formatTime(timeLeft)}</p>
                 ) : (
                   <button onClick={handleClaim} className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black uppercase tracking-widest text-lg shadow-[0_0_20px_rgba(16,185,129,0.4)] active:scale-95 transition-transform">
                     Claim Reward
@@ -415,21 +415,21 @@ const MonsterCatcher: React.FC = () => {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4">
                 {ZONES.map(z => (
-                  <div key={z.name} className={`bg-gradient-to-br ${z.color} border border-slate-700 p-4 rounded-2xl relative overflow-hidden group`}>
+                  <div key={z.name} className={`bg-gradient-to-br ${z.color} border border-[#cfe0f5] p-4 rounded-2xl relative overflow-hidden group`}>
                     <div className="flex justify-between items-start mb-2 relative z-10">
                       <div>
                         <span className="text-3xl block mb-2">{z.icon}</span>
-                        <h3 className="font-black text-lg text-white">{z.name}</h3>
-                        <p className="text-sm text-white/60">{z.desc}</p>
+                        <h3 className="font-black text-lg text-slate-900">{z.name}</h3>
+                        <p className="text-sm text-slate-900/60">{z.desc}</p>
                       </div>
                       <div className="text-right">
-                        <span className="text-sm font-bold text-white/50 block">⏱️ {z.durationText}</span>
-                        <span className="text-sm font-bold text-amber-400 block mt-1">⚡ {z.stamina} Stamina</span>
+                        <span className="text-sm font-bold text-slate-900/50 block">⏱️ {z.durationText}</span>
+                        <span className="text-sm font-bold text-amber-600 block mt-1">⚡ {z.stamina} Stamina</span>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2 mt-4 relative z-10">
-                      <button onClick={() => handleStartHunt(z.name, false, z.cost, z.stamina)} className="flex flex-wrap-1 py-2 bg-slate-900/80 rounded-lg text-sm font-black text-white hover:bg-slate-900 transition flex flex-wrap items-center justify-center gap-2 border border-slate-700">
+                      <button onClick={() => handleStartHunt(z.name, false, z.cost, z.stamina)} className="flex flex-wrap-1 py-2 bg-blue-300 rounded-lg text-sm font-black text-slate-900 hover:bg-white transition flex flex-wrap items-center justify-center gap-2 border border-[#cfe0f5]">
                         <span>🎨 {z.cost}</span> Catch
                       </button>
                       <button onClick={() => handleStartHunt(z.name, true, z.cost, z.stamina)} className="flex flex-wrap-1 py-2 bg-gradient-to-r from-amber-500 to-orange-500 rounded-lg text-sm font-black text-white shadow-lg active:scale-95 transition flex flex-wrap items-center justify-center gap-1">
@@ -453,9 +453,9 @@ const MonsterCatcher: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-3">
                 {collection.map((m, i) => (
                   <div key={i} className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center relative ${RARITY_COLORS[m.rarity as keyof typeof RARITY_COLORS] || RARITY_COLORS.Common}`}>
-                    <span className="absolute -top-2 -right-2 bg-slate-900 text-white text-sm font-black w-6 h-6 rounded-full flex items-center justify-center border border-slate-700 shadow-lg">x{m.count}</span>
+                    <span className="absolute -top-2 -right-2 bg-white text-slate-900 text-sm font-black w-6 h-6 rounded-full flex items-center justify-center border border-[#cfe0f5] shadow-lg">x{m.count}</span>
                     <img src={`https://robohash.org/${m.monsterName}?set=set2&size=100x100`} alt={m.monsterName} className="w-16 h-16 mb-2 drop-shadow-lg" />
-                    <span className="font-black text-sm text-white">{m.monsterName}</span>
+                    <span className="font-black text-sm text-slate-900">{m.monsterName}</span>
                     <span className="text-xs sm:text-sm uppercase tracking-widest mt-1 opacity-80 font-bold">{m.rarity} • {m.element}</span>
                   </div>
                 ))}
@@ -467,29 +467,29 @@ const MonsterCatcher: React.FC = () => {
         {/* SHOP TAB */}
         {activeTab === 'shop' && (
           <div className="space-y-4">
-            <div className="bg-gradient-to-br from-slate-800 to-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-700 text-center">
-              <h3 className="text-xl font-black text-white mb-2">Buy Color Balls 🎨</h3>
+            <div className="bg-gradient-to-br from-slate-800 to-[#f0f7ff] p-4 sm:p-6 rounded-2xl border border-slate-700 text-center">
+              <h3 className="text-xl font-black text-slate-900 mb-2">Buy Color Balls 🎨</h3>
               <p className="text-sm text-slate-400 mb-6">Convert your Plusses (➕) into Color Balls to hunt for monsters.</p>
               
               <div className="flex flex-wrap gap-2 justify-center">
-                <button onClick={() => handleBuyBalls(1, false)} className="px-4 py-3 bg-slate-800 border border-slate-600 rounded-xl hover:bg-slate-700 transition">
-                  <div className="font-black text-emerald-400 text-lg mb-1">+1 Ball</div>
+                <button onClick={() => handleBuyBalls(1, false)} className="px-4 py-3 bg-slate-100 border border-slate-300 rounded-xl hover:bg-slate-200 transition">
+                  <div className="font-black text-emerald-600 text-lg mb-1">+1 Ball</div>
                   <div className="text-sm text-slate-400 font-bold">50 Plusses</div>
                 </button>
-                <button onClick={() => handleBuyBalls(5, false)} className="px-4 py-3 bg-slate-800 border border-slate-600 rounded-xl hover:bg-slate-700 transition">
-                  <div className="font-black text-emerald-400 text-lg mb-1">+5 Balls</div>
+                <button onClick={() => handleBuyBalls(5, false)} className="px-4 py-3 bg-slate-100 border border-slate-300 rounded-xl hover:bg-slate-200 transition">
+                  <div className="font-black text-emerald-600 text-lg mb-1">+5 Balls</div>
                   <div className="text-sm text-slate-400 font-bold">250 Plusses</div>
                 </button>
               </div>
             </div>
 
             <div className="bg-gradient-to-br from-amber-900/40 to-orange-900/40 p-4 sm:p-6 rounded-2xl border border-amber-500/30 text-center mt-4">
-              <h3 className="text-xl font-black text-amber-400 mb-2">Buy Golden Balls 🌟</h3>
-              <p className="text-sm text-amber-200/60 mb-6">Golden balls double your chance of catching Rare & Legendary monsters!</p>
+              <h3 className="text-xl font-black text-amber-600 mb-2">Buy Golden Balls 🌟</h3>
+              <p className="text-sm text-amber-700/60 mb-6">Golden balls double your chance of catching Rare & Legendary monsters!</p>
               
               <button onClick={() => handleBuyBalls(1, true)} className="px-3 sm:px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 rounded-xl hover:opacity-90 transition w-full shadow-[0_0_15px_rgba(245,158,11,0.3)]">
-                <div className="font-black text-white text-lg mb-1">+1 Golden Ball</div>
-                <div className="text-sm text-white/80 font-bold">150 Plusses</div>
+                <div className="font-black text-slate-900 text-lg mb-1">+1 Golden Ball</div>
+                <div className="text-sm text-slate-900/80 font-bold">150 Plusses</div>
               </button>
             </div>
           </div>
@@ -498,9 +498,9 @@ const MonsterCatcher: React.FC = () => {
         {/* FUSE TAB */}
         {activeTab === 'fuse' && (
           <div className="space-y-4">
-             <div className="bg-slate-800/50 border border-slate-700 p-4 rounded-xl text-center mb-6">
-               <h3 className="font-black text-cyan-400 mb-2">Fusion System</h3>
-               <p className="text-sm text-slate-400">Combine 3 identical <span className="text-gray-300 font-bold">Common</span> monsters to generate 1 random <span className="text-green-400 font-bold">Uncommon</span> monster!</p>
+             <div className="bg-slate-100/50 border border-[#cfe0f5] p-4 rounded-xl text-center mb-6">
+               <h3 className="font-black text-cyan-600 mb-2">Fusion System</h3>
+               <p className="text-sm text-slate-400">Combine 3 identical <span className="text-slate-600 font-bold">Common</span> monsters to generate 1 random <span className="text-green-600 font-bold">Uncommon</span> monster!</p>
              </div>
 
              <div className="grid grid-cols-1 gap-3">
@@ -508,11 +508,11 @@ const MonsterCatcher: React.FC = () => {
                  <p className="text-center text-slate-500 py-4 font-bold">You don't have 3 of the same Common monster.</p>
                ) : (
                  collection.filter(m => m.rarity === 'Common' && m.count >= 3).map((m, i) => (
-                   <div key={i} className="flex items-center justify-between bg-slate-800 p-4 rounded-xl border border-slate-700">
+                   <div key={i} className="flex items-center justify-between bg-slate-100 p-4 rounded-xl border border-[#cfe0f5]">
                      <div className="flex flex-wrap items-center gap-3">
                        <img src={`https://robohash.org/${m.monsterName}?set=set2&size=60x60`} alt={m.monsterName} className="w-10 h-10" />
                        <div>
-                         <p className="font-black text-white">{m.monsterName}</p>
+                         <p className="font-black text-slate-900">{m.monsterName}</p>
                          <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase tracking-widest">Available: {m.count}</p>
                        </div>
                      </div>
@@ -530,7 +530,7 @@ const MonsterCatcher: React.FC = () => {
         {activeTab === 'arena' && (
           <div className="space-y-4">
             <div className="bg-gradient-to-br from-red-900/20 to-rose-900/20 border border-red-500/20 p-4 rounded-xl text-center mb-6">
-               <h3 className="font-black text-rose-400 mb-2">World Boss Arena ⚔️</h3>
+               <h3 className="font-black text-rose-600 mb-2">World Boss Arena ⚔️</h3>
                <p className="text-sm text-rose-200/70">Deploy up to 3 monsters. Higher rarity = higher power. Winning grants +50 AP!</p>
             </div>
 
@@ -546,7 +546,7 @@ const MonsterCatcher: React.FC = () => {
                         if (isSelected) setSelectedTeam(prev => prev.filter(name => name !== m.monsterName));
                         else if (selectedTeam.length < 3) setSelectedTeam(prev => [...prev, m.monsterName]);
                       }}
-                      className={`px-3 py-2 text-sm font-black rounded-lg border transition ${isSelected ? 'bg-rose-500 text-white border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.4)]' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                      className={`px-3 py-2 text-sm font-black rounded-lg border transition ${isSelected ? 'bg-rose-500 text-white border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.4)]' : 'bg-slate-100 text-slate-400 border-[#cfe0f5]'}`}
                     >
                       <div className="flex flex-col items-center">
                         <img src={`https://robohash.org/${m.monsterName}?set=set2&size=40x40`} alt={m.monsterName} className="w-8 h-8 mb-1" />
@@ -572,10 +572,10 @@ const MonsterCatcher: React.FC = () => {
         {activeTab === 'market' && (
           <div className="space-y-6">
             {/* Sell Box */}
-            <div className="bg-slate-800 border border-slate-700 p-4 rounded-xl">
-              <h3 className="font-black text-white mb-4 text-sm">Sell a Monster</h3>
+            <div className="bg-slate-100 border border-[#cfe0f5] p-4 rounded-xl">
+              <h3 className="font-black text-slate-900 mb-4 text-sm">Sell a Monster</h3>
               <div className="flex flex-wrap gap-2">
-                <select id="marketSelect" className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white outline-none">
+                <select id="marketSelect" className="flex-1 bg-white border border-[#cfe0f5] rounded-lg px-3 py-2 text-sm font-bold text-slate-900 outline-none">
                   <option value="">Select Monster...</option>
                   {collection.map((m, i) => (
                     <option key={i} value={m.monsterName}>{m.monsterName}</option>
@@ -586,7 +586,7 @@ const MonsterCatcher: React.FC = () => {
                   value={marketSellPrice}
                   onChange={e => setMarketSellPrice(e.target.value)}
                   placeholder="Price (➕)" 
-                  className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white outline-none placeholder:text-slate-500" 
+                  className="w-24 bg-white border border-[#cfe0f5] rounded-lg px-3 py-2 text-sm font-bold text-slate-900 outline-none placeholder:text-slate-500" 
                 />
                 <button 
                   onClick={() => {
@@ -608,16 +608,16 @@ const MonsterCatcher: React.FC = () => {
                   <p className="text-center text-slate-500 text-sm font-bold py-4">No monsters listed currently.</p>
                 ) : (
                   marketListings.map(item => (
-                    <div key={item._id} className="flex items-center justify-between bg-slate-800/50 p-3 rounded-xl border border-slate-700">
+                    <div key={item._id} className="flex items-center justify-between bg-slate-100/50 p-3 rounded-xl border border-[#cfe0f5]">
                       <div className="flex flex-wrap items-center gap-3">
                         <img src={`https://robohash.org/${item.monsterName}?set=set2&size=40x40`} alt={item.monsterName} className="w-8 h-8" />
                         <div>
-                          <p className="font-black text-white text-sm">{item.monsterName}</p>
+                          <p className="font-black text-slate-900 text-sm">{item.monsterName}</p>
                           <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase">{item.rarity} • {item.element}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
-                        <span className="font-black text-cyan-400 text-sm">➕ {item.pricePlusses}</span>
+                        <span className="font-black text-cyan-600 text-sm">➕ {item.pricePlusses}</span>
                         {item.sellerId !== activeUser?.id && (
                           <button onClick={() => handleBuyMarket(item._id)} className="px-3 py-1.5 bg-cyan-500 text-white font-black text-sm rounded-md shadow-lg active:scale-95 transition">
                             Buy
@@ -642,21 +642,21 @@ const MonsterCatcher: React.FC = () => {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[80vh]"
+              className="bg-white border border-[#cfe0f5] w-full max-w-md rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[80vh]"
             >
-              <div className="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center">
-                <h3 className="font-black text-white">Combat Log</h3>
-                <button onClick={() => setShowBattleModal(false)} className="text-slate-400 hover:text-white">✕</button>
+              <div className="p-4 bg-slate-100 border-b border-[#cfe0f5] flex justify-between items-center">
+                <h3 className="font-black text-slate-900">Combat Log</h3>
+                <button onClick={() => setShowBattleModal(false)} className="text-slate-400 hover:text-slate-900">✕</button>
               </div>
               <div className="p-4 overflow-y-auto space-y-3 font-mono text-sm">
                 {battleLogs.map((log, i) => (
-                  <p key={i} className={`${log.includes('VICTORY') ? 'text-emerald-400 font-black text-sm' : log.includes('DEFEAT') ? 'text-red-400 font-black text-sm' : 'text-slate-300'}`}>
+                  <p key={i} className={`${log.includes('VICTORY') ? 'text-emerald-600 font-black text-sm' : log.includes('DEFEAT') ? 'text-red-600 font-black text-sm' : 'text-slate-600'}`}>
                     {log}
                   </p>
                 ))}
               </div>
-              <div className="p-4 bg-slate-800 border-t border-slate-700">
-                <button onClick={() => setShowBattleModal(false)} className="w-full py-2 bg-slate-700 text-white font-black rounded-lg hover:bg-slate-600 transition">
+              <div className="p-4 bg-slate-100 border-t border-[#cfe0f5]">
+                <button onClick={() => setShowBattleModal(false)} className="w-full py-2 bg-slate-200 text-slate-900 font-black rounded-lg hover:bg-slate-600 transition">
                   Close
                 </button>
               </div>

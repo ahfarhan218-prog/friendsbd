@@ -171,20 +171,20 @@ const AddNewQuizForm: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-[#f8fafc] font-sans antialiased p-4 sm:p-6 flex flex-col justify-center items-center relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased p-4 sm:p-6 flex flex-col justify-center items-center relative overflow-x-hidden">
       {/* Decorative Glow elements */}
       <div className="absolute top-10 left-10 w-64 h-64 bg-indigo-500/5 rounded-full blur-[80px] pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-64 h-64 bg-purple-500/5 rounded-full blur-[80px] pointer-events-none" />
+      <div className="absolute bottom-10 right-10 w-64 h-64 bg-blue-500/5 rounded-full blur-[80px] pointer-events-none" />
 
       {/* Main Form Container */}
-      <div className="bg-[#121824] rounded-3xl border border-[#1f293d] p-4 sm:p-8 max-w-lg w-full shadow-2xl mx-auto my-10 relative overflow-hidden">
+      <div className="bg-white rounded-3xl border border-[#cfe0f5] p-4 sm:p-8 max-w-lg w-full shadow-2xl mx-auto my-10 relative overflow-hidden">
         {/* Glow accent matching status */}
         <div className={`absolute top-0 inset-x-0 h-1 transition-all duration-300 ${
           status === 'Open' ? 'bg-green-500 shadow-[0_0_12px_rgba(34,197,94,0.4)]' : 'bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.4)]'
         }`} />
 
         <div className="text-center mb-6">
-          <h2 className="text-xl font-black text-white flex flex-wrap items-center justify-center gap-2">
+          <h2 className="text-xl font-black text-slate-900 flex flex-wrap items-center justify-center gap-2">
             🆕 Launch New Quiz
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 uppercase tracking-widest mt-1">
@@ -208,12 +208,12 @@ const AddNewQuizForm: React.FC = () => {
                 }
               }}
               placeholder="e.g. World Cup 2026 Finals"
-              className={`bg-[#090d16] border text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
-                validationErrors.title ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#1f293d]'
+              className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
+                validationErrors.title ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
               }`}
             />
             {validationErrors.title && (
-              <span className="text-xs sm:text-sm font-bold text-rose-400 px-2 block animate-pulse">
+              <span className="text-xs sm:text-sm font-bold text-rose-600 px-2 block animate-pulse">
                 ⚠️ {validationErrors.title}
               </span>
             )}
@@ -236,12 +236,12 @@ const AddNewQuizForm: React.FC = () => {
                   }
                 }}
                 placeholder="e.g. 1997 or general"
-                className={`bg-[#090d16] border text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
-                  validationErrors.topicId ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#1f293d]'
+                className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
+                  validationErrors.topicId ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
                 }`}
               />
               {validationErrors.topicId && (
-                <span className="text-xs sm:text-sm font-bold text-rose-400 px-2 block animate-pulse">
+                <span className="text-xs sm:text-sm font-bold text-rose-600 px-2 block animate-pulse">
                   ⚠️ {validationErrors.topicId}
                 </span>
               )}
@@ -261,12 +261,12 @@ const AddNewQuizForm: React.FC = () => {
                   }
                 }}
                 placeholder="Host handle..."
-                className={`bg-[#090d16] border text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
-                  validationErrors.host ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#1f293d]'
+                className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
+                  validationErrors.host ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
                 }`}
               />
               {validationErrors.host && (
-                <span className="text-xs sm:text-sm font-bold text-rose-400 px-2 block animate-pulse">
+                <span className="text-xs sm:text-sm font-bold text-rose-600 px-2 block animate-pulse">
                   ⚠️ {validationErrors.host}
                 </span>
               )}
@@ -283,7 +283,7 @@ const AddNewQuizForm: React.FC = () => {
               onChange={e => setDescription(e.target.value)}
               placeholder="Provide a brief context or instructions for this quiz..."
               rows={3}
-              className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm resize-none"
+              className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm resize-none"
             />
           </div>
 
@@ -299,10 +299,10 @@ const AddNewQuizForm: React.FC = () => {
                 disabled={isSubmitting}
                 value={status}
                 onChange={e => setStatus(e.target.value as 'Open' | 'Closed')}
-                className="bg-[#090d16] text-white border-none rounded-2xl p-3.5 w-full focus:outline-none text-sm cursor-pointer appearance-none"
+                className="bg-[#f0f7ff] text-slate-900 border-none rounded-2xl p-3.5 w-full focus:outline-none text-sm cursor-pointer appearance-none"
               >
-                <option value="Open" className="bg-[#121824] text-white font-semibold">🟢 Open (Available to play)</option>
-                <option value="Closed" className="bg-[#121824] text-white font-semibold">🔴 Closed (Locked/Disabled)</option>
+                <option value="Open" className="bg-white text-slate-900 font-semibold">🟢 Open (Available to play)</option>
+                <option value="Closed" className="bg-white text-slate-900 font-semibold">🔴 Closed (Locked/Disabled)</option>
               </select>
               <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sm text-slate-400 font-bold">
                 ▼
@@ -320,15 +320,15 @@ const AddNewQuizForm: React.FC = () => {
                 disabled={isSubmitting}
                 value={quizType}
                 onChange={e => setQuizType(e.target.value as 'Standard' | 'Live')}
-                className="bg-[#090d16] border border-[#1f293d] text-white focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm cursor-pointer"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm cursor-pointer"
               >
-                <option value="Standard" className="bg-[#121824] text-white font-semibold">Standard</option>
-                <option value="Live" className="bg-[#121824] text-white font-semibold">Live Tournament</option>
+                <option value="Standard" className="bg-white text-slate-900 font-semibold">Standard</option>
+                <option value="Live" className="bg-white text-slate-900 font-semibold">Live Tournament</option>
               </select>
             </div>
 
             {/* Pinned Switch */}
-            <div className="flex flex-col justify-between p-3.5 bg-[#090d16] border border-[#1f293d] rounded-2xl text-left h-[68px]">
+            <div className="flex flex-col justify-between p-3.5 bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl text-left h-[68px]">
               <div className="flex items-center justify-between">
                 <span className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">Pin Deck</span>
                 <button
@@ -336,7 +336,7 @@ const AddNewQuizForm: React.FC = () => {
                   disabled={isSubmitting}
                   onClick={() => setIsPinned(!isPinned)}
                   className={`w-10 h-5.5 rounded-full relative transition-all ${
-                    isPinned ? 'bg-amber-500' : 'bg-slate-700'
+                    isPinned ? 'bg-amber-500' : 'bg-slate-200'
                   }`}
                 >
                   <div className={`w-3.5 h-3.5 rounded-full bg-white absolute top-1 transition-all ${
@@ -360,7 +360,7 @@ const AddNewQuizForm: React.FC = () => {
             >
               {isSubmitting ? (
                 <>
-                  <div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
                   Creating Quiz...
                 </>
               ) : (
@@ -376,7 +376,7 @@ const AddNewQuizForm: React.FC = () => {
           <button
             onClick={() => navigate('/quiz')}
             disabled={isSubmitting}
-            className="text-sm font-bold text-slate-400 hover:text-indigo-400 transition-colors inline-flex flex-wrap items-center gap-1 bg-transparent border-none cursor-pointer disabled:opacity-50"
+            className="text-sm font-bold text-slate-400 hover:text-blue-600 transition-colors inline-flex flex-wrap items-center gap-1 bg-transparent border-none cursor-pointer disabled:opacity-50"
           >
             ← Back to Quiz Menu
           </button>

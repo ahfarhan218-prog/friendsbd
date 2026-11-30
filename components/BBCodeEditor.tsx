@@ -46,13 +46,13 @@ const BBCodeEditor: React.FC<BBCodeEditorProps> = ({ initialValue = "", onPublis
     { icon: 'U', tag: 'u', label: 'Underline' },
     { icon: '🎯', tag: 'center', label: 'Center' },
     { icon: 'H', tag: 'big', label: 'Big' },
-    { icon: '🎨', tag: 'clr=#7F00FF', label: 'Color' },
+    { icon: '🎨', tag: 'clr=#2563eb', label: 'Color' },
     { icon: '🖼️', tag: 'img', value: 'https://', label: 'Image' },
     { icon: '📸', tag: 'sphoto', value: 'https://', label: 'S-Photo' },
   ];
 
   return (
-    <div className="bg-white rounded-[3rem] shadow-2xl border border-slate-100 flex flex-col ring-1 ring-purple-50">
+    <div className="bg-white rounded-[3rem] shadow-2xl border border-slate-100 flex flex-col ring-1 ring-blue-50">
       {/* TOOLBAR */}
       <div className="bg-slate-50 border-b border-slate-200 p-4 flex items-center justify-between">
         <div className="flex flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -60,15 +60,15 @@ const BBCodeEditor: React.FC<BBCodeEditorProps> = ({ initialValue = "", onPublis
             <button 
               key={btn.label}
               onClick={() => insertTag(btn.tag, btn.value)}
-              className="w-10 h-10 shrink-0 bg-white border border-slate-200 rounded-xl flex items-center justify-center text-xs sm:text-sm font-black text-slate-600 hover:border-purple-400 hover:text-purple-600 transition-all active:scale-90 shadow-sm"
+              className="w-10 h-10 shrink-0 bg-white border border-slate-200 rounded-xl flex items-center justify-center text-xs sm:text-sm font-black text-slate-600 hover:border-blue-400 hover:text-blue-600 transition-all active:scale-90 shadow-sm"
             >
               {btn.icon}
             </button>
           ))}
         </div>
         <div className="flex bg-white rounded-xl p-1 border border-slate-200 shadow-inner ml-4 shrink-0">
-          <button onClick={() => setView('write')} className={`px-4 py-2 rounded-lg text-sm font-black uppercase tracking-widest transition-all ${view === 'write' ? 'bg-slate-900 text-white' : 'text-slate-400'}`}>Write</button>
-          <button onClick={() => setView('preview')} className={`px-4 py-2 rounded-lg text-sm font-black uppercase tracking-widest transition-all ${view === 'preview' ? 'bg-slate-900 text-white' : 'text-slate-400'}`}>Preview</button>
+          <button onClick={() => setView('write')} className={`px-4 py-2 rounded-lg text-sm font-black uppercase tracking-widest transition-all ${view === 'write' ? 'bg-white text-slate-900' : 'text-slate-400'}`}>Write</button>
+          <button onClick={() => setView('preview')} className={`px-4 py-2 rounded-lg text-sm font-black uppercase tracking-widest transition-all ${view === 'preview' ? 'bg-white text-slate-900' : 'text-slate-400'}`}>Preview</button>
         </div>
       </div>
 
@@ -91,7 +91,7 @@ const BBCodeEditor: React.FC<BBCodeEditorProps> = ({ initialValue = "", onPublis
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="w-full h-full p-4 sm:p-8 overflow-y-auto bg-slate-50/30"
             >
-              <div className="bbcode-render prose prose-purple max-w-none">
+              <div className="bbcode-render prose prose-blue max-w-none">
                 <BBCodeParser rawText={content || "[i]Visualizing content...[/i]"} />
               </div>
             </motion.div>
@@ -100,15 +100,15 @@ const BBCodeEditor: React.FC<BBCodeEditorProps> = ({ initialValue = "", onPublis
       </div>
 
       {/* FOOTER */}
-      <div className="p-4 sm:p-6 bg-slate-900 border-t border-white/5 flex items-center justify-between">
+      <div className="p-4 sm:p-6 bg-white border-t border-[#cfe0f5] flex items-center justify-between">
         <div>
           <p className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest">Character Metrics</p>
-          <p className="text-sm font-mono text-purple-400 font-black">{content.length} chars</p>
+          <p className="text-sm font-mono text-blue-600 font-black">{content.length} chars</p>
         </div>
         <button 
           onClick={() => onPublish(content)}
           disabled={!content.trim()}
-          className="bg-[#7F00FF] text-white px-10 py-4 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-[0.2em] shadow-xl active:scale-95 disabled:opacity-30 transition-all"
+          className="bg-[#2563eb] text-slate-900 px-10 py-4 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-[0.2em] shadow-xl active:scale-95 disabled:opacity-30 transition-all"
         >
           Publish 🚀
         </button>
