@@ -16,14 +16,45 @@ function pick(source, keys) {
   return out;
 }
 
-// True when `userId` may see/write this conversation. Conversations created
-// client-side are saved *after* the first message is sent, so a missing
-// Conversation document cannot be verified and is allowed (legacy behaviour);
-// when the document exists, only participants pass.
+// C-4: a missing Conversation document DENIES access — never allow.
+// (The old code returned true for a missing doc ("legacy behaviour"), so
+// anyone who could guess a deterministic pm_ id could read DMs whose
+// Conversation row was never saved.)
+
+// DM conversation ids are deterministic: pm_<sortedUserA>_<sortedUserB>
+// (see utils/convId.ts). User ids themselves contain underscores, so the
+// two participants cannot be recovered by a naive split — try every split
+// point and accept the one where BOTH halves are real user ids.
+async function derivePmParticipants(convId) {
+  if (typeof convId !== 'string' || !convId.startsWith('pm_')) return null;
+  const parts = convId.slice(3).split('_');
+  for (let i = 1; i < parts.length; i++) {
+    const a = parts.slice(0, i).join('_');
+    const b = parts.slice(i).join('_');
+    if (a === b) continue;
+    const found = await User.find({ id: { $in: [a, b] } }).lean().select('id');
+    if (found.length === 2) return [a, b];
+  }
+  return null;
+}
+
+// True when `userId` may see/write this conversation. When no Conversation
+// document exists, the ONLY way in is a pm_ id whose two encoded
+// participants are real users and include the caller — in that case the
+// document is created server-side from the id itself (never from client
+// input), so the first message of a brand-new DM still works. Every other
+// missing document denies access.
 async function isParticipant(convId, userId) {
   const conv = await Conversation.findOne({ id: convId }).lean();
-  if (!conv) return true;
-  return (conv.participantIds || []).includes(userId);
+  if (conv) return (conv.participantIds || []).includes(userId);
+  const participants = await derivePmParticipants(convId);
+  if (!participants || !participants.includes(userId)) return false;
+  await Conversation.findOneAndUpdate(
+    { id: convId },
+    { $setOnInsert: { id: convId, participantIds: participants, isGroup: false } },
+    { upsert: true, new: true }
+  ).catch(() => {});
+  return true;
 }
 
 async function isAdminUser(userId) {
@@ -34,7 +65,8 @@ async function isAdminUser(userId) {
 // ── MESSAGES ──────────────────────────────────────
 
 // GET messages for a conversation — private DM content, so the caller must
-// be authenticated and (when the conversation exists) a participant.
+// be authenticated and a participant (missing Conversation doc → deny,
+// except for a pm_ id that names the caller — see isParticipant).
 router.get('/conv/:convId/messages', authenticateToken, async (req, res) => {
   try {
     if (!(await isParticipant(req.params.convId, req.user.id))) {
@@ -124,28 +156,87 @@ router.get('/conversations/:userId/unread-count', authenticateToken, async (req,
   }
 });
 
-// POST save/update conversation metadata — the caller must be a participant.
-// Mass-assignment fix: only known metadata fields are stored, plus numeric
-// unread_<participantId> counters (the schema is strict:false, so a raw
-// $set of the body would have persisted arbitrary fields).
+// POST save/update conversation metadata.
+//
+// C-4: this endpoint NEVER upserts by a client-supplied id with
+// caller-chosen participants. Rules:
+//  - The caller must be among the participants.
+//  - New conversation: every participant must be a real user, and a pm_
+//    id must encode exactly the two participants (pm_<sortedA>_<sortedB>)
+//    — an attacker can no longer post pm_<victimA>_<victimB> with
+//    themselves added and take over two strangers' DM.
+//  - Existing conversation: the caller must ALREADY be a participant, and
+//    the participant list can never change through this endpoint — only
+//    metadata (last message / timestamps / group name / icon) and unread
+//    counters for existing participants are updated.
 router.post('/conversations', authenticateToken, async (req, res) => {
   try {
-    const conv = pick(req.body, ['id', 'participantIds', 'lastMessage', 'lastTimestamp', 'isGroup', 'groupName', 'icon']);
-    if (!conv.id) return res.status(400).json({ error: 'Conversation id is required' });
-    const participants = Array.isArray(conv.participantIds) ? conv.participantIds : [];
-    if (participants.length > 0 && !participants.includes(req.user.id)) {
+    const body = req.body || {};
+    const convId = body.id;
+    if (typeof convId !== 'string' || !convId.trim()) {
+      return res.status(400).json({ error: 'Conversation id is required' });
+    }
+    const requested = Array.isArray(body.participantIds)
+      ? [...new Set(body.participantIds.filter(p => typeof p === 'string' && p))]
+      : [];
+    if (!requested.includes(req.user.id)) {
       return res.status(403).json({ error: 'You must be a participant of this conversation.' });
     }
-    // The last sender is the token holder.
-    conv.lastSenderId = req.user.id;
-    for (const [key, value] of Object.entries(req.body)) {
+
+    const existing = await Conversation.findOne({ id: convId }).lean();
+    if (existing) {
+      const stored = existing.participantIds || [];
+      if (!stored.includes(req.user.id)) {
+        return res.status(403).json({ error: 'You must be a participant of this conversation.' });
+      }
+      if (
+        requested.length > 0 &&
+        JSON.stringify([...requested].sort()) !== JSON.stringify([...stored].sort())
+      ) {
+        return res.status(403).json({ error: 'Conversation participants cannot be changed here.' });
+      }
+      const conv = pick(body, ['lastMessage', 'lastTimestamp', 'isGroup', 'groupName', 'icon']);
+      // The last sender is the token holder.
+      conv.lastSenderId = req.user.id;
+      for (const [key, value] of Object.entries(body)) {
+        const m = /^unread_([A-Za-z0-9_-]+)$/.exec(key);
+        if (m && stored.includes(m[1]) && typeof value === 'number') conv[key] = value;
+      }
+      await Conversation.findOneAndUpdate({ id: convId }, { $set: conv }, { new: true });
+      return res.json({ success: true });
+    }
+
+    // ── New conversation: validate every participant server-side ──
+    if (requested.length === 0 || requested.length > 50) {
+      return res.status(400).json({ error: 'A conversation needs 1–50 participants.' });
+    }
+    const foundUsers = await User.find({ id: { $in: requested } }).lean().select('id');
+    if (foundUsers.length !== requested.length) {
+      return res.status(400).json({ error: 'Unknown participant.' });
+    }
+    if (convId.startsWith('pm_')) {
+      if (requested.length !== 2) {
+        return res.status(400).json({ error: 'A direct conversation has exactly two participants.' });
+      }
+      const expected = `pm_${[...requested].sort().join('_')}`;
+      if (convId !== expected) {
+        return res.status(400).json({ error: 'Conversation id does not match its participants.' });
+      }
+    }
+    const conv = {
+      ...pick(body, ['lastMessage', 'lastTimestamp', 'isGroup', 'groupName', 'icon']),
+      id: convId,
+      participantIds: requested,
+      lastSenderId: req.user.id,
+    };
+    for (const [key, value] of Object.entries(body)) {
       const m = /^unread_([A-Za-z0-9_-]+)$/.exec(key);
-      if (m && participants.includes(m[1]) && typeof value === 'number') conv[key] = value;
+      if (m && requested.includes(m[1]) && typeof value === 'number') conv[key] = value;
     }
     await Conversation.findOneAndUpdate(
-      { id: conv.id },
-      { $set: conv },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { id: convId },
+      { $setOnInsert: conv },
+      { upsert: true, new: true }
     );
     res.json({ success: true });
   } catch (err) {

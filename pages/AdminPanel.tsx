@@ -82,8 +82,21 @@ const AdminPanel: React.FC = () => {
   const [logs, setLogs] = useState<{ id: string; type: string; msg: string; time: string }[]>([]);
   const logEndRef = useRef<HTMLDivElement>(null);
   const [adminLogs, setAdminLogs] = useState<any[]>([]);
+  // H-8 (defense in depth): the localStorage session proves nothing, so
+  // the panel verifies the role server-side via /auth/me on mount and
+  // redirects non-admins away. The server (admin-update etc.) remains
+  // the real control — this only keeps non-admins out of the UI.
+  const [adminVerified, setAdminVerified] = useState(false);
 
   useEffect(() => {
+    fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Not authorized');
+        const me = await res.json();
+        if (me?.role !== 'admin') throw new Error('Not an admin');
+        setAdminVerified(true);
+      })
+      .catch(() => navigate('/home'));
     loadShouts();
     loadUsersList();
     loadAdminLogs();
@@ -156,52 +169,82 @@ const AdminPanel: React.FC = () => {
     toast('✅ Platform config saved and broadcast.');
   };
 
-  const handleUpdateRole = (uid: string, role: string) => {
-    const list = usersList.map(u => u.id === uid ? { ...u, user_role: role as any, role: role as any } : u);
-    saveUsersList(list);
-    mongoService.updateUser(uid, { user_role: role as any, role: role as any }).catch(err => console.warn(err));
-    toast(`Role updated to ${role}`);
+  const handleUpdateRole = async (uid: string, role: string) => {
+    // H-8: role changes go through POST /users/:id/admin-update (auth
+    // header + DB-role check + audit log). The old mongoService.updateUser
+    // → PATCH /users/:id path is self-only and `role` is not in its
+    // allow-list, so the change silently did nothing. Local state and the
+    // toast only update after the server confirms success.
+    try {
+      await mongoService.adminUpdateUser(uid, { role: role as any, user_role: role as any }, `Role changed to ${role} from Admin Panel`);
+      const list = usersList.map(u => u.id === uid ? { ...u, user_role: role as any, role: role as any } : u);
+      saveUsersList(list);
+      toast(`Role updated to ${role}`);
+    } catch (err) {
+      console.warn('Role update failed:', err);
+      toast('❌ Role update failed — no changes were saved.');
+    }
   };
 
-  const handleToggleVerified = (uid: string) => {
+  const handleToggleVerified = async (uid: string) => {
     const user = usersList.find(u => u.id === uid);
     if (!user) return;
     const newStatus = !user.isVerified;
-    const list = usersList.map(u => u.id === uid ? { ...u, isVerified: newStatus } : u);
-    saveUsersList(list);
-    mongoService.updateUser(uid, { isVerified: newStatus }).catch(err => console.warn(err));
-    syncContextWithSession();
-    toast('Verification status updated.');
+    try {
+      await mongoService.adminUpdateUser(uid, { isVerified: newStatus }, `Verification ${newStatus ? 'granted' : 'revoked'} from Admin Panel`);
+      const list = usersList.map(u => u.id === uid ? { ...u, isVerified: newStatus } : u);
+      saveUsersList(list);
+      syncContextWithSession();
+      toast('Verification status updated.');
+    } catch (err) {
+      console.warn('Verification update failed:', err);
+      toast('❌ Verification update failed — no changes were saved.');
+    }
   };
 
-  const handleTogglePremium = (uid: string) => {
+  const handleTogglePremium = async (uid: string) => {
     const user = usersList.find(u => u.id === uid);
     if (!user) return;
     const newStatus = !user.isPremium;
-    const list = usersList.map(u => u.id === uid ? { ...u, isPremium: newStatus } : u);
-    saveUsersList(list);
-    mongoService.updateUser(uid, { isPremium: newStatus }).catch(err => console.warn(err));
-    syncContextWithSession();
-    toast('Premium status updated.');
+    try {
+      await mongoService.adminUpdateUser(uid, { isPremium: newStatus }, `Premium ${newStatus ? 'granted' : 'revoked'} from Admin Panel`);
+      const list = usersList.map(u => u.id === uid ? { ...u, isPremium: newStatus } : u);
+      saveUsersList(list);
+      syncContextWithSession();
+      toast('Premium status updated.');
+    } catch (err) {
+      console.warn('Premium update failed:', err);
+      toast('❌ Premium update failed — no changes were saved.');
+    }
   };
 
-  const handleBanUser = (uid: string) => {
+  const handleBanUser = async (uid: string) => {
     const isBanned = bannedUsers.includes(uid);
-    const newBanned = isBanned ? bannedUsers.filter(id => id !== uid) : [...bannedUsers, uid];
-    setBannedUsers(newBanned);
-    localStorage.setItem('friends_bd_banned', JSON.stringify(newBanned));
-    mongoService.updateUser(uid, { isBanned: !isBanned }).catch(err => console.warn(err));
-    toast(isBanned ? '🔓 User unbanned.' : '🚫 User banned.');
+    try {
+      await mongoService.adminUpdateUser(uid, { isBanned: !isBanned }, `${isBanned ? 'Unban' : 'Ban'} from Admin Panel`);
+      const newBanned = isBanned ? bannedUsers.filter(id => id !== uid) : [...bannedUsers, uid];
+      setBannedUsers(newBanned);
+      localStorage.setItem('friends_bd_banned', JSON.stringify(newBanned));
+      toast(isBanned ? '🔓 User unbanned.' : '🚫 User banned.');
+    } catch (err) {
+      console.warn('Ban update failed:', err);
+      toast('❌ Ban update failed — no changes were saved.');
+    }
   };
 
-  const handleShadowBan = (uid: string) => {
+  const handleShadowBan = async (uid: string) => {
     const user = usersList.find(u => u.id === uid);
     if (!user) return;
     const newStatus = !(user as any).isShadowBanned;
-    const list = usersList.map(u => u.id === uid ? { ...u, isShadowBanned: newStatus } : u);
-    saveUsersList(list);
-    mongoService.updateUser(uid, { isShadowBanned: newStatus }).catch(err => console.warn(err));
-    toast('👻 Shadow ban toggled.');
+    try {
+      await mongoService.adminUpdateUser(uid, { isShadowBanned: newStatus }, `Shadow ban ${newStatus ? 'enabled' : 'disabled'} from Admin Panel`);
+      const list = usersList.map(u => u.id === uid ? { ...u, isShadowBanned: newStatus } : u);
+      saveUsersList(list);
+      toast('👻 Shadow ban toggled.');
+    } catch (err) {
+      console.warn('Shadow-ban update failed:', err);
+      toast('❌ Shadow-ban update failed — no changes were saved.');
+    }
   };
 
   const handleDeleteUser = (uid: string) => {
@@ -213,35 +256,47 @@ const AdminPanel: React.FC = () => {
     toast('🗑️ User deleted.');
   };
 
-  const handleSaveUserStats = () => {
+  const handleSaveUserStats = async () => {
     if (!editingUser) return;
-    const list = usersList.map(u => u.id === editingUser.id ? { ...u, ...editingUser } : u);
-    saveUsersList(list);
-    if (editingUser.id === sessionUserId) {
-      const sess = JSON.parse(localStorage.getItem('user_session') || '{}');
-      localStorage.setItem('user_session', JSON.stringify({ ...sess, ...editingUser }));
+    // H-8: user-stat edits go through the admin-update endpoint (auth
+    // header + DB-role check + audit log), not the self-only PATCH.
+    // NOTE: the server allow-list only accepts role/user_role, isPremium,
+    // isVerified, level, points, silverPoints, goldenCoins, ap, plusses
+    // (and balance fields) — goldenBalls/colorBalls/magicPoints/
+    // reputation_points/totalAp/stamina/maxStamina in the payload below
+    // are dropped server-side until the allow-list is extended.
+    try {
+      await mongoService.adminUpdateUser(editingUser.id, {
+        goldenCoins: editingUser.goldenCoins,
+        silverPoints: editingUser.silverPoints,
+        colorBalls: editingUser.colorBalls,
+        goldenBalls: editingUser.goldenBalls,
+        magicPoints: editingUser.magicPoints,
+        reputation_points: editingUser.reputation_points,
+        points: editingUser.points,
+        plusses: editingUser.plusses,
+        level: editingUser.level,
+        stamina: editingUser.stamina,
+        maxStamina: editingUser.maxStamina,
+        ap: editingUser.ap,
+        totalAp: editingUser.totalAp,
+        role: editingUser.user_role || editingUser.role,
+        user_role: editingUser.user_role || editingUser.role,
+        isPremium: editingUser.isPremium,
+        isVerified: editingUser.isVerified
+      }, 'User stats edited from Admin Panel');
+      const list = usersList.map(u => u.id === editingUser.id ? { ...u, ...editingUser } : u);
+      saveUsersList(list);
+      if (editingUser.id === sessionUserId) {
+        const sess = JSON.parse(localStorage.getItem('user_session') || '{}');
+        localStorage.setItem('user_session', JSON.stringify({ ...sess, ...editingUser }));
+      }
+      setEditingUser(null);
+      toast('✅ User stats saved.');
+    } catch (err) {
+      console.warn('Admin user stats update failed:', err);
+      toast('❌ User stats update failed — no changes were saved.');
     }
-    mongoService.updateUser(editingUser.id, {
-      goldenCoins: editingUser.goldenCoins,
-      silverPoints: editingUser.silverPoints,
-      colorBalls: editingUser.colorBalls,
-      goldenBalls: editingUser.goldenBalls,
-      magicPoints: editingUser.magicPoints,
-      reputation_points: editingUser.reputation_points,
-      points: editingUser.points,
-      plusses: editingUser.plusses,
-      level: editingUser.level,
-      stamina: editingUser.stamina,
-      maxStamina: editingUser.maxStamina,
-      ap: editingUser.ap,
-      totalAp: editingUser.totalAp,
-      role: editingUser.user_role || editingUser.role,
-      user_role: editingUser.user_role || editingUser.role,
-      isPremium: editingUser.isPremium,
-      isVerified: editingUser.isVerified
-    }).catch(err => console.warn('Admin user stats update failed:', err));
-    setEditingUser(null);
-    toast('✅ User stats saved.');
   };
 
   const handleDeleteShout = (id: string) => { saveShouts(shouts.filter(s => s.id !== id)); toast('Shout deleted.'); };
@@ -315,6 +370,16 @@ const AdminPanel: React.FC = () => {
   );
 
   const inputCls = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500/50 transition-colors font-medium placeholder-white/20';
+
+  // H-8: do not render any admin UI until /auth/me has confirmed the
+  // admin role (see the mount effect above).
+  if (!adminVerified) {
+    return (
+      <div className="min-h-screen bg-transparent flex items-center justify-center font-inter text-white">
+        <p className="text-sm font-bold text-white/60">Checking admin access…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-transparent flex font-inter text-white overflow-x-hidden">

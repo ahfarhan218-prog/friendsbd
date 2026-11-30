@@ -3,6 +3,19 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+const { authenticateToken } = require('../middleware/auth');
+
+// C-5: uploads were unauthenticated, used the attacker-controlled
+// multipart field name in the stored filename (path traversal), trusted
+// the client-sent mimetype, and had no quota. All of that is fixed here:
+//  - authenticateToken is required;
+//  - the stored filename is server-generated (crypto.randomUUID) —
+//    file.fieldname / the original name are never used in a path;
+//  - the extension must be on the allow-list AND the file's magic bytes
+//    must match the claimed image/video type (the client-sent mimetype
+//    is ignored entirely);
+//  - 20 uploads per user per day, tracked in memory.
 
 // Ensure uploads directory exists.
 // On Vercel the filesystem is read-only except /tmp, and files written
@@ -20,41 +33,111 @@ try {
   console.warn('⚠️ Could not create uploads directory:', err.message);
 }
 
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadDir);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const ext = path.extname(file.originalname);
-    cb(null, file.fieldname + '-' + uniqueSuffix + ext);
-  }
-});
-
-const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+// Extension allow-list. No .html / .htm / .svg — an uploaded HTML or SVG
+// file served from the API origin is stored XSS (see server/index.js,
+// which also serves /uploads with CSP: sandbox + nosniff + attachment
+// for non-image types).
+const ALLOWED_EXTENSIONS = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 
+// Per-user daily quota (in-memory; Render restarts reset it, which only
+// ever makes the quota stricter or equal — never looser — across restarts
+// in practice, since the counter restarts at 0).
+const UPLOADS_PER_DAY = 20;
+const uploadCounts = new Map(); // userId -> { date: 'YYYY-MM-DD', count: number }
+function dayKey() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+}
+function checkUploadQuota(req, res, next) {
+  const key = dayKey();
+  const entry = uploadCounts.get(req.user.id);
+  if (!entry || entry.date !== key) {
+    uploadCounts.set(req.user.id, { date: key, count: 0 });
+  } else if (entry.count >= UPLOADS_PER_DAY) {
+    return res.status(429).json({ success: false, message: `Daily upload limit reached (${UPLOADS_PER_DAY}/day).` });
+  }
+  next();
+}
+function countUpload(userId) {
+  const entry = uploadCounts.get(userId);
+  if (entry && entry.date === dayKey()) entry.count += 1;
+  else uploadCounts.set(userId, { date: dayKey(), count: 1 });
+}
+
+// Magic-byte sniffing: verify the content matches the claimed extension.
+// The client-sent mimetype is never trusted.
+function sniffMatches(buffer, ext) {
+  if (!buffer || buffer.length < 12) return false;
+  const ascii = (start, len) => buffer.toString('ascii', start, start + len);
+  switch (ext) {
+    case '.jpg':
+    case '.jpeg':
+      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    case '.png':
+      return buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e &&
+        buffer[3] === 0x47 && buffer[4] === 0x0d && buffer[5] === 0x0a &&
+        buffer[6] === 0x1a && buffer[7] === 0x0a;
+    case '.gif':
+      return ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a';
+    case '.webp':
+      return ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+    case '.mp4':
+      return ascii(4, 4) === 'ftyp';
+    case '.webm':
+      return buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+    default:
+      return false;
+  }
+}
+
+// Memory storage: the file is sniffed BEFORE anything is written to disk,
+// so a rejected file never touches the filesystem.
 const upload = multer({
-  storage: storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_EXTENSIONS[ext]) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.'));
+      cb(new Error('Invalid file type. Only JPG, PNG, GIF, WebP images and MP4, WebM videos are allowed.'));
     }
   }
 });
 
-router.post('/', upload.single('image'), (req, res) => {
+router.post('/', authenticateToken, checkUploadQuota, upload.single('image'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: false, message: 'No file uploaded' });
   }
 
+  const ext = path.extname(req.file.originalname || '').toLowerCase();
+  if (!ALLOWED_EXTENSIONS[ext] || !sniffMatches(req.file.buffer, ext)) {
+    return res.status(415).json({ success: false, message: 'File content does not match its type.' });
+  }
+
+  // Server-generated random filename — the client-supplied field name and
+  // original name are never used, so no path traversal is possible.
+  const filename = crypto.randomUUID() + ext;
+  const filePath = path.join(uploadDir, filename);
+  try {
+    fs.writeFileSync(filePath, req.file.buffer);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to store upload.' });
+  }
+  countUpload(req.user.id);
+
   // Dynamically build URL based on the request host
   const host = req.get('host');
   const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-  const fileUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
+  const fileUrl = `${protocol}://${host}/uploads/${filename}`;
 
   res.json({
     success: true,

@@ -13,6 +13,11 @@ const connectDB = require('./db');
 const IS_VERCEL = process.env.VERCEL === '1';
 
 const app = express();
+// H-10: behind Render's proxy, Express must trust the proxy or req.ip is
+// the proxy's IP for every request — which makes the rate limiters below
+// shared buckets for ALL users (one attacker burning requests locks
+// everyone out of login). Must be set before any limiter is created.
+app.set('trust proxy', 1);
 // CORS allow-list, used by both Express and Socket.io below. Set
 // CORS_ORIGIN (or CORS_ORIGINS) to a comma-separated list of frontend
 // origins, e.g. CORS_ORIGIN=https://friendsbd-hasu.vercel.app,http://localhost:5173
@@ -81,6 +86,42 @@ const authLimiter = rateLimit({
   message: { error: 'Too many login attempts. Please try again later.' }
 });
 
+// H-10: per-route limiters on the sensitive endpoints. These are applied
+// at mount time below (not inside the route files) so B-owned route files
+// are never edited for limiter reasons.
+//  - Account recovery (forgot / reset password): 5 attempts / 15 min.
+//  - Email verification: 10 attempts / 15 min.
+//  - AP adjust (server-side deltas, but still callable): 60 / 15 min.
+//  - Economy self-actions (award-points, claim-coin): 30 / 15 min — the
+//    limiter only fires for those two paths (skip: everything else).
+//  - AI chat (Gemini quota burn): 20 / 15 min.
+const recoveryLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { error: 'Too many attempts. Please try again later.' }
+});
+const verifyEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { error: 'Too many attempts. Please try again later.' }
+});
+const apLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { error: 'Too many requests, please try again later.' }
+});
+const economyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  skip: (req) => !/(award-points|claim-coin)$/.test(req.path || ''),
+  message: { error: 'Too many requests, please try again later.' }
+});
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: 'Too many requests, please try again later.' }
+});
+
 app.use(cors({
   origin: CORS_ORIGINS,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -93,8 +134,30 @@ app.use(helmet({
 app.use('/api/', globalLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+// H-10: per-route limiters (defined above) — registered before the
+// routers they guard so they run first.
+app.use('/api/auth/forgot-password', recoveryLimiter);
+app.use('/api/auth/reset-password', recoveryLimiter);
+app.use('/api/auth/verify-email', verifyEmailLimiter);
+app.use('/api/ap/adjust', apLimiter);
+app.use('/api/users', economyLimiter);
+app.use('/api/ai/chat', aiLimiter);
 app.use(express.json({ limit: '1mb' }));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// C-5: serve uploads defensively. Uploaded files are user-controlled
+// bytes served from the API origin, so: CSP sandbox (an uploaded HTML /
+// SVG can never run scripts), nosniff (no MIME guessing), and
+// Content-Disposition: attachment for anything that is not an image
+// (a video / unknown file downloads instead of rendering in the origin).
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res, filePath) => {
+    res.setHeader('Content-Security-Policy', 'sandbox');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const ext = path.extname(filePath).toLowerCase();
+    if (!['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) {
+      res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath)}"`);
+    }
+  }
+}));
 
 // ── Connect to MongoDB ──────────────────────────────
 // On Vercel, api/index.js awaits connectDB() on cold start instead, so the
@@ -155,6 +218,22 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
 
+// M-6: central error handler (registered after all routes). The full
+// error — message, stack, route — is logged server-side only; the client
+// gets a generic message, so Mongoose CastError / validation internals
+// (schema paths, values) never leak. NODE_ENV=production must be set on
+// the host (see server/.env.example) so Express's default HTML error
+// pages are also off.
+app.use((err, req, res, next) => {
+  console.error(`[Error] ${req.method} ${req.originalUrl}:`, err && err.stack ? err.stack : err);
+  if (res.headersSent) return next(err);
+  const status = err && Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  const message = process.env.NODE_ENV === 'production'
+    ? 'Something went wrong.'
+    : (err && err.message ? err.message : 'Something went wrong.');
+  res.status(status).json({ error: message });
+});
+
 // ── Seed initial data ───────────────────────────────
 const seedIfEmpty = async () => {
   try {
@@ -171,16 +250,22 @@ const seedIfEmpty = async () => {
     // 6 accounts whenever the hash check failed; that loop has been removed
     // entirely, so existing users' passwords are never touched by seeding.
     if (userCount === 0) {
-      // No hard-coded seed password: the initial accounts' password must come
-      // from SEED_ADMIN_PASSWORD. If it is unset, skip seeding entirely
-      // rather than creating accounts with a known password.
-      const seedPassword = process.env.SEED_ADMIN_PASSWORD;
-      if (!seedPassword) {
-        console.warn('⚠️ SEED_ADMIN_PASSWORD is not set — skipping user seed. Set it to a strong one-time password to seed the initial admin accounts.');
+      // No hard-coded seed password: the initial accounts' passwords come
+      // from SEED_ADMIN_PASSWORD / SEED_STAFF_PASSWORD (see server/seed.js).
+      // If the admin password is unset, skip seeding entirely rather than
+      // creating accounts with a known password.
+      // M-7 leftover: the two seed admins and the demo users must NEVER
+      // share one password — each account gets its own hash (admin and
+      // staff from env, everyone else a fresh random one-time password).
+      const { getSeedPasswords, randomPassword } = require('./seed');
+      const { adminPassword, staffPassword } = getSeedPasswords();
+      if (!adminPassword) {
+        console.warn('SEED_ADMIN_PASSWORD is not set — skipping user seed. Set it to a strong one-time password to seed the initial admin accounts.');
         return;
       }
       const bcrypt = require('bcryptjs');
-      const seedHash = bcrypt.hashSync(seedPassword, 10);
+      const adminHash = bcrypt.hashSync(adminPassword, 10);
+      const staffHash = bcrypt.hashSync(staffPassword, 10);
 
       // mustChangePassword is set on the seeded admin accounts below, so the
       // one-time seed password must be changed on first login.
@@ -193,12 +278,12 @@ const seedIfEmpty = async () => {
         // the Members page forever, even if they never logged in. Real
         // presence is set by login / socket connect / heartbeat instead.
         { id: 'bot_chatgirl', userId: 1, name: 'Chatgirl', username: 'chatgirl', avatar: 'https://picsum.photos/seed/chatgirl/200', level: 99, points: 9999, silverPoints: 9999, goldenCoins: 999, plusses: 999, isOnline: false, isPremium: false, isVerified: true, isBot: true, fromCountry: 'India', currentLocation: 'Home Page', lastActiveTime: now - 1000, bio: 'Hello! I am Chatgirl, the official assistant bot of FriendsBD 🇧🇩', createdAt: now },
-        { id: 'admin_user', userId: 10, name: 'System Admin', username: 'admin', email: 'admin@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/admin/200', level: 15, points: 1250, silverPoints: 450, goldenCoins: 25, plusses: 85, isOnline: false, isPremium: true, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
-        { id: 'user_shahriar', userId: 11, name: 'Shahriar Rahman', username: 'shahriar', email: 'shahriar@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/shahriar/200', level: 13, points: 940, silverPoints: 310, goldenCoins: 12, plusses: 45, isOnline: false, isPremium: false, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
-        { id: 'user_smsumonhossain', userId: 2, name: 'smsumonhossain', username: 'smsumonhossain', email: 'smsumon@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/smsumon/200', level: 8, points: 650, silverPoints: 120, goldenCoins: 4, plusses: 15, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
-        { id: 'user_taaj', userId: 4, name: 'Taaj', username: 'Taaj', email: 'taaj@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/taaj/200', level: 12, points: 1100, silverPoints: 240, goldenCoins: 9, plusses: 38, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
-        { id: 'user_mahim', userId: 3, name: 'Mahim Ahmed', username: 'mahim_sis', email: 'mahim@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/mahim/200', level: 9, points: 720, silverPoints: 180, goldenCoins: 5, plusses: 23, isOnline: false, isPremium: true, isVerified: false, role: 'user', createdAt: now },
-        { id: 'user_tanvir', userId: 5, name: 'Tanvir Hossain', username: 'tanvir', email: 'tanvir@friendsbd.com', passwordHash: seedHash, avatar: 'https://picsum.photos/seed/tanvir/200', level: 5, points: 410, silverPoints: 95, goldenCoins: 2, plusses: 10, isOnline: false, isPremium: false, isVerified: false, role: 'user', createdAt: now },
+        { id: 'admin_user', userId: 10, name: 'System Admin', username: 'admin', email: 'admin@friendsbd.com', passwordHash: adminHash, avatar: 'https://picsum.photos/seed/admin/200', level: 15, points: 1250, silverPoints: 450, goldenCoins: 25, plusses: 85, isOnline: false, isPremium: true, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
+        { id: 'user_shahriar', userId: 11, name: 'Shahriar Rahman', username: 'shahriar', email: 'shahriar@friendsbd.com', passwordHash: staffHash, avatar: 'https://picsum.photos/seed/shahriar/200', level: 13, points: 940, silverPoints: 310, goldenCoins: 12, plusses: 45, isOnline: false, isPremium: false, isVerified: true, mustChangePassword: true, role: 'admin', user_role: 'admin', createdAt: now },
+        { id: 'user_smsumonhossain', userId: 2, name: 'smsumonhossain', username: 'smsumonhossain', email: 'smsumon@friendsbd.com', passwordHash: bcrypt.hashSync(randomPassword(), 10), avatar: 'https://picsum.photos/seed/smsumon/200', level: 8, points: 650, silverPoints: 120, goldenCoins: 4, plusses: 15, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
+        { id: 'user_taaj', userId: 4, name: 'Taaj', username: 'Taaj', email: 'taaj@friendsbd.com', passwordHash: bcrypt.hashSync(randomPassword(), 10), avatar: 'https://picsum.photos/seed/taaj/200', level: 12, points: 1100, silverPoints: 240, goldenCoins: 9, plusses: 38, isOnline: false, isPremium: true, isVerified: true, role: 'user', fromCountry: 'Bangladesh', createdAt: now },
+        { id: 'user_mahim', userId: 3, name: 'Mahim Ahmed', username: 'mahim_sis', email: 'mahim@friendsbd.com', passwordHash: bcrypt.hashSync(randomPassword(), 10), avatar: 'https://picsum.photos/seed/mahim/200', level: 9, points: 720, silverPoints: 180, goldenCoins: 5, plusses: 23, isOnline: false, isPremium: true, isVerified: false, role: 'user', createdAt: now },
+        { id: 'user_tanvir', userId: 5, name: 'Tanvir Hossain', username: 'tanvir', email: 'tanvir@friendsbd.com', passwordHash: bcrypt.hashSync(randomPassword(), 10), avatar: 'https://picsum.photos/seed/tanvir/200', level: 5, points: 410, silverPoints: 95, goldenCoins: 2, plusses: 10, isOnline: false, isPremium: false, isVerified: false, role: 'user', createdAt: now },
       ];
       for (const u of seedUsers) {
         await User.findOneAndUpdate({ id: u.id }, { $set: u }, { upsert: true });

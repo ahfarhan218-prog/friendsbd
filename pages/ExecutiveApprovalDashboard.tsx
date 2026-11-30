@@ -2,7 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
-import { getUserStatus } from '../utils/statusTiersUtil';
+
+const authHeaders = (): Record<string, string> => {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = localStorage.getItem('auth_token');
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  return headers;
+};
 
 interface RewardRequest {
   id: string;
@@ -31,6 +37,9 @@ const ExecutiveApprovalDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  // H-8 (defense in depth): the role is verified server-side via /auth/me,
+  // not taken from the localStorage session (which anyone can fabricate).
+  const [serverRole, setServerRole] = useState<string | null>(null);
 
   // Load user session
   useEffect(() => {
@@ -42,13 +51,17 @@ const ExecutiveApprovalDashboard: React.FC = () => {
     } catch (e) {
       console.error(e);
     }
+    fetch(`${API_BASE}/auth/me`, { headers: authHeaders() })
+      .then(res => (res.ok ? res.json() : null))
+      .then(me => { if (me?.role) setServerRole(me.role); })
+      .catch(() => {});
   }, []);
 
   // Fetch pending requests and poll for updates
   useEffect(() => {
     const fetchRequests = async () => {
       try {
-        const res = await fetch(`${API_BASE}/reward-approvals?status=Pending`);
+        const res = await fetch(`${API_BASE}/reward-approvals?status=Pending`, { headers: authHeaders() });
         if (!res.ok) throw new Error('Failed to fetch');
         const list: RewardRequest[] = await res.json();
         list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
@@ -65,8 +78,11 @@ const ExecutiveApprovalDashboard: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Verify authorization
-  const isAuthorized = currentUser?.role === 'admin' || currentUser?.role === 'senior_staff';
+  // Verify authorization — server-confirmed role only (localStorage role
+  // is not trusted). The credit endpoint itself requires role === 'admin';
+  // a senior_staff user can view but their approval will fail honestly
+  // at the credit step instead of silently pretending to succeed.
+  const isAuthorized = serverRole === 'admin' || serverRole === 'senior_staff';
 
   const handleApprove = async (req: RewardRequest) => {
     setActioningId(req.id);
@@ -74,7 +90,7 @@ const ExecutiveApprovalDashboard: React.FC = () => {
       const approvedById = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
 
       // 1. Fetch current target user data
-      const userRes = await fetch(`${API_BASE}/users/${req.target_user_id}`);
+      const userRes = await fetch(`${API_BASE}/users/${req.target_user_id}`, { headers: authHeaders() });
       const userData = userRes.ok ? await userRes.json() : {};
       const plusses = userData.plusses || 0;
       const rp = userData.reputation_points || 0;
@@ -90,19 +106,30 @@ const ExecutiveApprovalDashboard: React.FC = () => {
         newRp = Math.max(0, rp - req.rp_amount);
       }
 
-      const resolvedStatus = getUserStatus(newPlusses).title;
-
-      // 2. Update target user balances
-      await fetch(`${API_BASE}/users/${req.target_user_id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plusses: newPlusses, reputation_points: newRp, status: resolvedStatus })
+      // 2. Credit the target user via the admin endpoint (H-8). The old
+      // code PATCHed /users/:id with NO Authorization header and with
+      // `reputation_points` (not in the self-update allow-list) — the call
+      // 401/403'd and was swallowed while the UI toasted success.
+      // admin-update is DB-role-checked, requires a reason, and is audit-
+      // logged. NOTE: `reputation_points` is not yet in admin-update's
+      // allow-list (server/routes/users.js), so the RP part is dropped
+      // server-side until that list gains it — plusses apply today.
+      const creditRes = await fetch(`${API_BASE}/users/${req.target_user_id}/admin-update`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          reason: `Executive approval ${req.id}: ${req.transaction_type} ${req.plusses_amount} plusses / ${req.rp_amount} RP — ${req.reason}`,
+          updates: { plusses: newPlusses, reputation_points: newRp }
+        })
       });
+      if (!creditRes.ok) {
+        throw new Error(`Credit failed (${creditRes.status}). Only admins can approve.`);
+      }
 
-      // 3. Mark approval as approved
-      await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
+      // 3. Mark approval as approved — and check it actually succeeded.
+      const approvalRes = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({
           status: 'Approved',
           approved_by_id: approvedById,
@@ -110,8 +137,11 @@ const ExecutiveApprovalDashboard: React.FC = () => {
           actioned_at: Date.now()
         })
       });
+      if (!approvalRes.ok) {
+        throw new Error(`Approval record update failed (${approvalRes.status}).`);
+      }
 
-      // Remove from local list
+      // Only now — both calls confirmed — remove from the list and toast.
       setRequests(prev => prev.filter(r => r.id !== req.id));
 
       triggerToast({
@@ -120,7 +150,7 @@ const ExecutiveApprovalDashboard: React.FC = () => {
         senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: `Approved successfully! Balances updated atomically.`,
+        message: `Approved successfully! Balances updated.`,
         timestamp: Date.now(),
         isRead: false
       } as any);
@@ -133,7 +163,7 @@ const ExecutiveApprovalDashboard: React.FC = () => {
         senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: 'Transaction failed (check firestore console).',
+        message: `Approval failed: ${err?.message || 'check the console'}. No balances were changed.`,
         timestamp: Date.now(),
         isRead: false
       } as any);
@@ -147,9 +177,9 @@ const ExecutiveApprovalDashboard: React.FC = () => {
     try {
       const approvedById = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
 
-      await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
+      const res = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({
           status: 'Rejected',
           approved_by_id: approvedById,
@@ -157,6 +187,7 @@ const ExecutiveApprovalDashboard: React.FC = () => {
           actioned_at: Date.now()
         })
       });
+      if (!res.ok) throw new Error(`Rejection failed (${res.status}).`);
 
       // Remove from local list
       setRequests(prev => prev.filter(r => r.id !== req.id));
@@ -174,6 +205,16 @@ const ExecutiveApprovalDashboard: React.FC = () => {
 
     } catch (err: any) {
       console.error('Rejection failed:', err);
+      triggerToast({
+        id: 'reject-fail-' + Date.now(),
+        senderId: 'system',
+        senderName: 'System',
+        senderAvatar: 'https://i.pravatar.cc/100?img=12',
+        type: 'SYSTEM',
+        message: `Rejection failed: ${err?.message || 'check the console'}.`,
+        timestamp: Date.now(),
+        isRead: false
+      } as any);
     } finally {
       setActioningId(null);
     }

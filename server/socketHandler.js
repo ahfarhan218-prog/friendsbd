@@ -1,9 +1,27 @@
 const jwt = require('jsonwebtoken');
 const User = require('./models/User');
+const Conversation = require('./models/Conversation');
 const { JWT_SECRET } = require('./middleware/auth');
 
+// H-11 / C-4: after the handshake, sockets used to be able to join ANY
+// room (join:room), rebroadcast messages as anyone (chat:message), and
+// forward visitor messages / WebRTC signals to any user. All of that is
+// now server-authorized:
+//  - No generic join:room / leave:room handler. Rooms are joined only via
+//    the explicit handlers below, each of which checks authorization.
+//    `user:<ownId>` is joined automatically on connect. `conv:<id>` joins
+//    only through join:conv and only for participants.
+//  - chat:message / chat:typing verify membership and stamp the sender
+//    from socket.userId — client-supplied sender fields are ignored.
+//  - visitor:message / webrtc:* require the target to be a real user.
+//  - Every socket event is rate-limited (~30 events / 10 s per socket).
+//  - disconnect only marks the user offline when no other socket of
+//    theirs is still connected (multi-tab presence).
+
 module.exports = function setupSocket(io) {
-  const onlineUsers = new Map();
+  // userId -> number of connected sockets for that user.
+  const socketCounts = new Map();
+  const getOnlineUsers = () => Array.from(socketCounts.keys());
 
   // ── Socket authentication (B6) ────────────────────
   // Previously any client could claim any userId via query.userId with no
@@ -32,6 +50,38 @@ module.exports = function setupSocket(io) {
     }
   });
 
+  // Same pm_ derivation as server/routes/messages.js: a missing
+  // Conversation doc can only be (re)created from the id itself, and only
+  // when the caller is one of the two encoded participants.
+  async function isConversationParticipant(convId, userId) {
+    if (typeof convId !== 'string' || !convId) return false;
+    const conv = await Conversation.findOne({ id: convId }).lean().catch(() => null);
+    if (conv) return (conv.participantIds || []).includes(userId);
+    if (!convId.startsWith('pm_')) return false;
+    const parts = convId.slice(3).split('_');
+    for (let i = 1; i < parts.length; i++) {
+      const a = parts.slice(0, i).join('_');
+      const b = parts.slice(i).join('_');
+      if (a === b) continue;
+      const found = await User.find({ id: { $in: [a, b] } }).lean().select('id').catch(() => []);
+      if (found.length === 2 && (a === userId || b === userId)) {
+        await Conversation.findOneAndUpdate(
+          { id: convId },
+          { $setOnInsert: { id: convId, participantIds: [a, b], isGroup: false } },
+          { upsert: true, new: true }
+        ).catch(() => {});
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function isRealUser(userId) {
+    if (typeof userId !== 'string' || !userId) return false;
+    const u = await User.findOne({ id: userId }).lean().select('id').catch(() => null);
+    return !!u;
+  }
+
   io.on('connection', (socket) => {
     const userId = socket.userId;
     if (!userId) { socket.disconnect(); return; }
@@ -41,7 +91,31 @@ module.exports = function setupSocket(io) {
     socket.join('shouts');
     socket.join('activities');
     socket.join('users');
-    onlineUsers.set(userId, { socketId: socket.id, lastSeen: Date.now() });
+    socketCounts.set(userId, (socketCounts.get(userId) || 0) + 1);
+
+    // Per-socket event rate limit: max ~30 events per 10 s, then events
+    // are dropped (the socket itself is NOT disconnected — a burst from a
+    // laggy client must not kill its session).
+    const RATE_WINDOW_MS = 10 * 1000;
+    const RATE_MAX_EVENTS = 30;
+    const eventTimes = [];
+    function allowEvent() {
+      const now = Date.now();
+      while (eventTimes.length > 0 && eventTimes[0] <= now - RATE_WINDOW_MS) eventTimes.shift();
+      if (eventTimes.length >= RATE_MAX_EVENTS) return false;
+      eventTimes.push(now);
+      return true;
+    }
+    // Wrap a handler so it only runs inside the rate limit.
+    function guarded(event, handler) {
+      socket.on(event, (...args) => {
+        if (!allowEvent()) return;
+        handler(...args);
+      });
+    }
+    function isValidId(v) {
+      return typeof v === 'string' && v.length > 0 && v.length <= 200;
+    }
 
     // Ghost mode: a ghost user must never appear online. The REST
     // heartbeat already respects ghostMode, but socket connect used to
@@ -54,69 +128,135 @@ module.exports = function setupSocket(io) {
       io.to('users').emit('user:online', { userId, online: true });
     }).catch(() => {});
 
-    socket.on('join:room', (roomId) => { socket.join(roomId); });
-    socket.on('leave:room', (roomId) => { socket.leave(roomId); });
+    // NOTE: the generic `join:room` / `leave:room` handlers are GONE (C-4 /
+    // H-11) — they let any socket join any `user:<victim>` or `conv:<dm>`
+    // room. Join a DM only via `join:conv`, which checks membership; the
+    // `user:<ownId>` room is joined automatically on connect above.
+    // Frontend follow-up: services/socketService.ts subscribeToConv /
+    // subscribeToUser still emit `join:room` and must switch to `join:conv`
+    // (conv) / nothing (user room is automatic).
+    guarded('join:conv', async (convId) => {
+      if (!isValidId(convId)) return;
+      if (await isConversationParticipant(convId, userId)) socket.join(`conv:${convId}`);
+    });
+    guarded('leave:conv', (convId) => {
+      if (isValidId(convId)) socket.leave(`conv:${convId}`);
+    });
 
-    socket.on('chat:message', async (data) => {
-      const { convId, message } = data;
+    guarded('chat:message', async (data) => {
+      const convId = data && data.convId;
+      const incoming = data && data.message;
+      if (!isValidId(convId) || !incoming || typeof incoming !== 'object') return;
+      if (!(await isConversationParticipant(convId, userId))) return;
+      // Sender is stamped from the socket identity — a client-supplied
+      // senderId / senderName / senderAvatar is ignored, so nobody can
+      // send a DM appearing as someone else.
+      const sender = await User.findOne({ id: userId }).lean().catch(() => null);
+      const message = {
+        id: typeof incoming.id === 'string' ? incoming.id : ('M' + Date.now()),
+        convId,
+        text: typeof incoming.text === 'string' ? incoming.text : '',
+        time: incoming.time,
+        timestamp: typeof incoming.timestamp === 'number' ? incoming.timestamp : Date.now(),
+        senderPublicKey: incoming.senderPublicKey,
+        isEncrypted: !!incoming.isEncrypted,
+        displayText: typeof incoming.displayText === 'string' ? incoming.displayText : undefined,
+        senderId: userId,
+        senderName: sender?.name || sender?.username || 'Unknown',
+        senderAvatar: sender?.avatar || '',
+        isRead: false,
+      };
       io.to(`conv:${convId}`).emit('chat:message', message);
     });
 
-    socket.on('chat:typing', ({ convId, userName }) => {
+    guarded('chat:typing', async ({ convId, userName }) => {
+      if (!isValidId(convId)) return;
+      if (!(await isConversationParticipant(convId, userId))) return;
       // Use the authenticated userId, never a client-supplied one, so a
       // client cannot emit typing indicators as another user.
       socket.to(`conv:${convId}`).emit('chat:typing', { userId, userName });
     });
 
-    socket.on('notifications:subscribe', () => {
+    guarded('notifications:subscribe', () => {
       socket.join(`notifications:${userId}`);
     });
 
-    socket.on('match:subscribe', (matchId) => {
-      socket.join(`match:${matchId}`);
+    guarded('match:subscribe', (matchId) => {
+      if (isValidId(matchId)) socket.join(`match:${matchId}`);
     });
 
-    socket.on('game:subscribe', (gameType) => {
-      socket.join(`game:${gameType}`);
+    guarded('game:subscribe', (gameType) => {
+      if (isValidId(gameType)) socket.join(`game:${gameType}`);
     });
 
     // ── WebRTC Signaling ──
-    socket.on('webrtc:offer', ({ targetUserId, offer }) => {
+    // The target must be a real user; the sender is always socket.userId.
+    guarded('webrtc:offer', async ({ targetUserId, offer }) => {
+      if (!offer || !(await isRealUser(targetUserId))) return;
       io.to(`user:${targetUserId}`).emit('webrtc:offer', { fromUserId: userId, offer });
     });
-    socket.on('webrtc:answer', ({ targetUserId, answer }) => {
+    guarded('webrtc:answer', async ({ targetUserId, answer }) => {
+      if (!answer || !(await isRealUser(targetUserId))) return;
       io.to(`user:${targetUserId}`).emit('webrtc:answer', { fromUserId: userId, answer });
     });
-    socket.on('webrtc:ice', ({ targetUserId, candidate }) => {
+    guarded('webrtc:ice', async ({ targetUserId, candidate }) => {
+      if (!candidate || !(await isRealUser(targetUserId))) return;
       io.to(`user:${targetUserId}`).emit('webrtc:ice', { fromUserId: userId, candidate });
     });
-    socket.on('webrtc:end', ({ targetUserId }) => {
+    guarded('webrtc:end', async ({ targetUserId }) => {
+      if (!(await isRealUser(targetUserId))) return;
       io.to(`user:${targetUserId}`).emit('webrtc:end', { fromUserId: userId });
     });
 
     // ── Clan War Signaling ──
-    socket.on('clanwar:join', (warId) => { socket.join(`clanwar:${warId}`); });
-    socket.on('clanwar:leave', (warId) => { socket.leave(`clanwar:${warId}`); });
+    guarded('clanwar:join', (warId) => { if (isValidId(warId)) socket.join(`clanwar:${warId}`); });
+    guarded('clanwar:leave', (warId) => { if (isValidId(warId)) socket.leave(`clanwar:${warId}`); });
 
     // ── Cricket Multiplayer ──
-    socket.on('cricket:join', (matchId) => { socket.join(`cricket:${matchId}`); });
-    socket.on('cricket:play', ({ matchId, digit }) => {
+    guarded('cricket:join', (matchId) => { if (isValidId(matchId)) socket.join(`cricket:${matchId}`); });
+    guarded('cricket:play', ({ matchId, digit }) => {
+      if (!isValidId(matchId)) return;
+      if (!socket.rooms.has(`cricket:${matchId}`)) return;
       io.to(`cricket:${matchId}`).emit('cricket:play', { userId, digit });
     });
 
     // ── Conference Events ──
-    socket.on('conference:join', (roomId) => { socket.join(`conference:${roomId}`); });
-    socket.on('conference:leave', (roomId) => { socket.leave(`conference:${roomId}`); });
-    socket.on('conference:signal', ({ roomId, signal }) => {
+    guarded('conference:join', (roomId) => { if (isValidId(roomId)) socket.join(`conference:${roomId}`); });
+    guarded('conference:leave', (roomId) => { if (isValidId(roomId)) socket.leave(`conference:${roomId}`); });
+    guarded('conference:signal', ({ roomId, signal }) => {
+      if (!isValidId(roomId) || !signal) return;
+      if (!socket.rooms.has(`conference:${roomId}`)) return;
       socket.to(`conference:${roomId}`).emit('conference:signal', { userId, signal });
     });
 
-    socket.on('visitor:message', ({ profileUserId, message }) => {
-      io.to(`user:${profileUserId}`).emit('visitor:message', message);
+    guarded('visitor:message', async ({ profileUserId, message }) => {
+      if (!message || typeof message !== 'object') return;
+      if (typeof message.text !== 'string' || message.text.length > 2000) return;
+      // The target must be a real user, and the sender is stamped from
+      // the socket — no forwarding an arbitrary payload to an arbitrary
+      // `user:` room.
+      if (!(await isRealUser(profileUserId))) return;
+      const sender = await User.findOne({ id: userId }).lean().catch(() => null);
+      io.to(`user:${profileUserId}`).emit('visitor:message', {
+        ...message,
+        text: message.text,
+        senderId: userId,
+        senderName: sender?.name || sender?.username || 'Someone',
+        senderAvatar: sender?.avatar || '',
+      });
     });
 
     socket.on('disconnect', async () => {
-      onlineUsers.delete(userId);
+      // Only mark the user offline when their LAST socket disconnects —
+      // the old code marked them offline on ANY disconnect, so a second
+      // tab closing made a still-connected user look offline (presence
+      // flapping).
+      const remaining = (socketCounts.get(userId) || 1) - 1;
+      if (remaining > 0) {
+        socketCounts.set(userId, remaining);
+        return;
+      }
+      socketCounts.delete(userId);
       await User.findOneAndUpdate({ id: userId }, { isOnline: false, lastActiveTime: Date.now() }).catch(() => {});
       io.to('users').emit('user:online', { userId, online: false });
     });
@@ -133,8 +273,6 @@ module.exports = function setupSocket(io) {
   const emitToAll = (room, event, data) => {
     io.to(room).emit(event, data);
   };
-
-  const getOnlineUsers = () => Array.from(onlineUsers.keys());
 
   return { emitToUser, emitToRoom, emitToAll, getOnlineUsers, io };
 };

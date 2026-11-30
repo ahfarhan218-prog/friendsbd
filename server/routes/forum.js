@@ -31,9 +31,41 @@ function pick(source, keys) {
 const CATEGORY_FIELDS = ['name', 'slug', 'description', 'icon', 'color', 'subCategories', 'isHidden', 'allowedRoles', 'order'];
 // Fields a client may supply when creating a thread (author/stats are server-set).
 const THREAD_CREATE_FIELDS = ['categoryId', 'subCategoryId', 'title', 'tags', 'type', 'cricketMatchData', 'cricketMatchPhase', 'cricketMatchWinner', 'cricketTeam1Name', 'cricketTeam2Name'];
-// Fields a client may PATCH on a thread. `id`, `authorId`, `replyCount` and
-// `createdAt` are deliberately excluded — they are server-managed.
-const THREAD_PATCH_FIELDS = [...THREAD_CREATE_FIELDS, 'views', 'isPinned', 'pinExpiry', 'isLocked', 'lastActivity', 'lastPostAuthor'];
+// H-1: thread PATCH fields are split — the thread owner may edit these;
+// moderation / stat fields below are moderator-only and must never be
+// settable by the owner or a random authenticated user.
+const THREAD_OWNER_PATCH_FIELDS = [...THREAD_CREATE_FIELDS];
+const THREAD_MOD_PATCH_FIELDS = ['views', 'isPinned', 'pinExpiry', 'isLocked', 'lastActivity', 'lastPostAuthor'];
+
+// H-1: DB-role check — admin or any moderator tier (never the JWT claim).
+const MODERATOR_ROLES = ['admin', 'moderator', 'senior_moderator', 'head_moderator', 'junior_moderator'];
+async function isModerator(userId) {
+  const u = await User.findOne({ id: userId }).lean();
+  return !!u && MODERATOR_ROLES.includes(u.role);
+}
+async function canModerateThread(req, thread) {
+  if (!thread) return false;
+  if (thread.authorId === req.user.id) return true;
+  return isModerator(req.user.id);
+}
+
+// H-4: tiny in-memory per-user per-minute rate limiter for creation
+// endpoints (thread/post creation). Timestamps older than 60 s are dropped.
+const recentActions = new Map(); // key `${userId}:${action}` -> number[]
+function allowAction(userId, action, maxPerMinute) {
+  const key = `${userId}:${action}`;
+  const now = Date.now();
+  const times = (recentActions.get(key) || []).filter(t => now - t < 60 * 1000);
+  if (times.length >= maxPerMinute) {
+    recentActions.set(key, times);
+    return false;
+  }
+  times.push(now);
+  recentActions.set(key, times);
+  return true;
+}
+// Start of the rolling 24 h window, for daily AP caps.
+function dayAgo() { return Date.now() - 24 * 60 * 60 * 1000; }
 
 const DEFAULT_CATEGORIES = [
   { id: '1', name: 'General Forum',      description: 'Discuss anything and everything here',            slug: 'general-forum',       icon: '🌍', color: 'indigo', subCategories: [], order: 1 },
@@ -166,6 +198,10 @@ router.get('/threads/:threadId/related', async (req, res) => {
 
 router.post('/threads', authenticateToken, async (req, res) => {
   try {
+    // H-4: at most 2 threads per minute per user (creation spam / AP farm).
+    if (!allowAction(req.user.id, 'thread:create', 2)) {
+      return res.status(429).json({ error: 'Too many threads. Please wait a minute.' });
+    }
     // NOTE: any client-supplied userId / currentAp / currentTotalAp is ignored.
     // The author and the +15 AP award are derived from the token (req.user.id).
     const { thread = {}, firstPost } = req.body;
@@ -220,10 +256,13 @@ router.post('/threads', authenticateToken, async (req, res) => {
       await ForumPost.findOneAndUpdate({ id: safeFirstPost.id }, { $set: safeFirstPost }, { upsert: true, new: true });
     }
 
-    await User.findOneAndUpdate(
-      { id: req.user.id },
-      { $inc: { ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${safeThread.id}` } }
-    );
+    // H-4: the +15 AP is capped at 5 threads per rolling 24 h — beyond
+    // that the thread is still created, but no AP is awarded.
+    const threadsToday = await ForumThread.countDocuments({ authorId: req.user.id, createdAt: { $gte: dayAgo() } });
+    const apUpdate = threadsToday < 5
+      ? { $inc: { ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${safeThread.id}` } }
+      : { $set: { lastClaimId: `thread_${safeThread.id}` } };
+    await User.findOneAndUpdate({ id: req.user.id }, apUpdate);
 
     res.json({ success: true, threadId: safeThread.id });
   } catch (err) {
@@ -233,10 +272,38 @@ router.post('/threads', authenticateToken, async (req, res) => {
 
 router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
-    // Mass-assignment fix: only allow-listed fields may be set. The client
-    // also uses this route to bump `views` on every view, so this stays
-    // auth-only (not owner-only) by design.
-    const updates = pick(req.body, THREAD_PATCH_FIELDS);
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    // Views carve-out: the thread page bumps `views` by 1 on every view
+    // (any viewer, not just the author). A views-only PATCH is allowed
+    // for any authenticated user but is CLAMPED to at most stored+1, so
+    // nobody can set an arbitrary view count — that is the abuse the
+    // moderator-only rule exists to stop. Any other field requires the
+    // author or a moderator (below).
+    const bodyKeys = Object.keys(req.body || {});
+    if (bodyKeys.length === 1 && bodyKeys[0] === 'views') {
+      const current = thread.views || 0;
+      const wanted = typeof req.body.views === 'number' ? req.body.views : current;
+      const next = Math.max(current, Math.min(wanted, current + 1));
+      if (next !== current) {
+        await ForumThread.findOneAndUpdate({ id: req.params.threadId }, { $set: { views: next } });
+      }
+      return res.json({ success: true });
+    }
+    // H-1: only the thread author or a moderator may edit a thread.
+    // Moderation / stat fields (isPinned, pinExpiry, isLocked,
+    // lastActivity, lastPostAuthor) are moderator-only — a non-moderator
+    // attempting to set one gets 403, not a silent strip.
+    const moderator = await isModerator(req.user.id);
+    const isOwner = thread.authorId === req.user.id;
+    if (!isOwner && !moderator) {
+      return res.status(403).json({ error: 'Only the thread author or a moderator can edit this thread.' });
+    }
+    const attemptedModFields = THREAD_MOD_PATCH_FIELDS.filter(f => req.body[f] !== undefined);
+    if (attemptedModFields.length > 0 && !moderator) {
+      return res.status(403).json({ error: 'Only a moderator can change moderation fields.' });
+    }
+    const updates = pick(req.body, moderator ? [...THREAD_OWNER_PATCH_FIELDS, ...THREAD_MOD_PATCH_FIELDS] : THREAD_OWNER_PATCH_FIELDS);
     if (Object.keys(updates).length === 0) return res.json({ success: true });
     await ForumThread.findOneAndUpdate({ id: req.params.threadId }, { $set: updates });
     res.json({ success: true });
@@ -247,6 +314,12 @@ router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
 
 router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
+    // H-1: only the thread author or a moderator may delete a thread.
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!(await canModerateThread(req, thread))) {
+      return res.status(403).json({ error: 'Only the thread author or a moderator can delete this thread.' });
+    }
     await ForumThread.findOneAndDelete({ id: req.params.threadId });
     await ForumPost.deleteMany({ threadId: req.params.threadId });
     res.json({ success: true });
@@ -259,6 +332,13 @@ router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
 
 router.patch('/threads/:threadId/cricket-match', authenticateToken, async (req, res) => {
   try {
+    // H-1: only the thread author or a moderator may change match state
+    // (including declaring the winner).
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!(await canModerateThread(req, thread))) {
+      return res.status(403).json({ error: 'Only the thread author or a moderator can update this match.' });
+    }
     const { matchData, phase, winner, team1Name, team2Name } = req.body;
     const updateFields = {
       cricketMatchData: matchData,
@@ -283,6 +363,12 @@ router.patch('/threads/:threadId/cricket-match', authenticateToken, async (req, 
 
 router.post('/threads/:threadId/reveal-all', authenticateToken, async (req, res) => {
   try {
+    // H-1: only the thread author or a moderator may unmask hidden posts.
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!(await canModerateThread(req, thread))) {
+      return res.status(403).json({ error: 'Only the thread author or a moderator can reveal hidden posts.' });
+    }
     await ForumPost.updateMany(
       { threadId: req.params.threadId, isHidden: true },
       { $set: { isHidden: false } }
@@ -297,6 +383,12 @@ router.post('/threads/:threadId/reveal-all', authenticateToken, async (req, res)
 
 router.post('/threads/:threadId/reveal-over', authenticateToken, async (req, res) => {
   try {
+    // H-1: only the thread author or a moderator may unmask hidden posts.
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!(await canModerateThread(req, thread))) {
+      return res.status(403).json({ error: 'Only the thread author or a moderator can reveal hidden posts.' });
+    }
     const { overNum } = req.body;
     await ForumPost.updateMany(
       { threadId: req.params.threadId, overNum, isHidden: true },
@@ -343,6 +435,10 @@ router.get('/posts', optionalAuth, async (req, res) => {
 
 router.post('/posts', authenticateToken, async (req, res) => {
   try {
+    // H-4: at most 10 posts per minute per user (reply spam / AP farm).
+    if (!allowAction(req.user.id, 'post:create', 10)) {
+      return res.status(429).json({ error: 'Too many posts. Please wait a minute.' });
+    }
     // NOTE: any client-supplied author.id / currentAp / currentTotalAp is
     // ignored. The author and the +5 AP award come from the token.
     const { threadId, author = {}, content, postType, isHidden, overNum } = req.body;
@@ -373,10 +469,13 @@ router.post('/posts', authenticateToken, async (req, res) => {
       { $inc: { replyCount: 1 }, $set: { lastActivity: Date.now(), lastPostAuthor: newPost.authorName } }
     );
 
-    await User.findOneAndUpdate(
-      { id: req.user.id },
-      { $inc: { ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
-    );
+    // H-4: the +5 AP is capped at 20 posts per rolling 24 h — beyond
+    // that the post is still created, but no AP is awarded.
+    const postsToday = await ForumPost.countDocuments({ authorId: req.user.id, timestamp: { $gte: dayAgo() } });
+    const postApUpdate = postsToday < 20
+      ? { $inc: { ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
+      : { $set: { lastClaimId: `post_${newPost.id}` } };
+    await User.findOneAndUpdate({ id: req.user.id }, postApUpdate);
 
     res.json(newPost);
   } catch (err) {
@@ -386,6 +485,12 @@ router.post('/posts', authenticateToken, async (req, res) => {
 
 router.patch('/posts/:postId', authenticateToken, async (req, res) => {
   try {
+    // H-1: only the post author or a moderator may rewrite a post.
+    const existingPost = await ForumPost.findOne({ id: req.params.postId }).lean();
+    if (!existingPost) return res.status(404).json({ error: 'Post not found' });
+    if (existingPost.authorId !== req.user.id && !(await isModerator(req.user.id))) {
+      return res.status(403).json({ error: 'Only the post author or a moderator can edit this post.' });
+    }
     // Mass-assignment fix: the old code spread `...rest` of the body into
     // $set, so a caller could overwrite authorId, isSystemPost, reactions,
     // etc. Only the post content may be edited here; editor identity comes
@@ -451,11 +556,14 @@ router.patch('/posts/:postId', authenticateToken, async (req, res) => {
 
 router.delete('/posts/:postId', authenticateToken, async (req, res) => {
   try {
+    // H-1: only the post author or a moderator may delete a post.
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
-    if (post) {
-      await ForumPost.findOneAndUpdate({ id: req.params.postId }, { $set: { is_deleted: true } });
-      await ForumThread.findOneAndUpdate({ id: post.threadId }, { $inc: { replyCount: -1 } });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (post.authorId !== req.user.id && !(await isModerator(req.user.id))) {
+      return res.status(403).json({ error: 'Only the post author or a moderator can delete this post.' });
     }
+    await ForumPost.findOneAndUpdate({ id: req.params.postId }, { $set: { is_deleted: true } });
+    await ForumThread.findOneAndUpdate({ id: post.threadId }, { $inc: { replyCount: -1 } });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
