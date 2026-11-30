@@ -867,7 +867,7 @@ const AdminPanel: React.FC = () => {
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="text-sm font-black text-amber-400">🚨 Reports Queue</h3>
                     <button onClick={async () => {
-                      try { const r = await fetch(`${API_BASE}/reports?status=pending`); if (r.ok) { const reports = await r.json(); localStorage.setItem('friends_bd_reports', JSON.stringify(reports)); toast(`📋 ${reports.length} pending reports`); } } catch {}
+                      try { const r = await fetch(`${API_BASE}/reports?status=pending`, { headers: getAuthHeaders() }); if (r.ok) { const reports = await r.json(); localStorage.setItem('friends_bd_reports', JSON.stringify(reports)); toast(`📋 ${reports.length} pending reports`); } } catch {}
                     }} className="text-sm font-bold text-amber-400/60 hover:text-amber-300 uppercase tracking-widest">Refresh</button>
                   </div>
                   {(() => {
@@ -880,8 +880,8 @@ const AdminPanel: React.FC = () => {
                           <p className="text-sm text-white/60">Target: {r.targetName || r.targetId} · by {r.reporterName}</p>
                         </div>
                         <div className="flex flex-wrap gap-1 shrink-0">
-                          <button onClick={async () => { try { await fetch(`${API_BASE}/reports/${r.id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:'resolved', resolvedBy:'admin'}) }); const s=JSON.parse(localStorage.getItem('friends_bd_reports')||'[]'); localStorage.setItem('friends_bd_reports', JSON.stringify(s.filter((x:any)=>x.id!==r.id))); toast('✅ Resolved'); } catch{} }} className="px-2 py-1 bg-emerald-500/20 text-emerald-400 text-sm font-black rounded-lg">✅</button>
-                          <button onClick={async () => { try { await fetch(`${API_BASE}/reports/${r.id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:'dismissed', resolvedBy:'admin'}) }); const s=JSON.parse(localStorage.getItem('friends_bd_reports')||'[]'); localStorage.setItem('friends_bd_reports', JSON.stringify(s.filter((x:any)=>x.id!==r.id))); toast('⛔ Dismissed'); } catch{} }} className="px-2 py-1 bg-rose-500/20 text-rose-400 text-sm font-black rounded-lg">⛔</button>
+                          <button onClick={async () => { try { await fetch(`${API_BASE}/reports/${r.id}`, { method:'PATCH', headers:{'Content-Type':'application/json', ...getAuthHeaders()}, body:JSON.stringify({status:'resolved', resolvedBy:'admin'}) }); const s=JSON.parse(localStorage.getItem('friends_bd_reports')||'[]'); localStorage.setItem('friends_bd_reports', JSON.stringify(s.filter((x:any)=>x.id!==r.id))); toast('✅ Resolved'); } catch{} }} className="px-2 py-1 bg-emerald-500/20 text-emerald-400 text-sm font-black rounded-lg">✅</button>
+                          <button onClick={async () => { try { await fetch(`${API_BASE}/reports/${r.id}`, { method:'PATCH', headers:{'Content-Type':'application/json', ...getAuthHeaders()}, body:JSON.stringify({status:'dismissed', resolvedBy:'admin'}) }); const s=JSON.parse(localStorage.getItem('friends_bd_reports')||'[]'); localStorage.setItem('friends_bd_reports', JSON.stringify(s.filter((x:any)=>x.id!==r.id))); toast('⛔ Dismissed'); } catch{} }} className="px-2 py-1 bg-rose-500/20 text-rose-400 text-sm font-black rounded-lg">⛔</button>
                         </div>
                       </div>
                     ));
