@@ -118,13 +118,12 @@ const UniversalRewardForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      // The requester is derived from the JWT server-side (Phase 1).
-
-      // POST /reward-approvals requires auth (Phase 1) — the requester
-      // is derived from the token server-side.
+      // POST /reward-approvals requires auth — the requester is derived
+      // from the token server-side (Phase 1; auth headers added by the
+      // economy workstream, requester fields dropped here).
       const res = await fetch(`${API_BASE}/reward-approvals`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           targetUserId: targetUserId.trim(),
           targetUserName: targetUsername.trim(),
