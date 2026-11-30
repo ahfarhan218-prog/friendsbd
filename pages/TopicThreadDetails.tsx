@@ -386,7 +386,7 @@ const TopicThreadDetails: React.FC = () => {
       if (thread?.authorId && thread.authorId !== currentUser.id) {
         mongoService.addNotification(thread.authorId, {
           id: 'reply-' + Date.now(),
-          type: 'SYSTEM',
+          type: 'REPLY',
           senderId: currentUser.id,
           senderName: currentUser.username || currentUser.name,
           senderAvatar: currentUser.avatar,
