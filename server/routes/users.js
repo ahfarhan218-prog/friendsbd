@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Game = require('../models/Game');
 const Activity = require('../models/Activity');
@@ -10,6 +11,11 @@ const { authenticateToken } = require('../middleware/auth');
 const { applyStrike } = require('../utils/moderation');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
+
+// Password rules shared with the self-service routes (server/routes/auth.js):
+// bcryptjs, 12 salt rounds, minimum 10 characters (M-3).
+const SALT_ROUNDS = 12;
+const MIN_PASSWORD_LENGTH = 10;
 
 function sanitizeUser(user, includeEmail = false) {
   if (!user) return user;
@@ -719,6 +725,61 @@ router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
     });
 
     res.json({ success: true, message: 'All devices logged out.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/change-password — admin only: set a user's
+// password (account recovery, compromised account). There was no endpoint
+// for this before — admin-update's allow-list must never contain
+// passwordHash (C-3), so this is a dedicated route, not an allow-list
+// addition. { newPassword, reason }.
+//   - bcryptjs, 12 salt rounds, minimum 10 characters — the same rules
+//     as registration / reset / self-service change (auth.js).
+//   - H-2: tokenVersion is bumped, so the user's old sessions (all
+//     devices) are revoked immediately; any pending reset token is cleared.
+//   - mustChangePassword is set, so on next login the user is routed to
+//     pick their own password (the admin-set one is temporary).
+//   - The password value is never returned, never logged, and never stored
+//     in the audit log — only the action + reason are logged.
+//   - An admin cannot change their OWN password here (that would revoke
+//     their own session mid-action); own password changes go through
+//     POST /api/auth/change-password.
+router.post('/:userId/change-password', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { newPassword, reason } = req.body;
+    if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+    }
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'Reason is required' });
+    }
+    if (req.params.userId === req.user.id) {
+      return res.status(400).json({ error: 'Use your own account settings to change your own password.' });
+    }
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    const target = await User.findOne({ id: req.params.userId });
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await User.findOneAndUpdate(
+      { id: target.id },
+      {
+        $set: { passwordHash: newHash, mustChangePassword: true },
+        $inc: { tokenVersion: 1 },
+        $unset: { resetToken: '', resetTokenExpiry: '' },
+      }
+    );
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      action: 'Admin Password Change',
+      targetId: target.id,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: adminUser?.name || adminUser?.username || 'System Admin',
+      details: reason.trim(),
+    });
+    res.json({ success: true, message: 'Password changed. The user must log in with the new password and will be asked to set their own.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
