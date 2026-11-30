@@ -14,6 +14,8 @@ import { triggerToast } from '../components/NotificationToast';
 //   - strike (POST /users/:id/strike) — server auto-bans at 3
 //   - force-logout (POST /users/:id/force-logout) — bumps tokenVersion,
 //     so it actually revokes the user's sessions (H-2)
+//   - change-password (POST /users/:id/change-password) — admin sets the
+//     user's password (bcrypt, min 10 chars, tokenVersion bump, audit log)
 //   - appeals / reports (GET + PATCH) for the History tab
 // Nothing here only changes local state: a button that cannot call the
 // server does not exist on this page.
@@ -104,6 +106,12 @@ const AdminUserManagement: React.FC = () => {
   const [selectedRole, setSelectedRole] = useState('user');
   const [confirmRemoveRole, setConfirmRemoveRole] = useState(false);
   const [badges, setBadges] = useState<string[]>([]);
+
+  // Profile tab — admin password change
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmChangePassword, setConfirmChangePassword] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   // Wallet tab — per-field give/take amounts
   const [walletAmounts, setWalletAmounts] = useState<Record<string, string>>({});
@@ -316,6 +324,47 @@ const AdminUserManagement: React.FC = () => {
   };
 
   const hasAnyRole = (targetUser?.role && targetUser.role !== 'user') || (targetUser?.user_role && targetUser.user_role !== 'user');
+
+  // ── Admin password change (Profile tab) ─────────────────────────────
+  // POST /users/:id/change-password — admin only. Two-step confirm (same
+  // pattern as Remove Role): first tap arms, second tap sends. The new
+  // password is never stored anywhere client-side after the call, and the
+  // shared Action Reason is required (audit log).
+  const changeUserPassword = async () => {
+    if (!requireReason()) return;
+    if (newPassword.length < 10) {
+      toastErr('New password must be at least 10 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toastErr('New password and confirmation do not match.');
+      return;
+    }
+    if (!confirmChangePassword) {
+      setConfirmChangePassword(true);
+      return;
+    }
+    setConfirmChangePassword(false);
+    setChangingPassword(true);
+    try {
+      const res = await fetch(`${API_BASE}/users/${targetUser.id}/change-password`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ newPassword, reason: reason.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'Failed to change password');
+      toastOk('Password changed. The user is logged out everywhere and will be asked to set their own password on next login.');
+      setNewPassword('');
+      setConfirmPassword('');
+      setReason('');
+    } catch (err: any) {
+      console.error(err);
+      toastErr(`Failed to change password: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   const handleToggleBadge = async (badgeId: string) => {
     if (!requireReason()) return;
@@ -626,6 +675,46 @@ const AdminUserManagement: React.FC = () => {
                     <p className="text-xl font-black text-slate-900">{targetUser.following?.length || 0}</p>
                   </div>
                 </div>
+              </div>
+
+              {/* Change Password (admin only — this page is admin-gated) */}
+              <div className="bg-white border border-red-500/30 rounded-2xl p-4 sm:p-5 space-y-4">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🔑 Change Password</h4>
+                <p className="text-sm text-slate-500">
+                  Set a new password for <span className="font-bold text-slate-900">@{targetUser.username || targetUser.name}</span>. The old password is never shown — it is stored hashed and nobody can see it. After the change the user is logged out on all devices and will be asked to set their own password at next login.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">New password</label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => { setNewPassword(e.target.value); setConfirmChangePassword(false); }}
+                      placeholder="At least 10 characters"
+                      autoComplete="new-password"
+                      className="mt-1 w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-blue-500 rounded-xl px-4 py-3 text-base text-slate-900 placeholder-slate-400/60 outline-none font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Confirm new password</label>
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => { setConfirmPassword(e.target.value); setConfirmChangePassword(false); }}
+                      placeholder="Repeat the new password"
+                      autoComplete="new-password"
+                      className="mt-1 w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-blue-500 rounded-xl px-4 py-3 text-base text-slate-900 placeholder-slate-400/60 outline-none font-medium"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={changeUserPassword}
+                  disabled={changingPassword}
+                  className={`px-5 py-3 rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 ${confirmChangePassword ? 'bg-red-600 text-white shadow-lg' : 'bg-red-500/10 border border-red-500/50 text-red-600 hover:bg-red-500/20'}`}
+                >
+                  {changingPassword ? 'Changing…' : confirmChangePassword ? '⚠️ Tap again to confirm password change' : '🔑 Change Password'}
+                </button>
+                <p className="text-xs text-slate-400">Requires an Action Reason above (written to the audit log). To change your own password, use Settings instead.</p>
               </div>
             </motion.div>
           )}
