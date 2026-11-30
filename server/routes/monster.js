@@ -4,6 +4,15 @@ const User = require('../models/User');
 const MonsterSession = require('../models/MonsterSession');
 const MonsterMarket = require('../models/MonsterMarket');
 const Notification = require('../models/Notification');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2): every monster write is authenticated and the acting user
+// is always the token holder. The `?testDuration=1` backdoor is REMOVED —
+// hunt durations always come from the server-side ZONES table. Costs
+// (balls/stamina/plusses) are server-side and debited with conditional
+// atomic $inc updates, so concurrent hunts/buys cannot overdraw a
+// balance. Hunt claims atomically complete the session first, so a hunt
+// can only pay out once.
 
 // Elements: Grass, Normal, Electric, Dragon, Ice, Fire, Ground, Water, Dark, Wind, Rock, Poison, Ghost
 const RARITY_DATA = {
@@ -115,9 +124,8 @@ function pickMonster(zoneName, useGoldenBall) {
   return { monsterName: monsterObj.name, rarity: selectedRarity, element: monsterObj.element, apReward: data.ap, plussesReward: data.plusses };
 }
 
-router.get('/status', async (req, res) => {
-  const { userId } = req.query;
-  if (!userId) return res.status(400).json({ error: 'userId required' });
+router.get('/status', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
 
   try {
     const user = await User.findOne({ id: userId });
@@ -149,9 +157,10 @@ router.get('/status', async (req, res) => {
   }
 });
 
-router.post('/hunt', async (req, res) => {
-  const { userId, zoneName, useGoldenBall } = req.body;
-  if (!userId || !zoneName) return res.status(400).json({ error: 'Missing parameters' });
+router.post('/hunt', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { zoneName, useGoldenBall } = req.body;
+  if (!zoneName) return res.status(400).json({ error: 'Missing parameters' });
 
   try {
     const zone = ZONES[zoneName];
@@ -161,26 +170,29 @@ router.post('/hunt', async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     await syncStamina(user);
 
-    if (user.stamina < zone.staminaCost) {
-      return res.status(400).json({ error: 'Not enough Stamina' });
-    }
-
-    if (useGoldenBall) {
-      if ((user.goldenBalls || 0) < 1) return res.status(400).json({ error: 'Not enough Golden Balls' });
-      user.goldenBalls -= 1;
-    } else {
-      if ((user.colorBalls || 0) < zone.cost) return res.status(400).json({ error: 'Not enough Color Balls' });
-      user.colorBalls -= zone.cost;
-    }
-
     const existingSession = await MonsterSession.findOne({ userId, isCompleted: false });
     if (existingSession) return res.status(400).json({ error: 'A hunt is already active' });
 
-    user.stamina -= zone.staminaCost;
-    await user.save();
+    // Conditional atomic debit of the hunt cost (stamina + balls). The
+    // filter only matches while the balances still cover the cost, so
+    // concurrent hunts cannot overdraw. No test-duration override exists:
+    // duration always comes from the server-side ZONES table.
+    const debitFilter = { id: userId, stamina: { $gte: zone.staminaCost } };
+    const debitInc = { stamina: -zone.staminaCost };
+    if (useGoldenBall) {
+      debitFilter.goldenBalls = { $gte: 1 };
+      debitInc.goldenBalls = -1;
+    } else {
+      debitFilter.colorBalls = { $gte: zone.cost };
+      debitInc.colorBalls = -zone.cost;
+    }
+    const debited = await User.findOneAndUpdate(debitFilter, { $inc: debitInc }, { new: true });
+    if (!debited) {
+      return res.status(400).json({ error: useGoldenBall ? 'Not enough Golden Balls or Stamina' : 'Not enough Color Balls or Stamina' });
+    }
 
     const startTime = Date.now();
-    const durationMs = req.query.testDuration ? parseInt(req.query.testDuration) * 60000 : zone.durationMins * 60000;
+    const durationMs = zone.durationMins * 60000;
     const endTime = startTime + durationMs;
 
     const rewardData = pickMonster(zoneName, useGoldenBall);
@@ -196,21 +208,28 @@ router.post('/hunt', async (req, res) => {
 
     await session.save();
 
-    res.json({ success: true, serverTime: Date.now(), session, colorBalls: user.colorBalls, goldenBalls: user.goldenBalls, stamina: user.stamina });
+    res.json({ success: true, serverTime: Date.now(), session, colorBalls: debited.colorBalls, goldenBalls: debited.goldenBalls, stamina: debited.stamina });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.post('/claim', async (req, res) => {
-  const { userId } = req.body;
+router.post('/claim', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
   try {
-    const session = await MonsterSession.findOne({ userId, isCompleted: false });
-    if (!session) return res.status(400).json({ error: 'No active hunt' });
-
-    // Allow 5-second grace period for network latency
-    if (Date.now() < session.endTime - 5000) {
-      return res.status(400).json({ error: 'Hunt not yet finished' });
+    // Atomically complete the session first (only while the hunt has
+    // finished, with the 5-second grace period for network latency), so a
+    // hunt can only ever pay out once — even if claim is called twice
+    // concurrently, only one call wins the completion.
+    const session = await MonsterSession.findOneAndUpdate(
+      { userId, isCompleted: false, endTime: { $lte: Date.now() + 5000 } },
+      { $set: { isCompleted: true } },
+      { new: true }
+    );
+    if (!session) {
+      const active = await MonsterSession.findOne({ userId, isCompleted: false });
+      if (active) return res.status(400).json({ error: 'Hunt not yet finished' });
+      return res.status(400).json({ error: 'No active hunt' });
     }
 
     const user = await User.findOne({ id: userId });
@@ -233,8 +252,6 @@ router.post('/claim', async (req, res) => {
     }
 
     await user.save();
-    session.isCompleted = true;
-    await session.save();
 
     const notif = new Notification({
       id: 'mnst_' + Date.now(),
@@ -255,25 +272,29 @@ router.post('/claim', async (req, res) => {
   }
 });
 
-router.post('/shop/convert', async (req, res) => {
-  const { userId, amount, isGolden } = req.body;
-  if (!userId || !amount) return res.status(400).json({ error: 'Missing parameters' });
+router.post('/shop/convert', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { amount, isGolden } = req.body;
+  const count = Number(amount);
+  if (!Number.isInteger(count) || count < 1 || count > 100) {
+    return res.status(400).json({ error: 'amount must be an integer between 1 and 100.' });
+  }
 
   try {
-    const cost = isGolden ? (amount * 150) : (amount * 50);
-    const user = await User.findOne({ id: userId });
-    
-    if ((user.plusses || 0) < cost) {
+    const cost = isGolden ? (count * 150) : (count * 50);
+    // Conditional atomic debit of plusses, then credit the balls.
+    const debited = await User.findOneAndUpdate(
+      { id: userId, plusses: { $gte: cost } },
+      { $inc: { plusses: -cost } },
+      { new: true }
+    );
+    if (!debited) {
+      const exists = await User.findOne({ id: userId }).lean();
+      if (!exists) return res.status(404).json({ error: 'User not found' });
       return res.status(400).json({ error: 'Not enough Plusses' });
     }
-
-    user.plusses -= cost;
-    if (isGolden) {
-      user.goldenBalls = (user.goldenBalls || 0) + amount;
-    } else {
-      user.colorBalls = (user.colorBalls || 0) + amount;
-    }
-    await user.save();
+    const ballInc = isGolden ? { goldenBalls: count } : { colorBalls: count };
+    const user = await User.findOneAndUpdate({ id: userId }, { $inc: ballInc }, { new: true });
 
     res.json({ success: true, colorBalls: user.colorBalls, goldenBalls: user.goldenBalls, plusses: user.plusses });
   } catch (err) {
@@ -281,8 +302,8 @@ router.post('/shop/convert', async (req, res) => {
   }
 });
 
-router.post('/daily', async (req, res) => {
-  const { userId } = req.body;
+router.post('/daily', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
   try {
     const user = await User.findOne({ id: userId });
     if (!user) return res.status(404).json({ error: 'User not found' });
@@ -296,36 +317,51 @@ router.post('/daily', async (req, res) => {
     }
 
     // Reset streak if more than 48 hours passed
+    let newStreak = (user.dailyStreakCount || 0) + 1;
     if (diff > (48 * 60 * 60 * 1000)) {
-      user.dailyStreakCount = 0;
+      newStreak = 1;
     }
 
-    user.dailyStreakCount = (user.dailyStreakCount || 0) + 1;
     let rewardMsg = '';
-
-    if (user.dailyStreakCount >= 7) {
-      user.goldenBalls = (user.goldenBalls || 0) + 1;
-      user.dailyStreakCount = 0; // Reset after day 7
+    const setFields = { lastMonsterLogin: now, dailyStreakCount: newStreak };
+    const incFields = {};
+    if (newStreak >= 7) {
+      incFields.goldenBalls = 1;
+      setFields.dailyStreakCount = 0; // Reset after day 7
       rewardMsg = '+1 Golden Ball!';
     } else {
-      user.colorBalls = (user.colorBalls || 0) + 5;
+      incFields.colorBalls = 5;
       rewardMsg = '+5 Color Balls!';
     }
 
-    user.lastMonsterLogin = now;
-    await user.save();
+    // Conditional update on the previous lastMonsterLogin: two concurrent
+    // daily claims cannot both succeed.
+    const updated = await User.findOneAndUpdate(
+      { id: userId, lastMonsterLogin: lastLogin },
+      { $set: setFields, $inc: incFields },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(400).json({ error: 'Daily already claimed' });
+    }
 
-    res.json({ success: true, colorBalls: user.colorBalls, goldenBalls: user.goldenBalls, streak: user.dailyStreakCount, rewardMsg });
+    res.json({ success: true, colorBalls: updated.colorBalls, goldenBalls: updated.goldenBalls, streak: updated.dailyStreakCount, rewardMsg });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.post('/fuse', async (req, res) => {
-  const { userId, commonMonsterName } = req.body;
+router.post('/fuse', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { commonMonsterName } = req.body;
+  if (!commonMonsterName || typeof commonMonsterName !== 'string') {
+    return res.status(400).json({ error: 'commonMonsterName is required.' });
+  }
   try {
     const user = await User.findOne({ id: userId });
-    
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user.monsters) return res.status(400).json({ error: 'Need 3 copies of the same Common monster' });
+
     const monsterIndex = user.monsters.findIndex(m => m.monsterName === commonMonsterName && m.rarity === 'Common');
     if (monsterIndex === -1 || user.monsters[monsterIndex].count < 3) {
       return res.status(400).json({ error: 'Need 3 copies of the same Common monster' });
@@ -357,11 +393,18 @@ router.post('/fuse', async (req, res) => {
 });
 
 // ARENA COMBAT
-router.post('/arena/battle', async (req, res) => {
-  const { userId, teamIds } = req.body; // array of monsterNames
+router.post('/arena/battle', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { teamIds } = req.body; // array of monsterNames
   try {
     const user = await User.findOne({ id: userId });
-    if (!teamIds || teamIds.length === 0) return res.status(400).json({ error: 'Team is empty' });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!teamIds || !Array.isArray(teamIds) || teamIds.length === 0 || teamIds.length > 6) {
+      return res.status(400).json({ error: 'Team must have 1-6 monsters.' });
+    }
+    if (!teamIds.every(t => typeof t === 'string')) {
+      return res.status(400).json({ error: 'Invalid team.' });
+    }
 
     // Validate user owns these monsters
     let playerPower = 0;
@@ -391,12 +434,12 @@ router.post('/arena/battle', async (req, res) => {
     
     if (isWin) {
       logs.push(`🎉 VICTORY! Your team defeated ${boss.name}!`);
-      user.ap = (user.ap || 0) + 50;
-      user.balance_ap = (user.balance_ap || 0) + 50;
-      user.totalAp = (user.totalAp || 0) + 50;
-      user.weeklyAp = (user.weeklyAp || 0) + 50;
+      // Atomic AP credit (canonical `ap`, mirrored to `balance_ap`).
+      await User.findOneAndUpdate(
+        { id: userId },
+        { $inc: { ap: 50, balance_ap: 50, totalAp: 50, weeklyAp: 50 } }
+      );
       logs.push(`💎 You earned +50 AP!`);
-      await user.save();
     } else {
       logs.push(`💀 DEFEAT! Your team was wiped out by ${boss.name}.`);
     }
@@ -417,11 +460,20 @@ router.get('/market', async (req, res) => {
   }
 });
 
-router.post('/market/list', async (req, res) => {
-  const { userId, monsterName, pricePlusses } = req.body;
-  if (!userId || !monsterName || !pricePlusses) return res.status(400).json({ error: 'Missing parameters' });
+router.post('/market/list', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { monsterName, pricePlusses } = req.body;
+  if (!monsterName || typeof monsterName !== 'string') {
+    return res.status(400).json({ error: 'monsterName is required.' });
+  }
+  const price = Number(pricePlusses);
+  if (!Number.isInteger(price) || price < 1 || price > 1000000) {
+    return res.status(400).json({ error: 'pricePlusses must be an integer between 1 and 1,000,000.' });
+  }
   try {
     const user = await User.findOne({ id: userId });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user.monsters) return res.status(400).json({ error: 'You do not own this monster.' });
     const mIndex = user.monsters.findIndex(m => m.monsterName === monsterName);
     if (mIndex === -1 || user.monsters[mIndex].count < 1) {
       return res.status(400).json({ error: 'You do not own this monster.' });
@@ -438,7 +490,7 @@ router.post('/market/list', async (req, res) => {
       monsterName,
       rarity: rarity || 'Common',
       element: element || 'Normal',
-      pricePlusses
+      pricePlusses: price
     });
     await listing.save();
 
@@ -448,19 +500,36 @@ router.post('/market/list', async (req, res) => {
   }
 });
 
-router.post('/market/buy', async (req, res) => {
-  const { userId, listingId } = req.body;
+router.post('/market/buy', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { listingId } = req.body;
+  if (!listingId) return res.status(400).json({ error: 'listingId is required.' });
   try {
     const listing = await MonsterMarket.findById(listingId);
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
     if (listing.sellerId === userId) return res.status(400).json({ error: 'Cannot buy your own listing' });
 
-    const buyer = await User.findOne({ id: userId });
-    if ((buyer.plusses || 0) < listing.pricePlusses) {
+    // Conditional atomic debit: only succeeds while the buyer still has
+    // enough plusses at update time.
+    const debited = await User.findOneAndUpdate(
+      { id: userId, plusses: { $gte: listing.pricePlusses } },
+      { $inc: { plusses: -listing.pricePlusses } },
+      { new: true }
+    );
+    if (!debited) {
+      const exists = await User.findOne({ id: userId }).lean();
+      if (!exists) return res.status(404).json({ error: 'User not found' });
       return res.status(400).json({ error: 'Not enough Plusses' });
     }
 
-    buyer.plusses -= listing.pricePlusses;
+    // Claim the listing atomically; if it was already bought, refund.
+    const claimed = await MonsterMarket.findByIdAndDelete(listingId);
+    if (!claimed) {
+      await User.findOneAndUpdate({ id: userId }, { $inc: { plusses: listing.pricePlusses } });
+      return res.status(404).json({ error: 'Listing no longer available.' });
+    }
+
+    const buyer = await User.findOne({ id: userId });
     const mIndex = buyer.monsters.findIndex(m => m.monsterName === listing.monsterName);
     if (mIndex >= 0) {
       buyer.monsters[mIndex].count += 1;
@@ -487,8 +556,6 @@ router.post('/market/buy', async (req, res) => {
       });
       await notif.save();
     }
-
-    await MonsterMarket.findByIdAndDelete(listingId);
 
     res.json({ success: true, plusses: buyer.plusses });
   } catch (err) {

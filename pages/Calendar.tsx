@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Calendar: React.FC = () => {
   const [events, setEvents] = useState<any[]>([]);
@@ -20,7 +20,7 @@ const Calendar: React.FC = () => {
     if (!form.title || !form.date || !session) return;
     setMsg('');
     try {
-      const r = await fetch(`${API_BASE}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      const r = await fetch(`${API_BASE}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({
         title: form.title, description: form.description, type: form.type, prize: form.prize,
         date: new Date(form.date).getTime(), maxParticipants: form.maxParticipants ? Number(form.maxParticipants) : undefined, createdBy: session.id
       }) });
@@ -31,7 +31,7 @@ const Calendar: React.FC = () => {
 
   const handleRegister = async (eventId: string) => {
     if (!session) return;
-    try { const r = await fetch(`${API_BASE}/events/${eventId}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: session.id }) }); if (r.ok) { setMsg('✅ Registered!'); loadEvents(); } else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); } } catch (e: any) { setMsg('❌ ' + e.message); }
+    try { const r = await fetch(`${API_BASE}/events/${eventId}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ userId: session.id }) }); if (r.ok) { setMsg('✅ Registered!'); loadEvents(); } else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); } } catch (e: any) { setMsg('❌ ' + e.message); }
   };
 
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;

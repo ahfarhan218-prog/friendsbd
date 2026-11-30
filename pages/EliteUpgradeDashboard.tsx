@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { apService } from '../services/apService';
 import { triggerToast } from '../components/NotificationToast';
 import { User } from '../types';
@@ -86,7 +86,7 @@ const EliteUpgradeDashboard: React.FC = () => {
         const userId = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
         const res = await fetch(`${API_BASE}/elite/upgrade-via-rp`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({ userId, days: tier.days, cost: tier.cost })
         });
 
@@ -169,7 +169,7 @@ const EliteUpgradeDashboard: React.FC = () => {
         const userId = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
         const res = await fetch(`${API_BASE}/elite/upgrade-via-wallet`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({ userId, days: tier.days, cost: tier.cost })
         });
 

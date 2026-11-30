@@ -30,6 +30,14 @@ router.get('/user/:username', async (req, res) => {
 // POST create/upsert activity — the activity is always attributed to the
 // token holder (a client-supplied `username` is ignored), so one user can
 // no longer post activities — and earn the +1 point — as someone else.
+//
+// H-4: the +1 point is capped at 20/day (atomic filter guard, same
+// pattern as claim-coin) and is only awarded for a SERVER-VERIFIED new
+// activity: the id is server-generated (a client-chosen id can no longer
+// mint unlimited points), and the same (user, message) within 60 seconds
+// counts as one activity, not a new one.
+const ACTIVITY_DAILY_POINT_CAP = 20;
+const ACTIVITY_DEDUPE_MS = 60 * 1000;
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const user = await User.findOne({ id: req.user.id }).lean();
@@ -38,20 +46,24 @@ router.post('/', authenticateToken, async (req, res) => {
     if (!username) return res.status(400).json({ error: 'User has no username' });
 
     const act = {
-      id: req.body.id || ('act_' + Date.now()),
-      time: req.body.time || '',
+      id: 'act_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+      time: typeof req.body.time === 'string' ? req.body.time.slice(0, 50) : '',
       username,
-      msg: req.body.msg || '',
+      msg: typeof req.body.msg === 'string' ? req.body.msg.slice(0, 500) : '',
       isTopic: req.body.isTopic === true,
-      topicTitle: req.body.topicTitle || '',
-      timestamp: req.body.timestamp || Date.now(),
+      topicTitle: typeof req.body.topicTitle === 'string' ? req.body.topicTitle.slice(0, 200) : '',
+      timestamp: Date.now(),
     };
-    const isNew = !(await Activity.exists({ id: act.id }));
-    await Activity.findOneAndUpdate(
-      { id: act.id },
-      { $set: act },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    // Server-verified "new": no identical activity from this user in the
+    // last 60 seconds.
+    const recentDup = await Activity.exists({
+      username,
+      msg: act.msg,
+      timestamp: { $gte: Date.now() - ACTIVITY_DEDUPE_MS }
+    });
+    const isNew = !recentDup;
+    await Activity.create(act);
+    let pointsAwarded = false;
     if (isNew) {
       const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
@@ -71,12 +83,23 @@ router.post('/', authenticateToken, async (req, res) => {
       } else {
         update.$inc.weeklyPoints = 1;
       }
-      await User.findOneAndUpdate({ id: user.id }, update);
+      // Atomic daily cap: the point is only applied while today's
+      // dailyPoints are still below the cap (or the day just rolled over).
+      const filter = { id: user.id };
+      if (user.lastDailyReset === bd) {
+        // A missing counter counts as 0 (older users may not have it yet).
+        filter.$or = [
+          { dailyPoints: { $exists: false } },
+          { dailyPoints: { $lt: ACTIVITY_DAILY_POINT_CAP } },
+        ];
+      }
+      const credited = await User.findOneAndUpdate(filter, update);
+      pointsAwarded = !!credited;
     }
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('activities', 'activity:updated', act);
     }
-    res.json({ success: true });
+    res.json({ success: true, pointsAwarded });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

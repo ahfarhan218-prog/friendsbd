@@ -1,6 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const Album = require('../models/Album');
+const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2): album writes are authenticated; albums belong to the
+// token holder and only the owner (or an admin) may add photos to one.
+async function isAdmin(userId) {
+  const u = await User.findOne({ id: userId }).lean();
+  return !!u && u.role === 'admin';
+}
 
 router.get('/user/:userId', async (req, res) => {
   try {
@@ -9,26 +18,36 @@ router.get('/user/:userId', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { userId, title, description, photos } = req.body;
-    if (!userId || !title) return res.status(400).json({ error: 'userId and title required.' });
+    const { title, description, photos } = req.body;
+    if (!title || typeof title !== 'string') return res.status(400).json({ error: 'title is required.' });
+    const cleanPhotos = Array.isArray(photos)
+      ? photos.filter(p => p && typeof p.url === 'string').slice(0, 200).map(p => ({ url: p.url.slice(0, 1000), caption: typeof p.caption === 'string' ? p.caption.slice(0, 500) : '' }))
+      : [];
     const album = new Album({
       id: `alb_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      userId, title, description, photos: photos || [],
-      coverUrl: photos?.[0]?.url, createdAt: Date.now()
+      userId: req.user.id,
+      title: title.slice(0, 200),
+      description: typeof description === 'string' ? description.slice(0, 2000) : '',
+      photos: cleanPhotos,
+      coverUrl: cleanPhotos[0]?.url, createdAt: Date.now()
     });
     await album.save();
     res.json({ success: true, album });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.post('/:id/photos', async (req, res) => {
+router.post('/:id/photos', authenticateToken, async (req, res) => {
   try {
     const { url, caption } = req.body;
+    if (!url || typeof url !== 'string') return res.status(400).json({ error: 'url is required.' });
     const album = await Album.findOne({ id: req.params.id });
     if (!album) return res.status(404).json({ error: 'Album not found.' });
-    album.photos.push({ url, caption, uploadedAt: Date.now() });
+    if (album.userId !== req.user.id && !(await isAdmin(req.user.id))) {
+      return res.status(403).json({ error: 'Only the album owner can add photos.' });
+    }
+    album.photos.push({ url: url.slice(0, 1000), caption: typeof caption === 'string' ? caption.slice(0, 500) : '', uploadedAt: Date.now() });
     if (!album.coverUrl) album.coverUrl = url;
     await album.save();
     res.json({ success: true, album });

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
+const Game = require('../models/Game');
 const Activity = require('../models/Activity');
 const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
@@ -357,7 +358,17 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
 // are ignored. The +10 AP for a golden claim is granted atomically in the
 // same update as the coin (canonical `ap`, mirrored to `balance_ap`); the
 // client no longer makes a separate /ap/adjust call for golden claims.
+//
+// H-4: silver and color coins now get the SAME treatment as golden:
+// a 5/day cap with an atomic filter guard, AND the claim is verified
+// against the Game document first — the coin must currently be spawned
+// (active, with this spawnTime) and is atomically claimed on the Game doc
+// (active -> false, claimedBy = token holder) before any credit is
+// applied, so a coin that never spawned (or was already claimed) pays
+// nothing, no matter what spawnTime the client sends.
 const DAILY_GOLDEN_LIMIT = 5;
+const DAILY_COIN_LIMIT = 5;
+const COIN_GAME_IDS = { golden: 'golden_coin', silver: 'silver_coin', color: 'color_ball' };
 
 router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
   try {
@@ -368,6 +379,10 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     if (!['golden', 'silver', 'color'].includes(type)) {
       return res.status(400).json({ error: 'Invalid coin type' });
     }
+    const spawnMs = Number(spawnTime);
+    if (!Number.isFinite(spawnMs) || spawnMs <= 0) {
+      return res.status(400).json({ error: 'spawnTime is required: claim only a coin that actually spawned.' });
+    }
 
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
@@ -375,11 +390,32 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
 
-    // Server-side daily-limit check for golden coins (pre-check; the atomic
-    // filter on the update below is the backstop against concurrent claims).
+    // Server-side daily-limit pre-checks (the atomic filter on the update
+    // below is the backstop against concurrent claims).
     const todayGrabs = (user.dailyGrabs && user.dailyGrabs[bd]) || 0;
+    const dayRolledOver = user.lastDailyReset !== bd;
     if (type === 'golden' && todayGrabs >= DAILY_GOLDEN_LIMIT) {
       return res.status(429).json({ error: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_GOLDEN_LIMIT} coins today.`, dailyGrabs: todayGrabs });
+    }
+    if (type === 'silver' && !dayRolledOver && (user.dailySilverPoints || 0) >= DAILY_COIN_LIMIT) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_COIN_LIMIT}/${DAILY_COIN_LIMIT} silver coins today.` });
+    }
+    if (type === 'color' && !dayRolledOver && (user.dailyColorBalls || 0) >= DAILY_COIN_LIMIT) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_COIN_LIMIT}/${DAILY_COIN_LIMIT} color balls today.` });
+    }
+
+    // H-4: verify the spawn against the Game doc and atomically claim it.
+    // The claim only succeeds while the coin is still active with exactly
+    // this spawnTime — a second claimant (or a fabricated spawnTime) gets
+    // nothing. Claims are stamped here, never via PATCH /games.
+    const gameId = COIN_GAME_IDS[type];
+    const claimedGame = await Game.findOneAndUpdate(
+      { id: gameId, active: true, spawnTime: spawnMs },
+      { $set: { active: false, claimedBy: req.user.id, claimedByName: user.name || user.username || '', claimedByAvatar: user.avatar || '', claimTime: Date.now() } },
+      { new: true }
+    );
+    if (!claimedGame) {
+      return res.status(400).json({ error: 'Coin is not active or was already claimed.' });
     }
 
     const update = { $inc: {}, $set: {} };
@@ -439,7 +475,7 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     if (Object.keys(update.$inc).length === 0) delete update.$inc;
     if (Object.keys(update.$set).length === 0) delete update.$set;
 
-    // Atomic guard: the update only applies while today's grab count is still
+    // Atomic guard: the update only applies while today's count is still
     // below the limit, so two concurrent claims cannot both slip through.
     const filter = { id: req.params.userId };
     if (type === 'golden') {
@@ -447,11 +483,34 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         { [`dailyGrabs.${bd}`]: { $exists: false } },
         { [`dailyGrabs.${bd}`]: { $lt: DAILY_GOLDEN_LIMIT } },
       ];
+    } else if (type === 'silver') {
+      // Day rolled over: the $set above zeroes the counter, so no guard
+      // is needed; otherwise the stored counter must still be below 5
+      // (a missing counter counts as 0).
+      if (!dayRolledOver) {
+        filter.$or = [
+          { dailySilverPoints: { $exists: false } },
+          { dailySilverPoints: { $lt: DAILY_COIN_LIMIT } },
+        ];
+      }
+    } else if (type === 'color') {
+      if (!dayRolledOver) {
+        filter.$or = [
+          { dailyColorBalls: { $exists: false } },
+          { dailyColorBalls: { $lt: DAILY_COIN_LIMIT } },
+        ];
+      }
     }
 
     const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
     if (!updated) {
-      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_GOLDEN_LIMIT}/${DAILY_GOLDEN_LIMIT} coins today.`, dailyGrabs: DAILY_GOLDEN_LIMIT });
+      // Daily cap hit concurrently: release the Game claim so the coin can
+      // still be claimed by someone else (nobody was credited).
+      await Game.findOneAndUpdate(
+        { id: gameId, claimedBy: req.user.id, spawnTime: spawnMs },
+        { $set: { active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0 } }
+      );
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_COIN_LIMIT}/${DAILY_COIN_LIMIT} coins today.`, dailyGrabs: DAILY_COIN_LIMIT });
     }
     res.json({ success: true, updated, dailyGrabs: (updated.dailyGrabs && updated.dailyGrabs[bd]) || 0 });
   } catch (err) {

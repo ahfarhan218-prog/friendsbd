@@ -2,6 +2,15 @@ const express = require('express');
 const router = express.Router();
 const Clan = require('../models/Clan');
 const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
+
+// Security (C-2): clan writes are authenticated and the acting user is
+// always the token holder. The leader is the creator; kicking requires
+// leader/co-leader membership of the CALLER (checked against the token).
+async function callerName(userId) {
+  const u = await User.findOne({ id: userId }).lean();
+  return u ? (u.name || u.username || '') : '';
+}
 
 // GET /api/clan - List all clans
 router.get('/', async (req, res) => {
@@ -13,16 +22,22 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/clan - Create clan
-router.post('/', async (req, res) => {
+// POST /api/clan - Create clan (leader = token holder)
+router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { name, tag, description, leaderId, leaderName, avatar } = req.body;
-    if (!name || !tag || !leaderId) return res.status(400).json({ error: 'name, tag, and leaderId required.' });
-    const existing = await Clan.findOne({ $or: [{ name }, { tag }] });
+    const { name, tag, description, avatar } = req.body;
+    if (!name || !tag) return res.status(400).json({ error: 'name and tag are required.' });
+    const leaderId = req.user.id;
+    const leaderName = await callerName(leaderId);
+    const existing = await Clan.findOne({ $or: [{ name }, { tag: String(tag).toUpperCase() }] });
     if (existing) return res.status(409).json({ error: 'Clan name or tag already taken.' });
     const clan = new Clan({
       id: `clan_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      name, tag: tag.toUpperCase(), description, avatar, leaderId, leaderName,
+      name: String(name).slice(0, 100),
+      tag: String(tag).toUpperCase().slice(0, 20),
+      description: typeof description === 'string' ? description.slice(0, 1000) : '',
+      avatar: typeof avatar === 'string' ? avatar.slice(0, 500) : '',
+      leaderId, leaderName,
       members: [{ userId: leaderId, name: leaderName, role: 'leader', joinedAt: Date.now() }],
       level: 1, xp: 0, createdAt: Date.now()
     });
@@ -33,10 +48,11 @@ router.post('/', async (req, res) => {
   }
 });
 
-// POST /api/clan/:id/join - Join clan
-router.post('/:id/join', async (req, res) => {
+// POST /api/clan/:id/join - Join clan (token holder joins)
+router.post('/:id/join', authenticateToken, async (req, res) => {
   try {
-    const { userId, userName } = req.body;
+    const userId = req.user.id;
+    const userName = await callerName(userId);
     const clan = await Clan.findOne({ id: req.params.id });
     if (!clan) return res.status(404).json({ error: 'Clan not found.' });
     if (!clan.isOpen) return res.status(403).json({ error: 'Clan is closed.' });
@@ -49,10 +65,10 @@ router.post('/:id/join', async (req, res) => {
   }
 });
 
-// POST /api/clan/:id/leave - Leave clan
-router.post('/:id/leave', async (req, res) => {
+// POST /api/clan/:id/leave - Leave clan (token holder leaves)
+router.post('/:id/leave', authenticateToken, async (req, res) => {
   try {
-    const { userId } = req.body;
+    const userId = req.user.id;
     const clan = await Clan.findOne({ id: req.params.id });
     if (!clan) return res.status(404).json({ error: 'Clan not found.' });
     const member = clan.members.find(m => m.userId === userId);
@@ -66,16 +82,18 @@ router.post('/:id/leave', async (req, res) => {
   }
 });
 
-// POST /api/clan/:id/kick - Kick member
-router.post('/:id/kick', async (req, res) => {
+// POST /api/clan/:id/kick - Kick member (caller must be leader/co-leader)
+router.post('/:id/kick', authenticateToken, async (req, res) => {
   try {
-    const { userId, requesterId } = req.body;
+    const { userId } = req.body;
+    if (!userId || typeof userId !== 'string') return res.status(400).json({ error: 'userId required.' });
     const clan = await Clan.findOne({ id: req.params.id });
     if (!clan) return res.status(404).json({ error: 'Clan not found.' });
-    const requester = clan.members.find(m => m.userId === requesterId);
+    const requester = clan.members.find(m => m.userId === req.user.id);
     if (!requester || (requester.role !== 'leader' && requester.role !== 'co-leader')) {
       return res.status(403).json({ error: 'Not authorized.' });
     }
+    if (userId === clan.leaderId) return res.status(400).json({ error: 'Cannot kick the leader.' });
     clan.members = clan.members.filter(m => m.userId !== userId);
     await clan.save();
     res.json({ success: true, clan });

@@ -76,10 +76,13 @@ router.post('/:id/favorite', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /api/channels/:id/heartbeat - Track real-time viewers
-router.post('/:id/heartbeat', (req, res) => {
+// POST /api/channels/:id/heartbeat - Track real-time viewers.
+// Security (C-2): authenticated, and the viewer identity is always the
+// token holder — a client-supplied userId (or spoofed IP) can no longer
+// inflate or impersonate viewer counts.
+router.post('/:id/heartbeat', authenticateToken, (req, res) => {
   const channelId = req.params.id;
-  const userId = req.body.userId || req.ip;
+  const userId = req.user.id;
   const now = Date.now();
 
   if (!activeViewers[channelId]) {

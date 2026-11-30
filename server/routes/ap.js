@@ -31,11 +31,57 @@ const AP_RULES = {
   GOLDEN_COIN_EARNED: 10.0,
   SILVER_COIN_COLOR_BALL: 5.0,
   ARCHIVE_CREATED: 5.0, // Strict cooldown: 1 per 6 hours
-  RECHARGE_CARD_TICKET_BUY: 10.0,
-  PREMIUM_UPGRADE: 20.0,
   SUBSCRIBE_ROULETTE_SYSTEM: 5.0, // (GCRS, CBRS, SCRS)
   USER_FUN_UTILIZED: 2.0,
 };
+// H-3: PREMIUM_UPGRADE (+20) and RECHARGE_CARD_TICKET_BUY (+10) were
+// REMOVED from the callable table — they are side effects of a verified
+// payment (elite upgrade / recharge purchase), never something a client
+// may call directly to mint AP. Any caller sending them now gets a 400.
+
+// H-3: per-action cooldowns + daily caps, enforced server-side from the
+// ApTransaction log (no client input involved). maxPerDay 0 = no cap
+// (used for deductions, which must always be applicable). The ARCHIVE
+// 6-hour rule below is kept as the authoritative check for that action;
+// the table entry mirrors it.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const AP_LIMITS = {
+  ONLINE_TIME_PER_HOUR: { cooldownMs: 55 * 60 * 1000, maxPerDay: 12 },
+  SHOUT_POSTED: { cooldownMs: 0, maxPerDay: 50 },
+  SHOUT_DELETED: { cooldownMs: 0, maxPerDay: 0 },
+  QUIZ_TOPIC_POSTED: { cooldownMs: 0, maxPerDay: 10 },
+  QUIZ_TOPIC_DELETED: { cooldownMs: 0, maxPerDay: 0 },
+  MAIN_CHAT_POSTED: { cooldownMs: 0, maxPerDay: 100 },
+  MCG_COMPLETED: { cooldownMs: 10 * 60 * 1000, maxPerDay: 20 },
+  SENDING_GIFT: { cooldownMs: 0, maxPerDay: 20 },
+  GOLDEN_COIN_EARNED: { cooldownMs: 0, maxPerDay: 5 },
+  SILVER_COIN_COLOR_BALL: { cooldownMs: 0, maxPerDay: 10 },
+  ARCHIVE_CREATED: { cooldownMs: 6 * 60 * 60 * 1000, maxPerDay: 4 },
+  SUBSCRIBE_ROULETTE_SYSTEM: { cooldownMs: 0, maxPerDay: 5 },
+  USER_FUN_UTILIZED: { cooldownMs: 0, maxPerDay: 20 },
+};
+
+async function checkApLimits(userId, actionType) {
+  const limit = AP_LIMITS[actionType];
+  if (!limit) return { allowed: true };
+  const now = Date.now();
+  if (limit.cooldownMs > 0) {
+    const last = await ApTransaction.findOne({ user_id: userId, action_type: actionType })
+      .sort({ timestamp: -1 }).lean();
+    if (last && now - Number(last.timestamp || 0) < limit.cooldownMs) {
+      return { allowed: false, error: `Cooldown active for ${actionType}. Please wait before earning AP from this action again.` };
+    }
+  }
+  if (limit.maxPerDay > 0) {
+    const count = await ApTransaction.countDocuments({
+      user_id: userId, action_type: actionType, timestamp: { $gte: now - DAY_MS }
+    });
+    if (count >= limit.maxPerDay) {
+      return { allowed: false, error: `Daily limit reached for ${actionType} (${limit.maxPerDay}/day).` };
+    }
+  }
+  return { allowed: true };
+}
 
 const ARCHIVE_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -63,6 +109,15 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     }
     const amountDelta = AP_RULES[actionType];
     const userId = req.user.id;
+
+    // H-3: per-action cooldown + daily cap (checked before any credit).
+    // Deductions (negative deltas) are exempt from caps by design.
+    if (amountDelta > 0) {
+      const limitCheck = await checkApLimits(userId, actionType);
+      if (!limitCheck.allowed) {
+        return res.status(429).json({ error: limitCheck.error });
+      }
+    }
 
     // Server-side cooldown for ARCHIVE_CREATED (1 per 6 hours).
     let archiveSet = null;

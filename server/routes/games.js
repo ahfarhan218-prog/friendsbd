@@ -25,7 +25,13 @@ const DEFAULT_GAME_STATE = {
   nextSpawnTime: null
 };
 // Fields a client may PATCH on a game. `id` is deliberately excluded.
-const GAME_PATCH_FIELDS = ['active', 'claimTime', 'spawnTime', 'claimedBy', 'claimedByName', 'claimedByAvatar', 'nextSpawnTime'];
+// H-4: claims go through claim-coin ONLY — `claimedBy`/`claimTime` are
+// no longer client-settable here (a PATCH can only CLEAR claimedBy, which
+// is what dropping a fresh coin does; setting a claimant is claim-coin's
+// job, atomically, after verifying the spawn). Spawn management
+// (active/spawnTime/nextSpawnTime) stays client-callable because the coin
+// spawner runs in the client.
+const GAME_PATCH_FIELDS = ['active', 'spawnTime', 'nextSpawnTime'];
 
 // Initialize game documents if they don't exist
 const initGames = async () => {
@@ -69,10 +75,11 @@ router.get('/:gameId', async (req, res) => {
 });
 
 // PATCH update game state — authenticated only, explicit allow-list (the old
-// code did $set: req.body). A claim is always attributed to the token holder:
-// a non-null claimedBy is overwritten with req.user.id (plus the token
-// user's name/avatar); a null claimedBy (coin dropped / spawn reset) clears
-// the claimant fields. This stops one user claiming a coin as someone else.
+// code did $set: req.body). Claims are NOT settable here: a non-null
+// claimedBy / a claimTime in the body is ignored — the only way to claim a
+// coin is POST /users/:id/claim-coin, which verifies the spawn against
+// this Game doc and stamps the claimant atomically. A null claimedBy is
+// allowed (dropping a fresh coin clears the previous claimant).
 router.patch('/:gameId', authenticateToken, async (req, res) => {
   try {
     const { gameId } = req.params;
@@ -80,15 +87,16 @@ router.patch('/:gameId', authenticateToken, async (req, res) => {
       return res.status(404).json({ error: 'Unknown game ID' });
     }
     const updates = pick(req.body, GAME_PATCH_FIELDS);
-    if (updates.claimedBy !== undefined && updates.claimedBy !== null) {
-      const claimer = await User.findOne({ id: req.user.id }).lean();
-      updates.claimedBy = req.user.id;
-      updates.claimedByName = claimer?.name || claimer?.username || req.body.claimedByName || null;
-      updates.claimedByAvatar = claimer?.avatar || req.body.claimedByAvatar || null;
-    }
-    if (updates.claimedBy === null) {
+    if (req.body.claimedBy === null) {
+      updates.claimedBy = null;
       updates.claimedByName = null;
       updates.claimedByAvatar = null;
+    }
+    if (updates.active !== undefined) updates.active = updates.active === true;
+    if (updates.spawnTime !== undefined) {
+      const st = Number(updates.spawnTime);
+      if (!Number.isFinite(st)) return res.status(400).json({ error: 'Invalid spawnTime.' });
+      updates.spawnTime = st;
     }
     const updated = await Game.findOneAndUpdate(
       { id: gameId },

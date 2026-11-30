@@ -1,8 +1,26 @@
 const express = require('express');
 const router = express.Router();
 const Report = require('../models/Report');
+const User = require('../models/User');
+const { authenticateToken } = require('../middleware/auth');
 
 const BAD_WORDS = ['spam', 'scam', 'fraud', 'abuse', 'hate'];
+
+// Security (C-2/H-8): filing a report is authenticated (reporter = token
+// holder); READING reports and resolving/dismissing them is admin-only
+// (DB role check) — report contents (reporter identities, abuse details)
+// are no longer public.
+async function requireAdmin(req, res, next) {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    next();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
 
 function autoModerate(text) {
   if (!text) return { flagged: false, reason: null };
@@ -16,17 +34,25 @@ function autoModerate(text) {
 }
 
 // POST /api/reports - Create a report (with auto-moderation)
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { reporterId, reporterName, targetId, targetName, targetType, reason, details } = req.body;
-    if (!reporterId || !targetId || !reason) {
-      return res.status(400).json({ error: 'reporterId, targetId, and reason are required.' });
+    const { targetId, targetName, targetType, reason, details } = req.body;
+    if (!targetId || !reason) {
+      return res.status(400).json({ error: 'targetId and reason are required.' });
     }
+    const reporter = await User.findOne({ id: req.user.id }).lean();
+    if (!reporter) return res.status(404).json({ error: 'User not found' });
 
     const reportId = `rpt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const report = new Report({
-      id: reportId, reporterId, reporterName, targetId, targetName,
-      targetType: targetType || 'user', reason, details,
+      id: reportId,
+      reporterId: req.user.id,
+      reporterName: reporter.name || reporter.username || '',
+      targetId: String(targetId).slice(0, 100),
+      targetName: typeof targetName === 'string' ? targetName.slice(0, 200) : '',
+      targetType: typeof targetType === 'string' ? targetType.slice(0, 50) : 'user',
+      reason: String(reason).slice(0, 500),
+      details: typeof details === 'string' ? details.slice(0, 5000) : '',
       status: 'pending', createdAt: Date.now()
     });
     await report.save();
@@ -38,8 +64,8 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/reports - List reports (optional status filter)
-router.get('/', async (req, res) => {
+// GET /api/reports - List reports (admin only, optional status filter)
+router.get('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) filter.status = req.query.status;
@@ -50,16 +76,17 @@ router.get('/', async (req, res) => {
   }
 });
 
-// PATCH /api/reports/:id - Resolve or dismiss a report
-router.patch('/:id', async (req, res) => {
+// PATCH /api/reports/:id - Resolve or dismiss a report (admin only;
+// resolvedBy is always the token holder)
+router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { status, resolvedBy } = req.body;
+    const { status } = req.body;
     if (!['resolved', 'dismissed'].includes(status)) {
       return res.status(400).json({ error: 'Status must be resolved or dismissed.' });
     }
     const report = await Report.findOneAndUpdate(
       { id: req.params.id },
-      { $set: { status, resolvedBy, resolvedAt: Date.now() } },
+      { $set: { status, resolvedBy: req.user.id, resolvedAt: Date.now() } },
       { new: true }
     );
     if (!report) return res.status(404).json({ error: 'Report not found.' });

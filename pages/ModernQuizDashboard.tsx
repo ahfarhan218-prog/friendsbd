@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { mongoService, API_BASE } from '../services/mongoService';
-import { apService } from '../services/apService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { unlockAchievement } from '../utils/achievements';
 import { triggerToast } from '../components/NotificationToast';
 import ModernQuizCard from '../components/ModernQuizCard';
@@ -31,6 +30,7 @@ const ModernQuizDashboard: React.FC = () => {
   const [activePlayingQuiz, setActivePlayingQuiz] = useState<Quiz | null>(null);
   const [currentQuestionStep, setCurrentQuestionStep] = useState(0);
   const [quizScore, setQuizScore] = useState(0);
+  const [selectedAnswers, setSelectedAnswers] = useState<number[]>([]);
   const [quizFinished, setQuizFinished] = useState(false);
   const [isSubmittingScore, setIsSubmittingScore] = useState(false);
 
@@ -48,8 +48,8 @@ const ModernQuizDashboard: React.FC = () => {
     const fetchData = async () => {
       try {
         const [quizzesRes, subsRes] = await Promise.all([
-          fetch(`${API_BASE}/quizzes`),
-          currentUser?.id ? fetch(`${API_BASE}/quizzes/submissions/${currentUser.id}`) : Promise.resolve(null)
+          fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders() }),
+          currentUser?.id ? fetch(`${API_BASE}/quizzes/submissions/${currentUser.id}`, { headers: getAuthHeaders() }) : Promise.resolve(null)
         ]);
 
         if (!activeRef.current) return;
@@ -96,7 +96,7 @@ const ModernQuizDashboard: React.FC = () => {
     try {
       await fetch(`${API_BASE}/quizzes/${quiz.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isPinned: !quiz.isPinned })
       });
       setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, isPinned: !q.isPinned } : q));
@@ -121,7 +121,7 @@ const ModernQuizDashboard: React.FC = () => {
       const nextClosedState = !quiz.isClosed;
       await fetch(`${API_BASE}/quizzes/${quiz.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isClosed: nextClosedState })
       });
       setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, isClosed: nextClosedState } : q));
@@ -144,7 +144,7 @@ const ModernQuizDashboard: React.FC = () => {
     if (!quiz.id) return;
     if (!window.confirm(`Are you sure you want to delete "${quiz.title}"?`)) return;
     try {
-      await fetch(`${API_BASE}/quizzes/${quiz.id}`, { method: 'DELETE' });
+      await fetch(`${API_BASE}/quizzes/${quiz.id}`, { method: 'DELETE', headers: getAuthHeaders() });
       setQuizzes(prev => prev.filter(q => q.id !== quiz.id));
       
       if (quiz.authorId) {
@@ -177,7 +177,7 @@ const ModernQuizDashboard: React.FC = () => {
         const { id, ...rest } = payload;
         await fetch(`${API_BASE}/quizzes/${id}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(rest)
         });
         triggerToast({
@@ -194,7 +194,7 @@ const ModernQuizDashboard: React.FC = () => {
         const newQuiz = { ...payload, id: `quiz_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`, timestamp: Date.now() };
         await fetch(`${API_BASE}/quizzes`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(newQuiz)
         });
         triggerToast({
@@ -229,36 +229,34 @@ const ModernQuizDashboard: React.FC = () => {
     setActivePlayingQuiz(quiz);
     setCurrentQuestionStep(0);
     setQuizScore(0);
+    setSelectedAnswers([]);
     setQuizFinished(false);
     setIsSubmittingScore(false);
   };
 
-  const selectAnswer = (isCorrect: boolean) => {
-    let nextScore = quizScore;
-    if (isCorrect) {
-      nextScore = quizScore + 1;
-      setQuizScore(nextScore);
-    }
-
+  // Answers are recorded as chosen option indexes and scored SERVER-SIDE:
+  // the client never receives correct answers (GET /quizzes strips them),
+  // so no score is computed here. The final score comes back from the
+  // submission response.
+  const selectAnswer = (optionIndex: number) => {
     if (!activePlayingQuiz) return;
+    const answers = [...selectedAnswers, optionIndex];
+    setSelectedAnswers(answers);
 
     if (currentQuestionStep < activePlayingQuiz.questions.length - 1) {
       setCurrentQuestionStep(currentQuestionStep + 1);
     } else {
       setQuizFinished(true);
-      if (nextScore === activePlayingQuiz.questions.length) {
-        submitPerfectScore(activePlayingQuiz, nextScore);
-      }
+      submitAnswers(activePlayingQuiz, answers);
     }
   };
 
-  const submitPerfectScore = async (quiz: Quiz, finalScore: number) => {
+  const submitAnswers = async (quiz: Quiz, answers: number[]) => {
     if (!currentUser?.id || !quiz.id) return;
     setIsSubmittingScore(true);
     try {
-      const rewardAmount = quiz.rewardAp || 50;
-
       if (completions[quiz.id]) {
+        setQuizScore(completions[quiz.id].score || 0);
         triggerToast({
           id: 'quiz-claimed-' + Date.now(),
           senderId: 'system',
@@ -275,12 +273,10 @@ const ModernQuizDashboard: React.FC = () => {
 
       const subRes = await fetch(`${API_BASE}/quizzes/submissions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
-          userId: currentUser.id,
           quizId: quiz.id,
-          quizTitle: quiz.title,
-          score: finalScore
+          answers
         })
       });
 
@@ -288,26 +284,29 @@ const ModernQuizDashboard: React.FC = () => {
         const err = await subRes.json();
         throw new Error(err.error || 'Failed to submit');
       }
+      const result = await subRes.json();
+      // Server-scored result (a client score is never trusted).
+      setQuizScore(result.score || 0);
 
-      await mongoService.updateUser(currentUser.id, {
-        $inc: { ap: rewardAmount, totalAp: rewardAmount }
-      } as any);
+      if (result.perfect) {
+        // The reward AP was already granted atomically server-side; the
+        // client no longer credits itself.
+        unlockAchievement('quiz_master');
 
-      apService.awardAP(rewardAmount, `Quiz completion: ${quiz.title}`, '💯', true, false);
-      unlockAchievement('quiz_master');
-      
-      const sess = localStorage.getItem('user_session');
-      if (sess) {
-        const parsed = JSON.parse(sess);
-        parsed.ap = (parsed.ap || 0) + rewardAmount;
-        parsed.totalAp = (parsed.totalAp || 0) + rewardAmount;
-        localStorage.setItem('user_session', JSON.stringify(parsed));
-        window.dispatchEvent(new Event('storage'));
+        const sess = localStorage.getItem('user_session');
+        if (sess && result.rewardAp) {
+          const parsed = JSON.parse(sess);
+          parsed.ap = (parsed.ap || 0) + result.rewardAp;
+          parsed.totalAp = (parsed.totalAp || 0) + result.rewardAp;
+          parsed.balance_ap = parsed.ap;
+          localStorage.setItem('user_session', JSON.stringify(parsed));
+          window.dispatchEvent(new Event('storage'));
+        }
       }
 
       setCompletions(prev => ({
         ...prev,
-        [quiz.id!]: { score: finalScore, timestamp: Date.now() }
+        [quiz.id!]: { score: result.score || 0, timestamp: Date.now() }
       }));
     } catch (err) {
       console.error('Quiz submission failed:', err);
@@ -591,7 +590,7 @@ const ModernQuizDashboard: React.FC = () => {
                       Question {currentQuestionStep + 1} of {activePlayingQuiz.questions.length}
                     </span>
                     <span className="text-xs sm:text-sm font-black text-slate-400 font-mono">
-                      Current Score: {quizScore * 10} pts
+                      Answered: {selectedAnswers.length} of {activePlayingQuiz.questions.length}
                     </span>
                   </div>
                   <div className="h-1.5 bg-[#f0f7ff] rounded-full overflow-hidden">
@@ -609,7 +608,7 @@ const ModernQuizDashboard: React.FC = () => {
                     {activePlayingQuiz.questions[currentQuestionStep].options.map((opt, oIdx) => (
                       <button
                         key={oIdx}
-                        onClick={() => selectAnswer(oIdx === activePlayingQuiz.questions[currentQuestionStep].correct)}
+                        onClick={() => selectAnswer(oIdx)}
                         className="w-full text-left p-4 bg-[#f0f7ff] hover:bg-white border border-[#cfe0f5] hover:border-indigo-500/50 rounded-2xl text-sm font-bold text-slate-700 hover:text-slate-900 transition-all flex justify-between items-center group shadow-sm"
                       >
                         <span>{opt}</span>

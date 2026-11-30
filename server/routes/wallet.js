@@ -55,34 +55,48 @@ router.post('/convert', authenticateToken, async (req, res) => {
     const rateKey = `${fromCurrency}_to_${toCurrency}`;
     const rate = rates[rateKey];
     if (!rate) return res.status(400).json({ error: 'Invalid conversion pair' });
-    if (!amount || amount <= 0) return res.status(400).json({ error: 'Invalid amount' });
-
-    if (fromCurrency === 'taka' && (user.balance_taka || 0) < amount) {
-      return res.status(400).json({ error: 'Insufficient taka balance' });
+    if (!amount || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Invalid amount' });
     }
-    if (fromCurrency === 'goldenCoins' && (user.goldenCoins || 0) < amount) {
-      return res.status(400).json({ error: 'Insufficient golden coins' });
-    }
-    if (fromCurrency === 'ap' && (user.ap || 0) < amount) {
-      return res.status(400).json({ error: 'Insufficient AP' });
-    }
+    // Whole-unit conversions only: a fractional amount could be rounded
+    // in the caller's favour on repeated conversions.
+    const wholeAmount = Math.floor(amount);
+    if (wholeAmount <= 0) return res.status(400).json({ error: 'Invalid amount' });
 
     const deductField = fromCurrency === 'taka' ? 'balance_taka' : fromCurrency === 'goldenCoins' ? 'goldenCoins' : 'ap';
     const addField = toCurrency === 'taka' ? 'balance_taka' : toCurrency === 'goldenCoins' ? 'goldenCoins' : 'ap';
-    const converted = Math.floor(amount / rate);
+    const converted = Math.floor(wholeAmount / rate);
+    if (converted <= 0) return res.status(400).json({ error: 'Amount too small to convert.' });
 
-    await User.findOneAndUpdate({ id: req.user.id }, {
-      $inc: { [deductField]: -amount, [addField]: converted }
-    });
+    // H-5: atomic conditional debit — the debit only applies while the
+    // balance still covers the amount at update time, and the credit is
+    // applied in the SAME update. Two concurrent conversions can no
+    // longer both pass a stale JS balance check and overdraw the account.
+    // (For `ap` the canonical balance is debited and `balance_ap` is
+    // mirrored in the same update so the two never diverge.)
+    const inc = { [deductField]: -wholeAmount, [addField]: converted };
+    if (deductField === 'ap' || addField === 'ap') {
+      // Keep the balance_ap mirror in step with the canonical `ap`.
+      if (deductField === 'ap') inc.balance_ap = (inc.balance_ap || 0) - wholeAmount;
+      if (addField === 'ap') inc.balance_ap = (inc.balance_ap || 0) + converted;
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id, [deductField]: { $gte: wholeAmount } },
+      { $inc: inc },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(400).json({ error: 'Insufficient balance' });
+    }
 
     await WalletTransaction.create({
       id: `convert_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId: req.user.id, type: 'purchase', method: 'system',
-      amount, currency: fromCurrency, status: 'completed',
-      note: `Converted ${amount} ${fromCurrency} to ${converted} ${toCurrency}`
+      amount: wholeAmount, currency: fromCurrency, status: 'completed',
+      note: `Converted ${wholeAmount} ${fromCurrency} to ${converted} ${toCurrency}`
     });
 
-    res.json({ success: true, message: `Converted ${amount} ${fromCurrency} to ${converted} ${toCurrency}` });
+    res.json({ success: true, message: `Converted ${wholeAmount} ${fromCurrency} to ${converted} ${toCurrency}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

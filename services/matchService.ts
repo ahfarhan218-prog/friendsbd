@@ -1,9 +1,9 @@
-import { API_BASE } from './mongoService';
+import { API_BASE, getAuthHeaders } from './mongoService';
 import { MatchState } from '../types';
 
 const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     ...options
   });
   if (!res.ok) throw new Error(`Match API ${path} failed: ${res.status}`);

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Achievement = require('../models/Achievement');
+const { authenticateToken } = require('../middleware/auth');
 
 const ACHIEVEMENT_DEFS = {
   first_win:     { title: 'First Win',     description: 'You won your first game!',           icon: '🏆' },
@@ -22,13 +23,21 @@ router.get('/:userId', async (req, res) => {
   }
 });
 
-// POST /api/achievements/unlock - Unlock an achievement
-router.post('/unlock', async (req, res) => {
+// POST /api/achievements/unlock - Unlock an achievement for the CALLER.
+// Security (C-2): authenticated, token identity only — no one can unlock
+// achievements for another user. The achievementId must be a known
+// definition (server-side allow-list) and unlocking is idempotent.
+// NOTE: completion itself is still self-asserted by the client (there is
+// no server-side proof check for e.g. "sent 50 messages" in this route);
+// a future step should award achievements from the server event that
+// earns them instead of this client-callable endpoint.
+router.post('/unlock', authenticateToken, async (req, res) => {
   try {
-    const { userId, achievementId } = req.body;
-    if (!userId || !achievementId) {
-      return res.status(400).json({ error: 'userId and achievementId required.' });
+    const { achievementId } = req.body;
+    if (!achievementId) {
+      return res.status(400).json({ error: 'achievementId required.' });
     }
+    const userId = req.user.id;
     const def = ACHIEVEMENT_DEFS[achievementId];
     if (!def) return res.status(404).json({ error: 'Unknown achievement.' });
 
@@ -39,6 +48,10 @@ router.post('/unlock', async (req, res) => {
     await achievement.save();
     res.json({ success: true, alreadyUnlocked: false, achievement });
   } catch (err) {
+    if (err && err.code === 11000) {
+      const existing = await Achievement.findOne({ userId: req.user.id, achievementId: req.body.achievementId });
+      return res.json({ success: true, alreadyUnlocked: true, achievement: existing });
+    }
     res.status(500).json({ error: err.message });
   }
 });
