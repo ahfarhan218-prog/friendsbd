@@ -137,10 +137,11 @@ export const mongoService = {
   //     nobody ever aged out while the page stayed open. It is now
   //     recomputed on EVERY poll.
   //   • The Chatgirl bot used to be force-marked online with a fake fresh
-  //     lastActiveTime on every poll. Removed: the bot is now subject to
-  //     the same rule as everyone else (it never logs in, so it shows
-  //     Offline — if the bot should always appear online, say so and it
-  //     can be shown as an explicit always-on badge instead).
+  //     lastActiveTime on every poll. That was removed in PR #8 — and
+  //     replaced (2026-12-01) with the explicit always-online bot rule
+  //     in services/presence.ts (isBotUser): bot accounts are always
+  //     online by product rule, with no faked timestamp or heartbeat.
+  //     Human users are still subject to the strict 5-minute rule.
   // Consumers (Home, Members, leaderboards, Inbox, Profile) all read
   // this normalised flag, so every filter/count in the app agrees.
   listenUsers: (callback: (users: User[]) => void): (() => void) => {
