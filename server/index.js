@@ -1,21 +1,27 @@
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const express = require('express');
 const cors = require('cors');
-const http = require('http');
-const { Server } = require('socket.io');
 const connectDB = require('./db');
 
+// Set by the Vercel platform (VERCEL=1) when this app runs as a Vercel
+// Serverless Function (api/index.js). Serverless functions are short-lived:
+// they cannot hold a Socket.io connection, run setInterval/setTimeout jobs,
+// or keep files on disk. In that mode the HTTP server, Socket.io, seeds and
+// schedulers below are all skipped; api/index.js awaits the DB connection
+// and runs the one-time seeds on cold start instead.
+// Railway / `node server/index.js` still runs the full long-lived server.
+const IS_VERCEL = process.env.VERCEL === '1';
+
 const app = express();
-const server = http.createServer(app);
 // CORS allow-list, used by both Express and Socket.io below. Set
 // CORS_ORIGIN (or CORS_ORIGINS) to a comma-separated list of frontend
-// origins, e.g. CORS_ORIGIN=https://friendsbd.vercel.app,http://localhost:5173
+// origins, e.g. CORS_ORIGIN=https://friendsbd-hasu.vercel.app,http://localhost:5173
 // A '*' value is ignored: credentials are enabled, so a wildcard origin
 // would be rejected by browsers anyway and would defeat the allow-list.
-// Default is local development origins only — no production frontend origin
-// is hard-coded here because none is recorded in the repo; set it via env
-// when deploying.
+// Default includes the production Vercel frontend plus local dev origins,
+// so login works even if CORS_ORIGIN is not set in the hosting env.
 const DEFAULT_CORS_ORIGINS = [
+  'https://friendsbd-hasu.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
@@ -29,18 +35,33 @@ const CORS_ORIGINS = (() => {
   return fromEnv.length > 0 ? fromEnv : DEFAULT_CORS_ORIGINS;
 })();
 
-const io = new Server(server, {
-  cors: {
-    origin: CORS_ORIGINS,
-    methods: ['GET', 'POST'],
-    credentials: true
-  }
-});
+// ── HTTP server + Socket.io (long-lived servers only) ────────────────
+// On Vercel serverless there is no long-lived process to attach Socket.io
+// to, so skip the HTTP server entirely and give routes no-op emitters
+// instead (routes guard with `if (global.__socketEmitter)`). Live updates
+// then fall back to the frontend's polling, as they already do when no
+// socket is connected.
+let server = null;
+let io = null;
+if (!IS_VERCEL) {
+  const http = require('http');
+  const { Server } = require('socket.io');
+  server = http.createServer(app);
+  io = new Server(server, {
+    cors: {
+      origin: CORS_ORIGINS,
+      methods: ['GET', 'POST'],
+      credentials: true
+    }
+  });
+  const setupSocket = require('./socketHandler');
+  const { emitToUser, emitToRoom, emitToAll, getOnlineUsers } = setupSocket(io);
+  global.__socketEmitter = { emitToUser, emitToRoom, emitToAll, getOnlineUsers };
+} else {
+  const noop = () => {};
+  global.__socketEmitter = { emitToUser: noop, emitToRoom: noop, emitToAll: noop, getOnlineUsers: () => [] };
+}
 const path = require('path');
-
-const setupSocket = require('./socketHandler');
-const { emitToUser, emitToRoom, getOnlineUsers } = setupSocket(io);
-global.__socketEmitter = { emitToUser, emitToRoom, getOnlineUsers };
 
 // ── Middleware ──────────────────────────────────────
 const rateLimit = require('express-rate-limit');
@@ -76,7 +97,9 @@ app.use(express.json({ limit: '1mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // ── Connect to MongoDB ──────────────────────────────
-connectDB();
+// On Vercel, api/index.js awaits connectDB() on cold start instead, so the
+// first request never races the connection.
+if (!IS_VERCEL) connectDB();
 
 // ── Routes ─────────────────────────────────────────
 app.use('/api/auth',           require('./routes/auth'));
@@ -421,15 +444,7 @@ const seedChannelsIfEmpty = async () => {
   }
 };
 
-// Run seed after DB connects
-setTimeout(seedIfEmpty, 2000);
-setTimeout(seedChannelsIfEmpty, 5000);
-
-// ── Start Automated Events Scheduler ────────────────
-const { startScheduler } = require('./eventScheduler');
-setTimeout(startScheduler, 10000);
-
-// ── Daily/Weekly Leaderboard Reset Scheduler ─────────
+// ── Daily/Weekly Leaderboard Reset ────────────────────────────────
 const resetLeaderboardPoints = async () => {
   try {
     const User = require('./models/User');
@@ -472,11 +487,34 @@ const resetLeaderboardPoints = async () => {
     }
   } catch (e) { console.warn('Leaderboard reset error:', e.message); }
 };
-setInterval(resetLeaderboardPoints, 60000); // Check every minute
-resetLeaderboardPoints();
 
-// ── Start Server ────────────────────────────────────
-const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`🚀 FriendsBD API running on http://localhost:${PORT}`);
-});
+// ── Long-lived server only (Railway / `node server/index.js`) ─────────
+// These timers never reliably fire inside a Vercel Serverless Function
+// (the function freezes between requests), so they are skipped on Vercel:
+// api/index.js runs the one-time seeds on cold start instead, and the
+// daily/weekly point reset also runs lazily from the routes (see
+// server/routes/shouts.js, activities.js, users.js). The event scheduler
+// and the every-minute reset check do NOT run on Vercel.
+if (require.main === module) {
+  // Run seed after DB connects
+  setTimeout(seedIfEmpty, 2000);
+  setTimeout(seedChannelsIfEmpty, 5000);
+
+  // ── Start Automated Events Scheduler ────────────────
+  const { startScheduler } = require('./eventScheduler');
+  setTimeout(startScheduler, 10000);
+
+  // ── Daily/Weekly Leaderboard Reset Scheduler ─────────
+  setInterval(resetLeaderboardPoints, 60000); // Check every minute
+  resetLeaderboardPoints();
+
+  // ── Start Server ────────────────────────────────────
+  const PORT = process.env.PORT || 5000;
+  server.listen(PORT, () => {
+    console.log(`🚀 FriendsBD API running on http://localhost:${PORT}`);
+  });
+}
+
+// Exported for the Vercel Serverless Function entry (api/index.js), which
+// requires this module without running it as a server.
+module.exports = { app, server, io, connectDB, seedIfEmpty, seedChannelsIfEmpty, resetLeaderboardPoints };

@@ -13,7 +13,8 @@ import { User, ShoutEntry, HighlightPhoto } from '../types';
 //   3. http://localhost:5000/api — local dev fallback
 //
 // To set the production URL without rebuilding, add this to your index.html <head>:
-//   <script>window.__API_BASE__ = "https://your-app.up.railway.app/api";</script>
+//   <script>window.__API_BASE__ = "/api";</script>
+// (same-origin Vercel Serverless Function — see vercel.json).
 //
 // Or set VITE_API_BASE in Vercel / Netlify / your CI environment variables.
 const rawBase: string =

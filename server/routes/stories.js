@@ -6,10 +6,20 @@ const fs = require('fs');
 const Story = require('../models/Story');
 const Notification = require('../models/Notification');
 
-// Ensure uploads directory exists
-const uploadDir = path.join(__dirname, '../uploads/stories');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+// Ensure uploads directory exists.
+// On Vercel the filesystem is read-only except /tmp, and files written
+// there disappear after the invocation ends — story uploads on Vercel are
+// therefore NOT persistent (see PR notes). Use /tmp so the route at least
+// loads instead of crashing at import time with a read-only mkdir error.
+const uploadDir = process.env.VERCEL === '1'
+  ? path.join('/tmp', 'uploads', 'stories')
+  : path.join(__dirname, '../uploads/stories');
+try {
+  if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  }
+} catch (err) {
+  console.warn('⚠️ Could not create story uploads directory:', err.message);
 }
 
 // Multer storage and validation

@@ -4,10 +4,20 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
-// Ensure uploads directory exists
-const uploadDir = path.join(__dirname, '..', 'uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+// Ensure uploads directory exists.
+// On Vercel the filesystem is read-only except /tmp, and files written
+// there disappear after the invocation ends — uploads on Vercel are
+// therefore NOT persistent (see PR notes). Use /tmp so the route at least
+// loads instead of crashing at import time with a read-only mkdir error.
+const uploadDir = process.env.VERCEL === '1'
+  ? path.join('/tmp', 'uploads')
+  : path.join(__dirname, '..', 'uploads');
+try {
+  if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  }
+} catch (err) {
+  console.warn('⚠️ Could not create uploads directory:', err.message);
 }
 
 const storage = multer.diskStorage({
