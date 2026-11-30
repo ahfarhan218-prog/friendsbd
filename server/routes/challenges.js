@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { authenticateToken } = require('../middleware/auth');
 
 // Static challenge definitions (can be moved to MongoDB if needed)
 const CHALLENGES = [
@@ -21,15 +22,19 @@ router.get('/', (req, res) => {
   res.json(tasks);
 });
 
-// POST /api/challenges/:id/claim - Claim a challenge reward
-router.post('/:id/claim', async (req, res) => {
+// POST /api/challenges/:id/claim - Claim a challenge reward.
+// Security (C-2): authenticated, and the claim is always for the token
+// holder (a client-supplied userId is ignored). NOTE: completion is NOT
+// verified server-side here and NO reward is credited by this route —
+// the server never validates completion and the frontend must not credit
+// itself either (M-10). Until a server-side completion check + credit is
+// implemented, claiming only returns the challenge's nominal reward value
+// for display; nothing is granted.
+router.post('/:id/claim', authenticateToken, async (req, res) => {
   try {
-    const { userId } = req.body;
-    if (!userId) return res.status(400).json({ error: 'userId required.' });
-    const challenge = CHALLENGES.find(c => c.id === parseInt(req.params.id));
+    const challenge = CHALLENGES.find(c => c.id === parseInt(req.params.id, 10));
     if (!challenge) return res.status(404).json({ error: 'Challenge not found.' });
-    // In a full implementation, we'd validate completion and award points in MongoDB
-    res.json({ success: true, reward: challenge.reward });
+    res.json({ success: true, reward: challenge.reward, granted: false, note: 'Completion is not yet verified server-side, so no reward is credited.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
