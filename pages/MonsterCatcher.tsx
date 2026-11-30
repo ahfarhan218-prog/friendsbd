@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { triggerToast } from '../components/NotificationToast';
-import { API_BASE, mongoService } from '../services/mongoService';
+import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { User } from '../types';
 
 const RARITY_COLORS = {
@@ -61,7 +61,7 @@ const MonsterCatcher: React.FC = () => {
 
   const fetchStatus = async (userId: string) => {
     try {
-      const res = await fetch(`${API_BASE}/monster/status?userId=${userId}`);
+      const res = await fetch(`${API_BASE}/monster/status?userId=${userId}`, { headers: getAuthHeaders() });
       const data = await res.json();
       if (res.ok) {
         setColorBalls(data.colorBalls);
@@ -134,7 +134,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/hunt`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id, zoneName, useGoldenBall })
       });
       const data = await res.json();
@@ -163,7 +163,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/claim`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id })
       });
       const data = await res.json();
@@ -196,7 +196,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/daily`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id })
       });
       const data = await res.json();
@@ -218,7 +218,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/fuse`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id, commonMonsterName: monsterName })
       });
       const data = await res.json();
@@ -237,7 +237,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/shop/convert`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id, amount, isGolden })
       });
       const data = await res.json();
@@ -259,7 +259,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/arena/battle`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id, teamIds: selectedTeam })
       });
       const data = await res.json();
@@ -283,7 +283,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/market/list`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id, monsterName, pricePlusses: Number(marketSellPrice) })
       });
       const data = await res.json();
@@ -303,7 +303,7 @@ const MonsterCatcher: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/monster/market/buy`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: activeUser?.id, listingId })
       });
       const data = await res.json();
