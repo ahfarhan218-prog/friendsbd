@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService } from '../services/forumService';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from './NotificationToast';
 import { BBCodeParser } from './BBCodeParser';
 
@@ -96,7 +96,8 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
     try {
       await fetch(`${API_BASE}/notifications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // POST /notifications requires auth (M5) — send the Bearer token.
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           id: 'R' + Date.now(),
           senderId: currentUser?.id || 'anonymous',

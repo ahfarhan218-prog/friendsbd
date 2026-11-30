@@ -2,6 +2,10 @@ import { MOCK_USER } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from './mongoService';
 
+// M11: `ap` is the canonical AP balance (see server/routes/ap.js). The legacy
+// `balance_ap` field is kept as a mirror of `ap` wherever local state is
+// written, so older code that still reads it keeps working.
+
 export const apService = {
   /**
    * Checks if AP needs to be reset based on 12 AM boundary,
@@ -38,6 +42,7 @@ export const apService = {
       allUsers[userIndex].ap = MOCK_USER.ap;
       allUsers[userIndex].totalAp = MOCK_USER.totalAp;
       allUsers[userIndex].lastApReset = MOCK_USER.lastApReset;
+      allUsers[userIndex].balance_ap = MOCK_USER.ap; // M11 mirror of canonical `ap`
       localStorage.setItem('friends_bd_users', JSON.stringify(allUsers));
     }
 
@@ -47,6 +52,7 @@ export const apService = {
       u.ap = MOCK_USER.ap;
       u.totalAp = MOCK_USER.totalAp;
       u.lastApReset = MOCK_USER.lastApReset;
+      u.balance_ap = MOCK_USER.ap; // M11 mirror of canonical `ap`
       localStorage.setItem('user_session', JSON.stringify(u));
       window.dispatchEvent(new Event('storage'));
     }

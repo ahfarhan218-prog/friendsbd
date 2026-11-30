@@ -121,7 +121,33 @@ const isLottoActive = (userData: any) => {
   return time > Date.now();
 };
 
-const PUBLIC_PATHS = ['/welcome', '/login', '/signup'];
+const PUBLIC_PATHS = ['/welcome', '/login', '/signup', '/verify-email'];
+
+// Non-privileged guest placeholder for logged-out renders of the Layout
+// shell. It is NOT a user identity: empty id, plain 'user' role, no premium
+// and no verified status. Protected routes redirect to /login when there is
+// no session, so this is only ever an inert shell while that redirect
+// happens. (Deliberately not MOCK_USER: the old fallback impersonated an
+// admin. A Navigate-based fallback was not used because on a refresh the
+// session is only loaded into state by the effect below, so rendering
+// <Navigate to="/login"> before that effect runs would strand a valid
+// session on the login page; ProtectedRoute already redirects logged-out
+// visits using localStorage directly.)
+const GUEST_USER: User = {
+  id: '',
+  name: '',
+  username: '',
+  avatar: '',
+  level: 1,
+  points: 0,
+  silverPoints: 0,
+  goldenCoins: 0,
+  plusses: 0,
+  isOnline: false,
+  isPremium: false,
+  isVerified: false,
+  role: 'user',
+};
 
 const AppContent: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -359,7 +385,7 @@ const AppContent: React.FC = () => {
         <Route path="/verify-email" element={<VerifyEmail />} />
 
         {/* Authenticated pages — wrapped in Layout + ProtectedRoute */}
-        <Route element={<Layout user={user || MOCK_USER} onLogout={handleLogout} />}>
+        <Route element={<Layout user={user || GUEST_USER} onLogout={handleLogout} />}>
           <Route path="/home"              element={protect(<Home />)} />
           <Route path="/profile"           element={protect(<ErrorBoundary><Profile /></ErrorBoundary>)} />
           <Route path="/profile/:userId"   element={protect(<UserProfile />)} />

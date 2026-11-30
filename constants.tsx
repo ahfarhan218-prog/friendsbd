@@ -59,20 +59,26 @@ export const syncContextWithSession = () => {
   }
 };
 
+// Non-privileged guest placeholder used only as the empty "no session" value
+// for the shared mutable current-user reference. It must NEVER carry an
+// admin/moderator role, premium, or verified status: logged-out renders must
+// not impersonate any user. Real sessions overwrite it in place via
+// Object.assign (see syncContextWithSession / App login/logout handlers),
+// and logout resets it back to this blank guest.
 export const MOCK_USER: User = {
-  id: 'me',
-  name: 'Mehedi Hasan',
-  username: 'mehedi_hasan',
-  avatar: 'https://picsum.photos/seed/mehedi/200',
-  level: 15,
-  points: 1250,
-  silverPoints: 450,
-  goldenCoins: 25,
-  plusses: 85,
-  isOnline: true,
-  isPremium: true,
-  isVerified: true,
-  role: 'admin'
+  id: '',
+  name: '',
+  username: '',
+  avatar: '',
+  level: 1,
+  points: 0,
+  silverPoints: 0,
+  goldenCoins: 0,
+  plusses: 0,
+  isOnline: false,
+  isPremium: false,
+  isVerified: false,
+  role: 'user'
 };
 
 export const MOCK_FRIENDS: User[] = [];

@@ -599,7 +599,13 @@ const Home: React.FC = () => {
                     onDelete={id => {
                       const shoutToDelete = shouts.find(x => x.id === id);
                       if (shoutToDelete) {
-                        apTransactionService.adjustUserAP(shoutToDelete.userId, 'SHOUT_DELETED').catch(e => console.warn(e));
+                        // Deduct AP from the shout author: self-adjust when
+                        // the author is the deleter, target-adjust (admin/mod
+                        // only) otherwise — /ap/adjust only touches the caller.
+                        const deduct = shoutToDelete.userId === activeUser?.id
+                          ? apTransactionService.adjustUserAP(shoutToDelete.userId, 'SHOUT_DELETED')
+                          : apTransactionService.adjustTargetUserAP(shoutToDelete.userId, 'SHOUT_DELETED');
+                        deduct.catch(e => console.warn(e));
                       }
                       mongoService.deleteShout(id);
                       setShouts(shouts.filter(x => x.id !== id));

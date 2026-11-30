@@ -1,9 +1,12 @@
-import { API_BASE } from './mongoService';
+import { API_BASE, getAuthHeaders } from './mongoService';
 import { AP_RULES, validateArchiveCooldown, APRuleType } from '../utils/apEconomyRules';
+
+// M11: `ap` is the canonical AP balance (see server/routes/ap.js); the legacy
+// `balance_ap` is only a server-maintained mirror, never sent by the client.
 
 const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     ...options
   });
   if (!res.ok) throw new Error(`AP API ${path} failed: ${res.status}`);
@@ -12,21 +15,20 @@ const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
 
 export const apTransactionService = {
   /**
-   * Adjusts a user's AP balance via the MongoDB API.
-   * Enforces 6-hour cooldown check for ARCHIVE_CREATED.
+   * Adjusts the CALLER's AP balance via the MongoDB API.
+   * The server derives the user from the auth token and the amount delta from
+   * its own AP rule table — the client only sends the actionType. The
+   * ARCHIVE_CREATED cooldown is pre-checked here as a UX guard; the server
+   * enforces it authoritatively.
    */
   adjustUserAP: async (userId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number }> => {
-    const amountDelta = AP_RULES[actionType];
-
     try {
-      // First fetch the current user data for balance and cooldown checks
+      // Fetch the current user data for the cooldown pre-check (UX only).
       const userRes = await fetch(`${API_BASE}/users/${userId}`);
       if (!userRes.ok) throw new Error(`User ${userId} does not exist.`);
       const userData = await userRes.json();
 
-      const currentBalance = userData.balance_ap || 0;
-
-      // Enforce cooldown for ARCHIVE_CREATED
+      // Enforce cooldown for ARCHIVE_CREATED (UX pre-check; server enforces it too)
       if (actionType === 'ARCHIVE_CREATED') {
         const lastArchive = userData.last_archive_created_at;
         const cooldownCheck = validateArchiveCooldown(lastArchive);
@@ -37,7 +39,7 @@ export const apTransactionService = {
 
       const result = await apiFetch<{ success: boolean; newBalance: number }>('/ap/adjust', {
         method: 'POST',
-        body: JSON.stringify({ userId, actionType, amountDelta, currentBalance })
+        body: JSON.stringify({ actionType })
       });
 
       return result;
@@ -45,6 +47,21 @@ export const apTransactionService = {
       console.error(`AP Transaction failed for user ${userId} on action ${actionType}:`, error);
       throw error;
     }
+  },
+
+  /**
+   * Adjusts ANOTHER user's AP — admin/moderator only (the server enforces
+   * the role). Used when content is deleted (SHOUT_DELETED /
+   * QUIZ_TOPIC_DELETED deduct AP from the author, who may not be the
+   * deleter). Callers should use adjustUserAP when the target is the
+   * caller themselves.
+   */
+  adjustTargetUserAP: async (targetUserId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number }> => {
+    const result = await apiFetch<{ success: boolean; newBalance: number }>('/ap/adjust-target', {
+      method: 'POST',
+      body: JSON.stringify({ targetUserId, actionType })
+    });
+    return result;
   },
 
   /**
@@ -62,8 +79,6 @@ export const apTransactionService = {
     if (!userRes.ok) throw new Error(`User ${userId} does not exist.`);
     const userData = await userRes.json();
 
-    const currentBalance = userData.balance_ap || 0;
-
     if (actionType === 'ARCHIVE_CREATED') {
       const cooldownCheck = validateArchiveCooldown(userData.last_archive_created_at);
       if (!cooldownCheck.allowed) {
@@ -73,7 +88,7 @@ export const apTransactionService = {
 
     const result = await apiFetch<{ success: boolean; newBalance: number }>('/ap/adjust', {
       method: 'POST',
-      body: JSON.stringify({ userId, actionType, amountDelta, currentBalance })
+      body: JSON.stringify({ actionType })
     });
 
     return { amountDelta, newBalance: result.newBalance };
