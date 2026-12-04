@@ -7,6 +7,7 @@ import { PageWrapper } from './PageWrapper';
 import { gameService } from '../services/gameService';
 import { triggerToast } from './NotificationToast';
 import { mongoService } from '../services/mongoService';
+import GlobalSearch from './GlobalSearch';
 import { countOnline } from '../services/presence';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
@@ -388,6 +389,12 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
       ═══════════════════════════════════════════ */}
       <div className={`layout-main ${sidebarCollapsed ? 'main-collapsed' : ''}`}>
         <main className="layout-content">
+          {/* FIX-20: one global search on every page (members, shouts,
+              forum topics). It lives here, above the page content, so it
+              is reachable on desktop and mobile without a separate route. */}
+          <div className="px-4 sm:px-6 pt-4">
+            <GlobalSearch />
+          </div>
           <PageWrapper>
             <Outlet context={{ user }} />
           </PageWrapper>

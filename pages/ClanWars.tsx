@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { useNavigate } from 'react-router-dom';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { getSocket } from '../services/socketService';
 
 const ClanWars: React.FC = () => {
+  const navigate = useNavigate();
   const [wars, setWars] = useState<any[]>([]);
   const [clans, setClans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +77,22 @@ const ClanWars: React.FC = () => {
   const userClan = clans.find(c => c.members?.some((m: any) => m.userId === session?.id));
   const isLeader = userClan && userClan.members?.some((m: any) => m.userId === session?.id && (m.role === 'leader' || m.role === 'co-leader'));
 
+  // FIX-15: a member with no clan could do nothing here at all — the
+  // declare form only appears for clan leaders, and there was no way to
+  // join or create a clan from this page. Join inline, or go create one.
+  const joinClan = async (clanId: string) => {
+    if (!session) return;
+    setMsg('');
+    try {
+      const r = await fetch(`${API_BASE}/clan/${clanId}/join`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { setMsg('✅ You joined the clan! Now you can declare war as a leader, or wait for your leader to declare one.'); loadClans(); }
+      else setMsg('❌ ' + (d.error || 'Could not join.'));
+    } catch (e: any) { setMsg('❌ ' + e.message); }
+  };
+
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
 
   return (
@@ -84,6 +102,29 @@ const ClanWars: React.FC = () => {
         <p className="text-sm text-slate-900/40 mb-6">Challenge rival clans to battle</p>
 
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-900/80 bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">{msg}</div>}
+
+        {!userClan && (
+          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5 mb-6">
+            <h3 className="font-bold text-slate-900 mb-1">🛡️ Join a clan to fight</h3>
+            <p className="text-sm text-slate-900/50 mb-4">Wars are fought between clans. Join one below, or create your own clan — then your clan leader can declare war.</p>
+            {clans.length === 0 ? (
+              <p className="text-sm font-bold text-slate-900/60">No clans exist yet — be the first to create one.</p>
+            ) : (
+              <div className="space-y-2">
+                {clans.filter((c: any) => c.isOpen !== false).map((c: any) => (
+                  <div key={c.id} className="flex items-center justify-between gap-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-black text-slate-900 text-sm truncate">{c.name} <span className="text-blue-600">[{c.tag}]</span></p>
+                      <p className="text-xs text-slate-900/50">{c.members?.length || 0} members · 👑 {c.leaderName || ''}</p>
+                    </div>
+                    <button onClick={() => joinClan(c.id)} className="shrink-0 bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold px-4 py-2 rounded-xl text-sm">Join Clan</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button onClick={() => navigate('/clan')} className="mt-4 w-full bg-white border border-blue-500/30 text-blue-700 font-bold py-2.5 rounded-xl text-sm">+ Create Your Own Clan</button>
+          </div>
+        )}
 
         {isLeader && (
           <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5 mb-6 space-y-3">
@@ -111,6 +152,7 @@ const ClanWars: React.FC = () => {
           <div className="text-center py-20 text-slate-900/60">
             <p className="text-5xl mb-4">⚔️</p>
             <p className="font-bold">No clan wars yet</p>
+            <p className="text-sm mt-1">{isLeader ? 'Declare the first war above — pick a rival clan.' : userClan ? 'No wars yet — ask your clan leader to declare one.' : 'Join a clan above to take part in the first war.'}</p>
           </div>
         ) : (
           <div className="space-y-3">

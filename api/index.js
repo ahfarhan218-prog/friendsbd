@@ -25,7 +25,7 @@
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const { app, connectDB, seedIfEmpty, seedChannelsIfEmpty } = require('../server/index.js');
+const { app, connectDB, seedIfEmpty, seedChannelsIfEmpty, seedStarterContent } = require('../server/index.js');
 
 // Cold-start promise, shared by warm invocations of this function.
 let ready = null;
@@ -38,6 +38,8 @@ async function ensureReady() {
       // no-op otherwise, and skip entirely when SEED_ADMIN_PASSWORD is unset.
       await seedIfEmpty().catch((err) => console.warn('Seed skipped:', err.message));
       await seedChannelsIfEmpty().catch((err) => console.warn('Channel seed skipped:', err.message));
+      // FIX-14/15/17: official starter content when those collections are empty.
+      await seedStarterContent().catch((err) => console.warn('Starter seed skipped:', err.message));
     })();
   }
   return ready;
