@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
@@ -15,6 +15,10 @@ const ModernQuizDashboard: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [completions, setCompletions] = useState<Record<string, { score: number; timestamp: number }>>({});
   const [loading, setLoading] = useState(true);
+  // FIX-01: the deck used to stay on skeletons forever when the quiz list
+  // failed or timed out. loadError surfaces that instead, with a retry.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'all' | 'standard' | 'live' | 'completed' | 'pinned'>('all');
@@ -34,27 +38,40 @@ const ModernQuizDashboard: React.FC = () => {
   const [quizFinished, setQuizFinished] = useState(false);
   const [isSubmittingScore, setIsSubmittingScore] = useState(false);
 
-  const activeRef = useRef(true);
-
+  // FIX-01: the old effect used a module-level-style `activeRef` that the
+  // cleanup set to false and nothing ever set back to true — so the effect
+  // re-run triggered when `currentUser` loaded (the second run, the one
+  // that actually fetches with a user id) returned early without ever
+  // calling setQuizzes/setLoading, leaving the skeleton cards on screen
+  // forever. Replaced with a per-run `cancelled` flag, an 8s timeout, HTTP
+  // status + shape checks, and a real error state with retry. The
+  // submissions fetch is best-effort: a failure there must not blank the
+  // deck (the old code threw the whole load away on any fetch failure).
   useEffect(() => {
-    const saved = localStorage.getItem('user_session');
-    if (saved) {
-      try { setCurrentUser(JSON.parse(saved)); } catch (e) {}
-    }
-  }, []);
-
-  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
+    setLoadError(null);
+
     const fetchData = async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
       try {
         const [quizzesRes, subsRes] = await Promise.all([
-          fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders() }),
-          currentUser?.id ? fetch(`${API_BASE}/quizzes/submissions/${currentUser.id}`, { headers: getAuthHeaders() }) : Promise.resolve(null)
+          fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders(), signal: controller.signal }),
+          currentUser?.id
+            ? fetch(`${API_BASE}/quizzes/submissions/${currentUser.id}`, { headers: getAuthHeaders(), signal: controller.signal })
+            : Promise.resolve(null)
         ]);
 
-        if (!activeRef.current) return;
+        if (cancelled) return;
 
+        if (!quizzesRes.ok) {
+          throw new Error(`Quiz list failed (HTTP ${quizzesRes.status})`);
+        }
         const quizzesData = await quizzesRes.json();
+        if (!Array.isArray(quizzesData)) {
+          throw new Error('Quiz list returned an unexpected response.');
+        }
         const list: Quiz[] = quizzesData.map((q: any) => ({ id: q.id, ...q }));
         list.sort((a, b) => {
           if (a.isPinned && !b.isPinned) return -1;
@@ -63,31 +80,41 @@ const ModernQuizDashboard: React.FC = () => {
         });
         setQuizzes(list);
 
-        if (subsRes) {
+        if (subsRes && subsRes.ok) {
           const subsData = await subsRes.json();
-          const records: Record<string, { score: number; timestamp: number }> = {};
-          subsData.forEach((s: any) => {
-            if (s.quizId) {
-              records[s.quizId] = { score: s.score, timestamp: s.timestamp };
-            }
-          });
-          setCompletions(records);
+          if (Array.isArray(subsData)) {
+            const records: Record<string, { score: number; timestamp: number }> = {};
+            subsData.forEach((s: any) => {
+              if (s.quizId) {
+                records[s.quizId] = { score: s.score, timestamp: s.timestamp };
+              }
+            });
+            setCompletions(records);
+          }
         }
 
-        setLoading(false);
-      } catch (err) {
+        setLoadError(null);
+      } catch (err: any) {
+        if (cancelled) return;
         console.error('Failed to fetch quizzes:', err);
-        if (activeRef.current) setLoading(false);
+        setLoadError(
+          err?.name === 'AbortError'
+            ? 'The quiz list took too long to load. Check your connection and try again.'
+            : 'Could not load the quiz deck. Please try again.'
+        );
+      } finally {
+        clearTimeout(timer);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchData();
     const interval = setInterval(fetchData, 10000);
     return () => {
-      activeRef.current = false;
+      cancelled = true;
       clearInterval(interval);
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, reloadKey]);
 
   const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
 
@@ -226,6 +253,21 @@ const ModernQuizDashboard: React.FC = () => {
   };
 
   const startPlayingQuiz = (quiz: Quiz) => {
+    // FIX-01: a quiz with no questions would crash the player modal
+    // (questions.length on undefined). Refuse it with a message instead.
+    if (!Array.isArray(quiz.questions) || quiz.questions.length === 0) {
+      triggerToast({
+        id: 'quiz-noq-' + Date.now(),
+        senderId: 'system',
+        senderName: 'System',
+        senderAvatar: 'https://i.pravatar.cc/100?img=12',
+        type: 'SYSTEM',
+        message: `Quiz "${quiz.title}" has no questions yet.`,
+        timestamp: Date.now(),
+        isRead: false
+      } as any);
+      return;
+    }
     setActivePlayingQuiz(quiz);
     setCurrentQuestionStep(0);
     setQuizScore(0);
@@ -474,7 +516,22 @@ const ModernQuizDashboard: React.FC = () => {
       </section>
 
       <main className="p-4 sm:p-6 max-w-full max-w-7xl mx-auto px-4 sm:px-6 mx-auto">
-        {loading ? (
+        {/* FIX-01: a failed/timed-out load shows a real error + retry instead
+            of endless skeletons; an empty deck shows a clear "no quiz yet"
+            state instead of a blank grid. */}
+        {!loading && loadError && quizzes.length === 0 ? (
+          <div className="py-20 bg-white border border-red-200 rounded-[2.5rem] text-center space-y-3">
+            <span className="text-4xl block">⚠️</span>
+            <h3 className="text-base font-black text-slate-900">Couldn&apos;t load the quiz deck</h3>
+            <p className="text-sm text-slate-500 max-w-xs mx-auto">{loadError}</p>
+            <button
+              onClick={() => setReloadKey(k => k + 1)}
+              className="mt-2 px-6 py-3 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-bold rounded-2xl shadow-lg transition-all"
+            >
+              Try again
+            </button>
+          </div>
+        ) : loading ? (
           <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-6">
             {[1, 2, 3].map(i => (
               <div key={i} className="bg-white border border-[#cfe0f5] rounded-3xl p-5 min-h-[260px] animate-pulse space-y-4">
@@ -494,10 +551,20 @@ const ModernQuizDashboard: React.FC = () => {
         ) : paginatedQuizzes.length === 0 ? (
           <div className="py-20 bg-white/40 border border-[#cfe0f5]/50 rounded-[2.5rem] text-center space-y-3">
             <span className="text-4xl block">🔍</span>
-            <h3 className="text-base font-black text-slate-900">No Quiz Modules Found</h3>
+            <h3 className="text-base font-black text-slate-900">
+              {quizzes.length === 0 ? 'No quizzes yet' : 'No Quiz Modules Found'}
+            </h3>
             <p className="text-sm text-slate-400 max-w-xs mx-auto">
-              We couldn't find any quizzes matching your filter or query. Create a new one to populate the database.
+              {quizzes.length === 0
+                ? 'There are no quizzes in the deck yet. Check back soon — new quizzes appear here as soon as staff publish one.'
+                : "We couldn't find any quizzes matching your filter or query. Try a different search or tab."}
             </p>
+            {loadError && (
+              <p className="text-sm text-amber-600 max-w-xs mx-auto">
+                Note: the last refresh failed ({loadError}{' '}
+                <button onClick={() => setReloadKey(k => k + 1)} className="font-bold underline">Retry</button>)
+              </p>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-6">

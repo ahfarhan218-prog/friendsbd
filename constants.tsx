@@ -122,7 +122,9 @@ export const APP_DRAWER_DATA = [
       { id: 'groups',      name: 'Groups',      icon: '👥', color: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
       { id: 'gallery',     name: 'Gallery',     icon: '🖼️', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
       { id: 'stories',     name: 'Stories',     icon: '📸', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
-      { id: 'live-tv',     name: 'Live TV',     icon: '📺', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' },
+      // FIX-04: Live TV hidden 2026-12-04 — 172/181 streams dead (see
+      // pages/LiveTVDashboard.tsx header). Re-add only once working
+      // streams are secured and probed.
     ]
   },
   {

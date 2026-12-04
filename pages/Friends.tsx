@@ -1,60 +1,152 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { User } from '../types';
 
+// FIX-05: the Friends page never loaded suggestions. Root causes:
+//  1. It fetched GET /users with NO auth headers. Since the security work
+//     (H-7) that endpoint requires a JWT, so it 401'd — and the empty
+//     .catch(() => {}) swallowed the failure, leaving an empty list with
+//     no loading or error state at all.
+//  2. It ignored the server's GET /users/:id/suggested endpoint (excludes
+//     self, already-followed and bots) and derived suggestions client-side
+//     from the (empty) user list.
+//  3. Follow posted to /users/<ownId>/follow — the server reads the target
+//     from the URL, so it answered 400 "Cannot follow yourself", and again
+//     without auth headers it 401'd first. Follow buttons were dead.
+// There is no blocked-users field in the User model/API, so there is
+// nothing to exclude on that axis; the suggested endpoint already
+// excludes self / followed / bots.
 const Friends: React.FC = () => {
   const navigate = useNavigate();
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [suggestions, setSuggestions] = useState<User[]>([]);
   const [followings, setFollowings] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const raw = localStorage.getItem('user_session');
     if (!raw) return;
-    const session = JSON.parse(raw);
-    setCurrentUser(session);
-    setFollowings(session.following || []);
+    try {
+      const session = JSON.parse(raw);
+      setCurrentUser(session);
+      setFollowings(session.following || []);
+    } catch {
+      // Corrupt session: leave logged-out state instead of crashing.
+    }
   }, []);
 
   useEffect(() => {
     if (!currentUser) return;
-    fetch(`${API_BASE}/users`).then(r => r.json()).then(users => {
-      setAllUsers(users.filter((u: User) => u.id !== currentUser.id));
-    }).catch(() => {});
-  }, [currentUser]);
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+
+    const load = async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        // Fresh following list from the server (the localStorage copy can
+        // be stale — the count must move the moment a follow lands).
+        const [usersRes, selfRes, sugRes] = await Promise.all([
+          fetch(`${API_BASE}/users`, { headers: getAuthHeaders(), signal: controller.signal }),
+          fetch(`${API_BASE}/users/${currentUser.id}`, { headers: getAuthHeaders(), signal: controller.signal }),
+          fetch(`${API_BASE}/users/${currentUser.id}/suggested`, { headers: getAuthHeaders(), signal: controller.signal })
+        ]);
+        if (cancelled) return;
+        if (!usersRes.ok) throw new Error(`Could not load members (HTTP ${usersRes.status})`);
+        const users = await usersRes.json();
+        if (Array.isArray(users)) {
+          setAllUsers(users.filter((u: User) => u.id !== currentUser.id));
+        }
+        if (selfRes.ok) {
+          const self = await selfRes.json();
+          if (Array.isArray(self.following)) {
+            setFollowings(self.following);
+            const updated = { ...currentUser, following: self.following };
+            setCurrentUser(updated as User);
+            localStorage.setItem('user_session', JSON.stringify(updated));
+          }
+        }
+        if (sugRes.ok) {
+          const sug = await sugRes.json();
+          if (Array.isArray(sug)) setSuggestions(sug);
+        }
+        setLoadError(null);
+      } catch (e: any) {
+        if (cancelled) return;
+        console.error('Failed to load friends:', e);
+        setLoadError(
+          e?.name === 'AbortError'
+            ? 'Loading friends took too long. Check your connection and try again.'
+            : 'Could not load friends. Please try again.'
+        );
+      } finally {
+        clearTimeout(timer);
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+    return () => { cancelled = true; };
+  }, [currentUser?.id, reloadKey]);
 
   const friends = allUsers.filter(u => followings.includes(u.id));
   const onlineFriends = friends.filter(u => u.isOnline);
-  const suggestions = allUsers.filter(u => !followings.includes(u.id)).slice(0, 10);
 
   const handleAddFriend = async (targetId: string, targetName: string) => {
+    if (!currentUser) return;
     try {
-      const res = await fetch(`${API_BASE}/users/${currentUser!.id}/follow`, {
+      // FIX-05: target is the SUGGESTED user in the URL (was: own id, so
+      // the server answered 400 "Cannot follow yourself"), and the JWT
+      // header is required (was: missing, so 401). The server takes the
+      // follower from the token — no followerId in the body.
+      const res = await fetch(`${API_BASE}/users/${targetId}/follow`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ followerId: currentUser!.id })
+        headers: getAuthHeaders()
       });
-      if (!res.ok) return;
-      setFollowings(prev => [...prev, targetId]);
-      const updated = { ...currentUser!, following: [...(currentUser!.following || []), targetId] };
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Follow failed (HTTP ${res.status})`);
+      }
+      const data = await res.json();
+      // Use the server-returned following list so the Following count
+      // updates immediately and matches the server exactly.
+      const nextFollowing: string[] = Array.isArray(data.following)
+        ? data.following
+        : [...followings, targetId];
+      setFollowings(nextFollowing);
+      setSuggestions(prev => prev.filter(s => s.id !== targetId));
+      const updated = { ...currentUser, following: nextFollowing };
       setCurrentUser(updated);
       localStorage.setItem('user_session', JSON.stringify(updated));
       const { triggerToast } = await import('../components/NotificationToast');
       triggerToast({ id: 'friend-added-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: `You are now following ${targetName}!`, timestamp: Date.now(), isRead: false } as any);
-    } catch (e) { console.error(e); }
+    } catch (e: any) {
+      console.error(e);
+      const { triggerToast } = await import('../components/NotificationToast');
+      triggerToast({ id: 'friend-fail-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: e?.message || 'Could not follow. Please try again.', timestamp: Date.now(), isRead: false } as any);
+    }
   };
 
   const handleUnfollow = async (targetId: string, targetName: string) => {
+    if (!currentUser) return;
     try {
-      await fetch(`${API_BASE}/users/${targetId}/follow`, {
+      const res = await fetch(`${API_BASE}/users/${targetId}/follow`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ followerId: currentUser!.id })
+        headers: getAuthHeaders()
       });
-      setFollowings(prev => prev.filter(id => id !== targetId));
-      const updated = { ...currentUser!, following: (currentUser!.following || []).filter((id: string) => id !== targetId) };
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      const nextFollowing: string[] = Array.isArray(data.following)
+        ? data.following
+        : followings.filter(id => id !== targetId);
+      setFollowings(nextFollowing);
+      const updated = { ...currentUser, following: nextFollowing };
       setCurrentUser(updated);
       localStorage.setItem('user_session', JSON.stringify(updated));
     } catch (e) { console.error(e); }
@@ -107,8 +199,16 @@ const Friends: React.FC = () => {
 
         {/* Friends List */}
         <div className="space-y-3">
-          {filtered.length === 0 && searchQuery && <p className="text-center text-gray-500 text-sm py-8">No friends match your search.</p>}
-          {filtered.length === 0 && !searchQuery && <p className="text-center text-gray-500 text-sm py-8">You're not following anyone yet. Check suggestions below!</p>}
+          {loading && <p className="text-center text-gray-500 text-sm py-8">Loading friends…</p>}
+          {!loading && loadError && (
+            <div className="bg-white border border-red-200 rounded-[2rem] p-4 sm:p-6 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-900">Couldn&apos;t load friends</p>
+              <p className="text-sm text-gray-500">{loadError}</p>
+              <button onClick={() => setReloadKey(k => k + 1)} className="px-5 py-2.5 bg-[#2563eb] text-white text-sm font-bold rounded-xl">Try again</button>
+            </div>
+          )}
+          {!loading && !loadError && filtered.length === 0 && searchQuery && <p className="text-center text-gray-500 text-sm py-8">No friends match your search.</p>}
+          {!loading && !loadError && filtered.length === 0 && !searchQuery && <p className="text-center text-gray-500 text-sm py-8">You&apos;re not following anyone yet. Check suggestions below!</p>}
           {filtered.map(friend => (
             <div key={friend.id} className="bg-white p-5 rounded-[2rem] border border-[#cfe0f5] hover:border-blue-500/30 transition-all cursor-pointer group" onClick={() => navigate(`/profile/${friend.username}`)}>
               <div className="flex flex-wrap items-center gap-4 mb-4">
@@ -139,27 +239,47 @@ const Friends: React.FC = () => {
           ))}
         </div>
 
-        {/* Suggestions */}
-        {suggestions.length > 0 && (
-          <div className="bg-[#f0f7ff]/80 backdrop-blur-xl border border-[#cfe0f5] shadow-xl shadow-blue-900/10 rounded-[2.5rem] p-4 sm:p-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-            <h4 className="relative z-10 text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-500 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
-              <span className="text-lg">✨</span> People You May Know
-            </h4>
-            <div className="flex flex-wrap gap-4 overflow-x-auto pb-2 no-scrollbar">
-                {suggestions.map(sug => (
-                  <div key={sug.id} className="min-w-[130px] bg-white rounded-3xl p-4 flex flex-col items-center text-center border border-[#cfe0f5] hover:border-blue-500/30 transition-all">
-                    <img src={sug.avatar || `https://picsum.photos/seed/${sug.id}/100`} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" alt="" />
-                    <p className="text-xs sm:text-sm font-black text-slate-700 truncate w-full mb-3">{sug.name}</p>
-                    <button onClick={() => handleAddFriend(sug.id, sug.name)}
-                      className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-black px-4 py-2 rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-blue-900/30">
-                      FOLLOW
-                    </button>
-                  </div>
+        {/* Suggestions — FIX-05: always rendered, with loading / error /
+            genuine-empty states instead of silently staying blank. */}
+        <div className="bg-[#f0f7ff]/80 backdrop-blur-xl border border-[#cfe0f5] shadow-xl shadow-blue-900/10 rounded-[2.5rem] p-4 sm:p-6 relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+          <h4 className="relative z-10 text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-500 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-lg">✨</span> People You May Know
+          </h4>
+          {loading ? (
+            <div className="flex gap-4 overflow-x-auto pb-2">
+              {[1, 2, 3].map(i => (
+                <div key={i} className="min-w-[130px] bg-white rounded-3xl p-4 flex flex-col items-center border border-[#cfe0f5] animate-pulse">
+                  <div className="w-14 h-14 rounded-2xl bg-slate-100 mb-3" />
+                  <div className="w-20 h-3 bg-slate-100 rounded mb-3" />
+                  <div className="w-full h-8 bg-slate-100 rounded-xl" />
+                </div>
               ))}
             </div>
-          </div>
-        )}
+          ) : loadError ? (
+            <div className="text-center py-6 space-y-2">
+              <p className="text-sm text-gray-500">{loadError}</p>
+              <button onClick={() => setReloadKey(k => k + 1)} className="px-5 py-2.5 bg-[#2563eb] text-white text-sm font-bold rounded-xl">Try again</button>
+            </div>
+          ) : suggestions.length === 0 ? (
+            <p className="text-center text-sm text-gray-500 py-6">
+              No one to suggest right now — you&apos;re already following everyone here. New members will show up here as they join.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-4 overflow-x-auto pb-2 no-scrollbar">
+              {suggestions.map(sug => (
+                <div key={sug.id} className="min-w-[130px] bg-white rounded-3xl p-4 flex flex-col items-center text-center border border-[#cfe0f5] hover:border-blue-500/30 transition-all">
+                  <img src={sug.avatar || `https://picsum.photos/seed/${sug.id}/100`} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" alt="" />
+                  <p className="text-xs sm:text-sm font-black text-slate-700 truncate w-full mb-3">{sug.name}</p>
+                  <button onClick={() => handleAddFriend(sug.id, sug.name)}
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-black px-4 py-2 rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-blue-900/30">
+                    FOLLOW
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <style>{`.no-scrollbar::-webkit-scrollbar { display: none; }`}</style>
@@ -168,4 +288,3 @@ const Friends: React.FC = () => {
 };
 
 export default Friends;
-

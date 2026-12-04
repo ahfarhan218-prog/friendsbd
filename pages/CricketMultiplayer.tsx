@@ -3,17 +3,47 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { getSocket } from '../services/socketService';
 
+// FIX-02: read the session safely. The old code ran
+// JSON.parse(localStorage.getItem('user_session') || 'null') on EVERY
+// render at the top of the component — one corrupt session value threw
+// during render, and with no error boundary on this route the whole app
+// went blank white. A bad session now falls back to null (logged-out
+// behaviour) instead of crashing the page.
+function readSession(): any | null {
+  try {
+    const raw = localStorage.getItem('user_session');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 const CricketMultiplayer: React.FC = () => {
   const navigate = useNavigate();
-  const session = JSON.parse(localStorage.getItem('user_session') || 'null');
+  const [session, setSession] = useState<any | null>(() => readSession());
   const [matches, setMatches] = useState<any[]>([]);
   const [activeMatch, setActiveMatch] = useState<any>(null);
   const [digit, setDigit] = useState('');
   const [msg, setMsg] = useState('');
-  const token = localStorage.getItem('auth_token');
+  // FIX-02: the list used to fail silently (empty catch, no loading or
+  // error state), so a dead API looked identical to "no matches".
+  const [loadingMatches, setLoadingMatches] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadMatches = useCallback(async () => {
-    try { const r = await fetch(`${API_BASE}/cricket-multiplayer`); if (r.ok) setMatches(await r.json()); } catch (_) {}
+    try {
+      const r = await fetch(`${API_BASE}/cricket-multiplayer`);
+      if (!r.ok) throw new Error(`Match list failed (HTTP ${r.status})`);
+      const data = await r.json();
+      // Guard: a non-array payload (e.g. an error object) used to crash
+      // the .map() below and blank the page.
+      setMatches(Array.isArray(data) ? data : []);
+      setLoadError(null);
+    } catch (e: any) {
+      setLoadError(e?.message || 'Could not load matches.');
+    } finally {
+      setLoadingMatches(false);
+    }
   }, []);
 
   useEffect(() => { loadMatches(); }, [loadMatches]);
@@ -31,7 +61,7 @@ const CricketMultiplayer: React.FC = () => {
   const createMatch = async () => {
     try {
       const r = await fetch(`${API_BASE}/cricket-multiplayer/create`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        method: 'POST', headers: getAuthHeaders(),
         body: JSON.stringify({ name: session?.name || 'Player' })
       });
       const d = await r.json();
@@ -43,7 +73,7 @@ const CricketMultiplayer: React.FC = () => {
   const joinMatch = async (matchId: string) => {
     try {
       const r = await fetch(`${API_BASE}/cricket-multiplayer/${matchId}/join`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        method: 'POST', headers: getAuthHeaders(),
         body: JSON.stringify({ name: session?.name || 'Player' })
       });
       const d = await r.json();
@@ -59,7 +89,7 @@ const CricketMultiplayer: React.FC = () => {
     setMsg('');
     try {
       const r = await fetch(`${API_BASE}/cricket-multiplayer/${activeMatch.id}/play`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        method: 'POST', headers: getAuthHeaders(),
         body: JSON.stringify({ digit: d })
       });
       const data = await r.json();
@@ -112,7 +142,24 @@ const CricketMultiplayer: React.FC = () => {
         ) : (
           <>
             <button onClick={createMatch} className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-3 rounded-2xl text-sm mb-6">🏏 Create Match</button>
-            {matches.length === 0 ? (
+            {loadingMatches ? (
+              <div className="text-center py-16 text-slate-900/60">
+                <p className="text-5xl mb-4 animate-pulse">🏏</p>
+                <p className="font-bold">Loading matches…</p>
+              </div>
+            ) : loadError ? (
+              <div className="text-center py-16 bg-white border border-red-200 rounded-2xl">
+                <p className="text-5xl mb-4">⚠️</p>
+                <p className="font-bold text-slate-900">Couldn&apos;t load matches</p>
+                <p className="text-xs mt-2 text-slate-500">{loadError}</p>
+                <button
+                  onClick={() => { setLoadingMatches(true); setLoadError(null); loadMatches(); }}
+                  className="mt-4 bg-[#2563eb] text-white font-bold px-5 py-2.5 rounded-xl text-sm"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : matches.length === 0 ? (
               <div className="text-center py-16 text-slate-900/60">
                 <p className="text-5xl mb-4">🏏</p>
                 <p className="font-bold">No active matches</p>
