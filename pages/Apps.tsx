@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { APP_DRAWER_DATA } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
-import { mongoService, API_BASE } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { countOnline, isUserOnline } from '../services/presence';
 
 const Apps: React.FC = () => {
   const navigate = useNavigate();
@@ -12,6 +13,10 @@ const Apps: React.FC = () => {
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [onlineUsers, setOnlineUsers] = useState<number>(0);
   const [totalUsers, setTotalUsers] = useState<number>(0);
+  const [forumCount, setForumCount] = useState<number>(0);
+  const [quizCount, setQuizCount] = useState<number>(0);
+  const [onlineFriendsCount, setOnlineFriendsCount] = useState<number>(0);
+  const [followingCount, setFollowingCount] = useState<number>(0);
 
   // Define valid routes configured in App.tsx
   const currentUserId = useCallback(() => {
@@ -28,19 +33,41 @@ const Apps: React.FC = () => {
     return () => unsub();
   }, [currentUserId]);
 
+  // AUDIT-B: the old fetch called GET /users with NO auth header, but
+  // that route requires authenticateToken (H-7) — it always 401'd, so
+  // Members/Online stayed 0, and the raw `isOnline` flag it counted is
+  // stale-prone. Use the same source as Layout/Home/Members:
+  // mongoService.getUsers() (authenticated) + the live socket set from
+  // GET /users/online, counted through the shared presence rule.
+  // The per-tile counts below come from the same sources the Forum and
+  // Quiz pages read — the old hardcoded badges ('2K' Forums, '6' Quiz
+  // Area) were invented numbers, not data.
   useEffect(() => {
-    const fetchUsers = async () => {
+    const fetchCounts = async () => {
       try {
-        const r = await fetch(`${API_BASE}/users`);
-        if (r.ok) {
-          const data = await r.json();
-          setTotalUsers(data.length);
-          setOnlineUsers(data.filter((u: any) => u.isOnline).length);
-        }
+        const [users, socketIds] = await Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()]);
+        const list = Array.isArray(users) ? users : [];
+        const now = Date.now();
+        const socketSet = new Set(socketIds);
+        setTotalUsers(list.length);
+        setOnlineUsers(countOnline(list, now, socketSet));
+        let followingIds: string[] = [];
+        try { followingIds = JSON.parse(localStorage.getItem('user_session') || '{}').following || []; } catch {}
+        setFollowingCount(followingIds.length);
+        const followingSet = new Set(followingIds.map(String));
+        setOnlineFriendsCount(list.filter((u: any) => followingSet.has(String(u.id)) && isUserOnline(u, now, socketSet)).length);
+      } catch {}
+      try {
+        const tRes = await fetch(`${API_BASE}/forum/threads`);
+        if (tRes.ok) { const t = await tRes.json(); setForumCount(Array.isArray(t) ? t.length : 0); }
+      } catch {}
+      try {
+        const qRes = await fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders() });
+        if (qRes.ok) { const q = await qRes.json(); setQuizCount(Array.isArray(q) ? q.length : 0); }
       } catch {}
     };
-    fetchUsers();
-    const interval = setInterval(fetchUsers, 30000);
+    fetchCounts();
+    const interval = setInterval(fetchCounts, 30000);
     return () => clearInterval(interval);
   }, []);
 
@@ -322,7 +349,23 @@ const Apps: React.FC = () => {
                             'inbox': `${unreadMsgs}`,
                             'notifications': `${unreadNotifs}`,
                             'conference': `${onlineUsers}`,
-                            'friends': (() => { try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); const fol = (s.following || []).length; return `${Math.min(fol, onlineUsers)}/${fol}`; } catch { return app.badge; } })(),
+                            // AUDIT-B: real online-friends count (following
+                            // ids that are online under the shared presence
+                            // rule) — the old `min(following, onlineUsers)`
+                            // was a guess, not a count of online friends.
+                            'friends': `${onlineFriendsCount}/${followingCount}`,
+                            // AUDIT-B: real counts from the Forum / Quiz
+                            // sources (fetched above) — replaces the
+                            // hardcoded '2K' / '6' badges in constants.tsx.
+                            'forum': `${forumCount}`,
+                            'quiz': `${quizCount}`,
+                            // AUDIT-B: no real source exists for these
+                            // badges ('18' Winners, '10' Staff, '2' Win
+                            // Gift were hardcoded in constants.tsx), so
+                            // '0' hides them instead of inventing a number.
+                            'winners': '0',
+                            'staff': '0',
+                            'win_gift': '0',
                           };
                           const realBadge = badgeMap[app.id];
                           const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!app.badge;

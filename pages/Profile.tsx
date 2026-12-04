@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link, useParams } from 'react-router-dom';
-import { User, ShoutEntry } from '../types';
+import { ShoutEntry } from '../types';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 import { isPremiumActive } from '../services/membership';
@@ -8,7 +8,7 @@ import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
-import { formatBalance } from '../utils/formatNumber';
+import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 
@@ -73,7 +73,6 @@ const Profile: React.FC = () => {
 
   const [profile, setProfile] = useState<any>(null);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
-  const [allUsers, setAllUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   // FIX-21: `loading` only cleared when the listenUser poller first fires.
@@ -134,7 +133,6 @@ const Profile: React.FC = () => {
   useEffect(() => {
     let active = true;
     let unsubUser = () => {};
-    let unsubUsers = () => {};
     let unsubShouts = () => {};
 
     const loadData = async () => {
@@ -158,11 +156,6 @@ const Profile: React.FC = () => {
             else setAuthErr('User not found.');
           }
           setLoading(false);
-        });
-
-        // Listen to all users
-        unsubUsers = mongoService.listenUsers((usersData) => {
-          if (active) setAllUsers(usersData.filter((u: any) => session && u.id !== session.id));
         });
 
         // Listen to shouts
@@ -197,7 +190,6 @@ const Profile: React.FC = () => {
     return () => {
       active = false;
       unsubUser();
-      unsubUsers();
       unsubShouts();
     };
   }, [id, targetUid, isOwnProfile, reloadKey]);
@@ -307,9 +299,16 @@ const Profile: React.FC = () => {
     { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#3b82f6' },
     { label: 'Magic Points', value: profile.magicPoints || 0, icon: '✨', color: '#3b82f6' },
     { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#3b82f6' },
-    { label: 'Total Plusses', value: profile.total_plusses || 0, icon: '📈', color: '#0284c7' },
-    { label: 'Reputation', value: profile.reputation_points || 0, icon: '💎', color: '#3b82f6' },
-    { label: 'Total RP', value: profile.total_rp || 0, icon: '🏅', color: '#ea580c' },
+    // AUDIT-B: `total_plusses` is never written anywhere server-side
+    // (no route increments it) while `plusses` is the live count, so the
+    // old tile always read 0 against a real Plusses value. A lifetime
+    // total can never be below the current count, so show the max of the
+    // two stored values — same source, no invented number.
+    { label: 'Total Plusses', value: Math.max(profile.total_plusses || 0, profile.plusses || 0), icon: '📈', color: '#0284c7' },
+    // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
+    // so render an em-dash instead of a misleading 0 (formatReputation).
+    { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
+    { label: 'Total RP', value: formatReputation(profile.total_rp), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
   ];
 
@@ -401,7 +400,7 @@ const Profile: React.FC = () => {
               <div className="mt-4 px-2">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
                   <span>Level {lvl}</span>
-                  <span>{profile.points || 0} / {lvl * 150} XP</span>
+                  <span>{formatBalance(profile.points || 0)} / {lvl * 150} XP</span>
                 </div>
                 <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-500 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -432,8 +431,15 @@ const Profile: React.FC = () => {
               <div className="grid grid-cols-2 gap-2 mt-5">
                 {[
                   { icon: '⚡', label: 'AP', value: profile.ap || 0, color: '#f97316' },
-                  { icon: '👥', label: 'Followers', value: profile.followers?.length || allUsers.length || 0, color: '#3b82f6' },
-                  { icon: '📝', label: 'Posts', value: shouts.length, color: '#60a5fa' },
+                  // AUDIT-B: the old `|| allUsers.length` fallback showed
+                  // the count of ALL other users whenever this user had 0
+                  // followers (0 is falsy). Followers is the server
+                  // record's followers array — 0 means 0 followers.
+                  { icon: '👥', label: 'Followers', value: profile.followers?.length ?? 0, color: '#3b82f6' },
+                  // AUDIT-B: "Posts" used to read shouts.length, so it
+                  // showed 0 while the Activity tab's Posts (forum posts)
+                  // showed 10. Same source as the Activity tab now.
+                  { icon: '📝', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
                   { icon: '🏆', label: 'Badges', value: earned.length, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} className="pf-mini-stat">

@@ -8,7 +8,7 @@ import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
-import { formatBalance } from '../utils/formatNumber';
+import { formatBalance, formatReputation } from '../utils/formatNumber';
 import Avatar from '../components/Avatar';
 
 
@@ -332,9 +332,14 @@ const UserProfile: React.FC = () => {
     { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#3b82f6' },
     { label: 'Magic Points', value: profile.magicPoints || 0, icon: '✨', color: '#3b82f6' },
     { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#3b82f6' },
-    { label: 'Total Plusses', value: profile.total_plusses || 0, icon: '📈', color: '#0284c7' },
-    { label: 'Reputation', value: profile.reputation_points || 0, icon: '💎', color: '#3b82f6' },
-    { label: 'Total RP', value: profile.total_rp || 0, icon: '🏅', color: '#ea580c' },
+    // AUDIT-B: `total_plusses` is never written anywhere server-side
+    // while `plusses` is the live count — a lifetime total can never be
+    // below the current count, so show the max of the two stored values.
+    { label: 'Total Plusses', value: Math.max(profile.total_plusses || 0, profile.plusses || 0), icon: '📈', color: '#0284c7' },
+    // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
+    // so render an em-dash instead of a misleading 0 (formatReputation).
+    { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
+    { label: 'Total RP', value: formatReputation(profile.total_rp), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
   ];
 
@@ -434,7 +439,7 @@ const UserProfile: React.FC = () => {
               <div className="mt-4 px-2">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
                   <span>Level {lvl}</span>
-                  <span>{profile.points || 0} / {lvl * 150} XP</span>
+                  <span>{formatBalance(profile.points || 0)} / {lvl * 150} XP</span>
                 </div>
                 <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-500 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -489,12 +494,18 @@ const UserProfile: React.FC = () => {
                 {[
                   { icon: '⚡', label: 'AP', value: profile.ap || 0, color: '#f97316' },
                   { icon: '👥', label: 'Followers', value: profile.followers?.length || 0, color: '#3b82f6' },
-                  { icon: '📝', label: 'Posts', value: shouts.length, color: '#60a5fa' },
+                  // AUDIT-B: "Posts" used to read shouts.length, so it
+                  // showed 0 while the Activity tab's Posts (forum posts)
+                  // showed 10. Same source as the Activity tab now.
+                  { icon: '📝', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
                   { icon: '🏆', label: 'Badges', value: earned.length, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} className="pf-mini-stat">
                     <div className="text-lg mb-1" style={{ color: s.color }}>{s.icon}</div>
-                    <div className="text-lg font-black text-slate-900">{s.value}</div>
+                    {/* AUDIT-B: the AP quick-stat rendered the raw value
+                        (e.g. 15.700000000000001). All stats go through
+                        formatBalance (≤ 2 decimals); counts are unaffected. */}
+                    <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : s.value}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
                 ))}
