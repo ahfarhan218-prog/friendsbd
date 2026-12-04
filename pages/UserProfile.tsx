@@ -7,7 +7,7 @@ import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
-import { formatLargeNumber } from '../utils/formatNumber';
+import { formatBalance } from '../utils/formatNumber';
 
 
 
@@ -319,7 +319,9 @@ const UserProfile: React.FC = () => {
   const walletItems = [
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
     { label: 'Total AP', value: profile.totalAp || profile.ap || 0, icon: '📊', color: '#c084fc' },
-    { label: 'AP Balance', value: profile.balance_ap || 0, icon: '💳', color: '#38bdf8' },
+    // FIX-06: "AP Balance" read the legacy balance_ap mirror, which
+    // forum awards never updated — read the canonical `ap` (M11).
+    { label: 'AP Balance', value: profile.ap || 0, icon: '💳', color: '#38bdf8' },
     { label: 'Profile Points', value: profile.points || 0, icon: '⭐', color: '#fbbf24' },
     { label: 'Golden Coins', value: profile.goldenCoins || 0, icon: '🪙', color: '#f59e0b' },
     { label: 'Silver Points', value: profile.silverPoints || 0, icon: '🔘', color: '#94a3b8' },
@@ -653,7 +655,10 @@ const UserProfile: React.FC = () => {
                     <div className="text-xl shrink-0" style={{ color: s.color }}>{s.icon}</div>
                     <div className="min-w-0">
                       <div className="text-base font-black text-slate-900 truncate" title={String(s.value)}>
-                        {typeof s.value === 'number' ? formatLargeNumber(s.value) : s.value}
+                        {/* FIX-07: balances always through formatBalance
+                            (≤ 2 decimals) — formatLargeNumber passed
+                            values < 1000 through raw. */}
+                        {typeof s.value === 'number' ? formatBalance(s.value) : s.value}
                       </div>
                       <div className="text-sm font-bold text-slate-500 uppercase tracking-wider truncate">{s.label}</div>
                     </div>

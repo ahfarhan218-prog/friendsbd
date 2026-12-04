@@ -62,6 +62,7 @@ import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel } from '../services/presence';
+import { formatBalance } from '../utils/formatNumber';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -1178,7 +1179,7 @@ const AdminPanel: React.FC = () => {
                           <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                           <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
-                          <span className="text-xs font-black text-[#2563eb]">{u.ap} AP · Lv.{u.level}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · Lv.{u.level}</span>
                         </div>
                       ))}
                       {(!adminStats || adminStats.topUsersByAp.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
@@ -1192,7 +1193,7 @@ const AdminPanel: React.FC = () => {
                           <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                           <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
-                          <span className="text-xs font-black text-[#2563eb]">{u.ap} pts · Lv.{u.level}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} pts · Lv.{u.level}</span>
                         </div>
                       ))}
                       {(!adminStats || adminStats.topUsersByPoints.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
@@ -1255,7 +1256,7 @@ const AdminPanel: React.FC = () => {
                             {(u as any).strikes ? <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-black">⚠️ {(u as any).strikes} strike(s)</span> : null}
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${online ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{online ? 'Online' : (lastSeenLabel(u) || 'Offline')}</span>
                           </div>
-                          <p className="text-xs text-slate-500 font-bold mt-0.5">#{(u as any).userId} · @{u.username} · {u.points || 0} pts · Lv.{u.level || 1} · RP: {(u as any).reputation_points || 0} · 🥇: {(u as any).goldenCoins || 0} · ৳{(u as any).balance_taka || 0}</p>
+                          <p className="text-xs text-slate-500 font-bold mt-0.5">#{(u as any).userId} · @{u.username} · {formatBalance(u.points || 0)} pts · Lv.{u.level || 1} · RP: {formatBalance((u as any).reputation_points || 0)} · 🥇: {formatBalance((u as any).goldenCoins || 0)} · ৳{formatBalance((u as any).balance_taka || 0)}</p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                           <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)}
@@ -1823,7 +1824,7 @@ const AdminPanel: React.FC = () => {
                                 <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                                 <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
-                                <span className="text-xs font-black text-[#2563eb]">{u.ap} AP</span>
+                                <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP</span>
                               </div>
                             ))}
                           </div>
@@ -1836,7 +1837,7 @@ const AdminPanel: React.FC = () => {
                                 <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                                 <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
-                                <span className="text-xs font-black text-[#2563eb]">{u.ap} pts</span>
+                                <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} pts</span>
                               </div>
                             ))}
                           </div>

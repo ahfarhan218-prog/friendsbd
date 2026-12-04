@@ -169,6 +169,57 @@ export const mongoService = {
     }
   },
 
+  // FIX-11: presence heartbeat — POST /users/:id/heartbeat. The old
+  // heartbeats PATCHed { isOnline, lastActiveTime } via updateUser, but
+  // the PATCH allow-list (C-3 / H-9) silently drops both fields, so
+  // every heartbeat was a no-op and nobody ever counted as online.
+  // The server stamps lastActiveTime itself (never client-set) and
+  // derives isOnline from the DB ghostMode flag. Fire-and-forget like
+  // updateUser: a failed beat must never surface as an error.
+  heartbeat: async (userId: string): Promise<void> => {
+    try {
+      await post(`/users/${userId}/heartbeat`, {});
+    } catch (err: any) {
+      console.warn(`[heartbeat] Failed for user ${userId}:`, err?.message || err);
+    }
+  },
+
+  // FIX-11: clean disconnect (beforeunload / logout). Socket disconnect
+  // also clears isOnline server-side; this covers the no-socket path.
+  markOffline: async (userId: string): Promise<void> => {
+    try {
+      await post(`/users/${userId}/heartbeat`, { offline: true });
+    } catch {
+      // Best-effort only — the 5-minute window expires the user anyway.
+    }
+  },
+
+  // FIX-11: authenticated one-shot user list (same data as listenUsers).
+  // Layout's sidebar count used to fetch GET /users with NO auth header;
+  // that route requires authenticateToken (H-7), so it always 401'd and
+  // the sidebar count was always 0.
+  getUsers: async (): Promise<User[]> => {
+    try {
+      const users = await get<User[]>('/users');
+      const now = Date.now();
+      return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) }));
+    } catch {
+      return [];
+    }
+  },
+
+  // FIX-03: the authoritative shout total (GET /api/shouts/count). The
+  // list endpoint is capped at the latest 50, so the Shouts page header
+  // must not use shouts.length as the total.
+  getShoutCount: async (): Promise<number> => {
+    try {
+      const data = await get<{ total: number }>('/shouts/count');
+      return typeof data?.total === 'number' ? data.total : 0;
+    } catch {
+      return 0;
+    }
+  },
+
   listenUser: (userId: string, callback: (user: User | null) => void): (() => void) => {
     return createPoller(
       () => get<User>(`/users/${userId}`).catch(() => null as any),

@@ -257,21 +257,20 @@ const CommunityMembers: React.FC = () => {
   // While this page is open, keep the viewer online: without this, leaving
   // Home marks the viewer offline, so nobody viewing /members would ever
   // show up as online in their own list.
+  // FIX-11: via mongoService.heartbeat (POST /users/:id/heartbeat). The
+  // old updateUser PATCH of { isOnline, lastActiveTime } was silently
+  // dropped by the PATCH allow-list (C-3 / H-9), so this heartbeat did
+  // nothing and the viewer never counted as online here.
   useEffect(() => {
     if (!activeUser?.id) return;
     const presenceUserId = activeUser.id;
     const updatePresence = () => {
-      let isOnline = true;
-      try {
-        const sess = localStorage.getItem('user_session');
-        if (sess) isOnline = !JSON.parse(sess).ghostMode;
-      } catch (_) {}
-      mongoService.updateUser(presenceUserId, { isOnline, lastActiveTime: Date.now() }).catch(() => {});
+      mongoService.heartbeat(presenceUserId);
     };
     updatePresence();
     const presenceInterval = setInterval(updatePresence, PRESENCE_HEARTBEAT_MS);
     const markOffline = () => {
-      mongoService.updateUser(presenceUserId, { isOnline: false }).catch(() => {});
+      mongoService.markOffline(presenceUserId);
     };
     window.addEventListener('beforeunload', markOffline);
     return () => {

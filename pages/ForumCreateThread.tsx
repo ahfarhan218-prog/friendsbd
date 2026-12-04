@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import { ForumThread, ForumPost, User, ForumCategory } from '../types';
 import { forumService } from '../services/forumService';
 import { mongoService } from '../services/mongoService';
-import { apService } from '../services/apService';
 import { unlockAchievement } from '../utils/achievements';
 import { triggerToast } from '../components/NotificationToast';
 
@@ -143,9 +142,10 @@ const ForumCreateThread: React.FC = () => {
         activeUser.totalAp || 0
       );
       
-      // Award AP
-      apService.awardAP(15, 'Forum Topic Created', '⚡', true, false);
-      
+      // FIX-06: no local +15 AP award — the server already grants +15 AP
+      // atomically when the thread is created (server/routes/forum.js,
+      // capped at 5/day). The old awardAP(+15) added +15 AGAIN to
+      // localStorage only, so Wallet/Profile disagreed.
       const myTopics = JSON.parse(localStorage.getItem('my_forum_topics_count') || '0') + 1;
       localStorage.setItem('my_forum_topics_count', JSON.stringify(myTopics));
       if (myTopics === 1) {

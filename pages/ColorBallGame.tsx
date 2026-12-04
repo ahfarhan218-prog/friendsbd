@@ -5,7 +5,6 @@ import { gameService } from '../services/gameService';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { checkMissionCompletion } from '../utils/missions';
-import { apService } from '../services/apService';
 
 const getDhakaDate = (): Date => {
   const now = new Date();

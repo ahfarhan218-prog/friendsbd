@@ -7,7 +7,6 @@ import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { checkMissionCompletion } from '../utils/missions';
 import { unlockAchievement } from '../utils/achievements';
-import { apService } from '../services/apService';
 
 const DAILY_LIMIT = 5;
 

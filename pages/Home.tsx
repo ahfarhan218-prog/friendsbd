@@ -138,26 +138,22 @@ const Home: React.FC = () => {
       if (sess) presenceUserId = JSON.parse(sess).id;
     } catch (_) {}
 
+    // FIX-11: presence heartbeat via POST /users/:id/heartbeat. The old
+    // code PATCHed { isOnline, lastActiveTime } through updateUser, but
+    // the PATCH allow-list (C-3 / H-9) silently drops both fields — so
+    // the heartbeat was a no-op, lastActiveTime went stale, and the
+    // shared 5-minute rule counted nobody online. The server stamps
+    // lastActiveTime itself and derives isOnline from ghostMode.
     const updatePresence = () => {
       if (!presenceUserId) return;
-      let isOnline = true;
-      try {
-        const sess = localStorage.getItem('user_session');
-        if (sess) {
-          isOnline = !JSON.parse(sess).ghostMode;
-        }
-      } catch (_) {}
-      mongoService.updateUser(presenceUserId, {
-        isOnline,
-        lastActiveTime: Date.now()
-      }).catch(() => {});
+      mongoService.heartbeat(presenceUserId);
     };
     updatePresence();
     const presenceInterval = setInterval(updatePresence, 60000);
 
     const markOffline = () => {
       if (!presenceUserId) return;
-      mongoService.updateUser(presenceUserId, { isOnline: false }).catch(() => {});
+      mongoService.markOffline(presenceUserId);
     };
     window.addEventListener('beforeunload', markOffline);
 
@@ -222,6 +218,8 @@ const Home: React.FC = () => {
           const saved = localStorage.getItem('user_session');
           if (saved) {
             const parsed = JSON.parse(saved);
+            // FIX-06: newBalance is the canonical `ap` — sync both fields.
+            parsed.ap = newBalance;
             parsed.balance_ap = newBalance;
             localStorage.setItem('user_session', JSON.stringify(parsed));
             window.dispatchEvent(new Event('storage'));

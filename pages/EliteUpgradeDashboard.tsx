@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
-import { apService } from '../services/apService';
 import { triggerToast } from '../components/NotificationToast';
 import { User } from '../types';
 
@@ -115,8 +114,12 @@ const EliteUpgradeDashboard: React.FC = () => {
         newExpiry = baseTime + tier.days * 24 * 60 * 60 * 1000;
       }
 
-      // 3. Award +20 AP (Rule 13: Premium/Elite Upgrade)
-      apService.awardAP(20, 'FriendsBD Elite Upgrade Boost', '💎', true, true);
+      // FIX-06: no local +20 AP award. PREMIUM_UPGRADE was deliberately
+      // removed from the server's callable AP table (H-3) — premium AP
+      // is a side effect of a verified payment, never something the
+      // client may mint — so the old awardAP(+20) only ever inflated
+      // localStorage and made Wallet disagree with Profile (server
+      // truth). No page calculates its own AP.
 
       // 4. Update Local State and storage
       const updatedUser = { 
@@ -198,8 +201,9 @@ const EliteUpgradeDashboard: React.FC = () => {
         newExpiry = baseTime + tier.days * 24 * 60 * 60 * 1000;
       }
 
-      // 3. Award +20 AP (Rule 13: Premium/Elite Upgrade)
-      apService.awardAP(20, 'FriendsBD Elite Upgrade Boost', '💎', true, true);
+      // FIX-06: no local +20 AP award (see the RP branch above —
+      // PREMIUM_UPGRADE is not client-callable per H-3, so the old
+      // awardAP(+20) was phantom AP in localStorage only).
 
       // 4. Update Local State and storage
       const updatedUser = { 

@@ -7,7 +7,7 @@ import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
-import { formatLargeNumber } from '../utils/formatNumber';
+import { formatBalance } from '../utils/formatNumber';
 
 function timeAgo(ts: number) {
   const s = Math.floor((Date.now() - ts) / 1000);
@@ -278,7 +278,11 @@ const Profile: React.FC = () => {
   const walletItems = [
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
     { label: 'Total AP', value: profile.totalAp || profile.ap || 0, icon: '📊', color: '#c084fc' },
-    { label: 'AP Balance', value: profile.balance_ap || 0, icon: '💳', color: '#38bdf8' },
+    // FIX-06: "AP Balance" used to read balance_ap — the legacy mirror —
+    // which forum awards never updated (server/routes/forum.js), so it
+    // drifted from the canonical `ap` (M11). Both tiles now read the
+    // one source of truth, `ap`; balance_ap stays a server mirror only.
+    { label: 'AP Balance', value: profile.ap || 0, icon: '💳', color: '#38bdf8' },
     { label: 'Profile Points', value: profile.points || 0, icon: '⭐', color: '#fbbf24' },
     { label: 'Golden Coins', value: profile.goldenCoins || 0, icon: '🪙', color: '#f59e0b' },
     { label: 'Silver Points', value: profile.silverPoints || 0, icon: '🔘', color: '#94a3b8' },
@@ -417,7 +421,10 @@ const Profile: React.FC = () => {
                 ].map((s, i) => (
                   <div key={i} className="pf-mini-stat">
                     <div className="text-lg mb-1" style={{ color: s.color }}>{s.icon}</div>
-                    <div className="text-lg font-black text-slate-900">{s.value}</div>
+                    {/* FIX-07: the AP quick-stat rendered the raw value —
+                        15.700000000000001 AP. All stats go through
+                        formatBalance (≤ 2 decimals); counts are unaffected. */}
+                    <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : s.value}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
                 ))}
@@ -593,7 +600,11 @@ const Profile: React.FC = () => {
                     <div className="text-xl shrink-0" style={{ color: s.color }}>{s.icon}</div>
                     <div className="min-w-0">
                       <div className="text-base font-black text-slate-900 truncate" title={String(s.value)}>
-                        {typeof s.value === 'number' ? formatLargeNumber(s.value) : s.value}
+                        {/* FIX-07: formatLargeNumber passes values < 1000
+                            through raw, so a stored 15.700000000000001 AP
+                            rendered verbatim. Balances always go through
+                            formatBalance (≤ 2 decimals). */}
+                        {typeof s.value === 'number' ? formatBalance(s.value) : s.value}
                       </div>
                       <div className="text-sm font-bold text-slate-500 uppercase tracking-wider truncate">{s.label}</div>
                     </div>

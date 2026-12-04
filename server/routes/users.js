@@ -316,6 +316,38 @@ router.patch('/:userId/online-time', authenticateToken, async (req, res) => {
   }
 });
 
+// POST /api/users/:userId/heartbeat — FIX-11: the ONLY REST heartbeat.
+// The Home / Members / App heartbeats used to PATCH isOnline +
+// lastActiveTime via PATCH /:userId, but that route's allow-list
+// (C-3 / H-9) silently drops presence fields — so every heartbeat was
+// a no-op, lastActiveTime went stale, and the shared 5-minute presence
+// rule counted nobody online (not even the signed-in user). This
+// endpoint is the server-stamped replacement: the client sends NO
+// timestamp (H-9: presence timestamps are server-stamped, never
+// client-set), the server sets lastActiveTime = now and isOnline from
+// the DB ghostMode flag. Self-only (a user can only heartbeat
+// themselves); { offline: true } marks a clean disconnect (beforeunload
+// / logout) instead of waiting for the 5-minute window to expire.
+// Socket connect/disconnect stamp the same fields server-side, so both
+// presence paths agree.
+router.post('/:userId/heartbeat', authenticateToken, async (req, res) => {
+  try {
+    if (req.params.userId !== req.user.id) {
+      return res.status(403).json({ error: 'You can only heartbeat your own presence.' });
+    }
+    const user = await User.findOne({ id: req.params.userId }).lean();
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const offline = req.body && req.body.offline === true;
+    const update = offline
+      ? { isOnline: false, lastActiveTime: Date.now() }
+      : { isOnline: !user.ghostMode, lastActiveTime: Date.now() };
+    await User.findOneAndUpdate({ id: req.params.userId }, { $set: update });
+    res.json({ success: true, isOnline: update.isOnline, lastActiveTime: update.lastActiveTime });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/users/:userId/award-points - Increment points (daily/weekly/all-time)
 // C-3: capped — max 100 points per call, max 500 per day (Dhaka date,
 // tracked server-side in awardPointsDay/awardPointsToday), and a reason
