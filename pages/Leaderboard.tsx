@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { mongoService, API_BASE } from '../services/mongoService';
+import Avatar from '../components/Avatar';
 
 const TABS = [
   { key: 'alltime', label: 'All Time', icon: '🏆' },
@@ -105,7 +106,7 @@ const Leaderboard: React.FC = () => {
                 {podium[1] && (
                   <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="flex flex-col items-center flex-1 max-w-[120px]">
                     <div className="relative mb-2">
-                      <img src={podium[1].avatar} className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-blue-400/30 object-cover shadow-lg" alt="" />
+                      <Avatar src={podium[1].avatar} name={podium[1].name} className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-blue-400/30 object-cover shadow-lg" />
                       <span className="absolute -top-2 -right-2 text-xl">🥈</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-blue-700/40 to-blue-500/20 rounded-t-3xl h-20 sm:h-24 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/20">
@@ -120,7 +121,7 @@ const Leaderboard: React.FC = () => {
                 {podium[0] && (
                   <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }} className="flex flex-col items-center flex-1 max-w-[140px]" style={{ animation: 'float 4s ease-in-out infinite' }}>
                     <div className="relative mb-2">
-                      <img src={podium[0].avatar} className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-amber-400/50 object-cover shadow-xl shadow-amber-900/30" alt="" />
+                      <Avatar src={podium[0].avatar} name={podium[0].name} className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-amber-400/50 object-cover shadow-xl shadow-amber-900/30" />
                       <span className="absolute -top-3 -right-2 text-2xl">👑</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-blue-600 to-blue-400/30 rounded-t-3xl h-28 sm:h-32 flex flex-col items-center justify-center p-2 text-center border-t border-blue-400/30 shadow-lg shadow-blue-900/20">
@@ -135,7 +136,7 @@ const Leaderboard: React.FC = () => {
                 {podium[2] && (
                   <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="flex flex-col items-center flex-1 max-w-[120px]">
                     <div className="relative mb-2">
-                      <img src={podium[2].avatar} className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-blue-400/20 object-cover shadow-lg" alt="" />
+                      <Avatar src={podium[2].avatar} name={podium[2].name} className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-blue-400/20 object-cover shadow-lg" />
                       <span className="absolute -top-2 -right-2 text-xl">🥉</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-blue-800/40 to-blue-600/20 rounded-t-3xl h-16 sm:h-20 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/10">
@@ -184,8 +185,7 @@ const Leaderboard: React.FC = () => {
                         {displayRank}
                       </div>
                       <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <img src={rank.avatar} alt="" className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0"
-                          onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${rank.id}/100`; }} />
+                        <Avatar src={rank.avatar} name={rank.name} className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0" />
                         <div className="min-w-0">
                           <h4 className="font-bold text-sm text-slate-900 truncate">
                             {rank.name} {isSelf && <span className="text-blue-600 text-xs">(You)</span>}

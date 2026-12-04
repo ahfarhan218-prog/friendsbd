@@ -11,7 +11,9 @@ const MISSION_META: Record<string, { icon: string; color: string; gradient: stri
   play_game:     { icon: '🎮', color: 'from-blue-500 to-blue-600',     gradient: 'from-blue-500/20 to-blue-500/10',    category: 'Gaming',  difficulty: 'Easy',   xp: 25, navigateTo: '/coin-game' },
   send_message:  { icon: '✉️', color: 'from-teal-500 to-cyan-600',       gradient: 'from-teal-500/20 to-cyan-500/10',      category: 'Social',  difficulty: 'Easy',   xp: 15, navigateTo: '/inbox' },
   visit_profile: { icon: '👤', color: 'from-rose-500 to-blue-600',       gradient: 'from-rose-500/20 to-blue-500/10',      category: 'Profile', difficulty: 'Easy',   xp: 10, navigateTo: '/profile' },
-  watch_live_tv: { icon: '📺', color: 'from-indigo-500 to-blue-600',   gradient: 'from-indigo-500/20 to-blue-500/10',  category: 'Media',   difficulty: 'Easy',   xp: 20, navigateTo: '/live-tv' },
+  // NOTE: no watch_live_tv mission — Live TV is hidden from navigation
+  // (PR #33: only 9 streams work); a daily mission must not send users
+  // to a nav-hidden page. The /live-tv route itself still functions.
 };
 
 // ─── Weekly missions ──────────────────────────────────────────────────────────

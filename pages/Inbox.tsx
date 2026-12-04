@@ -6,6 +6,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { ensureKeyPair, getStoredPublicKeyJwk, encryptMessage, decryptMessage } from '../utils/e2eEncryption';
 import { getConvId } from '../utils/convId';
+import Avatar from '../components/Avatar';
 
 interface InboxLetter {
   id: string;
@@ -505,7 +506,7 @@ const Inbox: React.FC = () => {
               <h2 className="text-2xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400 flex flex-wrap items-center gap-2">
                 Inbox Hub
               </h2>
-              <p className="text-sm text-blue-700/60 font-black uppercase tracking-widest mt-0.5">
+              <p className="text-sm text-blue-700 font-black uppercase tracking-widest mt-0.5">
                 Level {currentUser?.level || 1} • {currentUser?.points || 0} pts
               </p>
             </div>
@@ -523,7 +524,7 @@ const Inbox: React.FC = () => {
           <button
             onClick={() => { setActiveTab('pms'); setActiveChat(null); }}
             className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all ${
-              activeTab === 'pms' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700/50 hover:text-blue-700 hover:bg-blue-500/10'
+              activeTab === 'pms' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
             }`}
           >
             💬 PMs
@@ -532,7 +533,7 @@ const Inbox: React.FC = () => {
           <button
             onClick={() => { setActiveTab('letters'); setActiveLetter(null); }}
             className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all relative ${
-              activeTab === 'letters' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700/50 hover:text-blue-700 hover:bg-blue-500/10'
+              activeTab === 'letters' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
             }`}
           >
             📬 Letters
@@ -544,7 +545,7 @@ const Inbox: React.FC = () => {
           <button
             onClick={() => setActiveTab('requests')}
             className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all relative ${
-              activeTab === 'requests' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700/50 hover:text-blue-700 hover:bg-blue-500/10'
+              activeTab === 'requests' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
             }`}
           >
             👥 Invites
@@ -566,7 +567,7 @@ const Inbox: React.FC = () => {
             
             {/* Compose trigger */}
             <div className="flex items-center justify-between bg-white/60 backdrop-blur-md px-3 sm:px-6 py-4 rounded-[2rem] border border-blue-500/20 shadow-[0_4px_30px_rgba(0,0,0,0.1)]">
-              <span className="text-sm font-black text-blue-700/60 uppercase tracking-wider">Start a discussion</span>
+              <span className="text-sm font-black text-blue-700 uppercase tracking-wider">Start a discussion</span>
               <button 
                 onClick={() => setIsComposing(true)}
                 className="bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-700 font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm uppercase tracking-widest flex flex-wrap items-center gap-1.5 transition-all active:scale-95 shadow-[0_0_15px_rgba(37, 99, 235,0.1)]"
@@ -580,11 +581,11 @@ const Inbox: React.FC = () => {
               <div className="bg-white/40 backdrop-blur-md p-4 sm:p-6 sm:p-12 text-center rounded-[2.5rem] border border-dashed border-blue-500/20 shadow-xl">
                 <span className="text-5xl block mb-3 opacity-50">💬</span>
                 <h4 className="font-black text-slate-900 text-sm uppercase tracking-wider mb-1">No chats found</h4>
-                <p className="text-sm text-blue-700/60 font-medium">Click New Message to begin chatting with community mates!</p>
+                <p className="text-sm text-blue-700 font-medium">Click New Message to begin chatting with community mates!</p>
               </div>
             ) : (
               <div className="bg-white/40 backdrop-blur-md rounded-[2.5rem] p-4 shadow-xl border border-blue-500/20 space-y-1">
-                <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600/80 tracking-widest pl-4 py-3 border-b border-blue-500/10">Active Threads</p>
+                <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600 tracking-widest pl-4 py-3 border-b border-blue-500/10">Active Threads</p>
                 {conversations.map(conv => {
                   const isUnread = conv.unreadCount > 0;
                   return (
@@ -605,12 +606,12 @@ const Inbox: React.FC = () => {
                             {conv.icon || '👥'}
                           </div>
                         ) : (
-                          <img 
+                          <Avatar 
                             src={conv.participants[0].avatar} 
+                            name={conv.participants[0].name}
                             className={`w-13 h-13 rounded-2xl border-2 object-cover transition-all ${
                               isUnread ? 'border-blue-400 shadow-[0_0_15px_rgba(37, 99, 235,0.4)]' : 'border-blue-500/30 group-hover:border-blue-500/50'
                             }`} 
-                            alt="" 
                           />
                         )}
                         
@@ -629,11 +630,11 @@ const Inbox: React.FC = () => {
                             {conv.isGroup ? conv.groupName : conv.participants[0].name}
                           </h4>
                           <span className={`text-sm uppercase tracking-widest ${
-                            isUnread ? 'text-blue-600 font-extrabold' : 'text-blue-700/40 font-extrabold'
+                            isUnread ? 'text-blue-600 font-extrabold' : 'text-slate-500 font-extrabold'
                           }`}>{conv.timestamp}</span>
                         </div>
                         <p className={`text-sm truncate leading-relaxed ${
-                          isUnread ? 'font-bold text-slate-900/80' : 'font-medium text-blue-700/60'
+                          isUnread ? 'font-bold text-slate-900/80' : 'font-medium text-slate-600'
                         }`}>
                           {isUnread ? '💬 ' + conv.lastMessage : conv.lastMessage}
                         </p>
@@ -651,12 +652,12 @@ const Inbox: React.FC = () => {
           <div className="space-y-4">
             
             <div className="bg-white/40 backdrop-blur-md rounded-[2.5rem] p-5 shadow-xl border border-blue-500/20 space-y-3">
-              <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600/80 tracking-widest pl-2 mb-2">My Community Mailbox</p>
+              <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600 tracking-widest pl-2 mb-2">My Community Mailbox</p>
               
               {letters.length === 0 ? (
                 <div className="text-center py-12">
                   <span className="text-5xl block mb-3 opacity-50">📬</span>
-                  <p className="text-sm font-black text-blue-700/60 uppercase tracking-widest">No letters in your inbox</p>
+                  <p className="text-sm font-black text-blue-700 uppercase tracking-widest">No letters in your inbox</p>
                 </div>
               ) : (
                 letters.map(letter => (
@@ -671,10 +672,10 @@ const Inbox: React.FC = () => {
                       <span className="absolute top-4 right-4 w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.8)] animate-pulse"></span>
                     )}
 
-                    <img 
+                    <Avatar 
                       src={letter.senderAvatar} 
+                      name={letter.sender}
                       className={`w-12 h-12 rounded-2xl shadow-sm border shrink-0 object-cover ${!letter.isRead ? 'border-blue-400' : 'border-blue-500/30'}`} 
-                      alt="" 
                     />
 
                     <div className="flex-1 min-w-0 space-y-1">
@@ -682,7 +683,7 @@ const Inbox: React.FC = () => {
                         <span className="text-sm font-black bg-blue-500/20 text-blue-700 uppercase tracking-wider px-2 py-0.5 rounded-md border border-blue-500/30">
                           {letter.sender}
                         </span>
-                        <span className="text-sm font-extrabold uppercase tracking-widest text-blue-700/60">
+                        <span className="text-sm font-extrabold uppercase tracking-widest text-slate-500">
                           {letter.timestamp}
                         </span>
                       </div>
@@ -691,7 +692,7 @@ const Inbox: React.FC = () => {
                         {letter.title}
                       </h4>
                       
-                      <p className="text-xs sm:text-sm text-blue-700/60 line-clamp-1 font-medium select-none">
+                      <p className="text-xs sm:text-sm text-slate-600 line-clamp-1 font-medium select-none">
                         {letter.content}
                       </p>
 
@@ -727,7 +728,7 @@ const Inbox: React.FC = () => {
         {activeTab === 'requests' && (
           <div className="space-y-4">
             <div className="bg-white/40 backdrop-blur-md rounded-[2.5rem] p-5 shadow-xl border border-blue-500/20 space-y-4">
-              <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600/80 tracking-widest pl-2">Pending Requests</p>
+              <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600 tracking-widest pl-2">Pending Requests</p>
               
               <AnimatePresence mode="popLayout">
                 {requests.length > 0 ? (
@@ -740,7 +741,7 @@ const Inbox: React.FC = () => {
                       exit={{ opacity: 0, x: -50 }}
                       className="p-4 rounded-2.5xl bg-[#f0f7ff]/60 border border-blue-500/20 flex flex-wrap items-center gap-4 hover:bg-blue-500/10 transition-all group"
                     >
-                      <img src={req.avatar} className="w-13 h-13 rounded-2xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border-2 border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" alt="" />
+                      <Avatar src={req.avatar} name={req.name} className="w-13 h-13 rounded-2xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border-2 border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
                       
                       <div className="flex-1 min-w-0">
                         <span className="text-sm font-black text-blue-600 uppercase tracking-widest block mb-0.5">
@@ -751,7 +752,7 @@ const Inbox: React.FC = () => {
                           {req.name}
                         </h4>
                         
-                        <p className="text-sm text-blue-700/60 font-black uppercase tracking-wider">
+                        <p className="text-sm text-blue-700 font-black uppercase tracking-wider">
                           {req.mutual} {typeof req.mutual === 'number' ? 'Mutual Mates' : 'Activity'}
                         </p>
                       </div>
@@ -804,7 +805,7 @@ const Inbox: React.FC = () => {
               {/* Header inside modal */}
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-blue-500/10">
                 <div className="flex flex-wrap items-center gap-3">
-                  <img src={activeLetter.senderAvatar} className="w-11 h-11 rounded-xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border-2 border-blue-500/30" alt="" />
+                  <Avatar src={activeLetter.senderAvatar} name={activeLetter.sender} className="w-11 h-11 rounded-xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border-2 border-blue-500/30" />
                   <div>
                     <h4 className="text-sm font-black text-slate-900">{activeLetter.sender}</h4>
                     <p className="text-sm text-blue-600 font-extrabold uppercase tracking-widest">{activeLetter.senderRole}</p>
@@ -825,7 +826,7 @@ const Inbox: React.FC = () => {
                   {activeLetter.title}
                 </h3>
                 
-                <div className="text-sm text-blue-100/80 font-medium whitespace-pre-wrap leading-relaxed h-48 overflow-y-auto no-scrollbar pr-1 bg-white/60 p-4 rounded-2xl border border-blue-500/20 shadow-inner">
+                <div className="text-sm text-slate-700 font-medium whitespace-pre-wrap leading-relaxed h-48 overflow-y-auto no-scrollbar pr-1 bg-white/60 p-4 rounded-2xl border border-blue-500/20 shadow-inner">
                   {activeLetter.content}
                 </div>
                 
@@ -1052,10 +1053,10 @@ const Inbox: React.FC = () => {
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-2 no-scrollbar bg-transparent relative z-10">
-                <p className="text-sm font-black uppercase text-blue-600/80 tracking-widest pl-2 mb-2">My Friends List</p>
+                <p className="text-sm font-black uppercase text-blue-600 tracking-widest pl-2 mb-2">My Friends List</p>
                 {filteredFriends.length === 0 ? (
                   <div className="text-center py-8">
-                    <p className="text-sm font-bold text-blue-700/60">No matching friends list</p>
+                    <p className="text-sm font-bold text-blue-700">No matching friends list</p>
                   </div>
                 ) : (
                   filteredFriends.map(friend => (
@@ -1064,10 +1065,10 @@ const Inbox: React.FC = () => {
                       onClick={() => handleStartComposeChat(friend)}
                       className="w-full bg-[#f0f7ff]/60 p-3.5 rounded-2xl border border-blue-500/20 flex flex-wrap items-center gap-3.5 hover:bg-blue-500/10 hover:border-blue-500/30 text-left transition-all active:scale-[0.98] group"
                     >
-                      <img src={friend.avatar} className="w-10 h-10 rounded-xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.1)] border border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" alt="" />
+                      <Avatar src={friend.avatar} name={friend.name} className="w-10 h-10 rounded-xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.1)] border border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
                       <div className="flex-1 min-w-0">
                         <h4 className="font-extrabold text-sm text-slate-900 truncate">{friend.name}</h4>
-                        <p className="text-xs sm:text-sm text-blue-700/60 font-bold">@{friend.username}</p>
+                        <p className="text-xs sm:text-sm text-slate-600 font-bold">@{friend.username}</p>
                       </div>
                       <span className="text-xs sm:text-sm font-black text-blue-700 bg-blue-500/20 px-2.5 py-1 rounded-lg border border-blue-500/30 group-hover:bg-blue-600/30 group-hover:text-slate-900 transition-all">
                         Chat

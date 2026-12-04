@@ -129,7 +129,7 @@ const ColorBallGame: React.FC = () => {
                     🎨
                   </motion.div>
                   <h3 className="text-2xl font-black text-blue-600 italic tracking-tighter drop-shadow-[0_0_10px_rgba(37, 99, 235,0.5)]">BALL DETECTED!</h3>
-                  <motion.div animate={{ scale: [1, 1.02, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="text-sm font-bold text-blue-700/60 uppercase tracking-widest">Tap to claim your color</motion.div>
+                  <motion.div animate={{ scale: [1, 1.02, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="text-sm font-bold text-blue-700 uppercase tracking-widest">Tap to claim your color</motion.div>
                   <button
                     onClick={handleGrab} disabled={isClaiming}
                     className="w-full bg-gradient-to-r from-blue-600 via-rose-500 to-amber-500 text-white font-black py-4 rounded-2xl shadow-[0_0_25px_rgba(37, 99, 235,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_40px_rgba(37, 99, 235,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-blue-400/30"
@@ -225,7 +225,7 @@ const ColorBallGame: React.FC = () => {
           <div className="absolute -bottom-10 -right-10 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -top-10 -left-10 w-32 h-32 bg-rose-600/10 rounded-full blur-3xl pointer-events-none" />
           <div className="relative z-10">
-            <p className="text-xs font-black text-blue-600/80 uppercase tracking-[0.3em] mb-3 drop-shadow-md">Protocol Note</p>
+            <p className="text-xs font-black text-blue-600 uppercase tracking-[0.3em] mb-3 drop-shadow-md">Protocol Note</p>
             <p className="text-sm font-medium text-slate-600 leading-relaxed">
               Color balls spawn randomly every <span className="text-blue-700 font-bold">10-15 minutes</span> between{' '}
               <span className="text-rose-600 font-bold">5:00 PM — 12:00 AM</span>.

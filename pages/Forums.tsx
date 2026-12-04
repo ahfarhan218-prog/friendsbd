@@ -2,14 +2,41 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { API_BASE } from '../services/mongoService';
+import { fetchWithTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 
 const Forums: React.FC = () => {
   const navigate = useNavigate();
   const [categories, setCategories] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
+  // FIX-21: the fetch had no deadline and no error state — a slow or
+  // dead backend left "Loading forums..." on screen forever, and a
+  // genuinely empty forum looked identical to a failed load. 5s timeout,
+  // a real error state with retry, and a distinct empty state.
   useEffect(() => {
-    fetch(`${API_BASE}/forum/categories`).then(r => r.json()).then(setCategories).catch(() => {});
-  }, []);
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    fetchWithTimeout(`${API_BASE}/forum/categories`, undefined, PAGE_LOAD_TIMEOUT_MS)
+      .then(r => {
+        if (!r.ok) throw new Error(`Forums failed (HTTP ${r.status})`);
+        return r.json();
+      })
+      .then(data => {
+        if (cancelled) return;
+        setCategories(Array.isArray(data) ? data : []);
+        setLoading(false);
+      })
+      .catch((e: any) => {
+        if (cancelled) return;
+        console.error('Failed to load forums:', e);
+        setLoadError(e?.name === 'AbortError' ? 'Forums took too long to load. Check your connection and try again.' : 'Could not load forums. Please try again.');
+        setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [reloadKey]);
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
@@ -34,9 +61,22 @@ const Forums: React.FC = () => {
           <input placeholder="Search topics..." className="w-full bg-transparent border-none text-sm font-bold outline-none text-slate-900/80 placeholder-slate-400/20" />
         </div>
 
-        {categories.length === 0 && (
+        {loading && (
           <div className="text-center py-12">
             <p className="text-sm font-black text-gray-500 uppercase tracking-widest">Loading forums...</p>
+          </div>
+        )}
+
+        {loadError && (
+          <div className="text-center py-12 space-y-3">
+            <p className="text-sm font-black text-slate-700 uppercase tracking-widest">{loadError}</p>
+            <button onClick={() => setReloadKey(k => k + 1)} className="bg-blue-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-blue-500">Retry</button>
+          </div>
+        )}
+
+        {!loading && !loadError && categories.length === 0 && (
+          <div className="text-center py-12">
+            <p className="text-sm font-black text-gray-500 uppercase tracking-widest">No forum categories yet</p>
           </div>
         )}
 

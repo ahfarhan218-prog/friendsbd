@@ -6,6 +6,7 @@ import ShoutCard from '../components/ShoutCard';
 import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { apTransactionService } from '../services/apTransactionService';
+import { useLoadTimeout } from '../utils/loadTimeout';
 
 // ── Shouts page (redesigned 2026-12-01, PR: Shouts redesign) ───────────────
 // ALL functions from the previous version are kept — nothing was removed:
@@ -52,6 +53,11 @@ const ShoutHistory: React.FC = () => {
   // cold backend made the page report 0 while Home showed 6.
   const [totalShouts, setTotalShouts] = useState<number | null>(null);
   const [shoutsLoaded, setShoutsLoaded] = useState(false);
+  // FIX-21: `shoutsLoaded` only flips when the poller first fires. If the
+  // backend hangs, "Loading shouts…" stayed forever. After 5s show a
+  // retry instead; the poller keeps running, so a late response still
+  // fills the feed and clears this.
+  const loadTimedOut = useLoadTimeout(!shoutsLoaded);
   const [filter, setFilter] = useState<FilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [shoutText, setShoutText] = useState('');
@@ -613,14 +619,25 @@ const ShoutHistory: React.FC = () => {
             {!shoutsLoaded ? (
               // FIX-03: loading state — never show the "No shouts here
               // yet" empty state before the first fetch resolves.
+              // FIX-21: never a permanent spinner either — retry after 5s.
               <motion.div
                 key="shouts-loading"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 className="py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
               >
-                <div className="w-10 h-10 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-                <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-4">Loading shouts…</p>
+                {loadTimedOut ? (
+                  <>
+                    <span className="text-3xl block mb-2">⏱️</span>
+                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Shouts are taking too long to load</p>
+                    <button onClick={() => window.location.reload()} className="mt-4 bg-blue-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-blue-500">Retry</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-10 h-10 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-4">Loading shouts…</p>
+                  </>
+                )}
               </motion.div>
             ) : filtered.length > 0 ? (
               filtered.map(s => (

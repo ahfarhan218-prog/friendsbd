@@ -5,6 +5,7 @@ import { ForumCategory, ForumThread, User } from '../types';
 import { forumService } from '../services/forumService';
 import { API_BASE } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
+import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 
 const colorMap: Record<string, string> = {
   indigo: 'from-indigo-600 to-blue-600',
@@ -36,6 +37,13 @@ const ForumHome: React.FC = () => {
   const [categories, setCategories] = useState<ForumCategory[]>([]);
   const [allThreads, setAllThreads] = useState<ForumThread[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  // FIX-21: the old load had no error state — a failed fetch silently
+  // showed an empty forum (forumService returns [] on error, so there is
+  // no rejection to catch). After 5s of loading show a retry instead of
+  // skeleton cards; forumService now aborts GETs after 8s, so a hung
+  // backend always settles and the retry re-runs the load.
+  const loadTimedOut = useLoadTimeout(loading, PAGE_LOAD_TIMEOUT_MS, reloadKey);
   const [searchText, setSearchText] = useState('');
   const [searchSort, setSearchSort] = useState<'newest' | 'oldest'>('newest');
   const [searchResults, setSearchResults] = useState<ForumThread[]>([]);
@@ -71,6 +79,7 @@ const ForumHome: React.FC = () => {
   // Fetch Forum data
   useEffect(() => {
     const loadData = async () => {
+      setLoading(true);
       try {
         const [cats, threads, statsData] = await Promise.all([
           forumService.fetchCategories(),
@@ -95,7 +104,7 @@ const ForumHome: React.FC = () => {
       }
     };
     loadData();
-  }, []);
+  }, [reloadKey]);
 
   const getTopicCountForCategory = (catId: string) =>
     allThreads.filter(t => t.categoryId === catId).length;
@@ -299,7 +308,12 @@ const ForumHome: React.FC = () => {
             )}
           </div>
 
-          {loading ? (
+          {loading && loadTimedOut ? (
+            <div className="text-center py-12 space-y-3 bg-white border border-[#cfe0f5] rounded-3xl">
+              <p className="text-sm font-black text-slate-700 uppercase tracking-widest">Forums are taking too long to load.<br />Check your connection and try again.</p>
+              <button onClick={() => setReloadKey(k => k + 1)} className="bg-blue-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-blue-500">Retry</button>
+            </div>
+          ) : loading ? (
             <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4">
               {[1,2,3,4].map(i => (
                 <div key={i} className="h-24 bg-white border border-[#cfe0f5] rounded-3xl animate-pulse" />

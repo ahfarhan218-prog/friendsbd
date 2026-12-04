@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { User } from '../types';
+import Avatar from '../components/Avatar';
 
 // FIX-05: the Friends page never loaded suggestions. Root causes:
 //  1. It fetched GET /users with NO auth headers. Since the security work
@@ -213,7 +214,7 @@ const Friends: React.FC = () => {
             <div key={friend.id} className="bg-white p-5 rounded-[2rem] border border-[#cfe0f5] hover:border-blue-500/30 transition-all cursor-pointer group" onClick={() => navigate(`/profile/${friend.username}`)}>
               <div className="flex flex-wrap items-center gap-4 mb-4">
                 <div className="relative">
-                  <img src={friend.avatar || `https://picsum.photos/seed/${friend.id}/100`} className="w-14 h-14 rounded-2xl object-cover border-2 border-[#cfe0f5] group-hover:border-blue-500/40 transition-all" alt="" />
+                  <Avatar src={friend.avatar} name={friend.name} className="w-14 h-14 rounded-2xl object-cover border-2 border-[#cfe0f5] group-hover:border-blue-500/40 transition-all" />
                   {friend.isOnline && <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 border-2 border-[#ffffff] rounded-full" />}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -269,7 +270,7 @@ const Friends: React.FC = () => {
             <div className="flex flex-wrap gap-4 overflow-x-auto pb-2 no-scrollbar">
               {suggestions.map(sug => (
                 <div key={sug.id} className="min-w-[130px] bg-white rounded-3xl p-4 flex flex-col items-center text-center border border-[#cfe0f5] hover:border-blue-500/30 transition-all">
-                  <img src={sug.avatar || `https://picsum.photos/seed/${sug.id}/100`} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" alt="" />
+                  <Avatar src={sug.avatar} name={sug.name} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" />
                   <p className="text-xs sm:text-sm font-black text-slate-700 truncate w-full mb-3">{sug.name}</p>
                   <button onClick={() => handleAddFriend(sug.id, sug.name)}
                     className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-black px-4 py-2 rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-blue-900/30">
