@@ -1,3 +1,21 @@
+// GET /api/leaderboard — FIX-08 (2026-12-04).
+//
+// Two bugs made the Leaderboard disagree with Admin Users:
+//   1. Bots were excluded (`isBot: { $ne: true }`), so Chatgirl — 9,999
+//      points in Admin Users — never appeared, while a human with fewer
+//      points was shown as #1. The Leaderboard now ranks EVERY user in
+//      the same source Admin Users reads (GET /users, no bot filter), so
+//      the #1 on the Leaderboard is the #1 by points anywhere.
+//   2. Ranks were derived on the client from the row index (podium
+//      hardcoded 1st/2nd/3rd, list rows numbered index+4), so equal
+//      points got different ranks and nothing defined a tie. The rank
+//      is now computed HERE, once, and the client renders it verbatim.
+//
+// Tie rule — COMPETITION ranking ("1224"): users with equal points
+// share one rank, and the next rank is skipped (two users tied at #1,
+// the next user is #3). Sort is deterministic: points desc, then
+// earliest registration first, then id — so a tie can never shuffle
+// the order between polls.
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
@@ -9,13 +27,23 @@ router.get('/', async (req, res) => {
     if (period === 'daily') sortField = 'dailyPoints';
     else if (period === 'weekly') sortField = 'weeklyPoints';
 
-    const users = await User.find({ isBot: { $ne: true } })
-      .sort({ [sortField]: -1 })
+    const users = await User.find({})
+      .sort({ [sortField]: -1, createdAt: 1, id: 1 })
       .limit(100)
-      .select('id name username avatar level points dailyPoints weeklyPoints role isVerified createdAt')
+      .select('id name username avatar level points dailyPoints weeklyPoints role isVerified isBot createdAt')
       .lean();
 
-    res.json({ period, users });
+    // Competition ranking: same points = same rank, next rank skipped.
+    let rank = 0;
+    let prevPoints = null;
+    const ranked = users.map((u, i) => {
+      const pts = typeof u[sortField] === 'number' ? u[sortField] : 0;
+      if (prevPoints === null || pts !== prevPoints) rank = i + 1;
+      prevPoints = pts;
+      return { ...u, rank };
+    });
+
+    res.json({ period, users: ranked });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

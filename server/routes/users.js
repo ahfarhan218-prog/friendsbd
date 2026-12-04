@@ -9,6 +9,8 @@ const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
 const { applyStrike } = require('../utils/moderation');
+// FIX-09: GET /users/premium uses the shared active-premium definition.
+const { premiumQuery } = require('../utils/membership');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
 
@@ -124,9 +126,13 @@ router.get('/meta/next-user-id', authenticateToken, requireAdmin, async (req, re
 // Elite/Premium manage screen. Registered BEFORE /:userId.
 // NOTE: registered BEFORE /:userId — Express matches in order, and
 // otherwise "premium" would be swallowed as a user id.
+// FIX-09: uses the shared active-premium query (flag set AND not
+// expired; no expiry = never expires) — the same definition as
+// /api/stats/overview and the Profile badges — so the Wallet tab list
+// and the Dashboard/Stats premium counts can never disagree.
 router.get('/premium', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const users = await User.find({ isPremium: true })
+    const users = await User.find(premiumQuery(Date.now()))
       .sort({ premiumExpiry: 1 })
       .select({ id: 1, name: 1, username: 1, avatar: 1, isPremium: 1, premiumExpiry: 1, premiumPlan: 1, createdAt: 1 })
       .lean();

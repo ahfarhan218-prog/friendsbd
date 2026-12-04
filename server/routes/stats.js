@@ -3,11 +3,16 @@ const router = express.Router();
 const User = require('../models/User');
 const { ForumPost, ForumThread } = require('../models/Forum');
 const Shout = require('../models/Shout');
+// FIX-09 / FIX-10: the ONE premium + staff definitions — the same rule the
+// Admin panel, Profile pages and GET /users/premium use. See
+// server/utils/membership.js (and its client mirror services/membership.ts).
+const { staffQuery, premiumQuery } = require('../utils/membership');
 
 
 // --- GET /api/stats/overview ---
 router.get('/overview', async (req, res) => {
   try {
+    const nowMs = Date.now();
     const today = new Date();
     const dobString = `${(today.getMonth() + 1).toString().padStart(2, '0')}-${today.getDate().toString().padStart(2, '0')}`;
 
@@ -15,9 +20,17 @@ router.get('/overview', async (req, res) => {
       totalUsers: [{ $count: "count" }],
       males: [{ $match: { gender: "Male" } }, { $count: "count" }],
       females: [{ $match: { gender: "Female" } }, { $count: "count" }],
-      staff: [{ $match: { $or: [{ role: { $in: ['admin', 'moderator'] } }, { user_role: { $in: ['admin', 'staff'] } }] } }, { $count: "count" }],
+      // FIX-10: staff = AdminPanel role set on EITHER role or user_role
+      // (the old query only knew user_role admin/staff and missed the
+      // moderator tiers, so it disagreed with the Admin panel).
+      staff: [{ $match: staffQuery() }, { $count: "count" }],
       verified: [{ $match: { isVerified: true } }, { $count: "count" }],
-      premium: [{ $match: { isPremium: true } }, { $count: "count" }],
+      // FIX-09: premium = flag set AND not expired; a missing expiry
+      // means "never expires" (the old flag-only count agreed with this
+      // for unexpired accounts, but the flag alone also counted expired
+      // premium — and Profile pages counted 0 for the seeded accounts,
+      // which have the flag but no expiry at all).
+      premium: [{ $match: premiumQuery(nowMs) }, { $count: "count" }],
       banned: [{ $match: { isBanned: true } }, { $count: "count" }],
       shoutBanned: [{ $match: { isShadowBanned: true } }, { $count: "count" }],
       // Assume shadowBanned is shoutBanned and inbox banned isn't strictly tracked or we use ghostMode
@@ -164,12 +177,14 @@ router.get('/list', async (req, res) => {
       });
     }
 
-    // Role-based and demographic stats lists
+    // Role-based and demographic stats lists — FIX-09/FIX-10: the staff
+    // and premium lists use the same shared definitions as the overview
+    // counts above, so a list and its count can never disagree.
     if (['staff', 'verified', 'premium', 'banned', 'shout-banned', 'inbox-banned', 'all-members', 'males', 'females', 'birthdays'].includes(type)) {
       let query = {};
-      if (type === 'staff') query = { $or: [{ role: { $in: ['admin', 'moderator'] } }, { user_role: { $in: ['admin', 'staff'] } }] };
+      if (type === 'staff') query = staffQuery();
       else if (type === 'verified') query = { isVerified: true };
-      else if (type === 'premium') query = { isPremium: true };
+      else if (type === 'premium') query = premiumQuery(Date.now());
       else if (type === 'banned') query = { isBanned: true };
       else if (type === 'shout-banned') query = { isShadowBanned: true };
       else if (type === 'inbox-banned') query = { isShadowBanned: true };
