@@ -270,7 +270,12 @@ const Friends: React.FC = () => {
             <div className="flex flex-wrap gap-4 overflow-x-auto pb-2 no-scrollbar">
               {suggestions.map(sug => (
                 <div key={sug.id} className="min-w-[130px] bg-white rounded-3xl p-4 flex flex-col items-center text-center border border-[#cfe0f5] hover:border-blue-500/30 transition-all">
-                  <Avatar src={sug.avatar} name={sug.name} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" />
+                  {/* Audit C (2026-12-05): the suggestion avatar did nothing
+                      on click — same pattern as the friend cards above
+                      (navigate to /profile/:username). */}
+                  <button onClick={() => navigate(`/profile/${sug.username}`)} title={`View ${sug.name}'s profile`} aria-label={`View ${sug.name}'s profile`} className="cursor-pointer active:scale-95 transition-transform">
+                    <Avatar src={sug.avatar} name={sug.name} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" />
+                  </button>
                   <p className="text-xs sm:text-sm font-black text-slate-700 truncate w-full mb-3">{sug.name}</p>
                   <button onClick={() => handleAddFriend(sug.id, sug.name)}
                     className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-black px-4 py-2 rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-blue-900/30">

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 // MongoDB backend — no Firebase imports needed
 import { User } from './types';
 import { MOCK_USER, MOCK_FRIENDS, syncContextWithSession } from './constants';
@@ -181,6 +181,17 @@ const NotFoundPage: React.FC = () => {
       </div>
     </div>
   );
+};
+
+// Audit C (2026-12-05): legacy `#/user/:username` links 404'd — profiles
+// live at `#/profile/:userId`, and UserProfile resolves both id and
+// username server-side (GET /users/:userId), so redirect the old shape
+// onto the canonical one. `#/elite` is deliberately NOT aliased here:
+// Elite stays hidden (FIX-18) because its purchase handlers can
+// self-grant Premium when the backend call fails.
+const UserAliasRedirect: React.FC = () => {
+  const { username } = useParams<{ username: string }>();
+  return <Navigate to={`/profile/${username}`} replace />;
 };
 
 const AppContent: React.FC = () => {
@@ -543,6 +554,18 @@ const AppContent: React.FC = () => {
           {/* FIX-02: catch-all — an unknown / dead link used to render a
               blank white page inside the Layout (no matching route renders
               nothing). Now it shows a message + Back button instead. */}
+          {/* Audit C (2026-12-05): aliases for legacy / bookmarked hashes
+              that hit the "Page not found" screen — each target is the
+              live route. Placed BEFORE the catch-all `*` below so they
+              match first; the catch-all still handles everything else.
+              `#/elite` is deliberately left out (FIX-18: hidden by design). */}
+          <Route path="/messages"    element={<Navigate to="/inbox" replace />} />
+          <Route path="/leaderboard"  element={<Navigate to="/ranks" replace />} />
+          <Route path="/leaderboards" element={<Navigate to="/ranks" replace />} />
+          <Route path="/rankings"     element={<Navigate to="/ranks" replace />} />
+          <Route path="/forums"       element={<Navigate to="/forum" replace />} />
+          <Route path="/coin"         element={<Navigate to="/coin-game" replace />} />
+          <Route path="/user/:username" element={<UserAliasRedirect />} />
           <Route path="*"                 element={protect(<NotFoundPage />)} />
         </Route>
       </Routes>
