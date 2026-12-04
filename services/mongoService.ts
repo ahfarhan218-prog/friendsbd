@@ -6,6 +6,7 @@
 
 import { User, ShoutEntry, HighlightPhoto } from '../types';
 import { isUserOnline } from './presence';
+import { formatShoutTime } from '../utils/formatTime';
 
 // ── Configuration ──────────────────────────────────────────────────────────────
 // Priority order for API base URL:
@@ -238,10 +239,24 @@ export const mongoService = {
     }
   },
 
+  // FIX-13 (2026-12-04): every shout timestamp read "Just now" in Admin
+  // (and the feed). Root cause: `Shout.time` is a display string frozen
+  // at creation — the client posts `time: 'Just now'` and the server
+  // stored it verbatim — while the real time always sat in `timestamp`.
+  // Same pattern as listenUsers above: normalise on EVERY poll, deriving
+  // the label from `timestamp` ("Xm ago" under an hour, real date/time
+  // after that), so the label stays correct as a shout ages and every
+  // consumer (Home, Highlights, ShoutHistory, Admin) agrees.
   listenShouts: (callback: (shouts: ShoutEntry[]) => void): (() => void) => {
     return createPoller(
       () => get<ShoutEntry[]>('/shouts'),
-      callback,
+      (shouts) => {
+        const now = Date.now();
+        callback((Array.isArray(shouts) ? shouts : []).map((sh) => ({
+          ...sh,
+          time: formatShoutTime((sh as any).timestamp, now),
+        })));
+      },
       3000
     );
   },

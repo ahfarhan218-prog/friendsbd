@@ -18,7 +18,14 @@ function pick(source, keys) {
 
 // Fields a client may set on a shout. userId / user / username / avatar are
 // server-derived from the token; userReactions is managed by PATCH /:id/react.
-const SHOUT_FIELDS = ['id', 'displayId', 'content', 'time', 'timestamp', 'replies', 'isPremium', 'isQuiz'];
+// FIX-13: `time` is NOT client-settable any more. It used to be a display
+// string the client posted ("Just now") and the server stored verbatim, so
+// every shout showed "Just now" in Admin forever. The authoritative time
+// is `timestamp` (epoch ms, set server-side below); clients derive the
+// label from it at render time (utils/formatTime.ts, and
+// mongoService.listenShouts normalises it on every poll). Stored `time`
+// values on old rows are ignored by every renderer.
+const SHOUT_FIELDS = ['id', 'displayId', 'content', 'timestamp', 'replies', 'isPremium', 'isQuiz'];
 // Privilege flags: only admins may pin/close a shout or set its pin expiry.
 const SHOUT_ADMIN_FIELDS = ['isPinned', 'isClosed', 'pinExpiry'];
 

@@ -109,8 +109,9 @@ const Leaderboard: React.FC = () => {
                       <span className="absolute -top-2 -right-2 text-xl">🥈</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-blue-700/40 to-blue-500/20 rounded-t-3xl h-20 sm:h-24 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/20">
-                      <p className="text-xs font-black uppercase text-blue-700">2nd</p>
-                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[1].name?.split(' ')[0]}</p>
+                      {/* FIX-08: rank comes from the server (competition ranking — ties share a rank), never from the podium position. */}
+                      <p className="text-xs font-black uppercase text-blue-700">#{podium[1].rank ?? 2}</p>
+                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[1].name?.split(' ')[0]}{podium[1].isBot ? ' 🤖' : ''}</p>
                       <p className="text-xs font-medium text-blue-700">{podium[1][getPointsKey()] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -123,8 +124,9 @@ const Leaderboard: React.FC = () => {
                       <span className="absolute -top-3 -right-2 text-2xl">👑</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-blue-600 to-blue-400/30 rounded-t-3xl h-28 sm:h-32 flex flex-col items-center justify-center p-2 text-center border-t border-blue-400/30 shadow-lg shadow-blue-900/20">
-                      <p className="text-xs font-black uppercase text-amber-700">#1</p>
-                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1">{podium[0].name?.split(' ')[0]}</p>
+                      {/* FIX-08: server rank, not the podium slot — a tie at the top shows two #1s. */}
+                      <p className="text-xs font-black uppercase text-amber-700">#{podium[0].rank ?? 1}</p>
+                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1">{podium[0].name?.split(' ')[0]}{podium[0].isBot ? ' 🤖' : ''}</p>
                       <p className="text-xs sm:text-sm font-bold text-amber-700">{podium[0][getPointsKey()] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -137,8 +139,9 @@ const Leaderboard: React.FC = () => {
                       <span className="absolute -top-2 -right-2 text-xl">🥉</span>
                     </div>
                     <div className="w-full bg-gradient-to-t from-blue-800/40 to-blue-600/20 rounded-t-3xl h-16 sm:h-20 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/10">
-                      <p className="text-xs font-black uppercase text-blue-600">3rd</p>
-                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[2].name?.split(' ')[0]}</p>
+                      {/* FIX-08: server rank, not the podium slot. */}
+                      <p className="text-xs font-black uppercase text-blue-600">#{podium[2].rank ?? 3}</p>
+                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[2].name?.split(' ')[0]}{podium[2].isBot ? ' 🤖' : ''}</p>
                       <p className="text-xs font-medium text-blue-700">{podium[2][getPointsKey()] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -148,17 +151,20 @@ const Leaderboard: React.FC = () => {
 
             {/* Rankings List */}
             <div className="lb-card p-4">
-              <div className="flex items-center gap-2 px-3 mb-4 text-blue-600 font-black uppercase text-xs tracking-widest">
+              <div className="flex items-center gap-2 px-3 mb-1 text-blue-600 font-black uppercase text-xs tracking-widest">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
                 Rankings ({users.length})
               </div>
+              {/* FIX-08: competition ranking — equal points share a rank, the next rank is skipped. */}
+              <p className="text-[11px] text-slate-900/40 font-medium px-3 mb-3">Ranked by points from the same source as Admin Users — every member included, bots too. Ties share a rank.</p>
 
               <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
                 {others.length === 0 && users.length === 0 && (
                   <p className="text-center text-sm text-slate-900/40 py-8">No users found.</p>
                 )}
                 {others.map((rank, index) => {
-                  const globalIndex = index + 4;
+                  // FIX-08: the rank is the server-computed competition rank — never index+4.
+                  const displayRank = typeof rank.rank === 'number' ? rank.rank : index + 4;
                   const isSelf = rank.id === currentUserId;
                   const pts = rank[getPointsKey()] || 0;
                   return (
@@ -173,9 +179,9 @@ const Leaderboard: React.FC = () => {
                       }`}
                     >
                       <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs ${
-                        globalIndex <= 10 ? 'bg-blue-500/20 text-blue-600' : 'bg-[#cfe0f5]/50 text-slate-900/40'
+                        displayRank <= 10 ? 'bg-blue-500/20 text-blue-600' : 'bg-[#cfe0f5]/50 text-slate-900/40'
                       }`}>
-                        {globalIndex}
+                        {displayRank}
                       </div>
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <img src={rank.avatar} alt="" className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0"
@@ -183,6 +189,7 @@ const Leaderboard: React.FC = () => {
                         <div className="min-w-0">
                           <h4 className="font-bold text-sm text-slate-900 truncate">
                             {rank.name} {isSelf && <span className="text-blue-600 text-xs">(You)</span>}
+                            {rank.isBot && <span className="ml-1 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">BOT</span>}
                             {rank.isVerified && <span className="ml-1 text-blue-600">✓</span>}
                           </h4>
                           <p className="text-xs text-slate-900/40 font-medium">Level {rank.level || 1}</p>

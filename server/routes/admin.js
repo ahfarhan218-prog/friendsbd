@@ -70,11 +70,32 @@ router.get('/wallet-overview', authenticateToken, requireAdmin, async (req, res)
 
 // GET /api/admin/stats — admin only. All figures are server-side
 // aggregations over existing models; no new data sources.
+//
+// FIX-12 (2026-12-04) — the new-users chart showed all zeros for 30 days
+// and Top-by-Points rendered blank, for two separate reasons:
+//   1. CHART: the old query matched `createdAt: { $gte: thirtyDaysAgo }`
+//      and grouped `$toDate: '$createdAt'` — which only works when every
+//      row holds createdAt as epoch-ms Number. Legacy rows can hold
+//      seconds, an ISO string, or a Date (and rows with no usable date
+//      were silently dropped), and — for a small community seeded once
+//      — every registration can predate the 30-day window, so a
+//      strictly-30-day chart is honestly all zeros. The pipeline now
+//      NORMALISES createdAt to a Date first (ms / seconds / ISO string /
+//      Date; unparseable → null, counted separately as newUsersUndated),
+//      and the series window ADAPTS: the last 30 days, extended back to
+//      the earliest signup (capped at 365 days) when the community's
+//      registrations are older than that — so real registrations are
+//      always visible instead of a flat zero line. seriesDays /
+//      earliestSignup label the window honestly on the client.
+//   2. TOP-BY-POINTS: the server selected `points` but the Admin panel
+//      rendered `u.ap` for that list (see pages/AdminPanel.tsx) —
+//      `u.ap` is undefined there, so every value showed 0. Fixed on the
+//      client; the server also sorts deterministically now (points desc,
+//      earliest registration first, id) so ties never shuffle.
 router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const now = Date.now();
     const dayMs = 24 * 60 * 60 * 1000;
-    const thirtyDaysAgo = now - 30 * dayMs;
     const startOfTodayDhaka = (() => {
       const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       return Date.parse(`${bd}T00:00:00+06:00`);
@@ -85,9 +106,30 @@ router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
         : []
     );
 
+    // Normalise createdAt (any stored shape) to a Date for grouping.
+    const joinedAtExpr = {
+      $convert: {
+        input: {
+          $switch: {
+            branches: [
+              // Epoch seconds (a 10-digit number) → ms first.
+              { case: { $eq: [{ $type: '$createdAt' }, 'number'] }, then: { $cond: [{ $lt: ['$createdAt', 1000000000000] }, { $multiply: ['$createdAt', 1000] }, '$createdAt'] } },
+              // ISO date string → parsed date (unparseable → null).
+              { case: { $eq: [{ $type: '$createdAt' }, 'string'] }, then: { $convert: { input: '$createdAt', to: 'date', onError: null, onFailure: null } } },
+            ],
+            // Date values pass through; missing/other types → null.
+            default: '$createdAt',
+          },
+        },
+        to: 'date',
+        onError: null,
+        onFailure: null,
+      },
+    };
+
     const [
       totalUsers,
-      newPerDay,
+      signupAgg,
       allUsers,
       shoutsToday,
       topByAp,
@@ -96,26 +138,43 @@ router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
     ] = await Promise.all([
       User.countDocuments({}),
       User.aggregate([
-        { $match: { createdAt: { $gte: thirtyDaysAgo } } },
-        { $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: { $toDate: '$createdAt' }, timezone: 'Asia/Dhaka' } },
-          count: { $sum: 1 },
+        { $addFields: { __joinedAt: joinedAtExpr } },
+        { $match: { __joinedAt: { $ne: null } } },
+        { $facet: {
+          perDay: [
+            { $group: {
+              _id: { $dateToString: { format: '%Y-%m-%d', date: '$__joinedAt', timezone: 'Asia/Dhaka' } },
+              count: { $sum: 1 },
+            } },
+            { $sort: { _id: 1 } },
+          ],
+          earliest: [{ $group: { _id: null, earliest: { $min: '$__joinedAt' } } }],
         } },
-        { $sort: { _id: 1 } },
       ]),
       User.find({}).select({ id: 1, isBot: 1, ghostMode: 1, isOnline: 1, lastActiveTime: 1 }).lean(),
       Shout.countDocuments({ timestamp: { $gte: startOfTodayDhaka } }),
-      User.find({}).sort({ ap: -1 }).limit(10)
+      User.find({}).sort({ ap: -1, createdAt: 1, id: 1 }).limit(10)
         .select({ id: 1, name: 1, username: 1, avatar: 1, ap: 1, level: 1 }).lean(),
-      User.find({}).sort({ points: -1 }).limit(10)
+      User.find({}).sort({ points: -1, createdAt: 1, id: 1 }).limit(10)
         .select({ id: 1, name: 1, username: 1, avatar: 1, points: 1, level: 1 }).lean(),
       Game.find({}).lean(),
     ]);
 
-    // Fill zero-days so the chart has a full 30-day series.
+    const newPerDay = (signupAgg[0] && signupAgg[0].perDay) || [];
+    const earliestDoc = signupAgg[0] && signupAgg[0].earliest && signupAgg[0].earliest[0];
+    const earliestSignup = earliestDoc && earliestDoc.earliest ? new Date(earliestDoc.earliest).getTime() : null;
+    const datedCount = newPerDay.reduce((s, d) => s + (d.count || 0), 0);
+    // Window: last 30 days, extended back to the earliest signup
+    // (capped at 365 days) so a quiet/seeded community's real
+    // registrations are visible instead of a flat zero line.
+    const seriesDays = earliestSignup
+      ? Math.min(365, Math.max(30, Math.ceil((now - earliestSignup) / dayMs) + 1))
+      : 30;
+
+    // Fill zero-days so the chart has a full series over the window.
     const perDayMap = Object.fromEntries(newPerDay.map(d => [d._id, d.count]));
     const newUsersPerDay = [];
-    for (let i = 29; i >= 0; i--) {
+    for (let i = seriesDays - 1; i >= 0; i--) {
       const d = new Date(now - i * dayMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       newUsersPerDay.push({ date: d, count: perDayMap[d] || 0 });
     }
@@ -125,6 +184,13 @@ router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
     res.json({
       usersTotal: totalUsers,
       newUsersPerDay,
+      // FIX-12: the window the series covers, so the client labels it
+      // honestly ("Last 30 days" vs "Since <earliest signup>").
+      seriesDays,
+      earliestSignup,
+      // Users whose createdAt is missing/unparseable — in usersTotal but
+      // in no daily bucket. Should be 0; non-zero means legacy rows to fix.
+      newUsersUndated: Math.max(0, totalUsers - datedCount),
       onlineNow: onlineUsers.length,
       onlineUserIds: onlineUsers.map(u => u.id),
       shoutsToday,
