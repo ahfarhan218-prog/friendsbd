@@ -1,10 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE, mongoService } from '../services/mongoService';
 import { formatBalance } from '../utils/formatNumber';
+import { fetchWithTimeout } from '../utils/loadTimeout';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
-const Wallet: React.FC = () => {
-  const session = JSON.parse(localStorage.getItem('user_session') || 'null');
+// AUDIT-A: an unwrapped JSON.parse at render top threw on a corrupt
+// stored session and blanked the whole page (no ErrorBoundary on
+// /wallet). Parse defensively; a missing session just hides balances.
+const readSession = (): any | null => {
+  try { return JSON.parse(localStorage.getItem('user_session') || 'null'); }
+  catch { return null; }
+};
+
+const WalletInner: React.FC = () => {
+  const session = readSession();
   const [txns, setTxns] = useState<any[]>([]);
+  const [txnsLoading, setTxnsLoading] = useState(true);
+  const [txnsError, setTxnsError] = useState(false);
   // FIX-06: the wallet used to render balances from `user_session` — a
   // copy frozen at login and never re-synced — while Profile renders the
   // fresh server record, so Wallet showed 0 AP after AP was earned
@@ -23,10 +35,17 @@ const Wallet: React.FC = () => {
   const token = localStorage.getItem('auth_token');
 
   const loadTxns = async () => {
+    setTxnsLoading(true);
+    setTxnsError(false);
     try {
-      const r = await fetch(`${API_BASE}/wallet/transactions`, { headers: { 'Authorization': `Bearer ${token}` } });
+      // AUDIT-A: raw fetch, no deadline, silent catch — a hung/failed
+      // load left a permanent false "No transactions yet". 8s deadline
+      // (FIX-21 fetchWithTimeout) + a real error/retry state instead.
+      const r = await fetchWithTimeout(`${API_BASE}/wallet/transactions`, { headers: { 'Authorization': `Bearer ${token}` } });
       if (r.ok) setTxns(await r.json());
-    } catch (_) {}
+      else setTxnsError(true);
+    } catch (_) { setTxnsError(true); }
+    finally { setTxnsLoading(false); }
   };
 
   useEffect(() => { loadTxns(); }, []);
@@ -135,7 +154,14 @@ const Wallet: React.FC = () => {
 
         <div className="bg-white border border-blue-100 rounded-2xl p-5">
           <h3 className="font-bold text-slate-900 mb-4">📋 Transaction History</h3>
-          {txns.length === 0 ? <p className="text-slate-500 text-sm text-center py-6">No transactions yet</p> : (
+          {txnsLoading ? (
+            <p className="text-slate-500 text-sm text-center py-6">Loading transactions…</p>
+          ) : txnsError ? (
+            <div className="text-center py-6">
+              <p className="text-slate-500 text-sm mb-3">Couldn&apos;t load transactions — check your connection and try again.</p>
+              <button onClick={loadTxns} className="bg-blue-600 text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+            </div>
+          ) : txns.length === 0 ? <p className="text-slate-500 text-sm text-center py-6">No transactions yet</p> : (
             <div className="space-y-2 max-h-80 overflow-y-auto">
               {txns.map(t => (
                 <div key={t.id} className="flex items-center justify-between bg-[#eff6ff] rounded-xl p-3">
@@ -155,5 +181,15 @@ const Wallet: React.FC = () => {
     </div>
   );
 };
+
+// AUDIT-A: /wallet had no ErrorBoundary (App.tsx only wraps Profile +
+// the cricket pages), so any render error blanked the whole SPA. The
+// page now self-wraps: a crash shows the boundary's message + Try again
+// card instead of a white page.
+const Wallet: React.FC = () => (
+  <ErrorBoundary>
+    <WalletInner />
+  </ErrorBoundary>
+);
 
 export default Wallet;

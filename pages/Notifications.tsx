@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
 import { mongoService } from '../services/mongoService';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 // ── Notifications page (redesigned 2026-12-01, PR: Notifications redesign) ──
 // ALL functions from the previous version are kept — nothing was removed:
@@ -48,6 +49,9 @@ const FILTERS = [
 ];
 
 function timeAgo(ts: number): string {
+  // AUDIT-A: a notification without a usable timestamp rendered
+  // "NaNd ago"; guard instead of trusting the stored value.
+  if (!Number.isFinite(ts)) return '';
   const s = Math.floor((Date.now() - ts) / 1000);
   if (s < 60) return 'Just now';
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
@@ -68,7 +72,7 @@ function filterMatch(n: SiteNotification, f: string): boolean {
 
 // ── component ──────────────────────────────────────────────────────────────
 
-const Notifications: React.FC = () => {
+const NotificationsInner: React.FC = () => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<SiteNotification[]>([]);
   const [filter, setFilter] = useState<string>('ALL');
@@ -169,7 +173,7 @@ const Notifications: React.FC = () => {
         {/* Avatar */}
         <div className="notif-avatar-wrap">
           <img
-            src={n.senderAvatar}
+            src={n.senderAvatar || `https://picsum.photos/seed/${n.senderId || 'sys'}/100`}
             alt={n.senderName}
             className="notif-avatar"
             onError={(e) => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${n.senderId}/100`; }}
@@ -833,5 +837,16 @@ const Notifications: React.FC = () => {
     </div>
   );
 };
+
+// AUDIT-A: /notifications had no ErrorBoundary (App.tsx only wraps
+// Profile + the cricket pages), so any render error blanked the whole
+// SPA. The page now self-wraps: a crash shows the boundary's message +
+// Try again card instead of a white page. (FIX-21's 5s load timeout +
+// retry state was already wired here and is kept as-is.)
+const Notifications: React.FC = () => (
+  <ErrorBoundary>
+    <NotificationsInner />
+  </ErrorBoundary>
+);
 
 export default Notifications;
