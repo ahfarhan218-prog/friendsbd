@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Requests: React.FC = () => {
   const navigate = useNavigate();
@@ -21,10 +21,20 @@ const Requests: React.FC = () => {
     }).catch(() => {});
   }, []);
 
-  const handleAction = async (id: string) => {
+  // FIX-16: accepting used to only mark the notification read — the two
+  // members still were not following each other. Accepting a friend
+  // request now follows the sender back; declining just marks it read.
+  const handleAction = async (req: any, approved: boolean) => {
     if (!currentUser) return;
-    await fetch(`${API_BASE}/notifications/${currentUser.id}/${id}/read`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    setReqs(prev => prev.filter(r => r.id !== id));
+    try {
+      if (approved && req.senderId && req.senderId !== currentUser.id) {
+        await fetch(`${API_BASE}/users/${req.senderId}/follow`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
+        });
+      }
+      await fetch(`${API_BASE}/notifications/${currentUser.id}/${req.id}/read`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}' });
+    } catch (e) { console.warn(e); }
+    setReqs(prev => prev.filter(r => r.id !== req.id));
   };
 
   return (
@@ -56,8 +66,8 @@ const Requests: React.FC = () => {
                 <p className="text-sm text-slate-900/40 font-bold uppercase truncate">{r.message}</p>
               </div>
               <div className="flex flex-col gap-2">
-                <button onClick={() => handleAction(r.id)} className="w-9 h-9 bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-900/30 flex items-center justify-center hover:bg-emerald-500 transition-all active:scale-90">✓</button>
-                <button onClick={() => handleAction(r.id)} className="w-9 h-9 bg-white text-slate-900/40 rounded-xl border border-[#cfe0f5] flex items-center justify-center hover:bg-red-900/20 hover:text-red-600 transition-all active:scale-90">✕</button>
+                <button onClick={() => handleAction(r, true)} className="w-9 h-9 bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-900/30 flex items-center justify-center hover:bg-emerald-500 transition-all active:scale-90">✓</button>
+                <button onClick={() => handleAction(r, false)} className="w-9 h-9 bg-white text-slate-900/40 rounded-xl border border-[#cfe0f5] flex items-center justify-center hover:bg-red-900/20 hover:text-red-600 transition-all active:scale-90">✕</button>
               </div>
             </motion.div>
           )) : (

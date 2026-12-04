@@ -18,6 +18,17 @@ router.get('/user/:userId', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// FIX-14: public album list. The Gallery page used to load only the
+// viewer's own albums (/albums/user/:id), so even a seeded official album
+// was invisible to everyone else and the page looked empty to all but its
+// owner. Albums carry no private content, so the list is public.
+router.get('/', async (req, res) => {
+  try {
+    const albums = await Album.find({}).sort({ createdAt: -1 }).limit(100).lean();
+    res.json(albums);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { title, description, photos } = req.body;

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Conversation } from '../types';
 import { triggerToast } from '../components/NotificationToast';
-import { mongoService } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { ensureKeyPair, getStoredPublicKeyJwk, encryptMessage, decryptMessage } from '../utils/e2eEncryption';
 import { getConvId } from '../utils/convId';
 
@@ -147,6 +147,87 @@ const Inbox: React.FC = () => {
     }
   }, []);
 
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+  useEffect(() => {
+    const unsub = mongoService.listenUsers(setAllUsers);
+    return () => unsub();
+  }, []);
+  const filteredFriends = allUsers.filter(f => 
+    f.name?.toLowerCase().includes(composeSearch.toLowerCase()) || 
+    f.username?.toLowerCase().includes(composeSearch.toLowerCase())
+  );
+
+  // FIX-16: sync the chat list from the SERVER (GET /messages/conversations/:userId),
+  // not just localStorage. The old code only ever read
+  // `friends_bd_conversations` from this device, so a message sent to you
+  // from another account/device never appeared — "NO CHATS FOUND" even
+  // though the messages existed. The server is the source of truth for
+  // which chats exist; localStorage only keeps drafts started on this
+  // device and not yet saved on the server.
+  const formatConvTime = (ts: number) => {
+    const diff = Date.now() - ts;
+    if (diff < 60 * 60 * 1000) return 'Just now';
+    if (diff < 24 * 60 * 60 * 1000) return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  };
+  useEffect(() => {
+    const uid = currentUser?.id;
+    if (!uid) return;
+    const unsub = mongoService.listenConversations(uid, (serverConvs: any[]) => {
+      setConversations(prev => {
+        const localById = new Map(prev.map(c => [c.id, c]));
+        const merged: Conversation[] = (serverConvs || []).map((sc: any) => {
+          const others = (sc.participantIds || []).filter((id: string) => id !== uid);
+          const participants = others.map((id: string) => {
+            const u = allUsers.find(x => x.id === id);
+            return u || ({ id, name: 'Member', username: id, avatar: `https://picsum.photos/seed/${id}/100` } as unknown as User);
+          });
+          const local = localById.get(sc.id);
+          return {
+            id: sc.id,
+            participants: participants.length > 0 ? participants : (local?.participants || []),
+            lastMessage: sc.lastMessage || local?.lastMessage || 'Say hello! 👋',
+            timestamp: sc.lastTimestamp ? formatConvTime(sc.lastTimestamp) : (local?.timestamp || 'Just now'),
+            unreadCount: sc[`unread_${uid}`] || 0,
+            isGroup: !!sc.isGroup,
+            groupName: sc.groupName,
+            icon: sc.icon,
+          } as Conversation;
+        });
+        // Keep local-only drafts (a chat just started on this device).
+        const serverIds = new Set(merged.map(c => c.id));
+        for (const c of prev) if (!serverIds.has(c.id)) merged.push(c);
+        localStorage.setItem('friends_bd_conversations', JSON.stringify(merged));
+        return merged;
+      });
+    });
+    return () => unsub();
+    // allUsers resolves participant ids to names/avatars; re-sync when it loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, allUsers]);
+
+  // FIX-16: the Invites tab was never populated at all — `requests` was
+  // only ever filtered, never loaded — so it was always empty. Invites
+  // are FRIEND_REQ / SYSTEM notifications (a follow sends FRIEND_REQ to
+  // the other member, PR #16), so load the unread ones from the server.
+  useEffect(() => {
+    const uid = currentUser?.id;
+    if (!uid) return;
+    const unsub = mongoService.listenUserNotifications(uid, (notifs: any[]) => {
+      const invites = (notifs || [])
+        .filter((n: any) => ['FRIEND_REQ', 'SYSTEM'].includes(n.type) && !n.isRead)
+        .map((n: any) => ({
+          id: n.id, senderId: n.senderId,
+          avatar: n.senderAvatar || `https://picsum.photos/seed/${n.senderId || 'sys'}/100`,
+          type: n.type === 'FRIEND_REQ' ? 'Friend Request' : 'Invite',
+          name: n.senderName || 'System',
+          mutual: n.message || '',
+        }));
+      setRequests(invites);
+    });
+    return () => unsub();
+  }, [currentUser?.id]);
+
   // Sync scroll for chats
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -192,12 +273,18 @@ const Inbox: React.FC = () => {
         }
       });
 
-      // Reset unread count
+      // Reset unread count (local + server). FIX-16: the server-side
+      // unread_<me> counter is only ever incremented on send, so without
+      // this reset the chat would show as unread forever after reading.
       setConversations(prev => {
         const updated = prev.map(c => c.id === convId ? { ...c, unreadCount: 0 } : c);
         localStorage.setItem('friends_bd_conversations', JSON.stringify(updated));
         return updated;
       });
+      if (activeChat && !activeChat.isGroup) {
+        const participantIds = [myId, ...activeChat.participants.map(p => p.id)];
+        mongoService.saveConversation(convId, { participantIds, [`unread_${myId}`]: 0 });
+      }
     });
 
     return () => unsub();
@@ -248,15 +335,15 @@ const Inbox: React.FC = () => {
       isMe: false, isRead: false, convId: activeChat.id, isEncrypted: encrypted,
     });
 
+    // FIX-16: do NOT saveConversation here any more. The server now
+    // maintains the Conversation row (lastMessage / lastTimestamp /
+    // unread counters) atomically when the message is saved, so a client
+    // $set of unread_<recipient>=1 would clobber the real count (two quick
+    // messages would still show 1 unread). The notification below is
+    // still sent so the recipient gets a MESSAGE alert.
     if (recipientId && recipientId !== currentUser.id) {
       mongoService.sendMessageNotification(recipientId, currentUser.id, currentUser.name,
         currentUser.avatar || `https://picsum.photos/seed/${currentUser.id}/100`, text, activeChat.id);
-      mongoService.saveConversation(activeChat.id, {
-        id: activeChat.id, participantIds: [currentUser.id, recipientId],
-        lastMessage: encrypted ? '🔒 Encrypted message' : text,
-        lastTimestamp: Date.now(), lastSenderId: currentUser.id,
-        [`unread_${recipientId}`]: 1,
-      });
     }
 
     setConversations(prev => {
@@ -362,8 +449,25 @@ const Inbox: React.FC = () => {
   };
 
   // Manage Request Actions
-  const handleRequestAction = (id: string, name: string, approved: boolean) => {
+  // FIX-16: accepting used to only hide the row locally (and the tab was
+  // never populated anyway). Accepting a friend request now follows the
+  // sender back (POST /users/:id/follow) and marks the invite read on the
+  // server; declining just marks it read.
+  const handleRequestAction = async (id: string, name: string, approved: boolean) => {
+    const req = requests.find(r => r.id === id);
     setRequests(prev => prev.filter(r => r.id !== id));
+    try {
+      if (approved && req?.senderId && req.senderId !== currentUser?.id) {
+        await fetch(`${API_BASE}/users/${req.senderId}/follow`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
+        });
+      }
+      if (currentUser?.id) {
+        await fetch(`${API_BASE}/notifications/${currentUser.id}/${id}/read`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
+        });
+      }
+    } catch (e) { console.warn('Request action error:', e); }
     
     triggerToast({
       id: `req-toast-${id}`,
@@ -376,16 +480,6 @@ const Inbox: React.FC = () => {
       isRead: false
     });
   };
-
-  const [allUsers, setAllUsers] = useState<User[]>([]);
-  useEffect(() => {
-    const unsub = mongoService.listenUsers(setAllUsers);
-    return () => unsub();
-  }, []);
-  const filteredFriends = allUsers.filter(f => 
-    f.name?.toLowerCase().includes(composeSearch.toLowerCase()) || 
-    f.username?.toLowerCase().includes(composeSearch.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-slate-900 relative flex flex-col font-inter overflow-x-hidden" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235,0.15) 0%, transparent 70%), linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #1d4ed8 100%)' }}>

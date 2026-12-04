@@ -11,9 +11,12 @@ const Gallery: React.FC = () => {
   const [photoUrl, setPhotoUrl] = useState('');
   const [msg, setMsg] = useState('');
 
+  // FIX-14: load ALL community albums, not just the viewer's own.
+  // The old call (GET /albums/user/:id) meant a seeded official album was
+  // invisible to everyone but its owner, so the page opened empty for
+  // every other member. Albums carry no private content.
   const loadAlbums = async () => {
-    if (!session) return;
-    try { const r = await fetch(`${API_BASE}/albums/user/${session.id}`); if (r.ok) setAlbums(await r.json()); } catch (e) { console.warn(e); }
+    try { const r = await fetch(`${API_BASE}/albums`); if (r.ok) setAlbums(await r.json()); } catch (e) { console.warn(e); }
     finally { setLoading(false); }
   };
 
@@ -45,7 +48,7 @@ const Gallery: React.FC = () => {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-black text-slate-900">📸 Gallery</h1>
-            <p className="text-sm text-slate-900/40 mt-1">Your photo albums</p>
+            <p className="text-sm text-slate-900/40 mt-1">Community photo albums — create your own and share</p>
           </div>
           <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ New Album'}</button>
         </div>
@@ -61,14 +64,14 @@ const Gallery: React.FC = () => {
         )}
 
         {albums.length === 0 ? (
-          <div className="text-center py-20 text-slate-900/60"><p className="text-5xl mb-4">📸</p><p className="font-bold">No albums yet</p></div>
+          <div className="text-center py-20 text-slate-900/60"><p className="text-5xl mb-4">📸</p><p className="font-bold">No albums yet</p><p className="text-sm mt-1">Be the first — tap + New Album above.</p></div>
         ) : (
           <div className="space-y-6">
             {albums.map(album => (
               <div key={album.id} className="pf-card p-4">
                 <div className="flex items-center justify-between mb-3">
                   <div>
-                    <h3 className="text-lg font-black text-slate-900">{album.title}</h3>
+                    <h3 className="text-lg font-black text-slate-900">{album.title} {album.userId === session?.id && <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full align-middle">Mine</span>}</h3>
                     <p className="text-sm text-slate-900/50">{album.description}</p>
                     <p className="text-xs sm:text-sm text-slate-900/60 mt-1">{album.photos?.length || 0} photos</p>
                   </div>

@@ -162,12 +162,19 @@ export const APP_DRAWER_DATA = [
   },
   {
     id: 'store_marketplace',
-    name: 'Store & Elite',
-    desc: 'Purchase customized items, convert coins, or upgrade to FriendsBD Elite membership.',
+    name: 'Store',
+    desc: 'Purchase customized items and convert coins.',
     icon: '👑',
     columns: 5,
     apps: [
-      { id: 'elite-upgrade', name: 'FriendsBD Elite', icon: '💎', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      // FIX-18 (P2): the 'FriendsBD Elite' tile is REMOVED from navigation.
+      // The /elite-upgrade route and its server pricing still exist, but
+      // the page grants Elite in localStorage whenever its backend call
+      // fails (client-side fallback in EliteUpgradeDashboard), so an
+      // upgrade is not a verified purchase yet. Until the fallback is
+      // removed and Elite is a real verified offer, the page must not be
+      // linked anywhere — a promise page with nothing trustworthy behind
+      // it. Do not re-add this tile without that fix.
       { id: AppRoute.SHOP, name: 'Gift Shop', icon: '🎁', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'popularity', name: 'Popularity', icon: '👜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'verified', name: 'Verified', icon: '✔️', color: 'bg-blue-50 text-blue-700 border-blue-200' },

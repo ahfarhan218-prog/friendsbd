@@ -264,6 +264,19 @@ const GoldenCoinGame: React.FC = () => {
                          return `${diffH.toString().padStart(2, '0')}:${diffM.toString().padStart(2, '0')}:${diffS.toString().padStart(2, '0')}`;
                        })()}
                      </p>
+                     {/* FIX-19: a countdown alone does not say WHEN the event
+                         opens. Always show the next opening as a real
+                         date/time in BDT, so "EVENT CLOSED" never looks broken. */}
+                     <p className="text-xs sm:text-sm font-bold text-slate-500 mt-2">
+                       {(() => {
+                         const bdNow = getDhakaDate();
+                         const next = new Date(bdNow);
+                         if (bdNow.getHours() >= 17) next.setDate(next.getDate() + 1);
+                         next.setHours(17, 0, 0, 0);
+                         const day = next.getDate() === bdNow.getDate() ? 'Today' : 'Tomorrow';
+                         return `Next opening: ${day}, 5:00 PM BDT (${next.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })})`;
+                       })()}
+                     </p>
                  </div>
               </div>
             ) : (
