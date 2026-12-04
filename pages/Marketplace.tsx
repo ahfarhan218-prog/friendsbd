@@ -8,6 +8,17 @@ const Marketplace: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', price: '', currency: 'goldenCoins', type: 'item' });
 
+  // AUDIT-E (2026-12-05): listings have no image anywhere — the
+  // MarketplaceItem model has no image field and the server create route
+  // only accepts title/description/price/currency/type — so every listing
+  // renders with no product image. Until an image field is added
+  // server-side, each card gets a fallback tile (type emoji + title
+  // initials). If a future listing does carry an imageUrl/image, it is
+  // used, with the tile as the onError fallback.
+  const TYPE_EMOJI: Record<string, string> = { item: '📦', badge: '🎖️', service: '🛠️', collectible: '💎' };
+  const itemImage = (item: any): string => item.imageUrl || item.image || '';
+  const itemInitials = (item: any): string => (item.title || '?').split(/\s+/).map((w: string) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+
   const loadItems = async () => {
     try {
       const res = await fetch(`${API_BASE}/marketplace`);
@@ -83,6 +94,16 @@ const Marketplace: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             {items.map(item => (
               <div key={item.id} className="pf-card p-5">
+                {/* Product image, or the fallback tile when the listing has
+                    none (which is every listing today — see note above). */}
+                {itemImage(item) ? (
+                  <img src={itemImage(item)} className="w-full h-32 object-cover rounded-xl mb-3 border border-[#cfe0f5]" alt={item.title} loading="lazy" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden'); }} />
+                ) : null}
+                <div className={`w-full h-32 rounded-xl mb-3 border border-[#cfe0f5] bg-blue-50 flex flex-col items-center justify-center gap-1 ${itemImage(item) ? 'hidden' : ''}`}>
+                  <span className="text-3xl">{TYPE_EMOJI[item.type] || '📦'}</span>
+                  <span className="text-lg font-black text-[#1e3a8a]">{itemInitials(item)}</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">No image</span>
+                </div>
                 <div className="flex items-start justify-between mb-3">
                   <span className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-wider px-2 py-1 rounded-full bg-blue-500/10">{item.type}</span>
                   <span className="text-xs sm:text-sm text-slate-900/60">{new Date(item.createdAt).toLocaleDateString()}</span>
@@ -92,14 +113,26 @@ const Marketplace: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-black text-blue-600">{item.price} {item.currency === 'goldenCoins' ? '🪙' : item.currency === 'silverPoints' ? '🔘' : '⚡'}</span>
                   <div className="flex flex-wrap gap-2">
-                    {item.sellerId === session?.id ? (
-                      <button onClick={() => handleCancel(item.id)} className="pf-btn pf-btn-ghost text-sm">Cancel</button>
+                    {/* AUDIT-E (2026-12-05): every button used to read
+                        "Cancel" — because the viewer (admin) was the seller
+                        of the listed items, so the own-listing branch ran
+                        for all of them. "Cancel" reads as cancelling an
+                        action, not removing a listing, and it hid the fact
+                        that Buy exists for other people's items. Own
+                        listings now say exactly what they do, are tagged
+                        "Your listing", and other people's active listings
+                        say Buy. Sold listings (defensive: the list endpoint
+                        only returns active ones) show a disabled Sold. */}
+                    {item.status && item.status !== 'active' ? (
+                      <button disabled className="pf-btn text-sm opacity-50 cursor-not-allowed">Sold</button>
+                    ) : item.sellerId === session?.id ? (
+                      <button onClick={() => handleCancel(item.id)} className="pf-btn pf-btn-ghost text-sm">Remove Listing</button>
                     ) : (
                       <button onClick={() => handleBuy(item.id)} className="pf-btn pf-btn-primary text-sm">Buy</button>
                     )}
                   </div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-900/40 mt-2">by {item.sellerName}</p>
+                <p className="text-xs sm:text-sm text-slate-900/40 mt-2">by {item.sellerName}{item.sellerId === session?.id ? ' · Your listing' : ''}</p>
               </div>
             ))}
           </div>

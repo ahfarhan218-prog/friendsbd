@@ -8,8 +8,25 @@ const Gallery: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: '', description: '' });
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
+  const [viewAlbum, setViewAlbum] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState('');
   const [msg, setMsg] = useState('');
+
+  // AUDIT-E (2026-12-05): a photo URL that fails to load must still show
+  // a thumbnail tile. The old onError fell back to placehold.co — another
+  // remote host, so when the photo host was unreachable the tile stayed
+  // blank too (the "Welcome to FriendsBD" album showed "3 photos" and no
+  // thumbnails). This fallback is a self-contained data-URI SVG: it
+  // renders with no network at all.
+  const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#dbeafe"/><text x="200" y="165" font-size="64" text-anchor="middle">📷</text></svg>');
+  // Photos arrive as { url, caption } objects; tolerate plain strings and
+  // alternate field names so a shape change never blanks the grid again.
+  const photoSrc = (p: any): string => {
+    if (typeof p === 'string') return p;
+    return (p && (p.url || p.imageUrl || p.src)) || '';
+  };
+  const photoCaption = (p: any): string => (p && typeof p === 'object' ? (p.caption || '') : '');
+  const coverSrc = (album: any): string => album.coverUrl || photoSrc(album.photos?.[0]) || '';
 
   // FIX-14: load ALL community albums, not just the viewer's own.
   // The old call (GET /albums/user/:id) meant a seeded official album was
@@ -69,13 +86,30 @@ const Gallery: React.FC = () => {
           <div className="space-y-6">
             {albums.map(album => (
               <div key={album.id} className="pf-card p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <div>
-                    <h3 className="text-lg font-black text-slate-900">{album.title} {album.userId === session?.id && <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full align-middle">Mine</span>}</h3>
-                    <p className="text-sm text-slate-900/50">{album.description}</p>
-                    <p className="text-xs sm:text-sm text-slate-900/60 mt-1">{album.photos?.length || 0} photos</p>
-                  </div>
-                  <button onClick={() => setSelectedAlbum(selectedAlbum === album.id ? null : album.id)} className="pf-btn pf-btn-ghost text-sm">
+                <div className="flex items-center justify-between mb-3 gap-3">
+                  {/* AUDIT-E (2026-12-05): the album heading used to be plain
+                      text — clicking it did nothing. It is now a button that
+                      opens/closes the album view (the photo grid with
+                      captions below). The cover thumbnail beside it means
+                      the album shows a real photo at a glance instead of
+                      only a "N photos" count. */}
+                  <button
+                    onClick={() => setViewAlbum(viewAlbum === album.id ? null : album.id)}
+                    className="flex items-center gap-3 min-w-0 text-left rounded-xl focus:outline-none"
+                    aria-expanded={viewAlbum === album.id}
+                  >
+                    {coverSrc(album) ? (
+                      <img src={coverSrc(album)} className="w-14 h-14 shrink-0 object-cover rounded-xl border border-[#cfe0f5]" alt="" onError={e => { const t = e.target as HTMLImageElement; if (t.src !== FALLBACK_IMG) t.src = FALLBACK_IMG; }} />
+                    ) : (
+                      <span className="w-14 h-14 shrink-0 rounded-xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-2xl">📷</span>
+                    )}
+                    <span className="min-w-0">
+                      <span className="text-lg font-black text-slate-900 block truncate">{album.title} {album.userId === session?.id && <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full align-middle">Mine</span>}</span>
+                      <span className="text-sm text-slate-900/50 block truncate">{album.description}</span>
+                      <span className="text-xs sm:text-sm text-slate-900/60 mt-1 block">{album.photos?.length || 0} photos {viewAlbum === album.id ? '· ▲ Close' : '· ▼ View'}</span>
+                    </span>
+                  </button>
+                  <button onClick={() => setSelectedAlbum(selectedAlbum === album.id ? null : album.id)} className="pf-btn pf-btn-ghost text-sm shrink-0">
                     {selectedAlbum === album.id ? 'Close' : '+ Add Photo'}
                   </button>
                 </div>
@@ -87,12 +121,19 @@ const Gallery: React.FC = () => {
                   </div>
                 )}
 
-                {album.photos?.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-2">
-                    {album.photos.map((p: any, i: number) => (
-                      <img key={i} src={p.url} className="w-full h-28 object-cover rounded-xl" alt="" onError={e => { (e.target as HTMLImageElement).src = 'https://placehold.co/200x150/1C1C2E/a78bfa?text=Photo'; }} />
-                    ))}
-                  </div>
+                {viewAlbum === album.id && (
+                  album.photos?.length > 0 ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {album.photos.map((p: any, i: number) => (
+                        <figure key={i} className="rounded-xl overflow-hidden border border-[#cfe0f5] bg-blue-50">
+                          <img src={photoSrc(p) || FALLBACK_IMG} className="w-full h-28 object-cover" alt={photoCaption(p) || `Photo ${i + 1}`} loading="lazy" onError={e => { const t = e.target as HTMLImageElement; if (t.src !== FALLBACK_IMG) t.src = FALLBACK_IMG; }} />
+                          {photoCaption(p) && <figcaption className="text-xs font-bold text-slate-900/70 px-2 py-1.5 truncate">{photoCaption(p)}</figcaption>}
+                        </figure>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-900/50 py-4 text-center">No photos in this album yet — tap + Add Photo to add the first one.</p>
+                  )
                 )}
               </div>
             ))}

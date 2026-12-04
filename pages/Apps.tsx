@@ -70,7 +70,9 @@ const Apps: React.FC = () => {
     'ap-leaderboard',
     'rewards',
     'missions',
-    'quiz',
+    // AUDIT-E (2026-12-05): 'quiz' removed — the Quiz Area tile is hidden
+    // (constants.tsx) because no quizzes exist yet. The /quiz route itself
+    // stays live for staff, so a published quiz can bring the tile back.
     'winners',
     // Audit C (2026-12-05): 'premium' REMOVED — there is no /premium route
     // in App.tsx, so it would 404. Do NOT re-add it: pages/Premium.tsx
