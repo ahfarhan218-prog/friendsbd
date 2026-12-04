@@ -18,10 +18,24 @@ const ColorBallGame: React.FC = () => {
   const [isClaiming, setIsClaiming] = useState(false);
   const [winners, setWinners] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  // AUDIT-D: window state, refreshed every second like GoldenCoinGame.
+  // The old code computed `isGameTime` once per render with no timer,
+  // so it went stale — and the `isActive` branch below took priority
+  // over the closed branch anyway, so a live ball showed
+  // "BALL DETECTED!" + a live COLLECT button after 12 AM.
+  const [isOpen, setIsOpen] = useState(() => {
+    const h = getDhakaDate().getHours();
+    return h >= 17 && h < 24;
+  });
 
-  const bdNow = getDhakaDate();
-  const hours = bdNow.getHours();
-  const isGameTime = hours >= 17 && hours < 24;
+  const nextOpeningLabel = () => {
+    const bdNow = getDhakaDate();
+    const next = new Date(bdNow);
+    if (bdNow.getHours() >= 17) next.setDate(next.getDate() + 1);
+    next.setHours(17, 0, 0, 0);
+    const day = next.getDate() === bdNow.getDate() ? 'Today' : 'Tomorrow';
+    return `Next opening: ${day}, 5:00 PM BDT (${next.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })})`;
+  };
 
   const loadWinners = () => {
     const logs = JSON.parse(localStorage.getItem('friends_bd_color_logs') || '[]');
@@ -42,6 +56,13 @@ const ColorBallGame: React.FC = () => {
     setIsActive(gameService.checkActiveCoin('color'));
     loadWinners();
 
+    // Re-check the window every second so the page flips to closed at
+    // midnight on its own (same pattern as GoldenCoinGame).
+    const clock = setInterval(() => {
+      const h = getDhakaDate().getHours();
+      setIsOpen(h >= 17 && h < 24);
+    }, 1000);
+
     const onDrop = (e: any) => { if (e.detail.type === 'color') setIsActive(true); };
     const onClaim = () => { setIsActive(false); loadWinners(); };
     const onStateUpdated = (e: any) => { if (e.detail?.type === 'color') setIsActive(e.detail.active); };
@@ -51,6 +72,7 @@ const ColorBallGame: React.FC = () => {
     window.addEventListener('coin-state-updated', onStateUpdated);
 
     return () => {
+      clearInterval(clock);
       window.removeEventListener('coin-dropped', onDrop);
       window.removeEventListener('color-claimed', onClaim);
       window.removeEventListener('coin-state-updated', onStateUpdated);
@@ -59,6 +81,17 @@ const ColorBallGame: React.FC = () => {
 
   const handleGrab = async () => {
     if (isClaiming || !isActive) return;
+    // AUDIT-D: refuse outside 5 PM–12 AM BDT, same as Golden Coin.
+    // (The server also rejects the claim and expires live balls.)
+    if (!isOpen) {
+      triggerToast({
+        id: 'color-closed-' + Date.now(), senderId: 'system', senderName: 'System',
+        senderAvatar: 'https://picsum.photos/seed/sys/100', type: 'SYSTEM',
+        message: 'Event closed — Color Balls drop daily 5:00 PM to 12:00 AM BDT.',
+        timestamp: Date.now(), isRead: false
+      });
+      return;
+    }
     setIsClaiming(true);
     if (!currentUser) { setIsClaiming(false); return; }
     const claimer = currentUser;
@@ -117,7 +150,19 @@ const ColorBallGame: React.FC = () => {
         <div className="relative z-10 flex flex-col items-center max-w-lg mx-auto">
           <div className="color-card p-4 sm:p-6 sm:p-8 w-full shadow-2xl shadow-blue-900/20 text-center border-blue-500/10">
             <AnimatePresence mode="wait">
-              {isActive ? (
+              {/* AUDIT-D: the closed branch must come FIRST. The old order
+                  (`isActive` first) let a live ball show "BALL DETECTED!"
+                  + a live COLLECT button after 12 AM. */}
+              {!isOpen ? (
+                <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-6 space-y-4">
+                  <motion.div animate={{ rotate: [0, 5, -5, 0] }} transition={{ duration: 4, repeat: Infinity }} className="text-6xl mb-2 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.2)]">🌜</motion.div>
+                  <h3 className="text-2xl font-black text-slate-900 italic tracking-tighter uppercase drop-shadow-[0_0_10px_rgba(37, 99, 235,0.1)]">Studio Closed</h3>
+                  <div className="inline-block bg-blue-500/10 border border-blue-500/20 rounded-2xl px-4 py-2">
+                    <p className="text-xs sm:text-sm font-bold text-blue-700 uppercase tracking-widest">Active 5:00 PM — 12:00 AM</p>
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-slate-500">{nextOpeningLabel()}</p>
+                </motion.div>
+              ) : isActive ? (
                 <motion.div
                   key="active" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }}
                   className="space-y-6"
@@ -143,20 +188,15 @@ const ColorBallGame: React.FC = () => {
                     />
                   </button>
                 </motion.div>
-              ) : isGameTime ? (
+              ) : (
+                // In-window and no ball live: waiting (the old `isGameTime`
+                // branch — now unreachable as a separate case, since the
+                // closed branch above already handled out-of-window).
                 <motion.div key="waiting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-6">
                   <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 2.5, repeat: Infinity }} className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.2)]">🖼️</motion.div>
                   <p className="text-lg font-black text-blue-700/70 uppercase tracking-widest">Awaiting inspiration...</p>
                   <div className="flex flex-wrap justify-center gap-1.5 mt-4">
                     {[1,2,3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2], scale: [0.8, 1.2, 0.8] }} transition={{ repeat: Infinity, duration: 1.5, delay: i*0.3 }} className="w-2 h-2 bg-blue-400 rounded-full shadow-[0_0_8px_#f43f5e]" />)}
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-6 space-y-4">
-                  <motion.div animate={{ rotate: [0, 5, -5, 0] }} transition={{ duration: 4, repeat: Infinity }} className="text-6xl mb-2 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.2)]">🌜</motion.div>
-                  <h3 className="text-2xl font-black text-slate-900 italic tracking-tighter uppercase drop-shadow-[0_0_10px_rgba(37, 99, 235,0.1)]">Studio Closed</h3>
-                  <div className="inline-block bg-blue-500/10 border border-blue-500/20 rounded-2xl px-4 py-2">
-                    <p className="text-xs sm:text-sm font-bold text-blue-700 uppercase tracking-widest">Active 5:00 PM — 12:00 AM</p>
                   </div>
                 </motion.div>
               )}

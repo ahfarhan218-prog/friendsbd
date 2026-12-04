@@ -136,6 +136,24 @@ const GoldenCoinGame: React.FC = () => {
 
   const handleGrab = async () => {
     if (isClaiming || !isActive) return;
+    // AUDIT-D: the event window ends at 12 AM BDT. A coin dropped just
+    // before midnight stays `active` in the Game doc until it is claimed,
+    // so without this guard the GRAB button stayed live at 00:46 AM.
+    // The closed panel below hides the button, but the handler must also
+    // refuse — never trust the UI alone (the server rejects it too).
+    if (!isOpen) {
+      triggerToast({
+        id: 'closed-' + Date.now(),
+        senderId: 'system',
+        senderName: 'System',
+        senderAvatar: 'https://picsum.photos/seed/sys/100',
+        type: 'SYSTEM',
+        message: 'Event closed — Golden Coins drop daily 5:00 PM to 12:00 AM BDT.',
+        timestamp: Date.now(),
+        isRead: false
+      });
+      return;
+    }
     if (todayGrabs >= DAILY_LIMIT) {
       triggerToast({
         id: 'limit-' + Date.now(),
@@ -240,7 +258,12 @@ const GoldenCoinGame: React.FC = () => {
         </div>
 
         <div className="relative z-10 flex flex-col items-center">
-           {(!isOpen && !isActive) ? (
+           {/* AUDIT-D: the closed state must win over a live coin. The old
+               condition `!isOpen && !isActive` let a coin dropped before
+               midnight keep showing "COIN DETECTED!" + a live GRAB button
+               at 00:46 AM, because the Game doc stays active until claimed.
+               When the window is closed, the event is closed — period. */}
+           {(!isOpen) ? (
               <div className="bg-white/80 rounded-3xl p-4 sm:p-6 sm:p-8 backdrop-blur-xl border border-[#cfe0f5] shadow-2xl shadow-blue-900/20 text-center w-full max-w-[400px]">
                  <div className="text-5xl mb-4 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">🌙</div>
                  <h3 className="text-xl font-black text-slate-900 italic tracking-tighter mb-2">EVENT CLOSED</h3>

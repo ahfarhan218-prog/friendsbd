@@ -445,6 +445,21 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'spawnTime is required: claim only a coin that actually spawned.' });
     }
 
+    // AUDIT-D: enforce the event windows server-side. A coin dropped just
+    // before the window ended stays `active` in the Game doc until
+    // claimed, so without this a 23:59 coin was still claimable (and paid
+    // out) at 00:46 AM. Windows mirror server/routes/games.js SPAWN_RULES
+    // (Dhaka time): golden/color 5 PM–12 AM, silver 10 AM–3 PM. The
+    // server spawn timer also expires live coins at window end; this is
+    // the guarantee that a closed-window claim is rejected even in the
+    // ≤60s before that tick runs.
+    const CLAIM_WINDOWS = { golden: [17, 24], silver: [10, 15], color: [17, 24] };
+    const dhakaHour = new Date(Date.now() + 6 * 3600 * 1000).getUTCHours();
+    const [winStart, winEnd] = CLAIM_WINDOWS[type];
+    if (dhakaHour < winStart || dhakaHour >= winEnd) {
+      return res.status(409).json({ error: 'This event is closed right now. Coins drop daily 5:00 PM to 12:00 AM BDT (silver 10:00 AM to 3:00 PM BDT).' });
+    }
+
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
