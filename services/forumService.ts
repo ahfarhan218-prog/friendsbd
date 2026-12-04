@@ -1,12 +1,25 @@
 import { API_BASE, getAuthHeaders } from './mongoService';
 import { ForumCategory, ForumThread, ForumPost, User } from '../types';
+import { API_TIMEOUT_MS } from '../utils/loadTimeout';
 
 const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
-  const res = await fetch(`${API_BASE}${path}`, {
+  // FIX-21: GETs get a deadline (default 8s) — a hung fetch used to leave
+  // ForumHome on its skeleton forever. Mutations are not timed out (see
+  // mongoService.apiFetch for why). A caller-supplied signal wins.
+  const isGet = !options?.method || options.method === 'GET';
+  const controller = new AbortController();
+  const timer = isGet && !options?.signal ? setTimeout(() => controller.abort(), API_TIMEOUT_MS) : null;
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
     // Mutating forum routes now require auth (M5) — send the Bearer token.
     headers: getAuthHeaders(),
-    ...options
+    ...options,
+    signal: options?.signal ?? controller.signal
   });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`Forum API ${path} failed [${res.status}]: ${errText}`);

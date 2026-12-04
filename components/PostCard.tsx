@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ForumPost, User } from '../types';
 import { BBCodeParser } from './BBCodeParser';
+import Avatar from './Avatar';
 
 interface PostCardProps {
   post: ForumPost;
@@ -30,10 +31,10 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, index, onOptions
       <div className="flex items-start justify-between mb-6">
         <div className="flex flex-wrap gap-4 min-w-0">
           <Link to={`/profile/${post.authorUsername || post.authorName}`} className="relative shrink-0">
-            <img 
+            <Avatar 
               src={post.authorAvatar} 
+              name={post.authorName}
               className="w-12 h-12 rounded-2xl shadow-md border-2 border-white ring-2 ring-blue-50 object-cover" 
-              alt={post.authorName} 
             />
             <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white shadow-sm" title="Online" />
           </Link>

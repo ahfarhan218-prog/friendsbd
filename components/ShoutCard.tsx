@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User } from '../types';
 import { parseMentions } from '../utils/textUtils';
 import { BBCodeParser } from './BBCodeParser';
+import Avatar from './Avatar';
 
 const REACTIONS = [
   { type: 'like',  icon: '👍', label: 'Like',  bg: 'from-blue-500 to-blue-600'   },
@@ -182,7 +183,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
           <div className="flex flex-wrap items-center gap-3">
             <Link to={`/profile/${shout.username}`} className="shrink-0">
               <div className="relative">
-                <img src={shout.avatar} className="w-11 h-11 rounded-xl object-cover border-2 border-blue-100" alt="" />
+                <Avatar src={shout.avatar} name={shout.user} className="w-11 h-11 rounded-xl object-cover border-2 border-blue-100" />
                 <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-white rounded-full" />
               </div>
             </Link>
@@ -364,7 +365,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     <div className="space-y-2 max-h-48 overflow-y-auto">
                       {visibleReplies.map(reply => (
                         <div key={reply.id} className="flex flex-wrap items-start gap-2.5">
-                          <img src={reply.userAvatar} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0 mt-0.5" alt="" />
+                          <Avatar src={reply.userAvatar} name={reply.userName} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0 mt-0.5" />
                           <div className="flex-1 bg-blue-50 rounded-2xl px-3 py-2 min-w-0">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
                               <Link 
@@ -393,7 +394,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
 
                 {/* Reply input */}
                 <div className="flex flex-wrap items-center gap-2 bg-blue-50 border border-blue-100 rounded-2xl px-3 focus-within:border-blue-500/40 transition-colors">
-                  <img src={currentUser.avatar} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" alt="" />
+                  <Avatar src={currentUser.avatar} name={currentUser.name} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" />
                   <input value={replyText} onChange={e => setReplyText(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendReply(); } }}
                     placeholder={shout.isClosed ? "Write your answer..." : "Write a reply..."}
@@ -454,7 +455,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                         onClick={() => setShowReactionsModal(false)}
                         className="flex flex-wrap items-center gap-3 min-w-0"
                       >
-                        <img src={u.avatar} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" alt="" />
+                        <Avatar src={u.avatar} name={u.name} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{u.name}</p>
                           <p className="text-sm text-blue-600 font-bold">@{u.username}</p>

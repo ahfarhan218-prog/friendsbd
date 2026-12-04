@@ -65,6 +65,7 @@ import { isUserOnline, lastSeenLabel } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
+import Avatar from '../components/Avatar';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -1105,11 +1106,18 @@ const AdminPanel: React.FC = () => {
         </div>
 
         {/* ── Tab nav (sticky) ── */}
-        <div className="sticky top-0 z-40 bg-[#f0f7ff]/95 backdrop-blur py-2">
-          <div className="flex gap-2 overflow-x-auto pb-1">
+        {/* FIX-24: the 12-tab strip must stay usable at 360px. It scrolls
+            horizontally (never clips a tab off-screen): flex-nowrap +
+            overflow-x-auto, labels never wrap (whitespace-nowrap), and the
+            sticky bar bleeds edge-to-edge on phones so the scroll
+            affordance is visible. No layout breakage: the sticky bar is
+            NOT given overflow-x-hidden (that would break position:sticky),
+            and every tab section below already wraps its own rows. */}
+        <div className="sticky top-0 z-40 bg-[#f0f7ff]/95 backdrop-blur py-2 -mx-4 px-4 sm:mx-0 sm:px-0">
+          <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin]">
             {TABS.map(tab => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-[#2563eb] text-white shadow' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
+                className={`shrink-0 whitespace-nowrap px-3 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-[#2563eb] text-white shadow' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
                 {tab.icon} {tab.label}
                 {tab.id === 'users' && usersList.length > 0 && <span className="ml-1 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">{usersList.length}</span>}
                 {tab.id === 'moderation' && reports.filter(r => (r.status || 'pending') === 'pending').length > 0 && <span className="ml-1 text-[10px] bg-rose-500 text-white px-1.5 py-0.5 rounded-full">{reports.filter(r => (r.status || 'pending') === 'pending').length}</span>}
@@ -1199,7 +1207,7 @@ const AdminPanel: React.FC = () => {
                       {(adminStats?.topUsersByAp || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                           <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
-                          <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                          <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · Lv.{u.level}</span>
                         </div>
@@ -1213,7 +1221,7 @@ const AdminPanel: React.FC = () => {
                       {(adminStats?.topUsersByPoints || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                           <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
-                          <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                          <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · Lv.{u.level}</span>
                         </div>
@@ -1265,7 +1273,7 @@ const AdminPanel: React.FC = () => {
                           setSelectedUsers(next);
                         }} className="w-4 h-4 accent-[#2563eb] shrink-0" aria-label={`Select ${u.username}`} />
                         <div className="relative shrink-0">
-                          <img src={u.avatar} className="w-11 h-11 rounded-xl object-cover border-2 border-[#cfe0f5]" alt="" />
+                          <Avatar src={u.avatar} name={u.name} className="w-11 h-11 rounded-xl object-cover border-2 border-[#cfe0f5]" />
                           <div className={`absolute -bottom-1 -right-1 w-3 h-3 border-2 border-white rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-300'}`} title={online ? 'Online now (5-min rule)' : (lastSeenLabel(u) ? `Last seen ${lastSeenLabel(u)}` : 'Offline')} />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -1404,7 +1412,7 @@ const AdminPanel: React.FC = () => {
                   <div className="space-y-2 max-h-80 overflow-y-auto">
                     {shouts.slice(0, 10).map(s => (
                       <div key={s.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <img src={s.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                        <Avatar src={s.avatar} name={s.user} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-400 font-medium">· {formatShoutTime(s.timestamp)}</span></p>
                           <p className="text-xs text-slate-500 truncate">{s.content}</p>
@@ -1487,7 +1495,7 @@ const AdminPanel: React.FC = () => {
                   <div className="space-y-2 max-h-80 overflow-y-auto">
                     {premiumUsers.map((p: any) => (
                       <div key={p.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <img src={p.avatar} className="w-8 h-8 rounded-lg object-cover shrink-0" alt="" />
+                        <Avatar src={p.avatar} name={p.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{p.name} <span className="text-slate-400 font-bold">@{p.username}</span></p>
                           <p className="text-xs text-slate-500 font-medium">{p.premiumPlan || 'Premium'} · expires {p.premiumExpiry ? fmtDate(p.premiumExpiry) : 'never'} {p.premiumExpiry && p.premiumExpiry < Date.now() ? '· ⚠️ EXPIRED' : ''}</p>
@@ -1601,7 +1609,7 @@ const AdminPanel: React.FC = () => {
                   {filteredShouts.map(shout => (
                     <div key={shout.id} className={`bg-white border rounded-2xl p-4 shadow-sm ${shout.isPinned ? 'border-amber-300' : 'border-[#cfe0f5]'}`}>
                       <div className="flex flex-wrap items-center gap-3 mb-2">
-                        <img src={shout.avatar} className="w-8 h-8 rounded-xl object-cover shrink-0" alt="" />
+                        <Avatar src={shout.avatar} name={shout.user} className="w-8 h-8 rounded-xl object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900">{shout.user}</p>
                           <p className="text-xs text-slate-500 font-bold">{formatShoutTime(shout.timestamp)}</p>
@@ -1748,7 +1756,7 @@ const AdminPanel: React.FC = () => {
                     {[...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map((u, i) => (
                       <div key={u.id} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
-                        <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                        <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                         <span className="text-sm font-black text-slate-900 flex-1">{u.name}</span>
                         <span className="text-xs font-black text-amber-600">🥇 {(u as any).goldenCoins || 0}</span>
                         <span className="text-xs font-black text-slate-500">🥈 {(u as any).silverPoints || 0}</span>
@@ -1850,7 +1858,7 @@ const AdminPanel: React.FC = () => {
                             {adminStats.topUsersByAp.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                                 <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
-                                <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                                <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP</span>
                               </div>
@@ -1863,7 +1871,7 @@ const AdminPanel: React.FC = () => {
                             {adminStats.topUsersByPoints.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                                 <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
-                                <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
+                                <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts</span>
                               </div>
@@ -1901,7 +1909,7 @@ const AdminPanel: React.FC = () => {
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {usersList.filter(isStaffUser).map(u => (
                       <div key={u.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <img src={u.avatar} className="w-8 h-8 rounded-lg object-cover shrink-0" alt="" />
+                        <Avatar src={u.avatar} name={u.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></p>
                           <p className="text-xs text-slate-500 font-medium">{(u as any).user_role || (u as any).role} · {isUserOnline(u, now) ? 'Online now' : (lastSeenLabel(u) || 'Offline')}</p>
@@ -2013,7 +2021,7 @@ const AdminPanel: React.FC = () => {
               <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }}
                 className="bg-white border border-[#cfe0f5] rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-4xl mx-auto max-h-[95vh] flex flex-col pointer-events-auto">
                 <div className="flex flex-wrap items-center gap-3 mb-5 pb-4 border-b border-[#cfe0f5]">
-                  <img src={editingUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" alt="" />
+                  <Avatar src={editingUser.avatar} name={editingUser.name} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" />
                   <div>
                     <h3 className="text-base font-black text-[#1e3a8a]">{editingUser.name}</h3>
                     <p className="text-xs text-[#2563eb] font-bold">@{editingUser.username}</p>
@@ -2081,7 +2089,7 @@ const AdminPanel: React.FC = () => {
               <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }}
                 className="bg-white border border-[#cfe0f5] rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-2xl mx-auto max-h-[95vh] flex flex-col pointer-events-auto">
                 <div className="flex flex-wrap items-center gap-3 mb-4 pb-4 border-b border-[#cfe0f5]">
-                  <img src={historyUser.avatar} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" alt="" />
+                  <Avatar src={historyUser.avatar} name={historyUser.name} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" />
                   <div className="flex-1 min-w-0">
                     <h3 className="text-base font-black text-[#1e3a8a]">{historyUser.name}</h3>
                     <p className="text-xs text-[#2563eb] font-bold">@{historyUser.username} · {(historyUser as any).email || 'no email on file'} · {isUserOnline(historyUser, now) ? 'Online now' : (lastSeenLabel(historyUser) || 'Offline')}</p>

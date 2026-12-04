@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
 import { mongoService } from '../services/mongoService';
+import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 
 // ── Notifications page (redesigned 2026-12-01, PR: Notifications redesign) ──
 // ALL functions from the previous version are kept — nothing was removed:
@@ -74,6 +75,12 @@ const Notifications: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  // FIX-21: `loading` only cleared when the notifications poller first
+  // fires. If the backend hangs, the skeleton stayed forever. After 5s
+  // show a retry state instead; the poller keeps running, so a late
+  // response still lands and clears this.
+  const loadTimedOut = useLoadTimeout(loading, PAGE_LOAD_TIMEOUT_MS, reloadKey);
 
   const userId = (() => {
     try { return JSON.parse(localStorage.getItem('user_session') || '{}').id || ''; }
@@ -90,7 +97,7 @@ const Notifications: React.FC = () => {
     });
 
     return () => unsub();
-  }, [userId]);
+  }, [userId, reloadKey]);
 
   // ── Actions ────────────────────────────────────────────────
   const markAllRead = useCallback(async () => {
@@ -328,7 +335,17 @@ const Notifications: React.FC = () => {
       {/* ── LIST ──────────────────────────────────────────── */}
       <div className="notif-list">
 
-        {loading ? (
+        {loading && loadTimedOut ? (
+          /* FIX-21: timed out — retry instead of a permanent skeleton */
+          <div className="notif-empty">
+            <div className="notif-empty-icon">⏱️</div>
+            <p className="notif-empty-title">Notifications are taking too long to load</p>
+            <p className="notif-empty-sub">Check your connection and try again.</p>
+            <button className="notif-empty-clear-btn" onClick={() => setReloadKey(k => k + 1)}>
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           /* Skeleton */
           <div className="notif-skeleton-wrap">
             {[1, 2, 3, 4].map(i => (

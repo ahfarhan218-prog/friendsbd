@@ -7,6 +7,7 @@
 import { User, ShoutEntry, HighlightPhoto } from '../types';
 import { isUserOnline } from './presence';
 import { formatShoutTime } from '../utils/formatTime';
+import { API_TIMEOUT_MS } from '../utils/loadTimeout';
 
 // ── Configuration ──────────────────────────────────────────────────────────────
 // Priority order for API base URL:
@@ -48,14 +49,26 @@ export function getAuthHeaders(): Record<string, string> {
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   let res: Response;
+  // FIX-21: GETs get a deadline (default 8s). A hung request (cold Render
+  // backend) used to stall createPoller's run() forever, so the first
+  // callback never fired and pages sat on their skeleton indefinitely.
+  // Mutations are NOT timed out: aborting a slow write that already
+  // landed server-side risks duplicate actions. A caller-supplied
+  // signal (Friends / quiz deck) wins and no timer is set.
+  const isGet = !options?.method || options.method === 'GET';
+  const controller = new AbortController();
+  const timer = isGet && !options?.signal ? setTimeout(() => controller.abort(), API_TIMEOUT_MS) : null;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       headers: getAuthHeaders(),
-      ...options
+      ...options,
+      signal: options?.signal ?? controller.signal
     });
   } catch (err: any) {
     // Network-level failure (server unreachable, CORS preflight blocked, DNS error, etc.)
     throw new Error(`Network error on ${path}: ${err?.message || 'Failed to fetch'}`);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
   if (res.status === 401) {
     // Token expired — clear session and redirect to login

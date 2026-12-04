@@ -9,6 +9,8 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance } from '../utils/formatNumber';
+import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
+import Avatar from '../components/Avatar';
 
 function timeAgo(ts: number) {
   const s = Math.floor((Date.now() - ts) / 1000);
@@ -73,6 +75,12 @@ const Profile: React.FC = () => {
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  // FIX-21: `loading` only cleared when the listenUser poller first fires.
+  // If the backend hangs, the spinner stayed forever. After 5s show a
+  // retry state instead; the poller keeps running, so a late response
+  // still lands and clears this.
+  const loadTimedOut = useLoadTimeout(loading, PAGE_LOAD_TIMEOUT_MS, reloadKey);
   const [authErr, setAuthErr] = useState('');
   const [editingBio, setEditingBio] = useState(false);
   const [bioText, setBioText] = useState('');
@@ -184,15 +192,15 @@ const Profile: React.FC = () => {
       }
     };
     
-    setAuthErr(''); loadData();
-    
-    return () => { 
-      active = false; 
+    setAuthErr(''); setLoading(true); loadData();
+
+    return () => {
+      active = false;
       unsubUser();
       unsubUsers();
       unsubShouts();
     };
-  }, [id, targetUid, isOwnProfile]);
+  }, [id, targetUid, isOwnProfile, reloadKey]);
 
   useEffect(() => {
     if (!profile) return;
@@ -247,8 +255,15 @@ const Profile: React.FC = () => {
   };
 
   if (loading) return (
-    <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden">
-      <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+    <div className="min-h-screen bg-[#f0f7ff] flex flex-col items-center justify-center gap-4 p-4 overflow-x-hidden">
+      {loadTimedOut ? (
+        <>
+          <p className="text-slate-700 font-bold text-sm text-center">Profile is taking too long to load.<br />Check your connection and try again.</p>
+          <button onClick={() => setReloadKey(k => k + 1)} className="bg-blue-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-blue-500">Retry</button>
+        </>
+      ) : (
+        <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+      )}
     </div>
   );
   if (authErr || !profile) return (
@@ -344,8 +359,7 @@ const Profile: React.FC = () => {
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
-                  <img src={profile.avatar} alt="" className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" style={{ animation: 'float 4s ease-in-out infinite' }}
-                    onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${profile.id}/200`; }} />
+                  <Avatar src={profile.avatar} name={profile.name} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
                   {uploadingAvatar && <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
                   {isOwnProfile && (
                     <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="absolute -bottom-1 -right-1 w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
@@ -377,7 +391,7 @@ const Profile: React.FC = () => {
               </div>
 
               {profile.customStatus && (
-                <p className="text-sm text-blue-600/60 mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                <p className="text-sm text-blue-700 mt-2 flex flex-wrap items-center justify-center gap-1.5">
                   <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
                   {profile.customStatus}
                 </p>
@@ -675,7 +689,7 @@ const Profile: React.FC = () => {
                         <Link key={p.id} to={`/forum/thread/${p.threadId}`} className="flex flex-wrap items-start gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
                           <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-lg shrink-0">💬</div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-blue-600/60 truncate group-hover:text-blue-600 transition-colors">{thread ? thread.title : `Thread #${p.threadId}`}</p>
+                            <p className="text-xs sm:text-sm font-bold text-blue-700 truncate group-hover:text-blue-600 transition-colors">{thread ? thread.title : `Thread #${p.threadId}`}</p>
                             <p className="text-sm text-slate-600 truncate mt-0.5">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
                             <div className="flex flex-wrap items-center gap-2 mt-1">
                               <span className="text-xs sm:text-sm text-slate-500">{p.timestamp ? new Date(p.timestamp).toLocaleDateString() : '—'}</span>
@@ -710,7 +724,7 @@ const Profile: React.FC = () => {
                             <div className="flex flex-wrap items-center gap-3 mt-1">
                               <span className="text-xs sm:text-sm text-slate-500">{s.timestamp ? new Date(s.timestamp).toLocaleDateString() : '—'}</span>
                               {reactions > 0 && <span className="text-xs sm:text-sm text-rose-600/60">❤️ {reactions}</span>}
-                              {replies > 0 && <span className="text-xs sm:text-sm text-blue-600/60">💬 {replies}</span>}
+                              {replies > 0 && <span className="text-xs sm:text-sm text-blue-700">💬 {replies}</span>}
                             </div>
                           </div>
                           <div className="flex flex-wrap gap-1 shrink-0">

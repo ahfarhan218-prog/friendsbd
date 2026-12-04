@@ -424,7 +424,7 @@ const Shop: React.FC = () => {
                 <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl mb-3 group-hover:scale-110 group-hover:border-blue-500/30 transition-all">
                   {item.icon}
                 </div>
-                <span className="text-[10px] font-black text-blue-600/70 uppercase tracking-widest mb-1">{item.category}</span>
+                <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest mb-1">{item.category}</span>
                 <h4 className="font-black text-sm text-slate-900 leading-tight mb-0.5">{item.name}</h4>
                 <p className="text-[10px] text-slate-900/40 font-medium leading-tight mb-3 line-clamp-2">{item.desc}</p>
                 <button onClick={() => handleBuy(item)} disabled={isBuying !== null}

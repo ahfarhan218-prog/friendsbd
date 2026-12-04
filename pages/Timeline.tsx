@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { API_BASE } from '../services/mongoService';
+import { fetchWithTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 
 const typeConfig: Record<string, { icon: string; color: string }> = {
   TOURNAMENT: { icon: '🏆', color: 'bg-blue-600' },
@@ -24,10 +25,24 @@ const Timeline: React.FC = () => {
   const navigate = useNavigate();
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
+  // FIX-21: the fetch had no deadline and a non-JSON error body crashed
+  // the .json() call, leaving the spinner forever. 5s timeout, a real
+  // error state, and a retry button — never a permanent spinner.
   useEffect(() => {
-    fetch(`${API_BASE}/activities`).then(r => r.json()).then(data => {
-      const mapped = data.map((a: any) => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    fetchWithTimeout(`${API_BASE}/activities`, undefined, PAGE_LOAD_TIMEOUT_MS)
+      .then(r => {
+        if (!r.ok) throw new Error(`Timeline failed (HTTP ${r.status})`);
+        return r.json();
+      })
+      .then(data => {
+        if (cancelled) return;
+        const mapped = (Array.isArray(data) ? data : []).map((a: any) => {
         const type = a.isTopic ? 'EVENT' : a.msg?.includes('tournament') || a.msg?.includes('Tournament') ? 'TOURNAMENT' : a.msg?.includes('quiz') || a.msg?.includes('Quiz') ? 'QUIZ' : 'ACTIVITY';
         const cfg = typeConfig[type] || { icon: '📌', color: 'bg-slate-200' };
         return { 
@@ -43,8 +58,14 @@ const Timeline: React.FC = () => {
       });
       setEvents(mapped);
       setLoading(false);
-    }).catch(() => { setLoading(false); });
-  }, []);
+    }).catch((e: any) => {
+      if (cancelled) return;
+      console.error('Failed to load timeline:', e);
+      setLoadError(e?.name === 'AbortError' ? 'The timeline took too long to load. Check your connection and try again.' : 'Could not load the timeline. Please try again.');
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [reloadKey]);
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
@@ -70,6 +91,11 @@ const Timeline: React.FC = () => {
              <div className="flex justify-center py-12">
                <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
              </div>
+          ) : loadError ? (
+            <div className="text-center py-12 space-y-3">
+              <p className="text-sm font-black text-slate-700 uppercase tracking-widest">{loadError}</p>
+              <button onClick={() => setReloadKey(k => k + 1)} className="bg-blue-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-blue-500">Retry</button>
+            </div>
           ) : events.length === 0 ? (
             <div className="text-center py-12">
               <p className="text-sm font-black text-slate-900/50 uppercase tracking-widest">No activities recorded yet.</p>

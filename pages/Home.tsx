@@ -9,6 +9,8 @@ import { isUserOnline } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
+import { useLoadTimeout } from '../utils/loadTimeout';
+import Avatar from '../components/Avatar';
 
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
@@ -27,6 +29,12 @@ const Home: React.FC = () => {
   const navigate = useNavigate();
   const [shoutText, setShoutText] = useState('');
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
+  // FIX-21: the feed used to show "No shouts yet" before the first poll
+  // returned — a false empty state on a slow connection. Track the first
+  // poll; after 5s without one, show a retry instead of the empty state.
+  // The poller keeps running, so a late response still fills the feed.
+  const [shoutsLoaded, setShoutsLoaded] = useState(false);
+  const feedTimedOut = useLoadTimeout(!shoutsLoaded);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
@@ -82,6 +90,7 @@ const Home: React.FC = () => {
     const onlineIdsTimer = setInterval(fetchOnlineIds, 5000);
     const unsubShouts = mongoService.listenShouts(s => {
       setShouts(s);
+      setShoutsLoaded(true);
     });
     const socket = getSocket();
     if (socket) {
@@ -496,7 +505,7 @@ const Home: React.FC = () => {
           className="bg-white border border-blue-100 rounded-2xl sm:rounded-[2rem] p-3.5 flex flex-col sm:flex-row items-center sm:items-center gap-3.5 cursor-pointer hover:border-blue-300 active:scale-[0.99] transition-all shadow-sm shadow-blue-200/40 w-full">
           <div className="flex items-center gap-3.5 w-full sm:w-auto flex-1 min-w-0">
             <div className="relative shrink-0">
-              <img src={activeUser.avatar} className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl object-cover border-2 border-blue-200" alt="" />
+              <Avatar src={activeUser.avatar} name={activeUser.name} className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl object-cover border-2 border-blue-200" />
               <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
             </div>
             <div className="flex-1 min-w-0">
@@ -569,7 +578,7 @@ const Home: React.FC = () => {
           )}
 
           <div className="flex items-center gap-2.5 px-3 pt-3.5">
-            <img src={activeUser.avatar} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" alt="" />
+            <Avatar src={activeUser.avatar} name={activeUser.name} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
             </div>
@@ -623,7 +632,25 @@ const Home: React.FC = () => {
           </div>
 
           <AnimatePresence mode="popLayout">
-            {sortedShouts.length > 0 ? (
+            {!shoutsLoaded ? (
+              // FIX-21: loading state for the feed — never the "No shouts
+              // yet" empty state before the first poll resolves, and
+              // never a permanent spinner: retry after 5s.
+              <div className="py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
+                {feedTimedOut ? (
+                  <>
+                    <span className="text-3xl block mb-2">⏱️</span>
+                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Shouts are taking too long to load</p>
+                    <button onClick={() => window.location.reload()} className="mt-3 bg-blue-600 text-white font-bold text-sm px-6 py-2.5 rounded-xl hover:bg-blue-500">Retry</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-8 h-8 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-3">Loading shouts…</p>
+                  </>
+                )}
+              </div>
+            ) : sortedShouts.length > 0 ? (
               <div className="space-y-3 w-full">
                 {sortedShouts.slice(0, 3).map(s => (
                   <ShoutCard key={s.id} shout={s} currentUser={activeUser} onReact={handleReact} onReply={handleReply}
@@ -740,7 +767,7 @@ const Home: React.FC = () => {
               <div className="flex gap-2.5 overflow-x-auto pb-1.5 no-scrollbar w-full">
                 {suggested.map(u => (
                   <button key={u.id} onClick={() => navigate(`/profile/${u.username}`)} className="w-24 p-2.5 text-center shrink-0 bg-blue-50/60 border border-blue-100 hover:border-blue-300 rounded-xl min-w-0">
-                    <img src={u.avatar} className="w-10 h-10 rounded-full mx-auto border border-blue-200 mb-1.5 object-cover" alt="" />
+                    <Avatar src={u.avatar} name={u.name} className="w-10 h-10 rounded-full mx-auto border border-blue-200 mb-1.5 object-cover" />
                     <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{u.name}</p>
                     <p className="text-sm text-slate-500 truncate">@{u.username}</p>
                   </button>
