@@ -6,6 +6,7 @@ import ShoutCard from '../components/ShoutCard';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline } from '../services/presence';
+import { isStaffUser, isPremiumActive } from '../services/membership';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
 
@@ -377,8 +378,8 @@ const Home: React.FC = () => {
   const nowMs = currentTime.getTime();
   const onlineUsers = usersList.filter(u => isUserOnline(u, nowMs, socketOnlineIds));
   const totalOnline = onlineUsers.length;
-  const premiumOnlineCount = onlineUsers.filter(u => u.isPremium).length;
-  const staffOnlineCount = onlineUsers.filter(u => u.role === 'admin' || u.role === 'moderator').length;
+  const premiumOnlineCount = onlineUsers.filter(u => isPremiumActive(u)).length;
+  const staffOnlineCount = onlineUsers.filter(u => isStaffUser(u)).length;
   const newestUser = usersList.length > 0 ? usersList[usersList.length - 1] : activeUser;
   
   const midnight = new Date();

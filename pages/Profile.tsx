@@ -3,6 +3,7 @@ import { useNavigate, Link, useParams } from 'react-router-dom';
 import { User, ShoutEntry } from '../types';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
+import { isPremiumActive } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
@@ -259,7 +260,9 @@ const Profile: React.FC = () => {
 
   const role = profile.role || 'user';
   const isStaff = role === 'admin' || role === 'moderator';
-  const isPremiumActive = !!(profile.isPremium && profile.premiumExpiry && profile.premiumExpiry > Date.now());
+  // FIX-09: shared premium definition — flag set and not expired;
+  // a missing expiry means "never expires" (seeded premium accounts).
+  const premiumActive = isPremiumActive(profile);
   const earned = ACHIEVEMENTS.filter(a => a.check(profile));
   const lvl = profile.level || 1;
   const progress = xpProgress(profile.points || 0, lvl);
@@ -370,7 +373,7 @@ const Profile: React.FC = () => {
                   <span className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                   {onlineLabel}
                 </span>
-                {isPremiumActive && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">💎 Elite</span>}
+                {premiumActive && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">💎 Elite</span>}
               </div>
 
               {profile.customStatus && (
@@ -570,7 +573,7 @@ const Profile: React.FC = () => {
                   <p className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Activity Overview</p>
                   <h2 className="text-lg font-black text-slate-900 mt-0.5">Profile Activity</h2>
                 </div>
-                {isPremiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
+                {premiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
@@ -724,7 +727,7 @@ const Profile: React.FC = () => {
 
 
             {/* Premium Tools */}
-            {isPremiumActive && (
+            {premiumActive && (
               <div className="pf-card p-5">
                 <h2 className="text-lg font-black text-slate-900 mb-4">💎 Elite Tools</h2>
                 <div className="space-y-3">

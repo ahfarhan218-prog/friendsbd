@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { User, ShoutEntry } from '../types';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
+import { isPremiumActive, isStaffUser } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
@@ -289,14 +290,16 @@ const UserProfile: React.FC = () => {
   // while this link stayed hidden. Derive staff from the fresh server
   // record instead — `currentUser` comes from authenticated GET /users,
   // already fetched on this page — falling back to the stored session.
-  // Check BOTH role fields against the same staff set AdminPanel uses
-  // (it counts staff via `u.user_role || u.role`): an account that is
-  // staff via `user_role` only (head_moderator, senior_moderator, …)
-  // never passed the old `role`-only check either.
-  const STAFF_ROLES = ['admin', 'moderator', 'head_moderator', 'senior_moderator', 'junior_moderator', 'support_staff', 'event_organizer', 'system_bot', 'staff'];
+  // Check BOTH role fields against the shared staff definition
+  // (services/membership.ts): an account that is staff via `user_role`
+  // only (head_moderator, senior_moderator, …) counts as staff, and so
+  // does one that is staff via `role` only.
+  // FIX-10: shared staff definition (role OR user_role holding a staff tier).
   const viewerRecord: any = currentUser || viewerSession;
-  const isStaff = STAFF_ROLES.includes(viewerRecord?.role) || STAFF_ROLES.includes(viewerRecord?.user_role);
-  const isPremiumActive = !!(profile.isPremium && profile.premiumExpiry && profile.premiumExpiry > Date.now());
+  const isStaff = isStaffUser(viewerRecord);
+  // FIX-09: shared premium definition — flag set and not expired;
+  // a missing expiry means "never expires" (seeded premium accounts).
+  const premiumActive = isPremiumActive(profile);
   const isOwnProfile = viewerSession?.id === profile?.id;
 
   const roleMeta = ROLE_META[profile.role || 'user'] || ROLE_META.user;
@@ -417,7 +420,7 @@ const UserProfile: React.FC = () => {
                   <span className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                   {onlineLabel}
                 </span>
-                {isPremiumActive && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">💎 Elite</span>}
+                {premiumActive && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">💎 Elite</span>}
               </div>
 
               {profile.customStatus && (
@@ -625,7 +628,7 @@ const UserProfile: React.FC = () => {
                   <p className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Activity Overview</p>
                   <h2 className="text-lg font-black text-slate-900 mt-0.5">{profile.name}'s Activity</h2>
                 </div>
-                {isPremiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
+                {premiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
@@ -829,7 +832,7 @@ const UserProfile: React.FC = () => {
             </div>
 
             {/* Premium Tools */}
-            {isPremiumActive && (
+            {premiumActive && (
               <div className="pf-card p-5">
                 <h2 className="text-lg font-black text-slate-900 mb-4">💎 Elite Tools</h2>
                 <div className="space-y-3">

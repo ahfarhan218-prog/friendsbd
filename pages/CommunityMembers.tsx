@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { User } from '../types';
 import { mongoService } from '../services/mongoService';
 import { isUserOnline, isBotUser, lastSeenLabel } from '../services/presence';
+import { isStaffUser, isPremiumActive } from '../services/membership';
 import { connectSocket, getSocket } from '../services/socketService';
 
 // ── Members page — redesigned 2026-12-01 ────────────────────────────────────
@@ -74,8 +75,8 @@ const CATEGORY_META: { id: OnlineCategory; label: string; icon: string; hint: st
 ];
 
 const categoryOf = (u: User): OnlineCategory => {
-  if (u.role === 'admin' || u.role === 'moderator') return 'staff';
-  if (u.isPremium) return 'premium';
+  if (isStaffUser(u)) return 'staff';
+  if (isPremiumActive(u)) return 'premium';
   return 'members';
 };
 
@@ -141,7 +142,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
       <div className="flex flex-wrap gap-1.5">
         {u.role === 'admin' && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-red-50 text-red-600 border border-red-100">🛡️ Admin</span>}
         {u.role === 'moderator' && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-100">⚖️ Mod</span>}
-        {u.isPremium && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-100">👑 Premium</span>}
+        {isPremiumActive(u) && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-100">👑 Premium</span>}
         {bot && (
           <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">🤖 Bot</span>
         )}
@@ -294,7 +295,7 @@ const CommunityMembers: React.FC = () => {
   // ONLINE-ONLY: the header Premium tile must count premium members who
   // are online right now — counting all premium members (offline
   // included) was the one remaining all-members number on this page.
-  const premiumOnlineCount = onlineUsers.filter(u => u.isPremium).length;
+  const premiumOnlineCount = onlineUsers.filter(u => isPremiumActive(u)).length;
 
   // ── Online-only filters (2026-12-01) ─────────────────────────────────────
   // Every filter and the search run over ONLINE users only — offline users
@@ -304,14 +305,14 @@ const CommunityMembers: React.FC = () => {
   // offline members too.)
   const isMale = (u: User): boolean => { const g = (u.gender || '').toLowerCase(); return g === 'male' || g === '♂️'; };
   const isFemale = (u: User): boolean => { const g = (u.gender || '').toLowerCase(); return g === 'female' || g === '♀️' || g === 'girl' || g === 'woman'; };
-  const isStaff = (u: User): boolean => u.role === 'admin' || u.role === 'moderator';
+  const isStaff = (u: User): boolean => isStaffUser(u);
 
   const matchesFilter = (u: User, f: string): boolean => {
     if (f === 'online') return online(u);
     if (f === 'male') return isMale(u);
     if (f === 'female') return isFemale(u);
     if (f === 'staff') return isStaff(u);
-    if (f === 'premium') return !!u.isPremium;
+    if (f === 'premium') return isPremiumActive(u);
     return true;
   };
 
@@ -323,7 +324,7 @@ const CommunityMembers: React.FC = () => {
     male: onlineUsers.filter(isMale).length,
     female: onlineUsers.filter(isFemale).length,
     staff: onlineUsers.filter(isStaff).length,
-    premium: onlineUsers.filter(u => u.isPremium).length,
+    premium: onlineUsers.filter(u => isPremiumActive(u)).length,
   };
 
   const filteredUsers = onlineUsers.filter(u => {

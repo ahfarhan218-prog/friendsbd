@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { isPremiumActive } from '../services/membership';
 import { triggerToast } from '../components/NotificationToast';
 
 // Manage User (User Edit) — tabbed admin page.
@@ -519,7 +520,7 @@ const AdminUserManagement: React.FC = () => {
 
   const currentTier = targetUser.user_role || targetUser.role || 'user';
   const currentRole = targetUser.role || 'user';
-  const premiumActive = !!targetUser.isPremium;
+  const premiumActive = isPremiumActive(targetUser);
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-12 font-inter w-full overflow-x-hidden text-sm sm:text-base">
@@ -797,7 +798,7 @@ const AdminUserManagement: React.FC = () => {
                     <div>
                       <p className="font-bold text-slate-900">Premium</p>
                       <p className="text-xs text-slate-500">
-                        {premiumActive ? `Active until ${formatDate(targetUser.premiumExpiry)}` : 'Not premium.'}
+                        {premiumActive ? (targetUser.premiumExpiry ? `Active until ${formatDate(targetUser.premiumExpiry)}` : 'Active — no expiry date.') : 'Not premium.'}
                       </p>
                     </div>
                     <div className="flex gap-2 shrink-0">
