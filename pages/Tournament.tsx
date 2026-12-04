@@ -28,6 +28,10 @@ const Tournament: React.FC = () => {
   const session = (() => { try { return JSON.parse(localStorage.getItem('user_session') || 'null'); } catch { return null; } })();
   const [event, setEvent] = useState<any | null>(null);
   const [matches, setMatches] = useState<any[]>([]);
+  // AUDIT-D: live Cricket PvP matches, from the same
+  // /api/cricket-multiplayer source the PvP page polls — so a live PvP
+  // match shows as active here instead of the schedule looking empty.
+  const [livePvp, setLivePvp] = useState<any[]>([]);
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [registering, setRegistering] = useState(false);
   const [regMsg, setRegMsg] = useState('');
@@ -46,6 +50,13 @@ const Tournament: React.FC = () => {
     try {
       const r = await fetch(`${API_BASE}/matches`);
       if (r.ok) setMatches(await r.json());
+    } catch (e) { console.warn(e); }
+    try {
+      const r = await fetch(`${API_BASE}/cricket-multiplayer`);
+      if (r.ok) {
+        const data = await r.json();
+        setLivePvp(Array.isArray(data) ? data : []);
+      }
     } catch (e) { console.warn(e); }
     try {
       const r = await fetch(`${API_BASE}/users`);
@@ -318,7 +329,29 @@ const Tournament: React.FC = () => {
              {/* FIX-15: real matches from GET /matches (admin-created from the
                  Tournament Dashboard). The old tab showed three fake
                  "TBD vs TBD" rows with invented dates. */}
-             {matches.length === 0 ? (
+             {/* AUDIT-D: live Cricket PvP matches from the same
+                 /api/cricket-multiplayer source the PvP page uses. */}
+             {livePvp.length > 0 && (
+               <div className="space-y-3">
+                 <p className="text-sm font-black text-emerald-600 uppercase tracking-widest flex flex-wrap items-center gap-2">
+                   <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" /> Live Now — Cricket PvP
+                 </p>
+                 {livePvp.map((m: any) => (
+                   <div key={m.id} onClick={() => navigate('/cricket-multiplayer')} className="bg-[#f0f7ff]/80 p-5 rounded-[2rem] border border-emerald-500/30 shadow-inner flex items-center justify-between group hover:border-emerald-500/60 transition-colors cursor-pointer">
+                     <div>
+                       <p className="text-sm font-black text-emerald-600 uppercase tracking-widest mb-1">{m.status === 'active' ? '🔴 LIVE' : 'WAITING'}</p>
+                       <p className="text-sm font-black text-slate-900 italic tracking-tight">{m.player1?.name || 'Player 1'} vs {m.player2?.name || 'Waiting for opponent…'}</p>
+                       <p className="text-sm text-slate-500 font-bold mt-2 uppercase tracking-widest">
+                         {m.player1 ? `${m.player1.runs ?? 0}/${m.player1.wickets ?? 0}` : '—'} — {m.player2 ? `${m.player2.runs ?? 0}/${m.player2.wickets ?? 0}` : '—'}
+                         {m.innings ? ` • Innings ${m.innings}` : ''}
+                       </p>
+                     </div>
+                     <div className="bg-emerald-600 px-4 py-2 rounded-2xl text-sm font-black text-white uppercase tracking-[0.2em] shadow-sm shrink-0">Open →</div>
+                   </div>
+                 ))}
+               </div>
+             )}
+             {matches.length === 0 && livePvp.length === 0 ? (
                <div className="text-center py-10">
                  <p className="text-4xl mb-3">📅</p>
                  <p className="text-sm font-black text-slate-900">No matches scheduled yet</p>
