@@ -102,6 +102,41 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
       { $set: msg },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    // FIX-16: a sent message must create/update the chat-list entry for
+    // BOTH sides. Previously only the Message row was saved (and the
+    // Conversation row was only ever created bare, with no lastMessage /
+    // lastTimestamp), so the recipient's PMS list never showed the chat —
+    // "NO CHATS FOUND" even after a message was sent. The sender's client
+    // used to paper over this with localStorage, which the recipient never
+    // sees. Update the shared Conversation doc here instead: last message
+    // preview (never the ciphertext of an encrypted message), timestamp,
+    // and +1 unread for every other participant.
+    try {
+      const conv = await Conversation.findOne({ id: req.params.convId }).lean();
+      const participants = conv ? (conv.participantIds || []) : (await derivePmParticipants(req.params.convId)) || [];
+      if (participants.length > 0) {
+        const preview = msg.isEncrypted
+          ? '🔒 Encrypted message'
+          : String(msg.displayText || msg.text || '').slice(0, 200);
+        const inc = {};
+        for (const p of participants) {
+          if (p !== req.user.id) inc[`unread_${p}`] = 1;
+        }
+        const convUpdate = {
+          $set: { lastMessage: preview, lastTimestamp: msg.timestamp, lastSenderId: req.user.id },
+        };
+        // An empty $inc object is rejected by MongoDB, so only add it when
+        // there is another participant to count unread for.
+        if (Object.keys(inc).length > 0) convUpdate.$inc = inc;
+        await Conversation.findOneAndUpdate(
+          { id: req.params.convId },
+          convUpdate,
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+      }
+    } catch (convErr) {
+      console.warn('Conversation update after send failed (non-fatal):', convErr.message);
+    }
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

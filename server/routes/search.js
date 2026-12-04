@@ -15,8 +15,11 @@ router.get('/', async (req, res) => {
     const results = {};
 
     if (type === 'all' || type === 'users') {
+      // FIX-20 privacy: match on name/username only. The old $or also
+      // matched on email, so anyone could probe whether an email address
+      // belongs to a member. Email is never returned either (see select).
       results.users = await User.find({
-        $or: [{ name: regex }, { username: regex }, { email: regex }]
+        $or: [{ name: regex }, { username: regex }]
       }).limit(10).select('id name username avatar level points isOnline');
     }
 

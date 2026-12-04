@@ -593,6 +593,11 @@ if (require.main === module) {
   // Run seed after DB connects
   setTimeout(seedIfEmpty, 2000);
   setTimeout(seedChannelsIfEmpty, 5000);
+  // FIX-14/15/17 (P2): seed official starter content (first album, group,
+  // listings, clans, tournament, forum topics) when those collections are
+  // empty. Idempotent and safe on every restart — see server/starterSeed.js.
+  const { seedStarterContent } = require('./starterSeed');
+  setTimeout(seedStarterContent, 8000);
 
   // Clear STALE presence flags on (re)start (2026-12-01: offline users
   // showed as online). After a restart/redeploy no socket is connected,
@@ -626,4 +631,4 @@ if (require.main === module) {
 
 // Exported for the Vercel Serverless Function entry (api/index.js), which
 // requires this module without running it as a server.
-module.exports = { app, server, io, connectDB, seedIfEmpty, seedChannelsIfEmpty, resetLeaderboardPoints };
+module.exports = { app, server, io, connectDB, seedIfEmpty, seedChannelsIfEmpty, seedStarterContent: require('./starterSeed').seedStarterContent, resetLeaderboardPoints };
