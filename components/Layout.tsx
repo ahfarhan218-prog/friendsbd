@@ -8,7 +8,7 @@ import { gameService } from '../services/gameService';
 import { triggerToast } from './NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { countOnline } from '../services/presence';
-import { getSocket } from '../services/socketService';
+import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
 
 
@@ -140,10 +140,13 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
           const dateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
           const currentLoc = getPageLocationLabel(location.pathname);
           mongoService.incrementUserOnlineTime(user.id, accumulatedSeconds, dateStr);
+          // FIX-11: presence via the heartbeat endpoint. The old
+          // updateUser call PATCHed { lastActiveTime, isOnline } too,
+          // but the PATCH allow-list (C-3 / H-9) silently drops both —
+          // only currentLocation (allow-listed) still goes via PATCH.
+          mongoService.heartbeat(user.id);
           mongoService.updateUser(user.id, {
-            lastActiveTime: Date.now(),
-            currentLocation: currentLoc,
-            isOnline: true
+            currentLocation: currentLoc
           });
           accumulatedSeconds = 0;
         }
@@ -165,6 +168,21 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
     };
   }, [user.id]);
 
+  // FIX-11: connect the Socket.io session app-wide. Only the Members
+  // page used to call connectSocket, so on every other page getSocket()
+  // returned null, no socket ever registered the viewer, and
+  // GET /users/online never contained them. Layout wraps every
+  // authenticated page, so this is the one place that covers them all.
+  // connectSocket is a no-op when already connected, and App logout
+  // disconnects, so a re-login registers the new user. The server marks
+  // the user online on connect (and offline on disconnect).
+  useEffect(() => {
+    if (!user.id) return;
+    try {
+      connectSocket(user.id);
+    } catch (e) { console.warn('[Layout] socket connect failed, polling fallback active:', e); }
+  }, [user.id]);
+
   useEffect(() => {
     // Sidebar "online now" count. Uses the shared presence rule
     // (services/presence.ts) on the RAW /users response — the stored
@@ -172,8 +190,12 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
     // is never counted on its own. The old code counted the raw flag and
     // incremented the count on EVERY 'user:online' event (online AND
     // offline), so the number only ever grew.
+    // FIX-11: the old fetch called GET /users with NO auth header, but
+    // that route requires authenticateToken (H-7) — it always 401'd, so
+    // the sidebar count was always 0. mongoService.getUsers() sends the
+    // token and normalises isOnline with the shared rule.
     const fetchOnlineCount = () => {
-      fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:5000/api'}/users`).then(r => r.json()).then(u => {
+      mongoService.getUsers().then(u => {
         setOnlineCount(countOnline(Array.isArray(u) ? u : []));
       }).catch(() => {});
     };

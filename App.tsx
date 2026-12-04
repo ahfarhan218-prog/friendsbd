@@ -105,6 +105,7 @@ import { triggerToast } from './components/NotificationToast';
 import ProtectedRoute from './components/ProtectedRoute';
 import { apTransactionService } from './services/apTransactionService';
 import { mongoService } from './services/mongoService';
+import { disconnectSocket } from './services/socketService';
 import { registerServiceWorker } from './services/pushService';
 
 const isLottoActive = (userData: any) => {
@@ -162,6 +163,12 @@ const AppContent: React.FC = () => {
     // Clear local state first
     setUser(null);
     clearLocalSession();
+    // FIX-11: drop the socket so the server's disconnect handler clears
+    // this user's online flag immediately — and so a later login as a
+    // different user gets a fresh socket (connectSocket returns the
+    // existing connected socket, so without this the new user would
+    // never register their own socket presence).
+    disconnectSocket();
 
     Object.assign(MOCK_USER, {
       id: '', name: '', username: '', avatar: '',
@@ -291,10 +298,10 @@ const AppContent: React.FC = () => {
       // 1. Send secure heartbeat ping to Firestore every 2 minutes
       if (now - lastPing > 2 * 60 * 1000) {
         localStorage.setItem(`ap_last_ping_${user.id}`, now.toString());
-        mongoService.updateUser(user.id, {
-          lastActiveTime: now,
-          isOnline: !user.ghostMode
-        }).catch(err => console.warn('Heartbeat ping failed:', err));
+        // FIX-11: via mongoService.heartbeat (POST /users/:id/heartbeat).
+        // The old updateUser PATCH of { lastActiveTime, isOnline } was
+        // silently dropped by the PATCH allow-list (C-3 / H-9).
+        mongoService.heartbeat(user.id);
       }
 
       // 2. Active duration tracking (10-second tick)
@@ -309,6 +316,10 @@ const AppContent: React.FC = () => {
             const saved = localStorage.getItem('user_session');
             if (saved) {
               const parsed = JSON.parse(saved);
+              // FIX-06: the server returns the canonical `ap` balance —
+              // sync BOTH fields. The old code only wrote balance_ap, so
+              // session.ap went stale and Wallet/Profile disagreed.
+              parsed.ap = newBalance;
               parsed.balance_ap = newBalance;
               localStorage.setItem('user_session', JSON.stringify(parsed));
               setUser(parsed);

@@ -200,16 +200,23 @@ router.post('/submissions', authenticateToken, async (req, res) => {
 
     // Perfect score: grant the quiz reward atomically (server-side only).
     let rewardAp = 0;
+    let newBalanceAp = null;
+    let newTotalAp = null;
     if (perfect) {
       rewardAp = Math.min(Math.max(Number(quiz.rewardAp) || 0, 0), 500);
       if (rewardAp > 0) {
-        await User.findOneAndUpdate(
+        // FIX-06: return the new canonical balances so the client can
+        // sync its session copy absolutely — the old client added
+        // rewardAp to a possibly-stale local base, which drifted.
+        const updated = await User.findOneAndUpdate(
           { id: userId },
-          { $inc: { ap: rewardAp, balance_ap: rewardAp, totalAp: rewardAp, weeklyAp: rewardAp } }
-        );
+          { $inc: { ap: rewardAp, balance_ap: rewardAp, totalAp: rewardAp, weeklyAp: rewardAp } },
+          { new: true }
+        ).lean();
+        if (updated) { newBalanceAp = updated.ap; newTotalAp = updated.totalAp; }
       }
     }
-    res.json({ ...submission, perfect, rewardAp });
+    res.json({ ...submission, perfect, rewardAp, newBalanceAp, newTotalAp });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

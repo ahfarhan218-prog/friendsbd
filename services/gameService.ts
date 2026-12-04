@@ -1,7 +1,6 @@
 import { triggerToast } from '../components/NotificationToast';
 import { GameLog, CoinStats } from '../types';
 import { mongoService, API_BASE, getAuthHeaders } from './mongoService';
-import { apService } from './apService';
 
 /**
  * Real-time Multi-Tier Coin Service (v4.0 — MongoDB Backend)
@@ -246,7 +245,11 @@ export const gameService = {
         window.dispatchEvent(new Event('storage'));
       }
 
-      apService.awardAP(10, 'Golden Coin Claimed', '🪙', true, false);
+      // FIX-06: the +10 AP was already granted atomically by claim-coin
+      // on the server (and the session above was synced from its
+      // response). The old apService.awardAP(+10) here added +10 AGAIN
+      // to localStorage only — phantom AP that Profile (server truth)
+      // never showed. No local AP math: the server is the only writer.
       return { success: true, msg: `LEGENDARY! +1 Golden Coin & +10 AP 🌟`, dailyGrabs: claimRes.dailyGrabs ?? newDailyGrabs };
 
     } catch (err: any) {
@@ -305,12 +308,17 @@ export const gameService = {
       const session = safeParse('user_session', {});
       if (session.id === userId) {
         session.silverPoints = (session.silverPoints || 0) + 1;
+        // FIX-06: sync BOTH AP fields from the server claim response —
+        // the old code only wrote balance_ap, so session.ap and
+        // session.balance_ap drifted apart. (The +5 itself comes from
+        // claim-coin; the removed awardAP(+5) below double-counted it
+        // in localStorage only.)
+        session.ap = newBalanceAp;
         session.balance_ap = newBalanceAp;
         localStorage.setItem('user_session', JSON.stringify(session));
         window.dispatchEvent(new Event('storage'));
       }
 
-      apService.awardAP(5, 'Silver Coin Claimed', '🔘', true, false);
       return { success: true, msg: `BOOM! +1 Silver Coin & +5 AP 🔘` };
 
     } catch (err: any) {
@@ -357,12 +365,15 @@ export const gameService = {
       const session = safeParse('user_session', {});
       if (session.id === userId) {
         session.colorBalls = (session.colorBalls || 0) + 1;
+        // FIX-06: sync BOTH AP fields from the server claim response
+        // (see Silver above — the removed awardAP(+5) double-counted
+        // the AP that claim-coin already granted).
+        session.ap = newBalanceAp;
         session.balance_ap = newBalanceAp;
         localStorage.setItem('user_session', JSON.stringify(session));
         window.dispatchEvent(new Event('storage'));
       }
 
-      apService.awardAP(5, 'Color Ball Claimed', '🎨', true, false);
       return { success: true, msg: `BOOM! +1 Color Ball & +5 AP 🎨` };
 
     } catch (err: any) {

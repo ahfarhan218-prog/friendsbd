@@ -14,3 +14,15 @@ export const formatLargeNumber = (num: number | undefined | null): string => {
   // Keep up to 2 decimal places, but drop trailing zeros
   return Number(scaled.toFixed(2)) + suffix;
 };
+
+// ── FIX-07: one formatter for every money / points / AP balance ──────────
+// Balances are stored rounded to 2 decimals server-side (server/routes/
+// ap.js), but older rows can still hold binary-float residue
+// (15.700000000000001) and a raw value must never reach the screen.
+// formatBalance rounds to 2 decimals and drops trailing zeros, so
+// 15.7, 125.9 and 0 all render cleanly and no page formats its own way.
+// Use it for EVERY ap / balance_taka / goldenCoins / points render.
+export const formatBalance = (num: number | undefined | null): string => {
+  if (num === undefined || num === null || typeof num !== 'number' || Number.isNaN(num)) return '0';
+  return String(Number(num.toFixed(2)));
+};

@@ -131,22 +131,32 @@ router.post('/adjust', authenticateToken, async (req, res) => {
       archiveSet = { last_archive_created_at: Date.now() };
     }
 
-    // Atomic $inc on the canonical `ap` balance (mirrored to `balance_ap`).
-    // A deduction can never push the balance below zero: the query filter
-    // refuses the update when the balance is insufficient.
+    // Atomic update on the canonical `ap` balance (mirrored to
+    // `balance_ap`). A deduction can never push the balance below zero:
+    // the query filter refuses the update when the balance is
+    // insufficient.
+    // FIX-07: AP deltas are fractional (SHOUT_POSTED +0.3,
+    // MAIN_CHAT_POSTED +0.1), and repeated binary-float $inc produced
+    // stored values like 15.700000000000001. The update is an
+    // aggregation pipeline so every touched balance is $round-ed to 2
+    // decimals ATOMICALLY in the same write — no read-modify-write race,
+    // and no raw float ever lands in the DB (display formatting alone
+    // would only hide the residue, not heal it).
     const filter = { id: userId };
     if (amountDelta < 0) filter.ap = { $gte: -amountDelta };
 
-    const inc = { ap: amountDelta, balance_ap: amountDelta };
+    const round2 = (field) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, amountDelta] }, 2] });
+    const setStage = {
+      ap: round2('ap'),
+      balance_ap: round2('balance_ap'),
+    };
     if (amountDelta > 0) {
-      inc.totalAp = amountDelta;
-      inc.weeklyAp = amountDelta;
+      setStage.totalAp = round2('totalAp');
+      setStage.weeklyAp = round2('weeklyAp');
     }
+    if (archiveSet) Object.assign(setStage, archiveSet);
 
-    const update = { $inc: inc };
-    if (archiveSet) update.$set = archiveSet;
-
-    const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
+    const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
 
     if (!updated) {
       const exists = await User.findOne({ id: userId }).lean();
@@ -188,9 +198,15 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     const amountDelta = AP_RULES[actionType];
     const filter = { id: targetUserId };
     if (amountDelta < 0) filter.ap = { $gte: -amountDelta };
-    const inc = { ap: amountDelta, balance_ap: amountDelta };
-    if (amountDelta > 0) { inc.totalAp = amountDelta; inc.weeklyAp = amountDelta; }
-    const updated = await User.findOneAndUpdate(filter, { $inc: inc }, { new: true }).lean();
+    // FIX-07: same atomic 2-decimal rounding as /adjust above — a
+    // fractional delta must never leave a raw float in the DB.
+    const round2 = (field) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, amountDelta] }, 2] });
+    const setStage = { ap: round2('ap'), balance_ap: round2('balance_ap') };
+    if (amountDelta > 0) {
+      setStage.totalAp = round2('totalAp');
+      setStage.weeklyAp = round2('weeklyAp');
+    }
+    const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
     if (!updated) {
       const exists = await User.findOne({ id: targetUserId }).lean();
       if (!exists) return res.status(404).json({ error: 'Target user not found' });

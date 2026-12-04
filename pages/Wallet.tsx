@@ -1,9 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, mongoService } from '../services/mongoService';
+import { formatBalance } from '../utils/formatNumber';
 
 const Wallet: React.FC = () => {
   const session = JSON.parse(localStorage.getItem('user_session') || 'null');
   const [txns, setTxns] = useState<any[]>([]);
+  // FIX-06: the wallet used to render balances from `user_session` — a
+  // copy frozen at login and never re-synced — while Profile renders the
+  // fresh server record, so Wallet showed 0 AP after AP was earned
+  // server-side. The ONE source of truth is the server `ap` field
+  // (M11); this page now listens to the live server record and only
+  // falls back to the session copy before the first poll returns.
+  const [walletUser, setWalletUser] = useState<any>(null);
+  const bal = walletUser || session;
   const [method, setMethod] = useState('bkash');
   const [amount, setAmount] = useState('');
   const [fromCur, setFromCur] = useState('taka');
@@ -21,6 +30,13 @@ const Wallet: React.FC = () => {
   };
 
   useEffect(() => { loadTxns(); }, []);
+
+  useEffect(() => {
+    if (!session?.id) return;
+    const unsub = mongoService.listenUser(session.id, (u) => { if (u) setWalletUser(u); });
+    return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDeposit = async () => {
     if (!amount || Number(amount) < 10) { setMsg('Minimum deposit 10 taka'); return; }
@@ -62,19 +78,19 @@ const Wallet: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Taka</p>
-              <p className="text-xl font-black text-slate-900">{(session as any).balance_taka || 0}</p>
+              <p className="text-xl font-black text-slate-900">{formatBalance((bal as any).balance_taka || 0)}</p>
             </div>
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Golden Coins</p>
-              <p className="text-xl font-black text-amber-600">{session?.goldenCoins || 0}</p>
+              <p className="text-xl font-black text-amber-600">{formatBalance(bal?.goldenCoins || 0)}</p>
             </div>
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">AP</p>
-              <p className="text-xl font-black text-blue-600">{session?.ap || 0}</p>
+              <p className="text-xl font-black text-blue-600">{formatBalance(bal?.ap || 0)}</p>
             </div>
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Silver Points</p>
-              <p className="text-xl font-black text-slate-600">{session?.silverPoints || 0}</p>
+              <p className="text-xl font-black text-slate-600">{formatBalance(bal?.silverPoints || 0)}</p>
             </div>
           </div>
         )}

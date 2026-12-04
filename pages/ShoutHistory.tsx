@@ -44,6 +44,14 @@ const ShoutHistory: React.FC = () => {
 
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [activeUser, setActiveUser] = useState<User | null>(null);
+  // FIX-03: the header total comes from the server (GET /shouts/count),
+  // not from shouts.length — the list endpoint is capped at the latest
+  // 50, so the list length is not a total. `shoutsLoaded` is false
+  // until the first poll returns: before that the page must show a
+  // loading state, never "0 Shouts / No shouts here yet" — a slow or
+  // cold backend made the page report 0 while Home showed 6.
+  const [totalShouts, setTotalShouts] = useState<number | null>(null);
+  const [shoutsLoaded, setShoutsLoaded] = useState(false);
   const [filter, setFilter] = useState<FilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [shoutText, setShoutText] = useState('');
@@ -75,8 +83,14 @@ const ShoutHistory: React.FC = () => {
     // Live sync shouts — new shouts arrive without a page reload.
     const unsubShouts = mongoService.listenShouts(s => {
       setShouts(s);
+      setShoutsLoaded(true);
       localStorage.setItem('friends_bd_shouts', JSON.stringify(s));
     });
+
+    // Authoritative total (same count Home/Admin use). Refreshed on
+    // mount and whenever the list size changes (a post/delete anywhere
+    // moves every page by the same 1).
+    mongoService.getShoutCount().then(setTotalShouts).catch(() => {});
 
     // Auto cleanup expired pins and comments locking every 5 seconds
     const cleanupInterval = setInterval(() => {
@@ -105,6 +119,13 @@ const ShoutHistory: React.FC = () => {
       clearInterval(cleanupInterval);
     };
   }, []);
+
+  // FIX-03: keep the server total in step when the list grows/shrinks
+  // (someone else posting or deleting while this page is open).
+  useEffect(() => {
+    if (!shoutsLoaded) return;
+    mongoService.getShoutCount().then(setTotalShouts).catch(() => {});
+  }, [shouts.length, shoutsLoaded]);
 
   // "New shouts" pill: when the live feed grows while the user is
   // scrolled down, show a pill instead of yanking the page to the top.
@@ -361,7 +382,8 @@ const ShoutHistory: React.FC = () => {
     });
 
   const FILTERS: { id: FilterId; label: string; icon: string; count: number }[] = [
-    { id: 'all', label: 'All Shouts', icon: '📢', count: shouts.length },
+    // FIX-03: the All tab shows the server total, like the header.
+    { id: 'all', label: 'All Shouts', icon: '📢', count: totalShouts ?? shouts.length },
     { id: 'mine', label: 'My Shouts', icon: '👤', count: myCount },
     { id: 'pinned', label: 'Pinned', icon: '📌', count: pinnedCount },
     { id: 'quiz', label: 'Quiz', icon: '❓', count: quizCount },
@@ -407,7 +429,7 @@ const ShoutHistory: React.FC = () => {
           {/* Stats row with dividers */}
           <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 pt-4 border-t border-[#cfe0f5]">
             <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{shouts.length}</p>
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{shoutsLoaded ? (totalShouts ?? shouts.length) : '—'}</p>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Shouts</p>
             </div>
             <div className="flex-1 text-center px-2">
@@ -588,7 +610,19 @@ const ShoutHistory: React.FC = () => {
         {/* ── Feed ── */}
         <div className="space-y-4" ref={scrollContainerRef}>
           <AnimatePresence mode="popLayout">
-            {filtered.length > 0 ? (
+            {!shoutsLoaded ? (
+              // FIX-03: loading state — never show the "No shouts here
+              // yet" empty state before the first fetch resolves.
+              <motion.div
+                key="shouts-loading"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
+              >
+                <div className="w-10 h-10 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+                <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-4">Loading shouts…</p>
+              </motion.div>
+            ) : filtered.length > 0 ? (
               filtered.map(s => (
                 <div
                   key={s.id}
@@ -638,7 +672,7 @@ const ShoutHistory: React.FC = () => {
         </div>
 
         <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-400 pb-2">
-          Showing {filtered.length} of {shouts.length} shouts · Updates live
+          Showing {filtered.length} of {totalShouts ?? shouts.length} shouts · Updates live
         </p>
       </div>
     </div>

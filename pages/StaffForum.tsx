@@ -3,7 +3,6 @@ import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { forumService } from '../services/forumService';
 import { ForumPost, User } from '../types';
-import { apService } from '../services/apService';
 
 const StaffForum: React.FC = () => {
   const navigate = useNavigate();
@@ -61,7 +60,9 @@ const StaffForum: React.FC = () => {
       const newPost = await forumService.createPost('T-STAFF', currentUser, shoutlyText, currentUser.ap || 0, currentUser.totalAp || 0);
       setPosts([...posts, newPost]);
       setShoutlyText('');
-      apService.awardAP(5, 'Staff Forum Activity', '🛡️', true, false);
+      // FIX-06: no local +5 AP award — the server grants +5 AP when the
+      // forum post is created (server/routes/forum.js, capped 20/day);
+      // the old awardAP(+5) was localStorage-only phantom AP.
     } catch (e) {
       console.error(e);
     }

@@ -269,7 +269,8 @@ const Shop: React.FC = () => {
       const newPoints = userPoints - item.price;
       await mongoService.updateUser(activeUser.id, { points: newPoints });
       const { newBalance } = await apTransactionService.adjustUserAP(activeUser.id, 'USER_FUN_UTILIZED');
-      const updatedUser = { ...activeUser, points: newPoints, balance_ap: newBalance };
+      // FIX-06: newBalance is the canonical `ap` — sync both fields.
+      const updatedUser = { ...activeUser, points: newPoints, ap: newBalance, balance_ap: newBalance };
       setActiveUser(updatedUser);
       localStorage.setItem('user_session', JSON.stringify(updatedUser));
       window.dispatchEvent(new Event('storage'));

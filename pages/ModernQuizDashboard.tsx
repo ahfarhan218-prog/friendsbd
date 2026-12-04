@@ -293,12 +293,16 @@ const ModernQuizDashboard: React.FC = () => {
         // client no longer credits itself.
         unlockAchievement('quiz_master');
 
+        // FIX-06: sync the session copy from the server-returned
+        // balances (absolute values, not a local += on a possibly
+        // stale base — the old code added rewardAp to the frozen
+        // session ap, which drifted from the server).
         const sess = localStorage.getItem('user_session');
-        if (sess && result.rewardAp) {
+        if (sess && typeof result.newBalanceAp === 'number') {
           const parsed = JSON.parse(sess);
-          parsed.ap = (parsed.ap || 0) + result.rewardAp;
-          parsed.totalAp = (parsed.totalAp || 0) + result.rewardAp;
-          parsed.balance_ap = parsed.ap;
+          parsed.ap = result.newBalanceAp;
+          parsed.balance_ap = result.newBalanceAp;
+          if (typeof result.newTotalAp === 'number') parsed.totalAp = result.newTotalAp;
           localStorage.setItem('user_session', JSON.stringify(parsed));
           window.dispatchEvent(new Event('storage'));
         }

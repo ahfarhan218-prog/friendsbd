@@ -295,6 +295,8 @@ const Chat: React.FC = () => {
         const saved = localStorage.getItem('user_session');
         if (saved) {
           const parsed = JSON.parse(saved);
+          // FIX-06: newBalance is the canonical `ap` — sync both fields.
+          parsed.ap = newBalance;
           parsed.balance_ap = newBalance;
           localStorage.setItem('user_session', JSON.stringify(parsed));
           window.dispatchEvent(new Event('storage'));

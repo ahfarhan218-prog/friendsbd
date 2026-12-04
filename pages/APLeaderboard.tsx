@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User } from '../types';
 import { mongoService } from '../services/mongoService';
+import { formatBalance } from '../utils/formatNumber';
 
 const APLeaderboard: React.FC = () => {
   const navigate = useNavigate();
@@ -34,7 +35,10 @@ const APLeaderboard: React.FC = () => {
      return null;
   };
 
-  const getScore = (u: User) => mode === 'daily' ? (u.ap || 0) : mode === 'weekly' ? (u.weeklyAp || 0) : (u.totalAp || 0);
+  // FIX-06/07: scores come from the server record (canonical `ap` /
+  // `weeklyAp` / `totalAp` via listenUsers) and render through
+  // formatBalance, so a stored float residue never shows raw.
+  const getScore = (u: User) => formatBalance(mode === 'daily' ? (u.ap || 0) : mode === 'weekly' ? (u.weeklyAp || 0) : (u.totalAp || 0));
 
   const top3 = users.slice(0, 3);
   const remainingUsers = users.slice(3);

@@ -51,6 +51,19 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/shouts/count — FIX-03: the ONE authoritative shout total.
+// The list endpoint above is capped at the latest 50, so `shouts.length`
+// on the client is not a total. The Shouts page header, Home and Admin
+// all read this count, so posting/deleting moves every page by the same 1.
+router.get('/count', async (req, res) => {
+  try {
+    const total = await Shout.countDocuments({});
+    res.json({ total });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST create/upsert shout
 // This endpoint doubles as the general shout-update path: the client re-POSTs
 // a whole shout to edit it, to append a reply, and (admins) to pin/close it.

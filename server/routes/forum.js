@@ -283,7 +283,7 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
     // that the thread is still created, but no AP is awarded.
     const threadsToday = await ForumThread.countDocuments({ authorId: req.user.id, createdAt: { $gte: dayAgo() } });
     const apUpdate = threadsToday < 5
-      ? { $inc: { ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${safeThread.id}` } }
+      ? { $inc: { ap: 15, balance_ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${safeThread.id}` } }
       : { $set: { lastClaimId: `thread_${safeThread.id}` } };
     await User.findOneAndUpdate({ id: req.user.id }, apUpdate);
 
@@ -512,7 +512,7 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
     // that the post is still created, but no AP is awarded.
     const postsToday = await ForumPost.countDocuments({ authorId: req.user.id, timestamp: { $gte: dayAgo() } });
     const postApUpdate = postsToday < 20
-      ? { $inc: { ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
+      ? { $inc: { ap: 5, balance_ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
       : { $set: { lastClaimId: `post_${newPost.id}` } };
     await User.findOneAndUpdate({ id: req.user.id }, postApUpdate);
 
