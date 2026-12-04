@@ -151,6 +151,38 @@ const GUEST_USER: User = {
   role: 'user',
 };
 
+// FIX-02: catch-all page for unknown routes — a dead link used to render
+// a blank white page (no matching route renders nothing in the outlet).
+const NotFoundPage: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md bg-white border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-8 shadow-xl text-center space-y-4">
+        <span className="text-5xl block">🔍</span>
+        <h2 className="text-xl font-black text-slate-900">Page not found</h2>
+        <p className="text-sm text-slate-500 leading-relaxed">
+          This link doesn&apos;t point to a page anymore. It may have moved —
+          go back or head home.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          <button
+            onClick={() => navigate(-1)}
+            className="flex-1 px-5 py-3 bg-white border border-[#cfe0f5] text-slate-700 font-bold rounded-2xl text-sm hover:bg-[#f0f7ff] transition-all"
+          >
+            ← Back
+          </button>
+          <button
+            onClick={() => navigate('/home')}
+            className="flex-1 px-5 py-3 bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-bold rounded-2xl text-sm shadow-lg transition-all"
+          >
+            Go to Home
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const AppContent: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const navigate = useNavigate();
@@ -428,7 +460,13 @@ const AppContent: React.FC = () => {
           <Route path="/chat"              element={protect(<Chat />)} />
           <Route path="/ranks"             element={protect(<Leaderboard />)} />
           <Route path="/rewards"           element={protect(<Rewards />)} />
-          <Route path="/cricket"           element={protect(<CricketMatch />)} />
+          {/* FIX-02: Cricket PvP (and the other cricket pages) render inside
+              an ErrorBoundary — a crash now shows a message + Back button,
+              never a blank white page. */}
+          <Route path="/cricket"           element={protect(<ErrorBoundary><CricketMatch /></ErrorBoundary>)} />
+          <Route path="/cricket-2"         element={protect(<ErrorBoundary><Cricket2 /></ErrorBoundary>)} />
+          <Route path="/cricket-multiplayer" element={protect(<ErrorBoundary><CricketMultiplayer /></ErrorBoundary>)} />
+          <Route path="/cricket-system-testing" element={protect(<ErrorBoundary><CricketSystemTesting /></ErrorBoundary>)} />
           <Route path="/tournament"        element={protect(<TournamentDashboard />)} />
           <Route path="/quiz"              element={protect(<Quiz />)} />
           <Route path="/quiz/new"          element={protect(<AddNewQuizForm />)} />
@@ -464,7 +502,6 @@ const AppContent: React.FC = () => {
           <Route path="/clan-wars"         element={protect(<ClanWars />)} />
           <Route path="/wallet"            element={protect(<Wallet />)} />
           <Route path="/referrals"         element={protect(<Referrals />)} />
-          <Route path="/cricket-multiplayer" element={protect(<CricketMultiplayer />)} />
           <Route path="/video-call/:userId" element={protect(<VideoCall />)} />
 
           {/* New Routes */}
@@ -490,7 +527,6 @@ const AppContent: React.FC = () => {
           <Route path="/bb-dashboard"      element={protect(<BBCodeDashboard />)} />
           <Route path="/bb-editor"         element={protect(<BBCodeEditor />)} />
           <Route path="/bb-guide"          element={protect(<BBCodeGuide />)} />
-          <Route path="/cricket-system-testing" element={protect(<CricketSystemTesting />)} />
 
           {/* New Feature Routes */}
           <Route path="/marketplace"       element={protect(<Marketplace />)} />
@@ -504,6 +540,10 @@ const AppContent: React.FC = () => {
           <Route path="/groups"            element={protect(<Groups />)} />
           <Route path="/gallery"           element={protect(<Gallery />)} />
           <Route path="/stories"           element={protect(<Stories />)} />
+          {/* FIX-02: catch-all — an unknown / dead link used to render a
+              blank white page inside the Layout (no matching route renders
+              nothing). Now it shows a message + Back button instead. */}
+          <Route path="*"                 element={protect(<NotFoundPage />)} />
         </Route>
       </Routes>
     </>

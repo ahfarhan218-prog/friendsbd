@@ -10,6 +10,11 @@ interface State {
   errorInfo: ErrorInfo | null;
 }
 
+// FIX-02: a render crash used to blank the whole page (white screen, no
+// message) on every route without a boundary. The fallback is now a
+// user-facing card — a plain message, a Back button and a Try again
+// button — never a white page and never a raw stack dump as the UI.
+// Technical detail is kept behind a <details> for debugging.
 export class ErrorBoundary extends React.Component<Props, State> {
   public state: State = {
     hasError: false,
@@ -26,15 +31,49 @@ export class ErrorBoundary extends React.Component<Props, State> {
     (this as any).setState({ error, errorInfo });
   }
 
+  private handleRetry = () => {
+    this.setState({ hasError: false, error: null, errorInfo: null });
+  };
+
+  private handleBack = () => {
+    window.history.back();
+  };
+
   public render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: '20px', background: '#fee2e2', color: '#991b1b', border: '2px solid #ef4444', margin: '20px', borderRadius: '8px', fontFamily: 'monospace' }}>
-          <h2 style={{ margin: '0 0 10px 0' }}>React Runtime Error</h2>
-          <p><strong>{this.state.error?.toString()}</strong></p>
-          <pre style={{ overflowX: 'auto', background: '#fff', padding: '10px', fontSize: '12px' }}>
-            {this.state.errorInfo?.componentStack}
-          </pre>
+        <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md bg-white border border-[#cfe0f5] rounded-[2rem] p-4 sm:p-8 shadow-xl text-center space-y-4">
+            <span className="text-5xl block">😕</span>
+            <h2 className="text-xl font-black text-slate-900">Something went wrong here</h2>
+            <p className="text-sm text-slate-500 leading-relaxed">
+              This page ran into a problem and couldn&apos;t load. Your account
+              and the rest of the site are fine — try again, or go back.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                onClick={this.handleBack}
+                className="flex-1 px-5 py-3 bg-white border border-[#cfe0f5] text-slate-700 font-bold rounded-2xl text-sm hover:bg-[#f0f7ff] transition-all"
+              >
+                ← Back
+              </button>
+              <button
+                onClick={this.handleRetry}
+                className="flex-1 px-5 py-3 bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-bold rounded-2xl text-sm shadow-lg transition-all"
+              >
+                Try again
+              </button>
+            </div>
+            {this.state.error && (
+              <details className="text-left pt-2">
+                <summary className="text-xs text-slate-400 font-bold cursor-pointer">Technical details</summary>
+                <pre className="mt-2 overflow-x-auto bg-[#f0f7ff] p-3 rounded-xl text-xs text-slate-600 whitespace-pre-wrap break-words">
+                  {this.state.error.toString()}
+                  {this.state.errorInfo?.componentStack || ''}
+                </pre>
+              </details>
+            )}
+          </div>
         </div>
       );
     }
@@ -42,4 +81,3 @@ export class ErrorBoundary extends React.Component<Props, State> {
     return (this as any).props.children;
   }
 }
-
