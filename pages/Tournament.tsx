@@ -1,6 +1,7 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 type Match = {
   id: string;
@@ -18,6 +19,62 @@ type BracketData = {
 const Tournament: React.FC = () => {
   const navigate = useNavigate();
   const [tab, setTab] = useState<'overview' | 'schedule' | 'standings' | 'bracket'>('bracket');
+
+  // FIX-15: the tournament is real data now, not a hard-coded poster.
+  // The Season 1 event is seeded server-side (server/starterSeed.js) and
+  // registration goes through the existing events API
+  // (POST /api/events/:id/register). The bracket below is the Season 1
+  // draw; Overview / Schedule / Standings all read live server data.
+  const session = (() => { try { return JSON.parse(localStorage.getItem('user_session') || 'null'); } catch { return null; } })();
+  const [event, setEvent] = useState<any | null>(null);
+  const [matches, setMatches] = useState<any[]>([]);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [registering, setRegistering] = useState(false);
+  const [regMsg, setRegMsg] = useState('');
+
+  const loadTournament = async () => {
+    try {
+      const r = await fetch(`${API_BASE}/events`);
+      if (r.ok) {
+        const events = await r.json();
+        const tourneys = (Array.isArray(events) ? events : []).filter((e: any) => e.type === 'tournament');
+        // Prefer an upcoming/ongoing tournament, earliest first.
+        tourneys.sort((a: any, b: any) => (a.date || 0) - (b.date || 0));
+        setEvent(tourneys.find((e: any) => e.status !== 'completed') || tourneys[0] || null);
+      }
+    } catch (e) { console.warn(e); }
+    try {
+      const r = await fetch(`${API_BASE}/matches`);
+      if (r.ok) setMatches(await r.json());
+    } catch (e) { console.warn(e); }
+    try {
+      const r = await fetch(`${API_BASE}/users`);
+      if (r.ok) setAllUsers(await r.json());
+    } catch (e) { console.warn(e); }
+  };
+
+  useEffect(() => { loadTournament(); }, []);
+
+  const isRegistered = !!event && !!session && (event.participants || []).includes(session.id);
+  const registeredNames = (event?.participants || []).map((id: string) => {
+    const u = allUsers.find((x: any) => x.id === id);
+    return u ? (u.name || u.username || id) : id;
+  });
+
+  const handleRegister = async () => {
+    if (!event || !session) return;
+    setRegistering(true);
+    setRegMsg('');
+    try {
+      const r = await fetch(`${API_BASE}/events/${event.id}/register`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { setRegMsg('✅ You are registered for ' + event.title + '!'); loadTournament(); }
+      else setRegMsg('❌ ' + (d.error || 'Registration failed.'));
+    } catch (e: any) { setRegMsg('❌ ' + e.message); }
+    finally { setRegistering(false); }
+  };
 
   // Initial Bracket State
   const [bracket, setBracket] = useState<BracketData>({
@@ -128,19 +185,25 @@ const Tournament: React.FC = () => {
         <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-[3rem] p-4 sm:p-8 shadow-[0_0_30px_rgba(37, 99, 235,0.3)] text-center relative overflow-hidden border border-blue-500/30">
            <div className="absolute top-4 right-1/2 translate-x-1/2 flex flex-wrap items-center gap-2 bg-red-600/80 backdrop-blur-md px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-widest border border-red-400/50 shadow-[0_0_15px_rgba(220,38,38,0.5)]">
               <span className="w-2 h-2 bg-white rounded-full animate-pulse shadow-[0_0_10px_rgba(37, 99, 235,0.8)]"></span>
-              Live Now
+              {event ? `Starts ${new Date(event.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'Season 1'}
            </div>
            <div className="absolute -left-10 -bottom-10 w-40 h-40 bg-blue-100 rounded-full blur-2xl pointer-events-none" />
            <div className="absolute -right-10 -top-10 w-40 h-40 bg-blue-100 rounded-full blur-2xl pointer-events-none" />
            
            <div className="mt-6 relative z-10">
               <h3 className="text-2xl font-black mb-2 flex flex-col items-center justify-center gap-2 uppercase italic leading-tight text-slate-900 drop-shadow-md">
-                 <span>🏏 Super Over League</span>
+                 <span>🏏 {event ? event.title : 'Super Over League'}</span>
                  <span className="text-amber-600 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)] text-lg">SEASON 1</span>
               </h3>
               <p className="text-xs sm:text-sm text-blue-100 font-medium leading-relaxed max-w-[240px] mx-auto mt-4 px-4 bg-black/20 rounded-2xl py-3 border border-[#cfe0f5] backdrop-blur-sm">
-                 Tap on a team to advance them through the bracket. Experience the journey to glory!
+                 {event ? `${event.description || 'Tap on a team to advance them through the bracket. Experience the journey to glory!'} ${event.prize ? `Prize pool: ${event.prize}.` : ''}` : 'Tap on a team to advance them through the bracket. Experience the journey to glory!'}
               </p>
+              {event && (
+                <p className="text-xs sm:text-sm text-blue-100 font-bold mt-3">
+                  👥 {(event.participants || []).length}{event.maxParticipants ? ` / ${event.maxParticipants}` : ''} teams registered
+                  {event.date ? ` · 🗓️ ${new Date(event.date).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} BDT` : ''}
+                </p>
+              )}
            </div>
         </div>
 
@@ -252,18 +315,29 @@ const Tournament: React.FC = () => {
              <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-6 bg-blue-900/30 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
                 <span className="text-xl">📅</span> Full Schedule
              </div>
-             {[1, 2, 3].map(i => (
-               <div key={i} className="bg-[#f0f7ff]/80 p-5 rounded-[2rem] border border-[#cfe0f5] shadow-inner flex items-center justify-between group hover:border-blue-500/50 transition-colors">
-                 <div>
-                   <p className="text-sm font-black text-blue-600 uppercase tracking-widest mb-1">Match #{i+5}</p>
-                   <p className="text-sm font-black text-slate-900 italic tracking-tight">TBD vs TBD</p>
-                   <p className="text-sm text-slate-500 font-bold mt-2 uppercase tracking-widest flex flex-wrap items-center gap-1">
-                      <span className="w-1.5 h-1.5 bg-slate-500 rounded-full inline-block"></span> Stadium Dhaka • Jan 2{i+5}, 2026
-                   </p>
-                 </div>
-                 <div className="bg-blue-900/20 px-4 py-2 rounded-2xl text-sm font-black text-blue-700 border border-blue-500/20 uppercase tracking-[0.2em] shadow-sm">Upcoming</div>
+             {/* FIX-15: real matches from GET /matches (admin-created from the
+                 Tournament Dashboard). The old tab showed three fake
+                 "TBD vs TBD" rows with invented dates. */}
+             {matches.length === 0 ? (
+               <div className="text-center py-10">
+                 <p className="text-4xl mb-3">📅</p>
+                 <p className="text-sm font-black text-slate-900">No matches scheduled yet</p>
+                 <p className="text-sm text-slate-500 font-medium mt-1">Matches appear here once an admin creates them from the Tournament Dashboard.</p>
                </div>
-             ))}
+             ) : (
+               matches.slice(0, 10).map((m: any) => (
+                 <div key={m.id} className="bg-[#f0f7ff]/80 p-5 rounded-[2rem] border border-[#cfe0f5] shadow-inner flex items-center justify-between group hover:border-blue-500/50 transition-colors">
+                   <div>
+                     <p className="text-sm font-black text-blue-600 uppercase tracking-widest mb-1">{m.status || 'WAITING'}</p>
+                     <p className="text-sm font-black text-slate-900 italic tracking-tight">{m.battingTeam || m.batting_team_id || 'TBD'} vs {m.bowlingTeam || m.bowling_team_id || 'TBD'}</p>
+                     <p className="text-sm text-slate-500 font-bold mt-2 uppercase tracking-widest flex flex-wrap items-center gap-1">
+                        <span className="w-1.5 h-1.5 bg-slate-500 rounded-full inline-block"></span> {m.createdAt ? new Date(m.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'FriendsBD Arena'}
+                     </p>
+                   </div>
+                   <div className="bg-blue-900/20 px-4 py-2 rounded-2xl text-sm font-black text-blue-700 border border-blue-500/20 uppercase tracking-[0.2em] shadow-sm">{m.status === 'LIVE' ? '🔴 Live' : m.status === 'COMPLETED' ? 'Done' : 'Upcoming'}</div>
+                 </div>
+               ))
+             )}
           </div>
         )}
 
@@ -274,7 +348,7 @@ const Tournament: React.FC = () => {
                    <div className="w-14 h-14 rounded-[1.5rem] bg-amber-500/10 border border-amber-500/30 text-amber-600 flex items-center justify-center text-3xl shadow-[0_0_20px_rgba(245,158,11,0.2)]">💰</div>
                    <div>
                       <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-1">Prize Pool</h4>
-                      <p className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500 italic tracking-tighter">50,000 COINS</p>
+                      <p className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500 italic tracking-tighter">{event?.prize || '50,000 Coins'}</p>
                    </div>
                 </div>
                 <div className="p-4 sm:p-6 bg-indigo-900/20 rounded-[2rem] border border-indigo-500/20 shadow-inner">
@@ -296,9 +370,22 @@ const Tournament: React.FC = () => {
                       </li>
                    </ul>
                 </div>
-                <button className="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black py-5 rounded-[2rem] shadow-[0_0_20px_rgba(99,102,241,0.3)] uppercase text-xs sm:text-sm tracking-[0.2em] hover:shadow-[0_0_30px_rgba(99,102,241,0.5)] transition-all border border-blue-400/30">
-                   Register My Team
-                </button>
+                {/* FIX-15: real registration through the events API — the old
+                    button had no onClick at all, so nobody could join. */}
+                {regMsg && <p className="text-sm font-bold text-center text-slate-700 bg-white/80 rounded-2xl py-2 px-3">{regMsg}</p>}
+                {event ? (
+                  isRegistered ? (
+                    <button disabled className="w-full bg-emerald-600 text-white font-black py-5 rounded-[2rem] shadow-[0_0_20px_rgba(16,185,129,0.3)] uppercase text-xs sm:text-sm tracking-[0.2em] border border-emerald-400/30">
+                       ✅ You're Registered — See You On Match Day
+                    </button>
+                  ) : (
+                    <button onClick={handleRegister} disabled={registering} className="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black py-5 rounded-[2rem] shadow-[0_0_20px_rgba(99,102,241,0.3)] uppercase text-xs sm:text-sm tracking-[0.2em] hover:shadow-[0_0_30px_rgba(99,102,241,0.5)] transition-all border border-blue-400/30 disabled:opacity-60">
+                       {registering ? 'Registering…' : 'Register My Team'}
+                    </button>
+                  )
+                ) : (
+                  <p className="text-sm font-bold text-center text-slate-500 bg-white/80 rounded-2xl py-3 px-3">No tournament is scheduled right now — check back soon.</p>
+                )}
              </div>
           </div>
         )}
@@ -315,33 +402,37 @@ const Tournament: React.FC = () => {
                  </span>
               </div>
               <div className="space-y-4">
-                 {[
-                   { name: 'Warriors XI', w: 6, l: 0, pts: 120 },
-                   { name: 'Dhaka Dynamites', w: 5, l: 1, pts: 100 },
-                   { name: 'Royal Strikers', w: 4, l: 2, pts: 80 },
-                   { name: 'Sylhet Strikers', w: 3, l: 3, pts: 60 }
-                 ].map((team, idx) => (
-                   <div key={idx} className="flex items-center justify-between p-5 bg-[#f0f7ff]/80 rounded-[2rem] border border-[#cfe0f5] shadow-inner hover:border-blue-500/30 transition-colors group">
-                      <div className="flex flex-wrap items-center gap-4">
-                         <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xs sm:text-sm font-black text-white shadow-lg ${
-                            idx === 0 ? 'bg-gradient-to-br from-amber-400 to-orange-500 border border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.4)]' 
-                            : (idx === 1 ? 'bg-gradient-to-br from-slate-300 to-slate-500 border border-slate-300' 
-                            : (idx === 2 ? 'bg-gradient-to-br from-amber-700 to-orange-900 border border-amber-800' 
-                            : 'bg-blue-100 border border-[#cfe0f5] text-slate-400'))
-                         }`}>
-                           #{idx + 1}
-                         </div>
-                         <div>
-                            <p className="text-sm font-black text-slate-900 italic tracking-tighter group-hover:text-blue-700 transition-colors">{team.name}</p>
-                            <p className="text-sm text-slate-500 font-bold uppercase tracking-widest mt-1">W: <span className="text-emerald-600">{team.w}</span> | L: <span className="text-rose-600">{team.l}</span></p>
-                         </div>
-                      </div>
-                      <div className="bg-blue-900/30 px-4 py-2 rounded-xl border border-blue-500/20 flex flex-col items-center">
-                         <span className="text-[12px] font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-blue-300">{team.pts}</span>
-                         <span className="text-[7px] font-black text-slate-500 uppercase tracking-widest">PTS</span>
-                      </div>
+                 {/* FIX-15: real registered teams from the tournament event.
+                     The old tab showed four invented teams with invented
+                     win/loss records. */}
+                 {registeredNames.length === 0 ? (
+                   <div className="text-center py-10">
+                     <p className="text-4xl mb-3">🏆</p>
+                     <p className="text-sm font-black text-slate-900">No teams registered yet</p>
+                     <p className="text-sm text-slate-500 font-medium mt-1">Be the first — register from the Overview tab.</p>
                    </div>
-                 ))}
+                 ) : (
+                   registeredNames.map((name: string, idx: number) => (
+                     <div key={idx} className="flex items-center justify-between p-5 bg-[#f0f7ff]/80 rounded-[2rem] border border-[#cfe0f5] shadow-inner hover:border-blue-500/30 transition-colors group">
+                        <div className="flex flex-wrap items-center gap-4">
+                           <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xs sm:text-sm font-black text-white shadow-lg ${
+                              idx === 0 ? 'bg-gradient-to-br from-amber-400 to-orange-500 border border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.4)]'
+                              : 'bg-blue-100 border border-[#cfe0f5] text-slate-400'
+                           }`}>
+                             #{idx + 1}
+                           </div>
+                           <div>
+                              <p className="text-sm font-black text-slate-900 italic tracking-tighter group-hover:text-blue-700 transition-colors">{name}</p>
+                              <p className="text-sm text-slate-500 font-bold uppercase tracking-widest mt-1">Registered{isRegistered && session && (event.participants || [])[idx] === session.id ? ' • You' : ''}</p>
+                           </div>
+                        </div>
+                        <div className="bg-blue-900/30 px-4 py-2 rounded-xl border border-blue-500/20 flex flex-col items-center">
+                           <span className="text-[12px] font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-blue-300">IN</span>
+                           <span className="text-[7px] font-black text-slate-500 uppercase tracking-widest">DRAW</span>
+                        </div>
+                     </div>
+                   ))
+                 )}
               </div>
            </div>
         )}
