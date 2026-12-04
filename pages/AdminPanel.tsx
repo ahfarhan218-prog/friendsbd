@@ -62,7 +62,9 @@ import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel } from '../services/presence';
+import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatBalance } from '../utils/formatNumber';
+import { formatShoutTime } from '../utils/formatTime';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -70,8 +72,8 @@ const ROLES = [
   'content_creator', 'event_organizer', 'support_staff', 'system_bot', 'admin'
 ];
 
-const STAFF_ROLES = ['admin', 'head_moderator', 'senior_moderator', 'moderator', 'junior_moderator', 'support_staff', 'event_organizer', 'system_bot'];
-const isStaffUser = (u: User) => STAFF_ROLES.includes((u as any).user_role || (u as any).role || '');
+// FIX-09/FIX-10: staff + premium are defined ONCE in services/membership.ts
+// (mirrored server-side) — imported above, not re-defined here.
 
 const TABS = [
   { id: 'dashboard',  label: 'Dashboard',  icon: '📊' },
@@ -204,11 +206,19 @@ interface SiteConfig {
 interface AdminStats {
   usersTotal: number;
   newUsersPerDay: { date: string; count: number }[];
+  // FIX-12: the window the series actually covers (30 days, extended back
+  // to the earliest signup when registrations predate it), the earliest
+  // signup, and how many users have no usable registration date.
+  seriesDays?: number;
+  earliestSignup?: number | null;
+  newUsersUndated?: number;
   onlineNow: number;
   onlineUserIds?: string[];
   shoutsToday: number;
   topUsersByAp: { id: string; name: string; username: string; avatar: string; ap: number; level: number }[];
-  topUsersByPoints: { id: string; name: string; username: string; avatar: string; ap: number; level: number }[];
+  // FIX-12: this list carries `points`, not `ap` — the old type said `ap`
+  // and both renders printed `u.ap` (undefined → "0 pts" for everyone).
+  topUsersByPoints: { id: string; name: string; username: string; avatar: string; points: number; level: number }[];
   games: { id: string; active: boolean; spawnTime: number | null; claimedBy: string | null; claimedByName: string | null; nextSpawnTime: number | null }[];
 }
 interface HistoryData {
@@ -302,6 +312,10 @@ const AdminPanel: React.FC = () => {
   const [walletLoaded, setWalletLoaded] = useState(false);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
   const [premiumLoaded, setPremiumLoaded] = useState(false);
+  // FIX-09: a failed load used to leave the list empty, so the Wallet tab
+  // showed "No premium users." even when the server says there are 4.
+  // premiumError keeps a failed load visibly distinct from "genuinely none".
+  const [premiumError, setPremiumError] = useState<string | null>(null);
   const [premiumDays, setPremiumDays] = useState('30');
   const [rewardApprovals, setRewardApprovals] = useState<any[]>([]);
   const [rewardFilter, setRewardFilter] = useState<'Pending' | 'Approved' | 'Rejected'>('Pending');
@@ -377,9 +391,17 @@ const AdminPanel: React.FC = () => {
     setWalletLoaded(true);
   };
   const loadPremiumUsers = async () => {
-    const data = await adminApi<any[]>('/users/premium');
-    setPremiumUsers(Array.isArray(data) ? data : []);
-    setPremiumLoaded(true);
+    try {
+      const data = await adminApi<any[]>('/users/premium');
+      setPremiumUsers(Array.isArray(data) ? data : []);
+      setPremiumError(null);
+      setPremiumLoaded(true);
+    } catch (e) {
+      // Keep premiumLoaded false so the tab shows the error, never the
+      // "No premium users." empty state. Callers still toast via fail().
+      setPremiumError(errMsg(e));
+      throw e;
+    }
   };
   const loadRewardApprovals = async (status: string) => {
     const data = await adminApi<any[]>(`/reward-approvals?status=${status}`);
@@ -742,7 +764,7 @@ const AdminPanel: React.FC = () => {
     const now = Date.now();
     const targets = usersList.filter(u => {
       if (broadcastTarget === 'all') return true;
-      if (broadcastTarget === 'premium') return !!u.isPremium;
+      if (broadcastTarget === 'premium') return isPremiumActive(u);
       if (broadcastTarget === 'staff') return isStaffUser(u);
       if (broadcastTarget === 'online') return isUserOnline(u, now);
       return true;
@@ -986,11 +1008,11 @@ const AdminPanel: React.FC = () => {
   // ── Derived stats (real data only) ───────────────────────────────────
   const now = Date.now();
   const onlineUsers = useMemo(() => usersList.filter(u => isUserOnline(u, now)), [usersList, now]);
-  const premiumOnline = useMemo(() => usersList.filter(u => u.isPremium && isUserOnline(u, now)), [usersList, now]);
+  const premiumOnline = useMemo(() => usersList.filter(u => isPremiumActive(u) && isUserOnline(u, now)), [usersList, now]);
   const staffOnline = useMemo(() => usersList.filter(u => isStaffUser(u) && isUserOnline(u, now)), [usersList, now]);
   const bannedCount = usersList.filter(u => (u as any).isBanned).length;
   const staffCount = usersList.filter(isStaffUser).length;
-  const premiumCount = usersList.filter(u => u.isPremium).length;
+  const premiumCount = usersList.filter(u => isPremiumActive(u)).length;
   const newUsersToday = adminStats?.newUsersPerDay?.length ? adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1].count : undefined;
   const stats = useMemo(() => [
     { icon: '👥', label: 'Total Users', value: adminStats?.usersTotal ?? usersList.length, sub: newUsersToday !== undefined ? `+${newUsersToday} today` : 'All accounts', color: 'bg-blue-100 text-blue-700' },
@@ -1005,7 +1027,7 @@ const AdminPanel: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return usersList.filter(u => {
       if (userFilter === 'online' && !isUserOnline(u, now)) return false;
-      if (userFilter === 'premium' && !u.isPremium) return false;
+      if (userFilter === 'premium' && !isPremiumActive(u)) return false;
       if (userFilter === 'staff' && !isStaffUser(u)) return false;
       if (userFilter === 'banned' && !(u as any).isBanned) return false;
       if (!q) return true;
@@ -1135,7 +1157,7 @@ const AdminPanel: React.FC = () => {
 
                 {/* Real new-users chart (was: fake 12h traffic bars) */}
                 <Card>
-                  <SectionTitle right={<span className="text-xs text-slate-500 font-bold">Last 30 days · real signups</span>}>📈 New Users Per Day</SectionTitle>
+                  <SectionTitle right={<span className="text-xs text-slate-500 font-bold">Last {adminStats?.seriesDays ?? 30} days · real signups</span>}>📈 New Users Per Day</SectionTitle>
                   {adminStats ? (
                     <>
                       <div className="h-32 flex items-end gap-1 border-b border-[#cfe0f5] px-1 pb-0">
@@ -1193,7 +1215,7 @@ const AdminPanel: React.FC = () => {
                           <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                           <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
-                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} pts · Lv.{u.level}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · Lv.{u.level}</span>
                         </div>
                       ))}
                       {(!adminStats || adminStats.topUsersByPoints.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
@@ -1250,7 +1272,7 @@ const AdminPanel: React.FC = () => {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <button onClick={() => openHistory(u)} className="text-sm font-black text-[#1e3a8a] truncate hover:underline" title="Open full user history">{u.name}</button>
                             {u.isVerified && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">✔ Verified</span>}
-                            {u.isPremium && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-black">👑 Premium</span>}
+                            {isPremiumActive(u) && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-black">👑 Premium</span>}
                             {(u as any).isBanned && <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full font-black">🚫 BANNED</span>}
                             {(u as any).isShadowBanned && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">👻 Shadow</span>}
                             {(u as any).strikes ? <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-black">⚠️ {(u as any).strikes} strike(s)</span> : null}
@@ -1384,7 +1406,7 @@ const AdminPanel: React.FC = () => {
                       <div key={s.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <img src={s.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-400 font-medium">· {s.time}</span></p>
+                          <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-400 font-medium">· {formatShoutTime(s.timestamp)}</span></p>
                           <p className="text-xs text-slate-500 truncate">{s.content}</p>
                         </div>
                         <button disabled={busy === `mod-shout-${s.id}`} onClick={() => handleModerateShout(s)} className={btnDanger}>Delete + Strike</button>
@@ -1474,7 +1496,9 @@ const AdminPanel: React.FC = () => {
                         <button onClick={() => navigate(`/manage-user/${p.id}`)} className={btnGhost}>Manage</button>
                       </div>
                     ))}
-                    {premiumUsers.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No premium users.</p>}
+                    {premiumError && <p className="text-sm text-red-600 font-bold text-center py-6">Could not load premium users ({premiumError}). Try Refresh — the Dashboard premium count comes from the same server list.</p>}
+                    {!premiumError && !premiumLoaded && <p className="text-sm text-slate-400 text-center py-6">Loading premium users…</p>}
+                    {!premiumError && premiumLoaded && premiumUsers.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No premium users.</p>}
                   </div>
                 </Card>
 
@@ -1580,7 +1604,7 @@ const AdminPanel: React.FC = () => {
                         <img src={shout.avatar} className="w-8 h-8 rounded-xl object-cover shrink-0" alt="" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900">{shout.user}</p>
-                          <p className="text-xs text-slate-500 font-bold">{shout.time}</p>
+                          <p className="text-xs text-slate-500 font-bold">{formatShoutTime(shout.timestamp)}</p>
                         </div>
                         {shout.isPinned && <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">📌 Pinned</span>}
                         <div className="flex flex-wrap gap-1.5 shrink-0">
@@ -1802,7 +1826,7 @@ const AdminPanel: React.FC = () => {
                         <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{premiumOnline.length}</p><p className="text-[11px] font-black text-slate-500 uppercase">Premium online</p></div>
                       </div>
                       <div>
-                        <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">New users per day — last 30 days</h4>
+                        <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">New users per day — last {adminStats.seriesDays ?? 30} days{adminStats.earliestSignup ? ` (since ${fmtDate(adminStats.earliestSignup)})` : ''}</h4>
                         <div className="h-40 flex items-end gap-1 border-b border-[#cfe0f5] px-1">
                           {adminStats.newUsersPerDay.map(d => (
                             <div key={d.date} className="flex-1 h-full flex items-end" title={`${d.date}: ${d.count} new user(s)`}>
@@ -1814,6 +1838,10 @@ const AdminPanel: React.FC = () => {
                           <span>{adminStats.newUsersPerDay[0]?.date}</span>
                           <span>{adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1]?.date}</span>
                         </div>
+                        {/* FIX-12: users with no usable registration date are in the total but in no daily bucket. */}
+                        {(adminStats.newUsersUndated ?? 0) > 0 && (
+                          <p className="text-[11px] text-amber-700 font-bold mt-1">⚠️ {adminStats.newUsersUndated} user(s) have no usable registration date and are not in this chart.</p>
+                        )}
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
@@ -1837,7 +1865,7 @@ const AdminPanel: React.FC = () => {
                                 <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
                                 <img src={u.avatar} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
-                                <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} pts</span>
+                                <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts</span>
                               </div>
                             ))}
                           </div>
@@ -2066,7 +2094,7 @@ const AdminPanel: React.FC = () => {
                   {!historyLoading && historyData && (
                     <>
                       {([
-                        { title: `💬 Shouts (${historyData.shouts.length})`, items: historyData.shouts.map(s => `${s.time || fmtDateTime(s.timestamp)} — ${s.content}`) },
+                        { title: `💬 Shouts (${historyData.shouts.length})`, items: historyData.shouts.map(s => `${formatShoutTime(s.timestamp)} — ${s.content}`) },
                         { title: `🧵 Forum threads (${historyData.threads.length})`, items: historyData.threads.map(t => (t as any).title || t.id) },
                         { title: `🕒 Activity (${historyData.activities.length})`, items: historyData.activities.slice(0, 20).map(a => `${a.time || fmtDateTime(a.timestamp)} — ${a.msg}`) },
                         { title: `🧾 Admin audit (${historyData.audit.length})`, items: historyData.audit.slice(0, 20).map(a => `${fmtDateTime(a.timestamp)} — ${a.action}${a.details ? ` — ${a.details}` : ''}`) },
