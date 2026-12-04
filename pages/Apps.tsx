@@ -72,7 +72,12 @@ const Apps: React.FC = () => {
     'missions',
     'quiz',
     'winners',
-    'premium',
+    // Audit C (2026-12-05): 'premium' REMOVED — there is no /premium route
+    // in App.tsx, so it would 404. Do NOT re-add it: pages/Premium.tsx
+    // self-grants isPremium in localStorage on its simulated purchase
+    // (same class of problem as Elite, FIX-18), so it must stay unrouted
+    // until the purchase flow is a real verified one. The one live link
+    // to /premium (GoldenCoinGame.tsx) is outside this fix's file scope.
     'shop',
     'staff',
     'support',
