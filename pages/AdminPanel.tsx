@@ -65,6 +65,7 @@ import { isUserOnline, lastSeenLabel } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
+import { fetchWithTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 
 const ROLES = [
@@ -119,10 +120,20 @@ const errMsg = (err: any): string => {
 
 // Authenticated admin fetch. Throws an Error carrying the HTTP status and
 // the server's message — callers surface it in a toast, never silently.
+//
+// Audit AP-1: this used to be a raw fetch() with NO deadline, so a cold
+// Render backend could hang it indefinitely and the Analytics tab sat on
+// "Loading analytics…" forever. Safe reads (GET) now get the shared 8s
+// deadline (utils/loadTimeout). Mutations (POST/PATCH/DELETE) are
+// deliberately NOT timed out — aborting a slow write that already landed
+// server-side would risk duplicate actions (see utils/loadTimeout.ts).
 async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const isGet = !init?.method || init.method === 'GET';
   try {
-    res = await fetch(`${API_BASE}${path}`, { headers: getAuthHeaders(), ...init });
+    res = isGet
+      ? await fetchWithTimeout(`${API_BASE}${path}`, { headers: getAuthHeaders(), ...init })
+      : await fetch(`${API_BASE}${path}`, { headers: getAuthHeaders(), ...init });
   } catch (e: any) {
     throw new Error(`Network error on ${path}: ${e?.message || 'Failed to fetch'}`);
   }
@@ -145,6 +156,23 @@ const fmtDateTime = (ts?: number | null) => {
 const fmtDate = (ts?: number | null) => {
   if (!ts) return '—';
   return new Date(ts).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
+// Audit AP-5: audit-log `details` can carry the actor's IP ("IP:
+// 10.29.62.5", written by the login logger). IPs are never shown in the
+// UI — the stored log row is untouched, only the display is scrubbed.
+const stripIp = (s?: string | null): string =>
+  (s || '').replace(/\bIP:\s*[0-9a-fA-F:.]+/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+
+// Audit AP-2 / FIX-08: competition ranking ("1224") — the same rule GET
+// /api/leaderboard uses: equal values share one rank, the next rank is
+// skipped. `values` must already be sorted descending (as the server
+// returns the Top lists), so the rank is the position of the first entry
+// with the same value.
+const topRank = (values: number[], i: number): number => {
+  let r = i + 1;
+  while (r > 1 && values[r - 2] === values[i]) r--;
+  return r;
 };
 // datetime-local input helpers (local time, no UTC shift).
 const toLocalInput = (ts?: number | null): string => {
@@ -254,6 +282,20 @@ const AdminPanel: React.FC = () => {
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>({ announcement: '', announcementStart: null, announcementEnd: null, lockdown: false, maintenance: false, maintenanceMessage: '' });
   const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
+  // Audit AP-1: a failed/timed-out stats load used to leave adminStats
+  // null with no error state, so the tab rendered "Loading analytics…"
+  // forever. adminStatsError keeps a failed load visibly distinct from
+  // "still loading". Same pattern for threads (AP-3) and login history
+  // (AP-6): a failed load must show an error + Retry, never a false
+  // "nothing here yet" empty state.
+  const [adminStatsError, setAdminStatsError] = useState<string | null>(null);
+  const [threadsError, setThreadsError] = useState<string | null>(null);
+  const [loginHistoryError, setLoginHistoryError] = useState<string | null>(null);
+  // Audit AP-2: rank per user id from GET /api/leaderboard — the SAME
+  // ranking source the main Leaderboard renders (FIX-08 competition
+  // "1224" ranks, computed server-side). The Users tab used to show
+  // `#userId` (the member number), which reads as a rank but is not one.
+  const [leaderboardRanks, setLeaderboardRanks] = useState<Record<string, number>>({});
 
   // ── UI state ─────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -359,17 +401,44 @@ const AdminPanel: React.FC = () => {
       setCfgMaintMsg(cfg.maintenanceMessage || '');
     } catch (e) { console.warn('Site config load failed:', e); }
   };
-  const loadAdminStats = async () => {
-    try { setAdminStats(await adminApi<AdminStats>('/admin/stats')); }
-    catch (e) { console.warn('Admin stats load failed:', e); }
+  // Audit AP-1: returns false on failure so Refresh buttons can toast
+  // honestly instead of claiming "refreshed" when the load failed.
+  const loadAdminStats = async (): Promise<boolean> => {
+    setAdminStatsError(null);
+    try {
+      setAdminStats(await adminApi<AdminStats>('/admin/stats'));
+      return true;
+    } catch (e) {
+      console.warn('Admin stats load failed:', e);
+      setAdminStatsError(errMsg(e));
+      return false;
+    }
   };
   const loadForumData = async () => {
     try { setCategories(await forumService.fetchCategories()); } catch { /* empty */ }
   };
-  const loadThreads = async () => {
-    const t = await forumService.fetchThreads();
-    setThreads(t);
-    setThreadsLoaded(true);
+  // Audit AP-3: forumService.fetchThreads() swallows every error and
+  // returns [], and the old loader marked threadsLoaded=true either way —
+  // so one slow/failed request (cold Render easily exceeds the 8s fetch
+  // deadline) left the tab on "No threads loaded yet" forever, with no
+  // error and no reason to retry. This loader fetches directly so a
+  // failure is visible: threadsLoaded stays false (revisiting the tab
+  // retries) and threadsError drives an error + Retry in the render.
+  // Returns false on failure so the Refresh button can toast honestly.
+  const loadThreads = async (): Promise<boolean> => {
+    setThreadsError(null);
+    try {
+      const res = await fetchWithTimeout(`${API_BASE}/forum/threads`, { headers: getAuthHeaders() });
+      if (!res.ok) throw new Error(`Forum threads failed [${res.status}]`);
+      const t = await res.json();
+      setThreads(Array.isArray(t) ? t : []);
+      setThreadsLoaded(true);
+      return true;
+    } catch (e) {
+      console.warn('Forum threads load failed:', e);
+      setThreadsError(errMsg(e));
+      return false;
+    }
   };
   const loadReports = async () => {
     const data = await adminApi<any[]>('/reports');
@@ -409,10 +478,41 @@ const AdminPanel: React.FC = () => {
     setRewardApprovals(Array.isArray(data) ? data : []);
     setRewardsLoaded(true);
   };
-  const loadLoginHistory = async () => {
-    const data = await adminApi<any[]>('/admin/login-history?limit=100');
-    setLoginHistory(Array.isArray(data) ? data : []);
-    setLoginHistoryLoaded(true);
+  // Audit AP-6: the server handler is correct — GET /api/admin/login-history
+  // reads the same AdminLog 'admin_login' rows the Logs tab shows (written
+  // by POST /auth/login for admin/mod logins). The broken side was this
+  // client: a hung/failed load left loginHistory [] and the render showed
+  // "No admin login history yet.", contradicting the Logs tab. Now a failed
+  // load sets loginHistoryError (and leaves loginHistoryLoaded false, so
+  // revisiting the tab retries); the empty message only renders after a
+  // load actually succeeded with zero rows. Returns false on failure.
+  const loadLoginHistory = async (): Promise<boolean> => {
+    setLoginHistoryError(null);
+    try {
+      const data = await adminApi<any[]>('/admin/login-history?limit=100');
+      setLoginHistory(Array.isArray(data) ? data : []);
+      setLoginHistoryLoaded(true);
+      return true;
+    } catch (e) {
+      console.warn('Login history load failed:', e);
+      setLoginHistoryError(errMsg(e));
+      return false;
+    }
+  };
+  // Audit AP-2: the Users tab ranks come from GET /api/leaderboard — the
+  // exact source the main Leaderboard renders, ranks included. A failed
+  // load leaves ranks unknown (rows show "—") rather than a wrong rank.
+  const loadLeaderboardRanks = async () => {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE}/leaderboard?period=alltime`, { headers: getAuthHeaders() });
+      if (!res.ok) return;
+      const d = await res.json();
+      const map: Record<string, number> = {};
+      for (const u of (d.users || [])) {
+        if (u?.id && typeof u.rank === 'number') map[u.id] = u.rank;
+      }
+      setLeaderboardRanks(map);
+    } catch (e) { console.warn('Leaderboard ranks load failed:', e); }
   };
   // One-shot user refresh (pollers refresh every 5s anyway).
   const refreshUsers = async () => {
@@ -444,6 +544,7 @@ const AdminPanel: React.FC = () => {
     loadSiteConfig();
     loadAdminStats();
     loadForumData();
+    loadLeaderboardRanks();
 
     const clockTimer = setInterval(() => setClock(new Date()), 1000);
     const gameTimer = setInterval(() => {
@@ -472,8 +573,9 @@ const AdminPanel: React.FC = () => {
     if (activeTab === 'wallet' && !walletLoaded) loadWalletOverview().catch(e => fail('Could not load wallet overview', e));
     if (activeTab === 'wallet' && !premiumLoaded) loadPremiumUsers().catch(e => fail('Could not load premium users', e));
     if (activeTab === 'wallet' && !rewardsLoaded) loadRewardApprovals(rewardFilter).catch(e => fail('Could not load reward approvals', e));
-    if (activeTab === 'forum' && !threadsLoaded) loadThreads().catch(() => undefined);
-    if (activeTab === 'system' && !loginHistoryLoaded) loadLoginHistory().catch(e => fail('Could not load login history', e));
+    if (activeTab === 'forum' && !threadsLoaded) loadThreads();
+    if (activeTab === 'system' && !loginHistoryLoaded) loadLoginHistory();
+    if (activeTab === 'users') loadLeaderboardRanks();
     if (activeTab === 'analytics' || activeTab === 'dashboard') loadAdminStats();
     if (activeTab === 'logs') loadAdminLogs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1180,6 +1282,11 @@ const AdminPanel: React.FC = () => {
                         <span>{adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1]?.date}</span>
                       </div>
                     </>
+                  ) : adminStatsError ? (
+                    <div className="py-6 text-center">
+                      <p className="text-sm text-red-600 font-bold">Could not load analytics ({adminStatsError}).</p>
+                      <button onClick={() => { loadAdminStats(); }} className={btnPrimary + ' mt-3'}>Retry</button>
+                    </div>
                   ) : (
                     <p className="text-sm text-slate-500 py-6 text-center">Loading analytics…</p>
                   )}
@@ -1206,7 +1313,7 @@ const AdminPanel: React.FC = () => {
                     <div className="space-y-2">
                       {(adminStats?.topUsersByAp || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                          <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                          <span className="text-xs font-black text-slate-400 w-5">#{topRank((adminStats?.topUsersByAp || []).map(x => x.ap ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · Lv.{u.level}</span>
@@ -1220,7 +1327,7 @@ const AdminPanel: React.FC = () => {
                     <div className="space-y-2">
                       {(adminStats?.topUsersByPoints || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                          <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                          <span className="text-xs font-black text-slate-400 w-5">#{topRank((adminStats?.topUsersByPoints || []).map(x => x.points ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · Lv.{u.level}</span>
@@ -1286,7 +1393,7 @@ const AdminPanel: React.FC = () => {
                             {(u as any).strikes ? <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-black">⚠️ {(u as any).strikes} strike(s)</span> : null}
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${online ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{online ? 'Online' : (lastSeenLabel(u) || 'Offline')}</span>
                           </div>
-                          <p className="text-xs text-slate-500 font-bold mt-0.5">#{(u as any).userId} · @{u.username} · {formatBalance(u.points || 0)} pts · Lv.{u.level || 1} · RP: {formatBalance((u as any).reputation_points || 0)} · 🥇: {formatBalance((u as any).goldenCoins || 0)} · ৳{formatBalance((u as any).balance_taka || 0)}</p>
+                          <p className="text-xs text-slate-500 font-bold mt-0.5">Rank #{leaderboardRanks[u.id] ?? '—'} · @{u.username} · {formatBalance(u.points || 0)} pts · Lv.{u.level || 1} · RP: {((u as any).reputation_points || 0) > 0 ? formatBalance((u as any).reputation_points) : '—'} · 🥇: {formatBalance((u as any).goldenCoins || 0)} · ৳{formatBalance((u as any).balance_taka || 0)}</p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                           <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)}
@@ -1319,7 +1426,7 @@ const AdminPanel: React.FC = () => {
                     <div className="py-16 text-center text-slate-400 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No users found.</div>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Online = socket-connected or active within 5 minutes (shared presence rule) · Click a name for full history</p>
+                <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Ranks match the public Leaderboard (same points source, ties share a rank) · Online = socket-connected or active within 5 minutes (shared presence rule) · Click a name for full history</p>
               </motion.div>
             )}
 
@@ -1498,7 +1605,7 @@ const AdminPanel: React.FC = () => {
                         <Avatar src={p.avatar} name={p.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{p.name} <span className="text-slate-400 font-bold">@{p.username}</span></p>
-                          <p className="text-xs text-slate-500 font-medium">{p.premiumPlan || 'Premium'} · expires {p.premiumExpiry ? fmtDate(p.premiumExpiry) : 'never'} {p.premiumExpiry && p.premiumExpiry < Date.now() ? '· ⚠️ EXPIRED' : ''}</p>
+                          <p className="text-xs text-slate-500 font-medium">{p.premiumPlan || 'Premium'} · expires {p.premiumExpiry ? fmtDate(p.premiumExpiry) : 'No expiry'} {p.premiumExpiry && p.premiumExpiry < Date.now() ? '· ⚠️ EXPIRED' : ''}</p>
                         </div>
                         <button disabled={busy === `extend-${p.id}`} onClick={() => handleExtendPremium(p)} className={btnPrimary}>Extend +{premiumDays}d</button>
                         <button onClick={() => navigate(`/manage-user/${p.id}`)} className={btnGhost}>Manage</button>
@@ -1545,7 +1652,7 @@ const AdminPanel: React.FC = () => {
               <motion.div key="broadcast" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <Card>
                   <SectionTitle>📡 Global Broadcast</SectionTitle>
-                  <p className="text-xs text-slate-500 font-medium mb-3">Sends a real system notification to every user in the chosen audience (POST /notifications/:userId per user) and reports how many were reached.</p>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Sends a real system notification to every user in the chosen audience and reports how many were reached.</p>
                   <div className="space-y-3">
                     <input value={broadcastTitle} onChange={e => setBroadcastTitle(e.target.value)} className={inputCls} placeholder="Broadcast title..." />
                     <textarea value={broadcastMsg} onChange={e => setBroadcastMsg(e.target.value)} className={inputCls + ' resize-none h-28'} placeholder="Message body..." />
@@ -1573,7 +1680,7 @@ const AdminPanel: React.FC = () => {
                   <SectionTitle right={siteConfig.announcementActive ? <span className="text-xs font-black uppercase bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full">Live now</span> : <span className="text-xs font-black uppercase bg-slate-100 text-slate-500 px-2 py-1 rounded-full">Not live</span>}>
                     📢 Site Announcement Banner
                   </SectionTitle>
-                  <p className="text-xs text-slate-500 font-medium mb-3">Saved to the server (PATCH /api/site-config). The banner shows only between the start and end times, when both are set.</p>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Saved to the server. The banner shows only between the start and end times, when both are set.</p>
                   <div className="space-y-3">
                     <textarea value={cfgAnnouncement} onChange={e => setCfgAnnouncement(e.target.value)} className={inputCls + ' resize-none h-20'} placeholder="Announcement text for marquee ticker..." />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1693,7 +1800,7 @@ const AdminPanel: React.FC = () => {
                 </Card>
 
                 <Card>
-                  <SectionTitle right={<button onClick={() => { loadThreads().then(() => toast('Threads refreshed.')); }} className={btnGhost}>Refresh</button>}>
+                  <SectionTitle right={<button onClick={() => { loadThreads().then(ok => toast(ok ? 'Threads refreshed.' : 'Could not load threads — please retry.')); }} className={btnGhost}>Refresh</button>}>
                     🧵 Recent Threads ({threads.length})
                   </SectionTitle>
                   <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -1706,7 +1813,14 @@ const AdminPanel: React.FC = () => {
                         <button disabled={busy === `del-thread-${t.id}`} onClick={() => handleDeleteThread(t)} className={btnDanger}>Delete Thread</button>
                       </div>
                     ))}
-                    {threads.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No threads loaded yet — open this tab to load them.</p>}
+                    {threadsError && (
+                      <div className="py-6 text-center">
+                        <p className="text-sm text-red-600 font-bold">Could not load threads ({threadsError}).</p>
+                        <button onClick={() => { loadThreads(); }} className={btnPrimary + ' mt-3'}>Retry</button>
+                      </div>
+                    )}
+                    {!threadsError && threads.length === 0 && !threadsLoaded && <p className="text-sm text-slate-400 text-center py-6">Loading threads…</p>}
+                    {!threadsError && threads.length === 0 && threadsLoaded && <p className="text-sm text-slate-400 text-center py-6">No threads yet.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -1755,7 +1869,7 @@ const AdminPanel: React.FC = () => {
                   <div className="space-y-2">
                     {[...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map((u, i) => (
                       <div key={u.id} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                        <span className="text-xs font-black text-slate-400 w-5">#{topRank([...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map(x => (x as any).goldenCoins || 0), i)}</span>
                         <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                         <span className="text-sm font-black text-slate-900 flex-1">{u.name}</span>
                         <span className="text-xs font-black text-amber-600">🥇 {(u as any).goldenCoins || 0}</span>
@@ -1775,7 +1889,7 @@ const AdminPanel: React.FC = () => {
                   <SectionTitle right={<button onClick={() => { loadSiteConfig().then(() => toast('Config reloaded from server.')); }} className={btnGhost}>Reload from server</button>}>
                     🌐 Platform Controls
                   </SectionTitle>
-                  <p className="text-xs text-slate-500 font-medium mb-3">Saved to the server (PATCH /api/site-config) and enforced by the backend: while maintenance is on, shout + forum posts return 503 for non-admins; while lockdown is on they return 403. The toggles below only change local form state until you press Save.</p>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Saved to the server and enforced by the backend: while maintenance is on, shout + forum posts return 503 for non-admins; while lockdown is on they return 403. The toggles below only change local form state until you press Save.</p>
                   <div className="space-y-3">
                     {[
                       { label: '🔒 Global Lockdown', sub: 'Prevent all user posts (403 for non-admins)', value: cfgLockdown, onChange: () => setCfgLockdown(!cfgLockdown), color: 'bg-rose-600' },
@@ -1822,8 +1936,8 @@ const AdminPanel: React.FC = () => {
             {activeTab === 'analytics' && (
               <motion.div key="analytics" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <Card>
-                  <SectionTitle right={<button onClick={() => { loadAdminStats(); toast('Analytics refreshed.'); }} className={btnGhost}>Refresh</button>}>
-                    📈 Analytics — GET /api/admin/stats
+                  <SectionTitle right={<button onClick={() => { loadAdminStats().then(ok => toast(ok ? 'Analytics refreshed.' : 'Analytics refresh failed — please retry.')); }} className={btnGhost}>Refresh</button>}>
+                    📈 Analytics
                   </SectionTitle>
                   {adminStats ? (
                     <div className="space-y-5">
@@ -1857,7 +1971,7 @@ const AdminPanel: React.FC = () => {
                           <div className="space-y-2">
                             {adminStats.topUsersByAp.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                                <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                                <span className="text-xs font-black text-slate-400 w-5">#{topRank(adminStats.topUsersByAp.map(x => x.ap ?? 0), i)}</span>
                                 <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP</span>
@@ -1870,7 +1984,7 @@ const AdminPanel: React.FC = () => {
                           <div className="space-y-2">
                             {adminStats.topUsersByPoints.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                                <span className="text-xs font-black text-slate-400 w-5">#{i + 1}</span>
+                                <span className="text-xs font-black text-slate-400 w-5">#{topRank(adminStats.topUsersByPoints.map(x => x.points ?? 0), i)}</span>
                                 <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts</span>
@@ -1893,6 +2007,11 @@ const AdminPanel: React.FC = () => {
                         </div>
                       </div>
                     </div>
+                  ) : adminStatsError ? (
+                    <div className="py-6 text-center">
+                      <p className="text-sm text-red-600 font-bold">Could not load analytics ({adminStatsError}).</p>
+                      <button onClick={() => { loadAdminStats(); }} className={btnPrimary + ' mt-3'}>Retry</button>
+                    </div>
                   ) : (
                     <p className="text-sm text-slate-500 py-6 text-center">Loading analytics…</p>
                   )}
@@ -1905,7 +2024,7 @@ const AdminPanel: React.FC = () => {
               <motion.div key="system" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <Card>
                   <SectionTitle>👥 Role Management</SectionTitle>
-                  <p className="text-xs text-slate-500 font-medium mb-3">Admins, moderators and staff. Role changes go through POST /users/:id/admin-update (DB-role-checked, audit-logged) and bump the user's token version, so a demoted admin's JWT stops working.</p>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Admins, moderators and staff. Role changes are checked against the database role, audit-logged, and bump the user's token version, so a demoted admin's session stops working.</p>
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {usersList.filter(isStaffUser).map(u => (
                       <div key={u.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
@@ -1926,23 +2045,30 @@ const AdminPanel: React.FC = () => {
                 </Card>
 
                 <Card>
-                  <SectionTitle right={<button onClick={() => { loadLoginHistory().catch(e => fail('Could not load login history', e)); }} className={btnGhost}>Refresh</button>}>
+                  <SectionTitle right={<button onClick={() => { loadLoginHistory().then(ok => { if (!ok) toast('Could not load login history — please retry.'); }); }} className={btnGhost}>Refresh</button>}>
                     🔑 Admin Login History
                   </SectionTitle>
                   <div className="space-y-2 max-h-80 overflow-y-auto">
                     {loginHistory.map((h: any, i: number) => (
                       <div key={h.id || i} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-[#cfe0f5] shrink-0">{fmtDateTime(h.timestamp)}</span>
-                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{h.adminName || h.adminId || 'Admin'}</span> logged in {h.ip ? `from ${h.ip}` : ''}</p>
+                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{h.adminName || h.adminId || 'Admin'}</span> logged in</p>
                       </div>
                     ))}
-                    {loginHistory.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin login history yet.</p>}
+                    {loginHistoryError && (
+                      <div className="py-6 text-center">
+                        <p className="text-sm text-red-600 font-bold">Could not load login history ({loginHistoryError}).</p>
+                        <button onClick={() => { loadLoginHistory(); }} className={btnPrimary + ' mt-3'}>Retry</button>
+                      </div>
+                    )}
+                    {!loginHistoryError && !loginHistoryLoaded && <p className="text-sm text-slate-400 text-center py-6">Loading login history…</p>}
+                    {!loginHistoryError && loginHistoryLoaded && loginHistory.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin login history yet.</p>}
                   </div>
                 </Card>
 
                 <Card>
                   <SectionTitle>💾 Backup / Export</SectionTitle>
-                  <p className="text-xs text-slate-500 font-medium mb-3">Downloads the user list as JSON (GET /api/admin/export/users). The export contains the public projection only — no passwords, tokens or secrets.</p>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Downloads the user list as JSON. The export contains the public projection only — no passwords, tokens or secrets.</p>
                   <button disabled={busy === 'export-users'} onClick={handleExportUsers} className={btnPrimary}>⬇️ Download Users Export (JSON)</button>
                 </Card>
 
@@ -1954,7 +2080,7 @@ const AdminPanel: React.FC = () => {
                     {adminLogs.slice(0, 10).map((log, i) => (
                       <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-[#cfe0f5] shrink-0">{fmtDateTime(log.timestamp)}</span>
-                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{log.action}</span> {log.details ? `— ${log.details}` : ''} <span className="text-slate-400">({log.deletedByName || log.byName || ''})</span></p>
+                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{log.action}</span> {stripIp(log.details) ? `— ${stripIp(log.details)}` : ''} <span className="text-slate-400">({log.deletedByName || log.byName || ''})</span></p>
                       </div>
                     ))}
                     {adminLogs.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin activity logged yet.</p>}
@@ -1970,7 +2096,7 @@ const AdminPanel: React.FC = () => {
                   <SectionTitle right={<button onClick={() => { loadAdminLogs(); toast('Logs refreshed.'); }} className={btnGhost}>Refresh</button>}>
                     📋 Admin Action Logs ({filteredLogs.length})
                   </SectionTitle>
-                  <p className="text-xs text-slate-500 font-medium mb-3">Only real server audit entries (GET /admin-logs). There is no simulated feed here — if nothing happened, the list is empty.</p>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Only real server audit entries. There is no simulated feed here — if nothing happened, the list is empty.</p>
                   <input value={logQuery} onChange={e => setLogQuery(e.target.value)} className={inputCls + ' mb-3'} placeholder="Filter by action, admin, target or details…" />
                   <div className="space-y-2 max-h-[28rem] overflow-y-auto">
                     {filteredLogs.map((log, i) => (
@@ -1979,7 +2105,7 @@ const AdminPanel: React.FC = () => {
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-slate-600 leading-relaxed">
                             <span className="font-black text-[#1e3a8a]">{log.action}</span>
-                            {log.details ? ` — ${log.details}` : ''}
+                            {stripIp(log.details) ? ` — ${stripIp(log.details)}` : ''}
                           </p>
                           <p className="text-xs text-slate-400 font-medium mt-0.5">by {log.deletedByName || (log as any).byName || 'unknown'}{log.targetId ? ` · target ${log.targetType || ''} ${log.targetId}` : ''}</p>
                         </div>
@@ -1996,7 +2122,7 @@ const AdminPanel: React.FC = () => {
                       <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-3 bg-rose-50 rounded-xl border border-rose-200">
                         <span className="text-xs font-mono text-rose-500 bg-white px-2 py-1 rounded-lg border border-rose-200 shrink-0 mt-0.5">{fmtDateTime(log.timestamp)}</span>
                         <p className="text-sm text-rose-900/70 leading-relaxed flex-1 min-w-0">
-                          <span className="font-black text-rose-700">{log.deletedByName}</span> deleted {log.details}
+                          <span className="font-black text-rose-700">{log.deletedByName}</span> deleted {stripIp(log.details)}
                         </p>
                       </div>
                     )) : (
@@ -2105,7 +2231,7 @@ const AdminPanel: React.FC = () => {
                         { title: `💬 Shouts (${historyData.shouts.length})`, items: historyData.shouts.map(s => `${formatShoutTime(s.timestamp)} — ${s.content}`) },
                         { title: `🧵 Forum threads (${historyData.threads.length})`, items: historyData.threads.map(t => (t as any).title || t.id) },
                         { title: `🕒 Activity (${historyData.activities.length})`, items: historyData.activities.slice(0, 20).map(a => `${a.time || fmtDateTime(a.timestamp)} — ${a.msg}`) },
-                        { title: `🧾 Admin audit (${historyData.audit.length})`, items: historyData.audit.slice(0, 20).map(a => `${fmtDateTime(a.timestamp)} — ${a.action}${a.details ? ` — ${a.details}` : ''}`) },
+                        { title: `🧾 Admin audit (${historyData.audit.length})`, items: historyData.audit.slice(0, 20).map(a => `${fmtDateTime(a.timestamp)} — ${a.action}${stripIp(a.details) ? ` — ${stripIp(a.details)}` : ''}`) },
                         { title: `🚨 Reports involving user (${historyData.reports.length})`, items: historyData.reports.map(r => `${r.status || 'pending'} — ${r.reason || ''} (target ${r.targetId || ''})`) },
                         { title: `💰 Pending deposits (${historyData.deposits.length})`, items: historyData.deposits.map(d => `৳${d.amount} via ${d.method} — ${d.status} — ref ${d.reference || d.id}`) },
                       ] as { title: string; items: string[] }[]).map(sec => (
@@ -2120,7 +2246,7 @@ const AdminPanel: React.FC = () => {
                           )}
                         </div>
                       ))}
-                      <p className="text-xs text-slate-400 font-medium">Note: wallet transactions can only be read by their owner (GET /wallet/transactions is self-only), so only this user's pending deposits from the wallet overview are shown here.</p>
+                      <p className="text-xs text-slate-400 font-medium">Note: wallet transactions can only be read by their owner, so only this user's pending deposits from the wallet overview are shown here.</p>
                     </>
                   )}
                 </div>
