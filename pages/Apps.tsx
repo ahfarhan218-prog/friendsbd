@@ -90,8 +90,10 @@ const Apps: React.FC = () => {
     'calendar',
     'groups',
     'gallery',
-    'stories',
-    'live-tv'
+    'stories'
+    // FIX-04: 'live-tv' removed 2026-12-04 — hidden until working streams
+    // are secured (172/181 dead). Route /live-tv still exists for direct
+    // access with the 9 verified channels.
   ]);
 
   const handleAppClick = (appId: string, name: string) => {
