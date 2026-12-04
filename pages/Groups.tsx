@@ -67,7 +67,7 @@ const Groups: React.FC = () => {
                   {session && g.isPublic && !isMember(g) && (
                     <button onClick={() => handleJoin(g.id)} className="pf-btn pf-btn-primary text-sm">Join</button>
                   )}
-                  {isMember(g) && <span className="text-sm text-emerald-600">✅ Member</span>}
+                  {isMember(g) && <span className="text-sm font-bold text-emerald-600">✅ You're a member</span>}
                 </div>
               </div>
             ))}

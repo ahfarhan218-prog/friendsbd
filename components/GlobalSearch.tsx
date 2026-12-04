@@ -60,8 +60,10 @@ const GlobalSearch: React.FC = () => {
     navigate(path);
   };
 
+  // AUDIT-G: was max-w-xl — the placeholder ("Search members, shouts,
+  // forum topics…") was cut off at desktop width.
   return (
-    <div ref={boxRef} className="relative w-full max-w-xl mx-auto">
+    <div ref={boxRef} className="relative w-full max-w-2xl mx-auto">
       <div className="flex items-center gap-2 bg-white border border-[#cfe0f5] rounded-2xl px-3 py-2 shadow-sm focus-within:border-[#2563eb] focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
         <span className="text-slate-400 text-sm" aria-hidden>🔍</span>
         <input

@@ -77,6 +77,15 @@ const ClanWars: React.FC = () => {
   const userClan = clans.find(c => c.members?.some((m: any) => m.userId === session?.id));
   const isLeader = userClan && userClan.members?.some((m: any) => m.userId === session?.id && (m.role === 'leader' || m.role === 'co-leader'));
 
+  // AUDIT-G: default the declare form to a clan the user is actually in
+  // (only leaders see this form at all) instead of a blank "Your Clan".
+  useEffect(() => {
+    if (!selectedClan1 && userClan) setSelectedClan1(userClan.id);
+  }, [userClan, selectedClan1]);
+
+  const currentWars = wars.filter(w => w.status !== 'completed');
+  const pastWars = wars.filter(w => w.status === 'completed');
+
   // FIX-15: a member with no clan could do nothing here at all — the
   // declare form only appears for clan leaders, and there was no way to
   // join or create a clan from this page. Join inline, or go create one.
@@ -155,37 +164,91 @@ const ClanWars: React.FC = () => {
             <p className="text-sm mt-1">{isLeader ? 'Declare the first war above — pick a rival clan.' : userClan ? 'No wars yet — ask your clan leader to declare one.' : 'Join a clan above to take part in the first war.'}</p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {wars.map(w => {
-              const amLeader = userClan && (w.clanId1 === userClan.id || w.clanId2 === userClan.id) && isLeader;
-              const canAccept = w.status === 'pending' && w.clanId2 === userClan?.id && amLeader;
-              return (
-                <div key={w.id} className="bg-white border border-[#cfe0f5] rounded-2xl p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <span className="text-lg font-black text-slate-900">{w.clanName1}</span>
-                      <span className="text-sm text-slate-900/40">vs</span>
-                      <span className="text-lg font-black text-slate-900">{w.clanName2}</span>
+          <>
+            {/* Current wars (pending / active) */}
+            {currentWars.length > 0 && (
+              <div className="space-y-3 mb-6">
+                {currentWars.map(w => {
+                  const amLeader = userClan && (w.clanId1 === userClan.id || w.clanId2 === userClan.id) && isLeader;
+                  const canAccept = w.status === 'pending' && w.clanId2 === userClan?.id && amLeader;
+                  return (
+                    <div key={w.id} className="bg-white border border-[#cfe0f5] rounded-2xl p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                          <span className="text-lg font-black text-slate-900 break-words">{w.clanName1}</span>
+                          <span className="text-sm text-slate-900/40 shrink-0">vs</span>
+                          <span className="text-lg font-black text-slate-900 break-words">{w.clanName2}</span>
+                        </div>
+                        <span className={`shrink-0 text-xs font-bold px-3 py-1 rounded-full ${w.status === 'active' ? 'bg-emerald-500/10 text-emerald-600' : w.status === 'completed' ? 'bg-slate-500/10 text-slate-600' : 'bg-amber-500/10 text-amber-600'}`}>
+                          {w.status === 'active' ? '🔴 LIVE' : w.status === 'completed' ? '✅ Done' : '⏳ Pending'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                        <span className="text-slate-900/60">🎯 {w.type}</span>
+                        {w.status !== 'pending' && (
+                          <span className="text-slate-900 font-bold">Score {w.score1 ?? 0} - {w.score2 ?? 0}</span>
+                        )}
+                        {w.winnerId && (
+                          <span className="text-amber-600 font-bold">🏆 {w.winnerId === w.clanId1 ? w.clanName1 : w.clanName2} Won!</span>
+                        )}
+                      </div>
+                      {/* AUDIT-G: dates come from the war record — declared
+                          always exists, started/ended only once they happen. */}
+                      {w.createdAt && (
+                        <p className="text-xs text-slate-500 mt-2">
+                          Declared {new Date(w.createdAt).toLocaleDateString()}
+                          {w.startedAt ? ` · Started ${new Date(w.startedAt).toLocaleDateString()}` : ''}
+                          {w.endedAt ? ` · Ended ${new Date(w.endedAt).toLocaleDateString()}` : ''}
+                        </p>
+                      )}
+                      {canAccept && <button onClick={() => acceptWar(w.id)} className="mt-3 bg-emerald-600 text-white font-bold px-4 py-2 rounded-xl text-sm">Accept War</button>}
+                      {w.status === 'active' && amLeader && <button onClick={() => endWar(w.id)} className="mt-3 ml-2 bg-slate-600 text-white font-bold px-4 py-2 rounded-xl text-sm">End War</button>}
                     </div>
-                    <span className={`text-xs font-bold px-3 py-1 rounded-full ${w.status === 'active' ? 'bg-emerald-500/10 text-emerald-600' : w.status === 'completed' ? 'bg-slate-500/10 text-slate-400' : 'bg-amber-500/10 text-amber-600'}`}>
-                      {w.status === 'active' ? '🔴 LIVE' : w.status === 'completed' ? '✅ Done' : '⏳ Pending'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-4 text-sm">
-                    <span className="text-slate-900/60">🎯 {w.type}</span>
-                    {w.status === 'active' && (
-                      <span className="text-slate-900 font-bold">{w.score1} - {w.score2}</span>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Past wars (completed) — with a real empty state instead of
+                a bare list when nothing has finished yet. */}
+            <h2 className="text-sm font-black text-slate-500 uppercase tracking-widest mb-3">Past wars</h2>
+            {pastWars.length === 0 ? (
+              <div className="text-center py-10 text-slate-900/60 bg-white border border-[#cfe0f5] rounded-2xl">
+                <p className="text-3xl mb-2">🏁</p>
+                <p className="font-bold">No past wars yet</p>
+                <p className="text-sm mt-1">Completed wars will show here with the final score.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {pastWars.map(w => (
+                  <div key={w.id} className="bg-white border border-[#cfe0f5] rounded-2xl p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                        <span className="text-lg font-black text-slate-900 break-words">{w.clanName1}</span>
+                        <span className="text-sm text-slate-900/40 shrink-0">vs</span>
+                        <span className="text-lg font-black text-slate-900 break-words">{w.clanName2}</span>
+                      </div>
+                      <span className="shrink-0 text-xs font-bold px-3 py-1 rounded-full bg-slate-500/10 text-slate-600">✅ Done</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      <span className="text-slate-900/60">🎯 {w.type}</span>
+                      <span className="text-slate-900 font-bold">Score {w.score1 ?? 0} - {w.score2 ?? 0}</span>
+                      {w.winnerId && (
+                        <span className="text-amber-600 font-bold">🏆 {w.winnerId === w.clanId1 ? w.clanName1 : w.clanName2} Won!</span>
+                      )}
+                    </div>
+                    {w.createdAt && (
+                      <p className="text-xs text-slate-500 mt-2">
+                        Declared {new Date(w.createdAt).toLocaleDateString()}
+                        {w.startedAt ? ` · Started ${new Date(w.startedAt).toLocaleDateString()}` : ''}
+                        {w.endedAt ? ` · Ended ${new Date(w.endedAt).toLocaleDateString()}` : ''}
+                      </p>
                     )}
-                    {w.winnerId && (
-                      <span className="text-amber-600 font-bold">🏆 {w.winnerId === w.clanId1 ? w.clanName1 : w.clanName2} Won!</span>
-                    )}
                   </div>
-                  {canAccept && <button onClick={() => acceptWar(w.id)} className="mt-3 bg-emerald-600 text-white font-bold px-4 py-2 rounded-xl text-sm">Accept War</button>}
-                  {w.status === 'active' && amLeader && <button onClick={() => endWar(w.id)} className="mt-3 ml-2 bg-slate-600 text-slate-900 font-bold px-4 py-2 rounded-xl text-sm">End War</button>}
-                </div>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
         <style>{pfStyles}</style>
       </div>

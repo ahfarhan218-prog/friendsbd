@@ -141,7 +141,7 @@ async function seedStarterContent() {
         { id: 'grp_official' },
         {
           $setOnInsert: {
-            id: 'grp_official', name: 'FriendsBD Official', description: 'The official FriendsBD community group — news, events and meetups. Everyone is welcome: hit Join!',
+            id: 'grp_official', name: 'FriendsBD Official', description: 'The official FriendsBD community group — news, events and meetups. Everyone is welcome.',
             avatar: '', ownerId: authorId, ownerName: authorName,
             members: [{ userId: authorId, name: authorName, role: 'owner', joinedAt: now }],
             isPublic: true, createdAt: now,

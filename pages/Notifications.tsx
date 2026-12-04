@@ -552,7 +552,7 @@ const NotificationsInner: React.FC = () => {
           padding: 10px 0;
           font-size: 0.85rem; color: #0f172a; font-family: inherit;
         }
-        .notif-search-input::placeholder { color: #94a3b8; }
+        .notif-search-input::placeholder { color: #64748b; }
         .notif-search-clear {
           border: none; background: #f1f5f9; color: #64748b;
           width: 22px; height: 22px; border-radius: 50%;
@@ -607,7 +607,7 @@ const NotificationsInner: React.FC = () => {
         }
 
         .notif-group-label {
-          font-size: 0.65rem; font-weight: 800; color: #94a3b8;
+          font-size: 0.65rem; font-weight: 800; color: #64748b;
           text-transform: uppercase; letter-spacing: 0.12em;
           padding: 0 4px; margin: 4px 0 2px;
         }
@@ -652,7 +652,7 @@ const NotificationsInner: React.FC = () => {
           margin: 0 0 6px;
         }
         .notif-empty-sub {
-          font-size: 0.75rem; color: #94a3b8; font-weight: 500; margin: 0;
+          font-size: 0.75rem; color: #64748b; font-weight: 500; margin: 0;
         }
         .notif-empty-clear-btn {
           margin-top: 1rem;
@@ -670,7 +670,7 @@ const NotificationsInner: React.FC = () => {
           border-radius: 18px;
           padding: 14px 14px 14px 18px;
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           gap: 14px;
           cursor: pointer;
           transition: all 0.25s ease;
@@ -739,17 +739,17 @@ const NotificationsInner: React.FC = () => {
           flex-shrink: 0;
         }
         .notif-time {
-          font-size: 0.62rem; font-weight: 600; color: #94a3b8;
+          font-size: 0.62rem; font-weight: 600; color: #64748b;
           margin-left: auto; flex-shrink: 0;
           white-space: nowrap;
         }
         .notif-message {
           font-size: 0.8rem; color: #475569;
           line-height: 1.45; margin: 0;
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
+          /* AUDIT-G: was -webkit-line-clamp: 2 — long notifications
+             (e.g. mentions with a shout link) were cut mid-sentence.
+             Notifications now read in full; the card grows with them. */
+          overflow-wrap: anywhere;
         }
         .notif-sender {
           font-weight: 800; color: #0f172a;
@@ -765,7 +765,7 @@ const NotificationsInner: React.FC = () => {
           border-radius: 9px;
           border: 1px solid #e2e8f0;
           background: #f0f7ff;
-          color: #94a3b8;
+          color: #64748b;
           display: flex; align-items: center; justify-content: center;
           cursor: pointer; transition: all 0.18s;
         }
@@ -809,7 +809,7 @@ const NotificationsInner: React.FC = () => {
 
         .notif-footer {
           text-align: center;
-          font-size: 0.7rem; font-weight: 600; color: #94a3b8;
+          font-size: 0.7rem; font-weight: 600; color: #64748b;
           margin: 1.25rem 0 0;
         }
 
