@@ -490,6 +490,19 @@ export const mongoService = {
 
   // --- Leaderboard ---
   getLeaderboard: (period: 'alltime' | 'daily' | 'weekly' = 'alltime') => get<{ period: string; users: any[] }>(`/leaderboard?period=${period}`),
+  // AUDIT-B4: server-validated mission completion. POST /missions/:id/complete
+  // verifies the requirement server-side (claim/message records) and awards
+  // the fixed reward atomically. Returns null on network/transport failure.
+  // Callers must toast ONLY when the response says completed && !alreadyCompleted.
+  completeMission: async (missionId: string): Promise<{ success: boolean; completed?: boolean; alreadyCompleted?: boolean; verified?: boolean; mission?: { id: string; rewardType: string; rewardAmount: number }; reason?: string; user?: User } | null> => {
+    try {
+      return await post(`/missions/${missionId}/complete`, {});
+    } catch (err: any) {
+      console.warn(`[completeMission] Failed for ${missionId}:`, err?.message || err);
+      return null;
+    }
+  },
+
   // POST /users/:id/award-points requires { points, reason } (C-3 final
   // sweep: the old call sent points only and 400'd on the missing reason).
   awardPoints: async (points: number, reason: string = 'Activity reward'): Promise<boolean> => {

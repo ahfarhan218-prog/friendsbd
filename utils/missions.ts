@@ -13,46 +13,25 @@ export const DAILY_MISSIONS: DailyMission[] = [
 export const checkMissionCompletion = async (user: User, missionId: string) => {
   if (!user || !user.id || user.id === 'me') return user; // Skip for mock user
 
-  const today = new Date().toISOString().split('T')[0];
-  let currentMissions = user.dailyMissions;
-
-  // Reset if it's a new day
-  if (!currentMissions || currentMissions.date !== today) {
-    currentMissions = {
-      date: today,
-      completed: []
-    };
-  }
-
-  if (currentMissions.completed.includes(missionId)) {
-    return user; // Already completed today
-  }
-
   const mission = DAILY_MISSIONS.find(m => m.id === missionId);
   if (!mission) return user;
 
-  // Mark as completed
-  const newCompleted = [...currentMissions.completed, missionId];
-  const updatedMissions = { date: today, completed: newCompleted };
-
-  // Calculate new rewards
-  const updates: Partial<User> = {
-    dailyMissions: updatedMissions
-  };
-  
-  if (mission.rewardType === 'points') {
-    updates.points = (user.points || 0) + mission.rewardAmount;
-  } else if (mission.rewardType === 'goldenCoins') {
-    updates.goldenCoins = (user.goldenCoins || 0) + mission.rewardAmount;
-  } else if (mission.rewardType === 'silverPoints') {
-    updates.silverPoints = (user.silverPoints || 0) + mission.rewardAmount;
-  }
-
-  // Save to backend
+  // AUDIT-B4: completion is decided server-side (POST /missions/:id/complete).
+  // The old code awarded itself via mongoService.updateUser, but the
+  // self-update allow-list (C-3) drops economy fields, so nothing persisted
+  // while the toast still fired on every visit. Toast ONLY when the server
+  // confirms a fresh completion; an unverified or already-completed mission
+  // is silent, and the server's user record is the source of truth.
   try {
-    await mongoService.updateUser(user.id, updates);
-    
-    // Show toast for reward
+    const res = await mongoService.completeMission(missionId);
+    if (!res || !res.success || !res.completed || res.alreadyCompleted) {
+      // Unverified (requirement not met yet), already done today, or the
+      // request failed — no toast, no local state change. Sync from the
+      // server's user record when one was returned.
+      return res?.user ? ({ ...user, ...res.user } as User) : user;
+    }
+
+    // Show toast for reward — server-confirmed only.
     triggerToast({
       id: `mission-${missionId}-${Date.now()}`,
       senderId: 'system',
@@ -65,7 +44,7 @@ export const checkMissionCompletion = async (user: User, missionId: string) => {
     });
 
     // Return the updated user so local context/state can be synced if needed
-    return { ...user, ...updates } as User;
+    return res.user ? ({ ...user, ...res.user } as User) : user;
   } catch (error) {
     console.error('Failed to update mission', error);
     return user;
