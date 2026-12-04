@@ -20,7 +20,6 @@ const GoldenCoinGame: React.FC = () => {
   const navigate = useNavigate();
   const [isActive, setIsActive] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
-  const [winners, setWinners] = useState<any[]>([]);
   const [serverTime, setServerTime] = useState(new Date());
   const [status, setStatus] = useState<'IDLE' | 'SEARCHING'>('IDLE');
   const [isOpen, setIsOpen] = useState(false);
@@ -30,10 +29,6 @@ const GoldenCoinGame: React.FC = () => {
   const [todayGrabs, setTodayGrabs] = useState(0);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [justGrabbed, setJustGrabbed] = useState(false);
-
-  const loadWinners = () => {
-    setWinners(gameService.getLogs('all').slice(0, 5));
-  };
 
   const refreshTodayGrabs = (uid: string) => {
     const count = gameService.getTodayGrabCount(uid);
@@ -67,7 +62,6 @@ const GoldenCoinGame: React.FC = () => {
     gameService.initSpawner();
     
     setIsActive(gameService.checkActiveCoin('gold'));
-    loadWinners();
 
     // Update digital clock and radar
     const clock = setInterval(() => {
@@ -86,7 +80,6 @@ const GoldenCoinGame: React.FC = () => {
     
     const onClaim = (e: any) => {
       setIsActive(false);
-      loadWinners();
       const currentName = currentUser?.username || '';
       if (e.detail.username !== currentName) {
         triggerToast({
@@ -450,53 +443,18 @@ const GoldenCoinGame: React.FC = () => {
            </div>
          )}
 
-         {/* RECENT WINNERS */}
-         <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-[#cfe0f5] space-y-6">
-            <div className="flex justify-between items-center px-2">
-               <h4 className="text-sm font-black text-slate-900 uppercase tracking-tighter italic">Last Coin Gainers</h4>
-               <Link to="/coin-leaderboard" className="text-sm font-black text-blue-600 uppercase tracking-widest bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20 hover:bg-blue-500/20 transition-colors">Full Ranks →</Link>
-            </div>
-
-            <div className="space-y-3">
-               {winners.length > 0 ? winners.map((w, idx) => (
-                  <motion.div 
-                    key={idx}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="flex items-center justify-between p-3 bg-blue-50 border border-[#cfe0f5] rounded-2xl hover:bg-blue-100 hover:border-blue-500/30 transition-all group"
-                  >
-                     <div className="flex flex-wrap items-center gap-3">
-                        <img src={w.avatar} className="w-9 h-9 rounded-xl border border-[#cfe0f5] shadow-sm group-hover:scale-105 group-hover:border-blue-500/50 transition-transform object-cover" alt="" />
-                        <div>
-                           <p className="text-sm font-black text-slate-900 group-hover:text-blue-700 transition-colors">{w.username}</p>
-                           <p className="text-sm font-bold text-slate-500 uppercase">
-                              {new Date(w.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}
-                           </p>
-                        </div>
-                     </div>
-                     <div className="flex flex-col items-end gap-1">
-                       <span className="text-xs sm:text-sm font-black text-amber-600 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg shadow-[0_0_10px_rgba(251,191,36,0.1)]">+1 Coin</span>
-                       <span className="text-sm font-black text-blue-600 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-lg">+10 AP</span>
-                     </div>
-                  </motion.div>
-               )) : (
-                  <div className="py-10 text-center opacity-40">
-                     <p className="text-xs sm:text-sm font-black uppercase tracking-[0.2em] text-slate-900">No history detected</p>
-                  </div>
-               )}
-            </div>
-            
-            <div className="pt-4 border-t border-[#cfe0f5]">
-                <button 
-                onClick={() => navigate('/coin-leaderboard')}
-                className="w-full py-2 text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500 hover:text-blue-600 transition-colors flex flex-wrap items-center justify-center gap-2 group"
-                >
-                <span>View All-Time Rankings</span>
-                <span className="group-hover:translate-x-1 group-hover:drop-shadow-[0_0_10px_rgba(251,191,36,0.8)] transition-all">🏆</span>
-                </button>
-            </div>
-         </div>
-
+         {/* AUDIT-E (2026-12-05): the "Last Coin Gainers" panel is REMOVED,
+             not re-wired. It was fed by gameService.getLogs('all') — a
+             per-browser localStorage log — so on any fresh browser it read
+             "No history detected" even though the admin holds 26 coins.
+             There is no real history source to wire it to instead: the
+             server claim endpoint (POST /users/:id/claim-coin) writes no
+             WalletTransaction and the Game doc keeps only the latest
+             claimant, and /wallet/transactions is self-only deposits /
+             purchases, not coin grabs. Do not re-add this panel (or a
+             "Coin History" panel — none exists anywhere in the app) until
+             the server records coin claims in a real queryable history.
+             Showing an empty panel, or inventing entries, would be worse. */}
          {/* HOW IT WORKS */}
          <div className="bg-gradient-to-br from-[#ffffff] to-[#1e3a8a] rounded-[3rem] p-4 sm:p-8 text-white relative overflow-hidden shadow-2xl border border-white/5">
             <div className="absolute -top-10 -right-10 w-48 h-48 bg-blue-600/20 rounded-full blur-3xl pointer-events-none" />
