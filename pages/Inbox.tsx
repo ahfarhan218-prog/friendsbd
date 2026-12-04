@@ -7,6 +7,7 @@ import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService
 import { ensureKeyPair, getStoredPublicKeyJwk, encryptMessage, decryptMessage } from '../utils/e2eEncryption';
 import { getConvId } from '../utils/convId';
 import Avatar from '../components/Avatar';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 interface InboxLetter {
   id: string;
@@ -33,7 +34,7 @@ interface Message {
   isEncrypted?: boolean;
 }
 
-const Inbox: React.FC = () => {
+const InboxInner: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'pms' | 'letters' | 'requests'>('pms');
   const getSessionUser = (): User | null => {
@@ -76,10 +77,10 @@ const Inbox: React.FC = () => {
     // 2. E2E key pair
     ensureKeyPair().then(pubKey => {
       setMyPublicKey(pubKey);
-      if (user.id) {
+      if (user?.id) {
         mongoService.updateUser(user.id, { e2ePublicKey: pubKey } as any);
       }
-    });
+    }).catch(e => console.warn('E2E key setup failed:', e));
 
     // 2. PM Conversations (with ID migration)
     const savedConvs = localStorage.getItem('friends_bd_conversations');
@@ -104,7 +105,19 @@ const Inbox: React.FC = () => {
     // 3. Official letters seeding & loading
     const savedLetters = localStorage.getItem('friends_bd_letters');
     if (savedLetters) {
-      setLetters(JSON.parse(savedLetters));
+      // AUDIT-A: an unwrapped JSON.parse here threw inside this effect
+      // on a corrupt stored value and unmounted the whole page — a
+      // blank white screen on every visit, surviving reloads and
+      // re-navigation. Drop the bad value so the next mount re-seeds
+      // the defaults; never let stored data kill the page.
+      try {
+        const parsed = JSON.parse(savedLetters);
+        setLetters(Array.isArray(parsed) ? parsed : []);
+      } catch (e) {
+        console.warn('Corrupt stored letters, re-seeding defaults:', e);
+        localStorage.removeItem('friends_bd_letters');
+        setLetters([]);
+      }
     } else {
       const defaultLetters: InboxLetter[] = [
         {
@@ -184,9 +197,19 @@ const Inbox: React.FC = () => {
             return u || ({ id, name: 'Member', username: id, avatar: `https://picsum.photos/seed/${id}/100` } as unknown as User);
           });
           const local = localById.get(sc.id);
+          // AUDIT-A: participants MUST never be empty — the list and the
+          // chat header read participants[0].avatar/.name, and an empty
+          // array (server conv with no other participant and no local
+          // copy) threw during render and blanked the whole page.
+          const safeParticipants = participants.length > 0
+            ? participants
+            : (local?.participants?.length ? local.participants : [{
+                id: others[0] || sc.id, name: 'Member', username: others[0] || sc.id,
+                avatar: `https://picsum.photos/seed/${others[0] || sc.id}/100`,
+              } as unknown as User]);
           return {
             id: sc.id,
-            participants: participants.length > 0 ? participants : (local?.participants || []),
+            participants: safeParticipants,
             lastMessage: sc.lastMessage || local?.lastMessage || 'Say hello! 👋',
             timestamp: sc.lastTimestamp ? formatConvTime(sc.lastTimestamp) : (local?.timestamp || 'Just now'),
             unreadCount: sc[`unread_${uid}`] || 0,
@@ -236,7 +259,7 @@ const Inbox: React.FC = () => {
 
   // Real-time Firestore messages for active conversation
   useEffect(() => {
-    if (!activeChat) {
+    if (!activeChat || !currentUser) {
       setChatMessages([]);
       return;
     }
@@ -289,11 +312,11 @@ const Inbox: React.FC = () => {
     });
 
     return () => unsub();
-  }, [activeChat?.id, currentUser.id]);
+  }, [activeChat?.id, currentUser?.id]);
 
   // Handle PM Send (E2E encrypted, no auto-reply)
   const handleSendMessage = useCallback(async () => {
-    if (!newMessageText.trim() || !activeChat || isSending) return;
+    if (!newMessageText.trim() || !activeChat || isSending || !currentUser) return;
 
     setIsSending(true);
     const text = newMessageText;
@@ -359,6 +382,7 @@ const Inbox: React.FC = () => {
 
   // Start new chat with user from search
   const handleStartComposeChat = (friend: User) => {
+    if (!currentUser) return;
     const convId = getConvId(currentUser.id, friend.id);
 
     // Check if conversation already exists
@@ -389,7 +413,7 @@ const Inbox: React.FC = () => {
 
   // Claim rewards from Letter
   const handleClaimReward = (letter: InboxLetter) => {
-    if (letter.isClaimed) return;
+    if (letter.isClaimed || !currentUser) return;
 
     // 1. Mark letter as claimed
     const updatedLetters = letters.map(l => l.id === letter.id ? { ...l, isClaimed: true, isRead: true } : l);
@@ -514,7 +538,7 @@ const Inbox: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="bg-amber-500/10 text-amber-700 font-black border border-amber-500/20 text-sm px-3 py-1.5 rounded-full flex flex-wrap items-center gap-1.5 shadow-[0_0_10px_rgba(251,191,36,0.15)]">
-              👑 {currentUser.goldenCoins}
+              👑 {currentUser?.goldenCoins ?? 0}
             </div>
           </div>
         </div>
@@ -607,8 +631,8 @@ const Inbox: React.FC = () => {
                           </div>
                         ) : (
                           <Avatar 
-                            src={conv.participants[0].avatar} 
-                            name={conv.participants[0].name}
+                            src={conv.participants[0]?.avatar} 
+                            name={conv.participants[0]?.name || 'Member'}
                             className={`w-13 h-13 rounded-2xl border-2 object-cover transition-all ${
                               isUnread ? 'border-blue-400 shadow-[0_0_15px_rgba(37, 99, 235,0.4)]' : 'border-blue-500/30 group-hover:border-blue-500/50'
                             }`} 
@@ -627,7 +651,7 @@ const Inbox: React.FC = () => {
                           <h4 className={`text-sm truncate tracking-tight ${
                             isUnread ? 'font-black text-slate-900' : 'font-extrabold text-slate-900/90'
                           }`}>
-                            {conv.isGroup ? conv.groupName : conv.participants[0].name}
+                            {conv.isGroup ? conv.groupName : (conv.participants[0]?.name || 'Member')}
                           </h4>
                           <span className={`text-sm uppercase tracking-widest ${
                             isUnread ? 'text-blue-600 font-extrabold' : 'text-slate-500 font-extrabold'
@@ -909,7 +933,7 @@ const Inbox: React.FC = () => {
                     </div>
                     <div>
                       <h4 className="text-sm font-black tracking-tight truncate max-w-[200px] text-slate-900">
-                        {activeChat.isGroup ? activeChat.groupName : activeChat.participants[0].name}
+                        {activeChat.isGroup ? activeChat.groupName : (activeChat.participants[0]?.name || 'Member')}
                       </h4>
                       <p className="text-sm text-blue-700/80 font-bold uppercase tracking-widest flex flex-wrap items-center gap-1">
                         <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse"></span>
@@ -1084,6 +1108,16 @@ const Inbox: React.FC = () => {
     </div>
   );
 };
+
+// AUDIT-A: /inbox had no ErrorBoundary (App.tsx only wraps Profile +
+// the cricket pages), so any render error blanked the whole SPA. The
+// page now self-wraps: a crash shows the boundary's message + Try again
+// card instead of a white page.
+const Inbox: React.FC = () => (
+  <ErrorBoundary>
+    <InboxInner />
+  </ErrorBoundary>
+);
 
 export default Inbox;
 
