@@ -47,6 +47,14 @@ const SPAWN_RULES = {
 function dhakaHour() {
   return new Date(Date.now() + 6 * 3600 * 1000).getUTCHours();
 }
+// AUDIT-D: is a game's event window open right now (Dhaka time)?
+// Single source of truth for the window checks in this file.
+function isInWindow(gameId) {
+  const rule = SPAWN_RULES[gameId];
+  if (!rule) return false;
+  const hour = dhakaHour();
+  return hour >= rule.startHour && hour < rule.endHour;
+}
 const GAME_PATCH_FIELDS = ['active', 'spawnTime', 'nextSpawnTime'];
 
 // Initialize game documents if they don't exist
@@ -195,6 +203,12 @@ router.post('/:gameId/spawn', authenticateToken, requireAdmin, async (req, res) 
     if (!GAME_NAMES.includes(gameId)) {
       return res.status(404).json({ error: 'Unknown game ID' });
     }
+    // AUDIT-D: the manual spawn is admin-only, but it bypassed the window
+    // that PATCH enforces — an admin spawn at 1 AM left a live coin after
+    // hours. Same rule as PATCH: drops only inside the window.
+    if (!isInWindow(gameId)) {
+      return res.status(409).json({ error: 'Outside the spawn window for this game.' });
+    }
     const game = await Game.findOneAndUpdate(
       { id: gameId },
       { $set: { active: true, spawnTime: Date.now(), claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null } },
@@ -293,8 +307,25 @@ async function spawnTick() {
     for (const name of GAME_NAMES) {
       const cfg = SPAWN_CONFIG[name];
       const game = await Game.findOne({ id: name }).lean();
-      if (!game || game.active) continue;
-      if (hour < cfg.startHour || hour >= cfg.endHour) continue;
+      if (!game) continue;
+      if (hour < cfg.startHour || hour >= cfg.endHour) {
+        // AUDIT-D: the window has closed. A coin dropped just before the
+        // window ended stays `active` until claimed — that is exactly how
+        // "COIN DETECTED!" + a live GRAB button was still showing at
+        // 00:46 AM. Expire it server-side (claim-coin also rejects
+        // out-of-window claims, so this is the backstop that keeps the
+        // stored state honest), and clear any stale scheduled spawn
+        // (e.g. one set at 23:50 for 00:05) so it can never fire after
+        // hours.
+        if (game.active || game.nextSpawnTime) {
+          await Game.findOneAndUpdate(
+            { id: name },
+            { $set: { active: false, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null } }
+          );
+        }
+        continue;
+      }
+      if (game.active) continue;
       if (game.nextSpawnTime && game.nextSpawnTime > now) continue;
       if (!game.nextSpawnTime) {
         const delay = Math.floor(Math.random() * (cfg.maxDelay - cfg.minDelay + 1) + cfg.minDelay);
