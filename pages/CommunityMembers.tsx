@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { User } from '../types';
 import { mongoService } from '../services/mongoService';
 import { isUserOnline, isBotUser, lastSeenLabel } from '../services/presence';
@@ -11,7 +11,7 @@ import { connectSocket, getSocket } from '../services/socketService';
 // A polished, standard member directory in the app's light-blue identity
 // (bg #f0f7ff, primary #2563eb, navy #1e3a8a, white cards, border #cfe0f5).
 // Everything that worked is kept: search, filters (All / Online / Male /
-// Female / Staff / Premium), Online Now grouped category-wise (Staff /
+// Female / Staff / Premium), grouped category-wise (Staff /
 // Premium / Members), full member cards, live socket + 5s poll + 60s
 // heartbeat, ghost mode.
 // Filters are ONLINE-ONLY (2026-12-01): every filter tab and the search
@@ -25,7 +25,7 @@ import { connectSocket, getSocket } from '../services/socketService';
 // wider 3-column card grid, clear online/offline states, and proper
 // empty states with a reset action.
 // PLAN 1 VERIFIED 2026-12-01: every list and list-count on this page is
-// online-only (filteredUsers, filterCounts, Online Now, footer). The ONE
+// online-only (filteredUsers, filterCounts, footer). The ONE
 // leak found was the header "Premium" tile, which counted ALL premium
 // members (offline included) — it now counts online premium only. The
 // "Total members" tile is the site-wide total, labelled as such, and is
@@ -95,12 +95,17 @@ const groupOnlineByCategory = (online: User[]): Record<OnlineCategory, User[]> =
   return groups;
 };
 
+// FIX 2026-12-05 — audit: the "Online Now" section above the member
+// list rendered the SAME online members a second time (System Admin,
+// Chatgirl appeared twice on the page). It is deleted; the member list
+// below is now the SINGLE render site, always grouped by category, so
+// each online member appears exactly once.
+
 // ── Member card ──────────────────────────────────────────────────────────────
 // The one card design used everywhere on this page: avatar with a status
 // ring, name, @username, status / role badges, Lv / XP / country, Message
-// button. The "Online Now" section, the Online filter and the main grid
-// all render these same cards, so online members always look exactly
-// like the cards in the grid.
+// button. The single member list renders these cards, grouped by
+// category, so each online member appears exactly once.
 const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activeUser: User | null; navigate: (to: string) => void }> = ({ u, isOnline, timeTick, activeUser, navigate }) => {
   const bot = isBotUser(u);
   const seen = lastSeenLabel(u, timeTick);
@@ -169,7 +174,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
   );
 };
 
-// ── Section header (Online Now groups + Online filter groups) ───────────────
+// ── Section header (member-list category groups) ───────────────────────
 const GroupHeader: React.FC<{ icon: string; label: string; hint: string; count: number }> = ({ icon, label, hint, count }) => (
   <div className="flex items-center gap-2.5 px-1">
     <span className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-sm shrink-0">{icon}</span>
@@ -286,12 +291,10 @@ const CommunityMembers: React.FC = () => {
 
   // The one online predicate for this page — shared rule + live socket
   // set. Every filter below (All / Online / Male / Female / Staff /
-  // Premium), the Online Now section and the card badges use it, so
-  // they can never disagree about who is online.
+  // Premium) and the card badges use it, so they can never disagree
+  // about who is online.
   const online = (u: User): boolean => isUserOnline(u, timeTick, socketOnlineIds);
   const onlineUsers = users.filter(online);
-  const onlineByCategory = groupOnlineByCategory(onlineUsers);
-  const staffOnlineCount = onlineByCategory.staff.length;
   // ONLINE-ONLY: the header Premium tile must count premium members who
   // are online right now — counting all premium members (offline
   // included) was the one remaining all-members number on this page.
@@ -333,15 +336,12 @@ const CommunityMembers: React.FC = () => {
     return matchesSearch && matchesFilter(u, filter);
   });
 
-  // The Online filter shows the same live list, grouped by category,
-  // using the same full member cards as the grid.
-  const onlineFilteredByCategory = filter === 'online'
-    ? groupOnlineByCategory(filteredUsers.filter(online))
-    : null;
-
-  // Every list here is online-only, so one ordering fits all filters:
-  // bots first, then most recently active first.
-  const sortedFilteredUsers = [...filteredUsers].sort(sortOnline);
+  // The member list is ALWAYS grouped by category (Staff / Premium /
+  // Members), for every filter — the grouping the Online filter used
+  // to have, now the single render site for all filters. Every list
+  // here is online-only, so one ordering fits all filters: bots first,
+  // then most recently active first.
+  const filteredByCategory = groupOnlineByCategory(filteredUsers);
 
   const resetAll = () => { setSearchQuery(''); setFilter('all'); };
 
@@ -440,39 +440,44 @@ const CommunityMembers: React.FC = () => {
           </div>
         </div>
 
-        {/* ── Online Now — live, category-wise, same full member cards ─── */}
-        <section className="bg-white border border-[#dbeafe] rounded-3xl shadow-sm shadow-blue-900/5 p-4 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-base shrink-0">🟢</span>
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-slate-900 leading-tight">Online Now</h2>
-                <p className="text-xs text-slate-500 font-medium truncate">
-                  {onlineUsers.length > 0
-                    ? `${staffOnlineCount > 0 ? `${staffOnlineCount} staff · ` : ''}${onlineUsers.length} ${onlineUsers.length === 1 ? 'person' : 'people'} online right now`
-                    : 'Nobody is online at the moment'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" style={{ animation: 'pulse-dot 1.6s infinite' }} />
-                Live
-              </span>
-              <span className="text-sm font-extrabold px-2.5 py-1 rounded-full bg-emerald-500 text-white shadow-sm shadow-emerald-500/30">{onlineUsers.length}</span>
-            </div>
+        {/* ── Member list ──────────────────────────────────────────────── */}
+        <section>
+          <div className="flex items-center justify-between gap-3 px-1 mb-3">
+            <h2 className="text-base font-extrabold text-slate-900">
+              {filter === 'online' ? 'All Online Members' : filter === 'all' ? 'All Online Members' : `${FILTERS.find(f => f.id === filter)?.label ?? ''} Online`}
+              <span className="text-slate-400 font-bold"> · {filteredUsers.length}</span>
+            </h2>
+            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full whitespace-nowrap">
+              🟢 Online only
+            </span>
           </div>
 
-          {onlineUsers.length > 0 ? (
-            <div className="flex flex-col gap-6 mt-5">
+          {filteredUsers.length === 0 ? (
+            // Single empty state for the whole page: nobody online at
+            // all, or this filter/search matches nobody online.
+            <div className="py-16 text-center bg-white border border-[#dbeafe] rounded-3xl shadow-sm">
+              <span className="text-5xl block mb-4">{onlineUsers.length === 0 ? '🟢' : '🔍'}</span>
+              <p className="text-base font-extrabold text-slate-900">{onlineUsers.length === 0 ? 'No members online' : 'No online members found'}</p>
+              <p className="text-sm text-slate-500 font-medium mt-1">
+                {onlineUsers.length === 0
+                  ? 'Try another filter, or check back in a moment.'
+                  : searchQuery
+                    ? `No online members match "${searchQuery}". Try a different search or filter.`
+                    : 'No online members match this filter right now. Try a different search or filter.'}
+              </p>
+              <button onClick={resetAll} className="mt-5 px-5 py-2.5 rounded-xl bg-[#2563eb] text-white text-sm font-bold shadow-md shadow-blue-600/25 active:scale-[0.98] transition-all">{onlineUsers.length === 0 ? 'Show all members' : 'Clear search & filters'}</button>
+            </div>
+          ) : (
+            // THE single render site for member cards on this page:
+            // filteredUsers grouped by category (Staff / Premium /
+            // Members). Each online user object is rendered exactly once.
+            <div className="flex flex-col gap-6">
               {CATEGORY_META.map(cat => {
-                const list = onlineByCategory[cat.id];
+                const list = filteredByCategory[cat.id];
                 if (list.length === 0) return null;
                 return (
-                  <div key={cat.id}>
-                    <div className="mb-3">
-                      <GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} />
-                    </div>
+                  <div key={cat.id} className="bg-white border border-[#dbeafe] rounded-3xl shadow-sm shadow-blue-900/5 p-4 sm:p-5">
+                    <div className="mb-4"><GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} /></div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                       {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />)}
                     </div>
@@ -480,78 +485,11 @@ const CommunityMembers: React.FC = () => {
                 );
               })}
             </div>
-          ) : (
-            <div className="text-center py-8 mt-2 bg-[#f0f7ff] rounded-2xl border border-dashed border-[#cfe0f5]">
-              <span className="text-4xl block mb-2">💤</span>
-              <p className="text-sm font-extrabold text-slate-700">No one is online right now</p>
-              <p className="text-xs text-slate-500 font-medium mt-1">When members come online, they'll appear here instantly.</p>
-            </div>
           )}
-        </section>
-
-        {/* ── Member list ──────────────────────────────────────────────── */}
-        <section>
-          <div className="flex items-center justify-between gap-3 px-1 mb-3">
-            <h2 className="text-base font-extrabold text-slate-900">
-              {filter === 'online' ? 'All Online Members' : filter === 'all' ? 'All Online Members' : `${FILTERS.find(f => f.id === filter)?.label ?? ''} Online`}
-              <span className="text-slate-400 font-bold"> · {sortedFilteredUsers.length}</span>
-            </h2>
-            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full whitespace-nowrap">
-              🟢 Online only
-            </span>
-          </div>
-
-          {onlineFilteredByCategory ? (
-            // Online filter: the same live list, grouped by category.
-            <div className="flex flex-col gap-6">
-              {onlineUsers.length === 0 ? (
-                <div className="py-16 text-center bg-white border border-[#dbeafe] rounded-3xl shadow-sm">
-                  <span className="text-5xl block mb-4">🟢</span>
-                  <p className="text-base font-extrabold text-slate-900">No members online</p>
-                  <p className="text-sm text-slate-500 font-medium mt-1">Try another filter, or check back in a moment.</p>
-                  <button onClick={resetAll} className="mt-5 px-5 py-2.5 rounded-xl bg-[#2563eb] text-white text-sm font-bold shadow-md shadow-blue-600/25 active:scale-[0.98] transition-all">Show all members</button>
-                </div>
-              ) : (
-                CATEGORY_META.map(cat => {
-                  const list = onlineFilteredByCategory[cat.id];
-                  if (list.length === 0) return null;
-                  return (
-                    <div key={cat.id} className="bg-white border border-[#dbeafe] rounded-3xl shadow-sm shadow-blue-900/5 p-4 sm:p-5">
-                      <div className="mb-4"><GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} /></div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                        {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />)}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                <AnimatePresence mode="popLayout">
-                  {sortedFilteredUsers.length > 0 ? (
-                    sortedFilteredUsers.map(u => (
-                      <MemberCard key={u.id} u={u} isOnline={online(u)} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />
-                    ))
-                  ) : (
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="col-span-full py-16 text-center bg-white border border-[#dbeafe] rounded-3xl shadow-sm">
-                      <span className="text-5xl block mb-4">🔍</span>
-                      <p className="text-base font-extrabold text-slate-900">No online members found</p>
-                      <p className="text-sm text-slate-500 font-medium mt-1">
-                        {searchQuery ? `No online members match "${searchQuery}".` : 'No online members match this filter right now.'} Try a different search or filter.
-                      </p>
-                      <button onClick={resetAll} className="mt-5 px-5 py-2.5 rounded-xl bg-[#2563eb] text-white text-sm font-bold shadow-md shadow-blue-600/25 active:scale-[0.98] transition-all">Clear search &amp; filters</button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-              {sortedFilteredUsers.length > 0 && (
-                <p className="text-center text-[11px] font-semibold text-slate-400 mt-5">
-                  Showing {sortedFilteredUsers.length} of {onlineUsers.length} online members · Updates live every 5 seconds
-                </p>
-              )}
-            </>
+          {filteredUsers.length > 0 && (
+            <p className="text-center text-[11px] font-semibold text-slate-400 mt-5">
+              Showing {filteredUsers.length} of {onlineUsers.length} online members · Updates live every 5 seconds
+            </p>
           )}
         </section>
       </div>
