@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
+import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { triggerToast } from '../components/NotificationToast';
 
 // Manage User (User Edit) — tabbed admin page.
@@ -665,7 +666,9 @@ const AdminUserManagement: React.FC = () => {
                   </div>
                   <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
                     <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Points</p>
-                    <p className="text-xl font-black text-amber-600">{targetUser.points?.toLocaleString() || 0}</p>
+                    {/* AUDIT-B: raw toLocaleString() printed stored float
+                        residue — round on display via formatBalance. */}
+                    <p className="text-xl font-black text-amber-600">{formatBalance(targetUser.points || 0)}</p>
                   </div>
                   <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
                     <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Followers</p>
@@ -876,7 +879,11 @@ const AdminUserManagement: React.FC = () => {
                     <div key={item.field} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-bold text-slate-600">{item.label}</span>
-                        <span className="text-lg font-black text-slate-900 font-mono">{(targetUser[item.key] ?? 0).toLocaleString()}</span>
+                        {/* AUDIT-B: raw toLocaleString() printed stored
+                            float residue (e.g. 125.89999999999998) — all
+                            balances go through formatBalance. Reputation
+                            has no awarding source, so 0 renders as "—". */}
+                        <span className="text-lg font-black text-slate-900 font-mono">{item.field === 'reputation_points' ? formatReputation(targetUser[item.key]) : formatBalance(targetUser[item.key])}</span>
                       </div>
                       <div className="flex gap-2">
                         <input

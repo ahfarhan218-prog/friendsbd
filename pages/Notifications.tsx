@@ -62,8 +62,15 @@ function timeAgo(ts: number): string {
 function filterMatch(n: SiteNotification, f: string): boolean {
   if (f === 'ALL') return true;
   if (f === 'UNREAD') return !n.isRead;
+  // AUDIT-B: the category filters must PARTITION the list — every type in
+  // exactly one category — so the category counts sum to the All total.
+  // Before, MENTIONS (MENTION + REPLY) also sat inside SOCIAL, so those
+  // notifications were counted twice, and MESSAGE was in NO category at
+  // all (counted in Total but in no filter) — e.g. Mentions 3 + Social 3
+  // + Rewards 1 = 7 against a total of 4. UNREAD stays a cross-cutting
+  // state filter, not a category (UNREAD + read = total).
   if (f === 'MENTIONS') return ['MENTION', 'REPLY'].includes(n.type);
-  if (f === 'SOCIAL') return ['MENTION', 'LIKE', 'REPLY', 'FRIEND_REQ', 'REACTION'].includes(n.type);
+  if (f === 'SOCIAL') return ['LIKE', 'REACTION', 'FRIEND_REQ', 'MESSAGE'].includes(n.type);
   if (f === 'GAMES')  return n.type === 'GAME_ALERT';
   if (f === 'REWARDS') return ['REWARD', 'LEVEL_UP'].includes(n.type);
   if (f === 'SYSTEM') return n.type === 'SYSTEM';

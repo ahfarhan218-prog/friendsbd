@@ -26,3 +26,11 @@ export const formatBalance = (num: number | undefined | null): string => {
   if (num === undefined || num === null || typeof num !== 'number' || Number.isNaN(num)) return '0';
   return String(Number(num.toFixed(2)));
 };
+
+// ── AUDIT-B: reputation has no awarding source anywhere — nothing ever
+// writes reputation_points / total_rp — so a stored 0 is "no reputation
+// yet", not a measured zero. Render it as an em-dash, never "0".
+export const formatReputation = (num: number | undefined | null): string => {
+  if (num === undefined || num === null || typeof num !== 'number' || Number.isNaN(num) || num === 0) return '—';
+  return formatBalance(num);
+};

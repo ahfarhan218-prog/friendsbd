@@ -191,9 +191,16 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
     // that route requires authenticateToken (H-7) — it always 401'd, so
     // the sidebar count was always 0. mongoService.getUsers() sends the
     // token and normalises isOnline with the shared rule.
+    // AUDIT-B: the sidebar passed NO socket-online set to countOnline,
+    // so it only used the 5-minute recency fallback — while Home and
+    // Members OR in the live socket set from GET /users/online. A user
+    // whose socket was connected but whose lastActiveTime had gone stale
+    // counted as online on Home ("1 online now") and offline in the
+    // sidebar ("0 online"). Fetch both and pass the socket set, so every
+    // surface counts from the same source.
     const fetchOnlineCount = () => {
-      mongoService.getUsers().then(u => {
-        setOnlineCount(countOnline(Array.isArray(u) ? u : []));
+      Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()]).then(([u, ids]) => {
+        setOnlineCount(countOnline(Array.isArray(u) ? u : [], Date.now(), new Set(ids)));
       }).catch(() => {});
     };
     const socket = getSocket();
