@@ -171,6 +171,11 @@ const GoldenCoinGame: React.FC = () => {
     const result = await gameService.claimCoin(claimer.id, claimer.username || claimer.name, claimer.avatar);
     
     if (result.success) {
+      // AUDIT-B4: a coin was just claimed server-side — re-check the
+      // play_game mission now (the mount-time check runs before any claim
+      // exists, so it can never verify). The server confirms the claim
+      // record before awarding; the toast fires only on confirmation.
+      checkMissionCompletion(claimer, 'play_game').catch(() => {});
       unlockAchievement('first_win');
       if ((claimer.points || 0) >= 10000) {
         unlockAchievement('rich_kid');

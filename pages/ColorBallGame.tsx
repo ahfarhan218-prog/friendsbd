@@ -64,7 +64,19 @@ const ColorBallGame: React.FC = () => {
     }, 1000);
 
     const onDrop = (e: any) => { if (e.detail.type === 'color') setIsActive(true); };
-    const onClaim = () => { setIsActive(false); loadWinners(); };
+    const onClaim = () => {
+      setIsActive(false);
+      loadWinners();
+      // AUDIT-B4: a ball was just claimed server-side — re-check the play_game
+      // mission now (the mount-time check runs before any claim exists, so it
+      // can never verify). This event also fires for other users' claims, but
+      // the server verifies the caller's own claim record, so an unverified
+      // call is silent and the toast fires only on confirmation.
+      try {
+        const saved = localStorage.getItem('user_session');
+        if (saved) checkMissionCompletion(JSON.parse(saved), 'play_game').catch(() => {});
+      } catch (e) {}
+    };
     const onStateUpdated = (e: any) => { if (e.detail?.type === 'color') setIsActive(e.detail.active); };
 
     window.addEventListener('coin-dropped', onDrop);

@@ -167,6 +167,7 @@ if (!IS_VERCEL) connectDB();
 // ── Routes ─────────────────────────────────────────
 app.use('/api/auth',           require('./routes/auth'));
 app.use('/api/users',          require('./routes/users'));
+app.use('/api/missions',       require('./routes/missions'));
 app.use('/api/shouts',         require('./routes/shouts'));
 app.use('/api/photos',         require('./routes/photos'));
 app.use('/api/activities',     require('./routes/activities'));
