@@ -121,7 +121,7 @@ const ColorBallGame: React.FC = () => {
         username: claimer.username || claimer.name,
         msg: `grabbed a Color Ball!`,
         timestamp: Date.now(),
-        link: `/color-game`
+        link: `/colorball`
       });
     } else {
       alert(result.msg);

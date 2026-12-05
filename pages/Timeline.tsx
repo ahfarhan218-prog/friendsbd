@@ -4,19 +4,24 @@ import { motion } from 'framer-motion';
 import { API_BASE } from '../services/mongoService';
 import { fetchWithTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 
-const typeConfig: Record<string, { icon: string; color: string }> = {
-  TOURNAMENT: { icon: '🏆', color: 'bg-blue-600' },
-  MILESTONE: { icon: '🎈', color: 'bg-rose-500' },
-  EVENT: { icon: '🛍️', color: 'bg-amber-500' },
-  QUIZ: { icon: '🧠', color: 'bg-emerald-500' },
-  SYSTEM: { icon: '⚙️', color: 'bg-slate-100' },
-  ACTIVITY: { icon: '✨', color: 'bg-blue-500' }
-};
-
 // Filter categories derived from the REAL activity messages the app writes
 // (see addActivity callers): 'Posted a shout.', forum topic create/reply,
 // game grabs/catches, Lotto subscribe, shop purchases. No invented types.
+//
+// The card badge + icon tile are driven by this category too. The old
+// `type` derivation (TOURNAMENT/EVENT/QUIZ/ACTIVITY from the message)
+// produced the generic '✨ ACTIVITY' badge for nearly every entry —
+// shouts, forum replies, games and shop purchases all fell through to
+// ACTIVITY — so it could never show a distinct badge per category.
 type Category = 'shout' | 'forum' | 'game' | 'shop' | 'other';
+
+const CATEGORY_STYLE: Record<Category, { label: string; icon: string; tile: string }> = {
+  shout: { label: 'Shouts', icon: '📢', tile: 'bg-blue-500' },
+  forum: { label: 'Forum', icon: '💬', tile: 'bg-violet-500' },
+  game: { label: 'Games', icon: '🎮', tile: 'bg-emerald-500' },
+  shop: { label: 'Shop', icon: '🛍️', tile: 'bg-amber-500' },
+  other: { label: 'Activity', icon: '✨', tile: 'bg-slate-400' }
+};
 
 const CATEGORY_META: Record<Exclude<Category, 'other'>, { label: string; icon: string }> = {
   shout: { label: 'Shouts', icon: '📢' },
@@ -37,6 +42,34 @@ function deriveCategory(msg: string, isTopic: boolean): Category {
     m.includes('found treasure')
   ) return 'game';
   return 'other';
+}
+
+// Every activity links somewhere. Stored link first (new activities carry
+// one since the server stores it); rows written before that have no link,
+// so derive the destination from the message/category instead. No fake ids
+// are invented: a forum activity without a stored thread id goes to the
+// forum list, and an activity with no target object at all goes to the
+// actor's profile. All destinations are real routes verified in App.tsx.
+function resolveLink(ev: { link?: string; msg?: string; category: Category; username?: string }): string {
+  const stored = typeof ev.link === 'string' ? ev.link.trim() : '';
+  if (stored.startsWith('/') && !stored.startsWith('//')) {
+    // Legacy value that never existed as a route (real route is /colorball).
+    return stored === '/color-game' ? '/colorball' : stored;
+  }
+  const m = ev.msg || '';
+  if (ev.category === 'shout') return '/shouts';
+  if (ev.category === 'forum') return '/forum';
+  if (ev.category === 'shop') return '/shop';
+  if (ev.category === 'game') {
+    if (m.includes('Color Ball')) return '/colorball';
+    if (m.includes('Golden Coin')) return '/coin-game';
+    if (m.includes('Silver Coin')) return '/silver-game';
+    if (m.includes('caught a ')) return '/monster-catcher';
+    if (m.includes('Mystery Castle')) return '/castle';
+    if (m.includes('Lotto')) return '/lotto';
+    return '/apps';
+  }
+  return ev.username ? `/profile/${encodeURIComponent(ev.username)}` : '/shouts';
 }
 
 function timeAgo(ts: number) {
@@ -83,19 +116,20 @@ const Timeline: React.FC = () => {
       .then(data => {
         if (cancelled) return;
         const mapped = (Array.isArray(data) ? data : []).map((a: any) => {
-        const type = a.isTopic ? 'EVENT' : a.msg?.includes('tournament') || a.msg?.includes('Tournament') ? 'TOURNAMENT' : a.msg?.includes('quiz') || a.msg?.includes('Quiz') ? 'QUIZ' : 'ACTIVITY';
-        const cfg = typeConfig[type] || { icon: '📌', color: 'bg-slate-200' };
+        const category = deriveCategory(a.msg || '', a.isTopic === true);
+        const style = CATEGORY_STYLE[category];
         return {
           time: a.timestamp ? timeAgo(a.timestamp) : a.time,
           ts: a.timestamp || 0,
-          type,
+          type: style.label,
           msg: a.msg,
           username: a.username,
-          icon: cfg.icon,
-          color: cfg.color,
-          link: a.link,
+          icon: style.icon,
+          color: style.tile,
+          // Every card links somewhere — stored link, else derived, else profile.
+          link: resolveLink({ link: a.link, msg: a.msg, category, username: a.username }),
           topicTitle: a.topicTitle,
-          category: deriveCategory(a.msg || '', a.isTopic === true)
+          category
         };
       });
       setEvents(mapped);
@@ -251,8 +285,8 @@ const Timeline: React.FC = () => {
                       transition={{ delay: Math.min(i, 8) * 0.04 }}
                     >
                       <div
-                        onClick={() => ev.link && navigate(ev.link)}
-                        className={`bg-white border border-[#cfe0f5] p-4 rounded-3xl shadow-sm transition-all ${ev.link ? 'cursor-pointer hover:border-blue-400 hover:shadow-md active:scale-[0.99]' : ''}`}
+                        onClick={() => navigate(ev.link)}
+                        className="bg-white border border-[#cfe0f5] p-4 rounded-3xl shadow-sm transition-all cursor-pointer hover:border-blue-400 hover:shadow-md active:scale-[0.99]"
                       >
                         <div className="flex items-start gap-3 min-w-0">
                           <div className={`w-11 h-11 shrink-0 rounded-2xl ${ev.color} flex items-center justify-center text-xl shadow-sm`}>
@@ -276,9 +310,7 @@ const Timeline: React.FC = () => {
                               )}
                             </p>
                           </div>
-                          {ev.link && (
-                            <span className="shrink-0 w-8 h-8 mt-1 rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-blue-600 text-sm font-black">›</span>
-                          )}
+                          <span className="shrink-0 w-8 h-8 mt-1 rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-blue-600 text-sm font-black">›</span>
                         </div>
                       </div>
                     </motion.div>
