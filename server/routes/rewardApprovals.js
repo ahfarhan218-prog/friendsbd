@@ -90,7 +90,11 @@ async function buildQuizGrant({ quiz, target, position, reason, requester, group
 // original generic /reward-form flow, unchanged.
 router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { targetUserId, targetUserName, transaction_type, plusses_amount, rp_amount, reason, quiz_id, quiz_title, quiz_link, position } = req.body;
+    const { targetUserName, transaction_type, plusses_amount, rp_amount, reason, quiz_id, quiz_title, quiz_link, position } = req.body;
+    // RP client (services/rpService.ts) sends snake_case target_user_id;
+    // the generic /reward-form client sends camelCase targetUserId.
+    // Accept both spellings so the Give Reward modal stops 400ing.
+    const targetUserId = req.body.targetUserId ?? req.body.target_user_id;
     if (!targetUserId || typeof targetUserId !== 'string') {
       return res.status(400).json({ error: 'targetUserId is required.' });
     }
