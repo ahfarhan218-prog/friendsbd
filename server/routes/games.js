@@ -3,7 +3,7 @@ const router = express.Router();
 const Game = require('../models/Game');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction } = require('../middleware/admin');
+const { requireAdmin, requirePermission, logAdminAction } = require('../middleware/admin');
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -197,7 +197,7 @@ router.patch('/:gameId', authenticateToken, requireAdmin, async (req, res) => {
 // create a real spawn that every client sees on its next poll.
 
 // POST /api/games/:gameId/spawn — admin only: drop a coin NOW.
-router.post('/:gameId/spawn', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:gameId/spawn', authenticateToken, requirePermission('game.manage'), async (req, res) => {
   try {
     const { gameId } = req.params;
     if (!GAME_NAMES.includes(gameId)) {
@@ -231,7 +231,7 @@ router.post('/:gameId/spawn', authenticateToken, requireAdmin, async (req, res) 
 
 // POST /api/games/:gameId/schedule — admin only: set the next spawn time.
 // { nextSpawnTime: epoch-ms } — must be in the future.
-router.post('/:gameId/schedule', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:gameId/schedule', authenticateToken, requirePermission('game.manage'), async (req, res) => {
   try {
     const { gameId } = req.params;
     if (!GAME_NAMES.includes(gameId)) {
@@ -260,7 +260,7 @@ router.post('/:gameId/schedule', authenticateToken, requireAdmin, async (req, re
 
 // POST /api/games/:gameId/cancel — admin only: deactivate the coin and
 // clear any scheduled spawn.
-router.post('/:gameId/cancel', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:gameId/cancel', authenticateToken, requirePermission('game.manage'), async (req, res) => {
   try {
     const { gameId } = req.params;
     if (!GAME_NAMES.includes(gameId)) {

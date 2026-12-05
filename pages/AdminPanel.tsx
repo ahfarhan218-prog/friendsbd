@@ -62,6 +62,7 @@ import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel } from '../services/presence';
+import { hasPermission, hasAnyPermission } from '../services/permissions';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
@@ -91,6 +92,33 @@ const TABS = [
   { id: 'system',     label: 'System & Security', icon: '🔐' },
   { id: 'logs',       label: 'Logs',       icon: '📋' },
 ];
+
+// Power Checklist → panel tabs. A tab is visible when the staff member
+// holds ANY of its keys. Admins hold every power, so they see all tabs.
+// An empty key list means admin-only (no checklist key opens it).
+// The server still enforces every action — this only hides UI.
+const TAB_POWER: Record<string, string[]> = {
+  dashboard: ['analytics.view', 'game.manage'],
+  users: [],
+  moderation: ['wordfilter.manage', 'appeal.review', 'report.review', 'shout.delete'],
+  wallet: ['deposit.approve', 'reward.approve', 'balance.adjust'],
+  broadcast: ['announcement.post'],
+  shouts: ['shout.delete'],
+  forum: ['forum.thread.delete', 'forum.post.delete'],
+  games: ['game.manage'],
+  config: ['siteconfig.manage'],
+  analytics: ['analytics.view'],
+  system: [],
+  logs: [],
+};
+
+function tabVisibleFor(user: any, tabId: string): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  const keys = TAB_POWER[tabId];
+  if (!keys || keys.length === 0) return false;
+  return hasAnyPermission(user, keys);
+}
 
 const ADJUST_FIELDS = [
   { value: 'points', label: 'Points (XP)' },
@@ -273,6 +301,12 @@ const AdminPanel: React.FC = () => {
 
   // ── Core data (all from the server) ──────────────────────────────────
   const [adminVerified, setAdminVerified] = useState(false);
+  // The verified staff member (from GET /auth/me — includes their own
+  // `permissions` array). Admins see everything; moderators see only the
+  // tabs and buttons their ticked powers allow.
+  const [me, setMe] = useState<any>(null);
+  const isAdmin = me?.role === 'admin';
+  const can = (key: string) => hasPermission(me, key);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [usersList, setUsersList] = useState<User[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
@@ -523,28 +557,37 @@ const AdminPanel: React.FC = () => {
     } catch { /* poller will retry */ }
   };
 
-  // ── Mount: verify admin server-side, then load real data ─────────────
+  // ── Mount: verify staff server-side, then load real data ────────────
   // H-8: the localStorage session proves nothing — the panel verifies
-  // the role via /auth/me and redirects non-admins away. The server
-  // remains the real control; this only keeps non-admins out of the UI.
+  // the role via /auth/me and redirects non-staff away. Admins see every
+  // tab; moderators see only the tabs their ticked powers allow (see
+  // TAB_POWER above). The server remains the real control; this only
+  // keeps non-staff out of the UI.
   useEffect(() => {
     fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
       .then(async (res) => {
         if (!res.ok) throw new Error('Not authorized');
-        const me = await res.json();
-        if (me?.role !== 'admin') throw new Error('Not an admin');
+        const meData = await res.json();
+        if (meData?.role !== 'admin' && meData?.role !== 'moderator') throw new Error('Not staff');
+        setMe(meData);
         setAdminVerified(true);
+        // Moderators land on their first visible tab instead of a hidden
+        // Dashboard.
+        const first = TABS.find(t => tabVisibleFor(meData, t.id));
+        if (first && !tabVisibleFor(meData, 'dashboard')) setActiveTab(first.id);
+        // Loads gated by the staff member's own powers — a 403 load must
+        // never toast an error at a moderator who simply lacks the power.
+        if (meData.role === 'admin') loadAdminLogs();
+        loadSiteConfig();
+        if (hasPermission(meData, 'analytics.view')) loadAdminStats();
+        loadForumData();
+        loadLeaderboardRanks();
       })
       .catch(() => navigate('/home'));
 
     const unsubUsers = mongoService.listenUsers(setUsersList);
     const unsubShouts = mongoService.listenShouts(setShouts);
     const unsubActs = mongoService.listenActivities(setActivities);
-    loadAdminLogs();
-    loadSiteConfig();
-    loadAdminStats();
-    loadForumData();
-    loadLeaderboardRanks();
 
     const clockTimer = setInterval(() => setClock(new Date()), 1000);
     const gameTimer = setInterval(() => {
@@ -564,19 +607,21 @@ const AdminPanel: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Lazy-load tab data on first visit.
+  // Lazy-load tab data on first visit. Each load is guarded by the
+  // staff member's own powers, so a moderator never triggers a 403
+  // toast for a queue they were never shown.
   useEffect(() => {
     if (!adminVerified) return;
-    if (activeTab === 'moderation' && !reportsLoaded) loadReports().catch(e => fail('Could not load reports', e));
-    if (activeTab === 'moderation' && !wordFiltersLoaded) loadWordFilters().catch(e => fail('Could not load word filters', e));
-    if (activeTab === 'moderation' && !appealsLoaded) loadAppeals(appealFilter).catch(e => fail('Could not load appeals', e));
-    if (activeTab === 'wallet' && !walletLoaded) loadWalletOverview().catch(e => fail('Could not load wallet overview', e));
-    if (activeTab === 'wallet' && !premiumLoaded) loadPremiumUsers().catch(e => fail('Could not load premium users', e));
-    if (activeTab === 'wallet' && !rewardsLoaded) loadRewardApprovals(rewardFilter).catch(e => fail('Could not load reward approvals', e));
+    if (activeTab === 'moderation' && !reportsLoaded && can('report.review')) loadReports().catch(e => fail('Could not load reports', e));
+    if (activeTab === 'moderation' && !wordFiltersLoaded && can('wordfilter.manage')) loadWordFilters().catch(e => fail('Could not load word filters', e));
+    if (activeTab === 'moderation' && !appealsLoaded && can('appeal.review')) loadAppeals(appealFilter).catch(e => fail('Could not load appeals', e));
+    if (activeTab === 'wallet' && !walletLoaded && can('deposit.approve')) loadWalletOverview().catch(e => fail('Could not load wallet overview', e));
+    if (activeTab === 'wallet' && !premiumLoaded && isAdmin) loadPremiumUsers().catch(e => fail('Could not load premium users', e));
+    if (activeTab === 'wallet' && !rewardsLoaded && can('reward.approve')) loadRewardApprovals(rewardFilter).catch(e => fail('Could not load reward approvals', e));
     if (activeTab === 'forum' && !threadsLoaded) loadThreads();
     if (activeTab === 'system' && !loginHistoryLoaded) loadLoginHistory();
     if (activeTab === 'users') loadLeaderboardRanks();
-    if (activeTab === 'analytics' || activeTab === 'dashboard') loadAdminStats();
+    if ((activeTab === 'analytics' || activeTab === 'dashboard') && can('analytics.view')) loadAdminStats();
     if (activeTab === 'logs') loadAdminLogs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, adminVerified]);
@@ -1160,8 +1205,12 @@ const AdminPanel: React.FC = () => {
 
   const maxNewUsers = Math.max(1, ...(adminStats?.newUsersPerDay || []).map(d => d.count));
 
+  // Tabs this staff member may see (admins: all 12; moderators: only
+  // the tabs their ticked powers open — see TAB_POWER).
+  const visibleTabs = TABS.filter(t => tabVisibleFor(me, t.id));
+
   // H-8: do not render any admin UI until /auth/me has confirmed the
-  // admin role (see the mount effect above).
+  // staff role (see the mount effect above).
   if (!adminVerified) {
     return (
       <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center font-inter">
@@ -1192,8 +1241,8 @@ const AdminPanel: React.FC = () => {
                 <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" /></span>
                 Live
               </span>
-              <button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Reward Approvals</button>
-              <button onClick={() => navigate('/admin/stats')} className={btnGhost}>Member Stats</button>
+              {can('reward.approve') && <button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Reward Approvals</button>}
+              {can('analytics.view') && <button onClick={() => navigate('/admin/stats')} className={btnGhost}>Member Stats</button>}
               <button onClick={() => navigate('/home')} className={btnGhost}>← Home</button>
             </div>
           </div>
@@ -1217,7 +1266,7 @@ const AdminPanel: React.FC = () => {
             and every tab section below already wraps its own rows. */}
         <div className="sticky top-0 z-40 bg-[#f0f7ff]/95 backdrop-blur py-2 -mx-4 px-4 sm:mx-0 sm:px-0">
           <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin]">
-            {TABS.map(tab => (
+            {visibleTabs.map(tab => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                 className={`shrink-0 whitespace-nowrap px-3 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-[#2563eb] text-white shadow' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
                 {tab.icon} {tab.label}
@@ -1239,7 +1288,8 @@ const AdminPanel: React.FC = () => {
                   {stats.map(s => <StatCard key={s.label} {...s} />)}
                 </div>
 
-                {/* Game Timers */}
+                {/* Game Timers — Power Checklist `game.manage` only. */}
+                {can('game.manage') && (
                 <Card>
                   <SectionTitle>🎮 Game Coin Timers</SectionTitle>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1264,6 +1314,7 @@ const AdminPanel: React.FC = () => {
                     ))}
                   </div>
                 </Card>
+                )}
 
                 {/* Real new-users chart (was: fake 12h traffic bars) */}
                 <Card>
@@ -1433,6 +1484,8 @@ const AdminPanel: React.FC = () => {
             {/* ── MODERATION ── */}
             {activeTab === 'moderation' && (
               <motion.div key="moderation" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                {/* Reports — Power Checklist `report.review` only. */}
+                {can('report.review') && (
                 <Card>
                   <SectionTitle right={<button onClick={() => { loadReports().then(() => toast('Reports refreshed.')).catch(e => fail('Could not load reports', e)); }} className={btnGhost}>Refresh</button>}>
                     🚨 Report Queue ({filteredReports.length})
@@ -1460,7 +1513,10 @@ const AdminPanel: React.FC = () => {
                     {filteredReports.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {reportFilter === 'all' ? '' : reportFilter + ' '}reports.</p>}
                   </div>
                 </Card>
+                )}
 
+                {/* Word Filters — Power Checklist `wordfilter.manage` only. */}
+                {can('wordfilter.manage') && (
                 <Card>
                   <SectionTitle right={<span className="text-xs text-slate-500 font-bold">block = rejected + strike · flag = allowed, strike logged</span>}>🔤 Word Filters ({wordFilters.length})</SectionTitle>
                   <div className="flex flex-wrap gap-2 mb-3">
@@ -1484,7 +1540,10 @@ const AdminPanel: React.FC = () => {
                     {wordFilters.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No word filters yet.</p>}
                   </div>
                 </Card>
+                )}
 
+                {/* Ban Appeals — Power Checklist `appeal.review` only. */}
+                {can('appeal.review') && (
                 <Card>
                   <SectionTitle right={<button onClick={() => { loadAppeals(appealFilter).then(() => toast('Appeals refreshed.')).catch(e => fail('Could not load appeals', e)); }} className={btnGhost}>Refresh</button>}>
                     📝 Ban Appeals ({appeals.length})
@@ -1512,7 +1571,11 @@ const AdminPanel: React.FC = () => {
                     {appeals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {appealFilter} appeals.</p>}
                   </div>
                 </Card>
+                )}
 
+                {/* Content Moderation — Shouts: `shout.delete` (Delete + Strike
+                    also needs `user.strike`). */}
+                {can('shout.delete') && (
                 <Card>
                   <SectionTitle>🗑️ Content Moderation — Shouts</SectionTitle>
                   <p className="text-xs text-slate-500 font-medium mb-3">Delete a bad shout and warn its author with one click (delete + strike). Full shout list lives on the Shouts tab.</p>
@@ -1524,19 +1587,22 @@ const AdminPanel: React.FC = () => {
                           <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-500 font-medium">· {formatShoutTime(s.timestamp)}</span></p>
                           <p className="text-xs text-slate-500 truncate">{s.content}</p>
                         </div>
-                        <button disabled={busy === `mod-shout-${s.id}`} onClick={() => handleModerateShout(s)} className={btnDanger}>Delete + Strike</button>
+                        {can('user.strike') && <button disabled={busy === `mod-shout-${s.id}`} onClick={() => handleModerateShout(s)} className={btnDanger}>Delete + Strike</button>}
                         <button disabled={busy === `del-shout-${s.id}`} onClick={() => handleDeleteShout(s.id)} className={btnGhost}>Delete only</button>
                       </div>
                     ))}
                     {shouts.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No shouts.</p>}
                   </div>
                 </Card>
+                )}
               </motion.div>
             )}
 
             {/* ── WALLET & ECONOMY ── */}
             {activeTab === 'wallet' && (
               <motion.div key="wallet" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                {/* Wallet Overview — Power Checklist `deposit.approve` only. */}
+                {can('deposit.approve') && (
                 <Card>
                   <SectionTitle right={<button onClick={() => { loadWalletOverview().catch(e => fail('Could not load wallet overview', e)); }} className={btnGhost}>Refresh</button>}>
                     💰 Wallet Overview — Pending Deposits
@@ -1571,7 +1637,10 @@ const AdminPanel: React.FC = () => {
                     <p className="text-sm text-slate-500 py-6 text-center">Loading wallet overview…</p>
                   )}
                 </Card>
+                )}
 
+                {/* Coin / AP Control — Power Checklist `balance.adjust` only. */}
+                {can('balance.adjust') && (
                 <Card>
                   <SectionTitle>⚖️ Coin / AP Control</SectionTitle>
                   <p className="text-xs text-slate-500 font-medium mb-3">Adjust one balance with a reason (written to the audit log). Negative deltas are rejected if the balance would go below 0. AP also mirrors to balance_ap.</p>
@@ -1588,7 +1657,10 @@ const AdminPanel: React.FC = () => {
                   </div>
                   <button disabled={busy === 'adjust-balance'} onClick={handleAdjustBalance} className={btnPrimary + ' w-full mt-3'}>Apply Adjustment</button>
                 </Card>
+                )}
 
+                {/* Elite / Premium Manage — admin only (premium list endpoint is admin-only). */}
+                {isAdmin && (
                 <Card>
                   <SectionTitle right={<button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Open full approvals page →</button>}>
                     👑 Elite / Premium Manage
@@ -1616,7 +1688,10 @@ const AdminPanel: React.FC = () => {
                     {!premiumError && premiumLoaded && premiumUsers.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No premium users.</p>}
                   </div>
                 </Card>
+                )}
 
+                {/* Reward Approvals — Power Checklist `reward.approve` only. */}
+                {can('reward.approve') && (
                 <Card>
                   <SectionTitle right={<button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Open full page →</button>}>
                     🎁 Reward Approvals (inline)
@@ -1644,6 +1719,7 @@ const AdminPanel: React.FC = () => {
                     {rewardApprovals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
                   </div>
                 </Card>
+                )}
               </motion.div>
             )}
 
@@ -1709,7 +1785,7 @@ const AdminPanel: React.FC = () => {
                       <input placeholder="Search shouts…" value={shoutQuery} onChange={e => setShoutQuery(e.target.value)} className="flex-1 bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 py-2.5 outline-none font-medium" />
                     </div>
                     <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">{filteredShouts.length} of {shouts.length} shouts</p>
-                    <button onClick={handleClearAllShouts} disabled={busy === 'clear-shouts' || shouts.length === 0} className={btnDanger}>🗑️ Clear All (server)</button>
+                    {isAdmin && <button onClick={handleClearAllShouts} disabled={busy === 'clear-shouts' || shouts.length === 0} className={btnDanger}>🗑️ Clear All (server)</button>}
                   </div>
                 </Card>
                 <div className="space-y-2">
@@ -1723,7 +1799,7 @@ const AdminPanel: React.FC = () => {
                         </div>
                         {shout.isPinned && <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">📌 Pinned</span>}
                         <div className="flex flex-wrap gap-1.5 shrink-0">
-                          <button onClick={() => handleModerateShout(shout)} className={btnDanger}>Delete + Strike</button>
+                          {can('user.strike') && <button onClick={() => handleModerateShout(shout)} className={btnDanger}>Delete + Strike</button>}
                           <button disabled={busy === `del-shout-${shout.id}`} onClick={() => handleDeleteShout(shout.id)} className={btnGhost}>Delete</button>
                         </div>
                       </div>
@@ -1739,6 +1815,8 @@ const AdminPanel: React.FC = () => {
             {/* ── FORUM ── */}
             {activeTab === 'forum' && (
               <motion.div key="forum" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                {/* Forum Categories — admin only (category CRUD is admin-only server-side). */}
+                {isAdmin && (
                 <Card>
                   <SectionTitle right={<button onClick={() => { setShowCatForm(true); setEditingCategory(null); setCatFormData({ name: '', slug: '', description: '', icon: '💬', color: 'bg-blue-600', isHidden: false, allowedRoles: ROLES }); }} className={btnPrimary}>+ New Category</button>}>
                     🗂️ Forum Categories ({categories.length})
@@ -1798,6 +1876,7 @@ const AdminPanel: React.FC = () => {
                     {categories.length === 0 && <div className="py-16 text-center text-slate-500 text-sm font-bold">No categories yet.</div>}
                   </div>
                 </Card>
+                )}
 
                 <Card>
                   <SectionTitle right={<button onClick={() => { loadThreads().then(ok => toast(ok ? 'Threads refreshed.' : 'Could not load threads — please retry.')); }} className={btnGhost}>Refresh</button>}>
@@ -1810,7 +1889,7 @@ const AdminPanel: React.FC = () => {
                           <p className="text-sm font-bold text-slate-900 truncate">{t.title || t.id}</p>
                           <p className="text-xs text-slate-500 font-medium">by {t.authorName || 'unknown'} · {fmtDateTime(t.createdAt)}</p>
                         </div>
-                        <button disabled={busy === `del-thread-${t.id}`} onClick={() => handleDeleteThread(t)} className={btnDanger}>Delete Thread</button>
+                        {can('forum.thread.delete') && <button disabled={busy === `del-thread-${t.id}`} onClick={() => handleDeleteThread(t)} className={btnDanger}>Delete Thread</button>}
                       </div>
                     ))}
                     {threadsError && (

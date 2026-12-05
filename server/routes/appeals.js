@@ -12,7 +12,7 @@ const jwt = require('jsonwebtoken');
 const Appeal = require('../models/Appeal');
 const User = require('../models/User');
 const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
-const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
 
 // Like authenticateToken, minus the isBanned rejection.
 function authenticateTokenAllowBanned(req, res, next) {
@@ -74,7 +74,7 @@ router.post('/', authenticateTokenAllowBanned, async (req, res) => {
 });
 
 // GET /api/appeals — admin only. ?status=pending|approved|rejected
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requirePermission('appeal.review'), async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) {
@@ -93,7 +93,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
 // PATCH /api/appeals/:id — admin only. { status: 'approved' | 'rejected', note? }
 // Approved -> unban + reset strikes to 0 + revoke old sessions (tokenVersion
 // bump) + notify. Rejected -> notify only. Only pending appeals can be decided.
-router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id', authenticateToken, requirePermission('appeal.review'), async (req, res) => {
   try {
     const { status, note } = req.body;
     if (!['approved', 'rejected'].includes(status)) {

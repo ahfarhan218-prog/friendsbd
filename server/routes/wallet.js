@@ -3,7 +3,7 @@ const router = express.Router();
 const WalletTransaction = require('../models/WalletTransaction');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
 
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
@@ -132,7 +132,7 @@ router.post('/convert', authenticateToken, async (req, res) => {
 // This is a manual admin decision (the admin verified the bkash/nagad/
 // rocket payment out of band), NOT a payment-gateway webhook — no gateway
 // is invented here.
-router.patch('/deposits/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/deposits/:id', authenticateToken, requirePermission('deposit.approve'), async (req, res) => {
   try {
     const { status, note } = req.body;
     if (!['approved', 'rejected'].includes(status)) {

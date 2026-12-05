@@ -16,6 +16,12 @@ export interface User {
   isShadowBanned?: boolean;
   isBanned?: boolean;
   role?: 'admin' | 'moderator' | 'user';
+  // Power Checklist (per-user moderator powers, assigned by an admin in
+  // Manage User). Admins hold every power implicitly; a moderator holds
+  // only the ticked keys. Comes from GET /auth/me for the logged-in user
+  // and from GET /users/:id for self/admin views only — never from other
+  // users' public projections.
+  permissions?: string[];
   isBot?: boolean;
   fromCountry?: string;
   currentLocation?: string;

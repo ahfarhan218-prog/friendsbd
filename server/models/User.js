@@ -35,6 +35,12 @@ const userSchema = new mongoose.Schema({
   strikes: { type: Number, default: 0 },
   isBot: { type: Boolean, default: false },
   role: { type: String, enum: ['admin', 'moderator', 'user'], default: 'user' },
+  // Per-user moderator powers (Power Checklist): admin ticks these when
+  // making someone a moderator; default [] = no powers. Admins hold every
+  // power implicitly and never need entries here. Enforced server-side by
+  // requirePermission() in middleware/admin.js — never trusted from the
+  // JWT claim. See PERMISSION_KEYS there for the full key list.
+  permissions: { type: [String], default: [] },
   user_role: { 
     type: String, 
     enum: [

@@ -132,8 +132,13 @@ router.delete('/:id', authenticateToken, async (req, res) => {
   try {
     const item = await MarketplaceItem.findOne({ id: req.params.id, status: 'active' });
     if (!item) return res.status(404).json({ error: 'Item not found.' });
-    if (item.sellerId !== req.user.id && !(await isAdmin(req.user.id))) {
-      return res.status(403).json({ error: 'Only the seller or an admin can cancel this listing.' });
+    // Seller, admin, or a moderator with the Power Checklist
+    // `marketplace.remove` tick may cancel a listing.
+    const me = await User.findOne({ id: req.user.id }).lean();
+    const canRemove = (!!me && me.role === 'admin') ||
+      (!!me && me.role === 'moderator' && Array.isArray(me.permissions) && me.permissions.includes('marketplace.remove'));
+    if (item.sellerId !== req.user.id && !canRemove) {
+      return res.status(403).json({ error: 'Only the seller, an admin, or a moderator with listing-remove power can cancel this listing.' });
     }
     await MarketplaceItem.findOneAndUpdate(
       { id: req.params.id, status: 'active' },
