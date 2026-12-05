@@ -18,6 +18,20 @@ function readSession(): any | null {
   }
 }
 
+// React error #31 hardening (2nd crash after PR #46): the page renders
+// player names / scores straight from match objects, and a match's `name`
+// comes from client-supplied POST bodies (`/create` and `/join` accepted
+// any JSON `name` with no type check) — a non-string name stored in a
+// match was then rendered raw, and React throws "Objects are not valid as
+// a React child". Every rendered player field is coerced to its scalar
+// here, so no match payload — however malformed — can crash the render.
+// (Server now also coerces `name` at write time; this is the render-side
+// belt so already-stored bad matches can't crash the page either.)
+const playerName = (p: any): string =>
+  (typeof p?.name === 'string' && p.name ? p.name : 'Player');
+const num = (v: any): number =>
+  (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
 const CricketMultiplayer: React.FC = () => {
   const navigate = useNavigate();
   const [session, setSession] = useState<any | null>(() => readSession());
@@ -123,20 +137,20 @@ const CricketMultiplayer: React.FC = () => {
             <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5">
               <div className="flex justify-between items-center mb-4">
                 <div className="text-center">
-                  <p className="text-xs text-slate-500">{activeMatch.player1?.name}</p>
-                  <p className="text-3xl font-black text-slate-900">{activeMatch.player1?.runs}/{activeMatch.player1?.wickets}</p>
-                  <p className="text-xs text-slate-500">({activeMatch.player1?.balls} balls)</p>
+                  <p className="text-xs text-slate-500">{playerName(activeMatch.player1)}</p>
+                  <p className="text-3xl font-black text-slate-900">{num(activeMatch.player1?.runs)}/{num(activeMatch.player1?.wickets)}</p>
+                  <p className="text-xs text-slate-500">({num(activeMatch.player1?.balls)} balls)</p>
                 </div>
                 <span className="text-slate-500 font-bold">vs</span>
                 <div className="text-center">
-                  <p className="text-xs text-slate-500">{activeMatch.player2?.name}</p>
-                  <p className="text-3xl font-black text-slate-900">{activeMatch.player2?.runs}/{activeMatch.player2?.wickets}</p>
-                  <p className="text-xs text-slate-500">({activeMatch.player2?.balls} balls)</p>
+                  <p className="text-xs text-slate-500">{activeMatch.player2 ? playerName(activeMatch.player2) : 'Waiting...'}</p>
+                  <p className="text-3xl font-black text-slate-900">{num(activeMatch.player2?.runs)}/{num(activeMatch.player2?.wickets)}</p>
+                  <p className="text-xs text-slate-500">({num(activeMatch.player2?.balls)} balls)</p>
                 </div>
               </div>
               {activeMatch.status === 'active' && (
                 <div className="text-center">
-                  <p className="text-sm text-slate-600 mb-2">Innings {activeMatch.innings} • {activeMatch.target > 0 ? `Target: ${activeMatch.target}` : 'Batting'}</p>
+                  <p className="text-sm text-slate-600 mb-2">Innings {num(activeMatch.innings)} • {num(activeMatch.target) > 0 ? `Target: ${num(activeMatch.target)}` : 'Batting'}</p>
                   {isMyTurn ? (
                     <div className="flex items-center justify-center gap-3">
                       <input className="bg-white border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm w-20 text-center" type="number" min="0" max="9" placeholder="0-9" value={digit} onChange={e => setDigit(e.target.value)} onKeyDown={e => e.key === 'Enter' && playDigit()} />
@@ -180,8 +194,8 @@ const CricketMultiplayer: React.FC = () => {
                   <div key={m.id} className="bg-white border border-[#cfe0f5] rounded-2xl p-4">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-slate-900 font-bold">{m.player1?.name} <span className="text-slate-500">vs</span> {m.player2?.name || 'Waiting...'}</p>
-                        <p className="text-xs text-slate-500">{m.innings ? `Innings ${m.innings}` : 'Not started'}</p>
+                        <p className="text-slate-900 font-bold">{playerName(m.player1)} <span className="text-slate-500">vs</span> {m.player2 ? playerName(m.player2) : 'Waiting...'}</p>
+                        <p className="text-xs text-slate-500">{m.innings ? `Innings ${num(m.innings)}` : 'Not started'}</p>
                       </div>
                       {m.status === 'waiting' && session && m.player1?.id !== session.id && (
                         <button onClick={() => joinMatch(m.id)} className="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-sm">Join</button>

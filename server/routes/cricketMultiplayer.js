@@ -4,6 +4,15 @@ const { authenticateToken } = require('../middleware/auth');
 
 const activeMatches = new Map();
 
+// Player names come from client-supplied POST bodies. A non-string `name`
+// (e.g. a JSON object) used to be stored verbatim in the match, and the
+// client then rendered it raw -> React error #31 ("Objects are not valid
+// as a React child") on the multiplayer page. Coerce at write time so
+// only a string name can ever enter the store.
+function displayName(value, fallback) {
+  return (typeof value === 'string' && value.trim() ? value.trim() : fallback);
+}
+
 router.get('/', (req, res) => {
   const available = [];
   activeMatches.forEach((m, id) => {
@@ -19,7 +28,7 @@ router.post('/create', authenticateToken, (req, res) => {
     const matchId = `cricket_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     activeMatches.set(matchId, {
       id: matchId,
-      player1: { id: req.user.id, name: req.body.name || 'Player 1', runs: 0, balls: 0, wickets: 0, digits: [] },
+      player1: { id: req.user.id, name: displayName(req.body.name, 'Player 1'), runs: 0, balls: 0, wickets: 0, digits: [] },
       player2: null,
       status: 'waiting',
       innings: 1,
@@ -42,7 +51,7 @@ router.post('/:id/join', authenticateToken, (req, res) => {
     if (!match) return res.status(404).json({ error: 'Match not found' });
     if (match.status !== 'waiting') return res.status(400).json({ error: 'Match already started' });
     if (match.player1.id === req.user.id) return res.status(400).json({ error: 'Cannot join your own match' });
-    match.player2 = { id: req.user.id, name: req.body.name || 'Player 2', runs: 0, balls: 0, wickets: 0, digits: [] };
+    match.player2 = { id: req.user.id, name: displayName(req.body.name, 'Player 2'), runs: 0, balls: 0, wickets: 0, digits: [] };
     match.status = 'active';
     match.toss = Math.random() > 0.5 ? 1 : 2;
     match.currentBatting = match.toss;
