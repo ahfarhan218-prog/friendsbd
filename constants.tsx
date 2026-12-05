@@ -156,15 +156,9 @@ export const APP_DRAWER_DATA = [
       { id: AppRoute.AP_LEADERBOARD, name: 'AP Board', icon: '🔮', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.REWARDS, name: 'Rewards', icon: '🎗️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.MISSIONS, name: 'Missions', icon: '🎯', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      // AUDIT-E (2026-12-05): the 'Quiz Area' tile is REMOVED from
-      // navigation. GET /quizzes returns [] — no quizzes exist (nothing
-      // is seeded and staff have published none), so the deck opens to
-      // "0 quizzes, 0 attempts, 0 points" and no quiz can be opened. The
-      // old tile also carried a fake badge '6' while the real count is 0.
-      // Re-add only once real quizzes exist. The deck itself
-      // (pages/ModernQuizDashboard.tsx, route /quiz) and the staff
-      // create/edit flow inside it stay in place — hidden, not deleted —
-      // so staff can publish a quiz and the tile can come back.
+      // Re-added 2026-12-06: real quizzes exist now (RP Reward System, PR #61).
+      // No hardcoded badge — Apps.tsx shows the real quiz count.
+      { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'winners', name: 'Winners', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '18' },
     ]
   },
