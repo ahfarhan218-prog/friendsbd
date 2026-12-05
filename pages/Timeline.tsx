@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { API_BASE } from '../services/mongoService';
@@ -13,6 +13,32 @@ const typeConfig: Record<string, { icon: string; color: string }> = {
   ACTIVITY: { icon: '✨', color: 'bg-blue-500' }
 };
 
+// Filter categories derived from the REAL activity messages the app writes
+// (see addActivity callers): 'Posted a shout.', forum topic create/reply,
+// game grabs/catches, Lotto subscribe, shop purchases. No invented types.
+type Category = 'shout' | 'forum' | 'game' | 'shop' | 'other';
+
+const CATEGORY_META: Record<Exclude<Category, 'other'>, { label: string; icon: string }> = {
+  shout: { label: 'Shouts', icon: '📢' },
+  forum: { label: 'Forum', icon: '💬' },
+  game: { label: 'Games', icon: '🎮' },
+  shop: { label: 'Shop', icon: '🛍️' }
+};
+
+function deriveCategory(msg: string, isTopic: boolean): Category {
+  const m = msg || '';
+  if (m.includes('Posted a shout')) return 'shout';
+  if (isTopic || m.includes('forum topic')) return 'forum';
+  if (m.includes('purchased') && m.includes('from the shop')) return 'shop';
+  if (
+    m.includes('grabbed a ') ||
+    m.includes('caught a ') ||
+    m.includes('subscribed to the weekly Lotto') ||
+    m.includes('found treasure')
+  ) return 'game';
+  return 'other';
+}
+
 function timeAgo(ts: number) {
   const diff = Date.now() - ts;
   if (diff < 60000) return 'Just now';
@@ -21,12 +47,26 @@ function timeAgo(ts: number) {
   return Math.floor(diff / 86400000) + 'd ago';
 }
 
+function dayGroup(ts: number): 'Today' | 'Yesterday' | 'Earlier' {
+  if (!ts) return 'Earlier';
+  const d = new Date(ts);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86400000;
+  if (d.getTime() >= startOfToday) return 'Today';
+  if (d.getTime() >= startOfYesterday) return 'Yesterday';
+  return 'Earlier';
+}
+
+const GROUP_ORDER: Array<'Today' | 'Yesterday' | 'Earlier'> = ['Today', 'Yesterday', 'Earlier'];
+
 const Timeline: React.FC = () => {
   const navigate = useNavigate();
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activeFilter, setActiveFilter] = useState<'all' | Category>('all');
 
   // FIX-21: the fetch had no deadline and a non-JSON error body crashed
   // the .json() call, leaving the spinner forever. 5s timeout, a real
@@ -45,15 +85,17 @@ const Timeline: React.FC = () => {
         const mapped = (Array.isArray(data) ? data : []).map((a: any) => {
         const type = a.isTopic ? 'EVENT' : a.msg?.includes('tournament') || a.msg?.includes('Tournament') ? 'TOURNAMENT' : a.msg?.includes('quiz') || a.msg?.includes('Quiz') ? 'QUIZ' : 'ACTIVITY';
         const cfg = typeConfig[type] || { icon: '📌', color: 'bg-slate-200' };
-        return { 
-          time: a.timestamp ? timeAgo(a.timestamp) : a.time, 
-          type, 
-          msg: a.msg, 
+        return {
+          time: a.timestamp ? timeAgo(a.timestamp) : a.time,
+          ts: a.timestamp || 0,
+          type,
+          msg: a.msg,
           username: a.username,
-          icon: cfg.icon, 
-          color: cfg.color, 
+          icon: cfg.icon,
+          color: cfg.color,
           link: a.link,
-          topicTitle: a.topicTitle
+          topicTitle: a.topicTitle,
+          category: deriveCategory(a.msg || '', a.isTopic === true)
         };
       });
       setEvents(mapped);
@@ -67,85 +109,191 @@ const Timeline: React.FC = () => {
     return () => { cancelled = true; };
   }, [reloadKey]);
 
+  // Filter chips: only categories that actually occur in the loaded feed.
+  const chips = useMemo(() => {
+    const counts: Record<string, number> = {};
+    events.forEach(ev => { counts[ev.category] = (counts[ev.category] || 0) + 1; });
+    const list: Array<{ key: 'all' | Category; label: string; icon: string; count: number }> = [
+      { key: 'all', label: 'All', icon: '✨', count: events.length }
+    ];
+    (Object.keys(CATEGORY_META) as Array<Exclude<Category, 'other'>>).forEach(key => {
+      if (counts[key]) {
+        list.push({ key, label: CATEGORY_META[key].label, icon: CATEGORY_META[key].icon, count: counts[key] });
+      }
+    });
+    return list;
+  }, [events]);
+
+  const visibleEvents = useMemo(
+    () => (activeFilter === 'all' ? events : events.filter(ev => ev.category === activeFilter)),
+    [events, activeFilter]
+  );
+
+  const grouped = useMemo(() => {
+    const groups: Record<string, any[]> = { Today: [], Yesterday: [], Earlier: [] };
+    visibleEvents.forEach(ev => { groups[dayGroup(ev.ts)].push(ev); });
+    return GROUP_ORDER.filter(g => groups[g].length > 0).map(g => ({ label: g, items: groups[g] }));
+  }, [visibleEvents]);
+
+  const activeChip = chips.find(c => c.key === activeFilter);
+
   return (
     <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-12 pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
-        <div className="absolute top-0 right-0 p-32 bg-blue-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 p-24 bg-blue-500/10 rounded-full blur-2xl -ml-16 pointer-events-none" />
-        
-        <div className="relative z-10 flex items-center justify-between mb-8">
-          <button onClick={() => navigate(-1)} className="p-3 bg-blue-50 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 transition-colors">
-            <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
-          </button>
-          <div className="text-center">
-            <h2 className="text-2xl font-black uppercase tracking-tighter italic text-[#1e3a8a]">Global Timeline</h2>
-            <p className="text-sm font-black uppercase tracking-widest text-slate-500">Live Activity Feed</p>
+      {/* Sticky header: back, title + Live pulse, refresh. No unbounded
+          decorative glow circles — those render as giant shapes when the
+          Tailwind Play CDN fails, so the header uses a bounded gradient bar. */}
+      <header className="sticky top-0 z-30 bg-[#f0f7ff]/90 backdrop-blur border-b border-[#cfe0f5] shadow-sm">
+        <div className="max-w-2xl mx-auto px-3 sm:px-6 pt-3 pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => navigate(-1)}
+              aria-label="Go back"
+              className="w-11 h-11 shrink-0 flex items-center justify-center bg-white rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-50 transition-colors"
+            >
+              <svg width="24" height="24" className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" /></svg>
+            </button>
+            <div className="text-center min-w-0">
+              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic text-[#1e3a8a] truncate">Global Timeline</h2>
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-500 flex items-center justify-center gap-1.5">
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                </span>
+                Live Activity Feed
+              </p>
+            </div>
+            <button
+              onClick={() => setReloadKey(k => k + 1)}
+              aria-label="Refresh timeline"
+              className="w-11 h-11 shrink-0 flex items-center justify-center bg-white rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-50 transition-colors text-xl font-bold text-[#2563eb]"
+            >
+              ↻
+            </button>
           </div>
-          <div className="w-12 h-12" /> {/* Spacer for centering */}
+
+          {/* Filter chips — horizontal scroll on mobile */}
+          <div className="flex gap-2 mt-3 overflow-x-auto pb-1 -mx-1 px-1">
+            {chips.map(chip => {
+              const active = activeFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  onClick={() => setActiveFilter(chip.key)}
+                  className={`h-10 shrink-0 flex items-center gap-1.5 px-4 rounded-full text-sm font-bold border transition-colors ${
+                    active
+                      ? 'bg-[#2563eb] text-white border-[#2563eb] shadow-md shadow-blue-500/30'
+                      : 'bg-white text-slate-700 border-[#cfe0f5] hover:border-blue-400'
+                  }`}
+                >
+                  <span>{chip.icon}</span>
+                  <span>{chip.label}</span>
+                  <span className={`text-xs font-black px-1.5 py-0.5 rounded-full ${active ? 'bg-white/25 text-white' : 'bg-blue-50 text-blue-600'}`}>
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
+        <div className="h-1 bg-gradient-to-r from-[#2563eb] via-sky-400 to-[#2563eb]" />
       </header>
 
-      <div className="px-5 -mt-12 space-y-8 relative z-10 max-w-2xl mx-auto pb-24">
-        <div className="pf-card p-5 sm:p-8">
-          {loading ? (
-             <div className="flex justify-center py-12">
-               <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-             </div>
-          ) : loadError ? (
-            <div className="text-center py-12 space-y-3">
-              <p className="text-sm font-black text-slate-700 uppercase tracking-widest">{loadError}</p>
-              <button onClick={() => setReloadKey(k => k + 1)} className="bg-blue-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-blue-500">Retry</button>
-            </div>
-          ) : events.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No activities recorded yet.</p>
-            </div>
-          ) : (
-            <div className="relative pl-6 sm:pl-8 border-l-2 border-blue-500/30 space-y-8">
-              {events.map((ev, i) => (
-                <motion.div 
-                  key={i} 
-                  initial={{ opacity: 0, x: -15 }} 
-                  animate={{ opacity: 1, x: 0 }} 
-                  transition={{ delay: i * 0.05 }} 
-                  className="relative group"
-                >
-                  {/* Glowing Dot */}
-                  <div className="absolute -left-[31px] sm:-left-[39px] top-2 w-4 h-4 bg-blue-500 rounded-full border-[3px] border-[#f0f7ff] shadow-[0_0_15px_rgba(37, 99, 235,0.8)] group-hover:scale-125 transition-transform duration-300" />
-                  
-                  <div 
-                    onClick={() => ev.link && navigate(ev.link)}
-                    className={`bg-white/80 backdrop-blur-sm border border-[#cfe0f5] p-4 sm:p-5 rounded-[2rem] shadow-lg transition-all ${ev.link ? 'cursor-pointer hover:border-blue-500/40 hover:-translate-y-1' : 'hover:border-blue-500/30'}`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-black text-blue-600 uppercase tracking-widest bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-lg">
-                          {ev.type}
-                        </span>
-                      </div>
-                      <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest flex flex-wrap items-center gap-1">
-                         🕒 {ev.time}
-                      </span>
-                    </div>
-                    
-                    <p className="text-sm sm:text-base font-bold text-slate-900/90 leading-relaxed mt-1">
-                      {ev.username && <span className="text-blue-600">{ev.username}</span>} {ev.msg}
-                      {ev.topicTitle && (
-                        <span className="text-amber-600 block mt-1.5 italic text-sm border-l-2 border-amber-500/30 pl-3">
-                          "{ev.topicTitle}"
-                        </span>
-                      )}
-                    </p>
+      <div className="px-3 sm:px-6 max-w-2xl mx-auto pt-4 pb-24">
+        {loading ? (
+          <div className="space-y-3" aria-label="Loading timeline">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="bg-white border border-[#cfe0f5] rounded-3xl p-4 shadow-sm animate-pulse">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 shrink-0 rounded-2xl bg-slate-200" />
+                  <div className="flex-1 min-w-0 space-y-2 pt-1">
+                    <div className="h-3.5 w-2/5 rounded-full bg-slate-200" />
+                    <div className="h-3.5 w-4/5 rounded-full bg-slate-200" />
+                    <div className="h-3 w-1/3 rounded-full bg-slate-100" />
                   </div>
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : loadError ? (
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-8 shadow-sm text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-2xl">⚠️</div>
+            <p className="text-sm font-bold text-slate-700 leading-relaxed">{loadError}</p>
+            <button onClick={() => setReloadKey(k => k + 1)} className="min-h-[44px] bg-[#2563eb] text-white font-bold text-sm px-6 rounded-xl hover:bg-blue-500 active:scale-95 transition">Retry</button>
+          </div>
+        ) : events.length === 0 ? (
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-8 shadow-sm text-center space-y-3">
+            <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl">✨</div>
+            <p className="text-base font-black text-[#1e3a8a]">No activities yet</p>
+            <p className="text-sm font-bold text-slate-500 leading-relaxed">Be the first to make some noise — post a shout, play a game, or start a forum topic.</p>
+          </div>
+        ) : visibleEvents.length === 0 ? (
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-8 shadow-sm text-center space-y-3">
+            <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl">{activeChip?.icon || '🔍'}</div>
+            <p className="text-base font-black text-[#1e3a8a]">No {activeChip?.label || ''} activities yet</p>
+            <p className="text-sm font-bold text-slate-500">Nothing in this category for now — try another filter.</p>
+            <button onClick={() => setActiveFilter('all')} className="min-h-[44px] bg-[#2563eb] text-white font-bold text-sm px-6 rounded-xl hover:bg-blue-500 active:scale-95 transition">Show all</button>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {grouped.map(group => (
+              <section key={group.label}>
+                <div className="flex items-center gap-3 mb-3 px-1">
+                  <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 shrink-0">{group.label}</h3>
+                  <div className="h-px flex-1 bg-[#cfe0f5]" />
+                  <span className="text-xs font-bold text-slate-400 shrink-0">{group.items.length}</span>
+                </div>
+                <div className="space-y-3">
+                  {group.items.map((ev, i) => (
+                    <motion.div
+                      key={`${ev.ts}-${i}`}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: Math.min(i, 8) * 0.04 }}
+                    >
+                      <div
+                        onClick={() => ev.link && navigate(ev.link)}
+                        className={`bg-white border border-[#cfe0f5] p-4 rounded-3xl shadow-sm transition-all ${ev.link ? 'cursor-pointer hover:border-blue-400 hover:shadow-md active:scale-[0.99]' : ''}`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className={`w-11 h-11 shrink-0 rounded-2xl ${ev.color} flex items-center justify-center text-xl shadow-sm`}>
+                            {ev.icon}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[11px] font-black text-blue-600 uppercase tracking-widest bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-lg">
+                                {ev.type}
+                              </span>
+                              <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
+                                🕒 {ev.time}
+                              </span>
+                            </div>
+                            <p className="text-sm sm:text-base font-bold text-slate-900/90 leading-relaxed mt-1.5 break-words">
+                              {ev.username && <span className="text-blue-600">{ev.username}</span>} {ev.msg}
+                              {ev.topicTitle && (
+                                <span className="text-amber-600 block mt-1.5 italic text-sm border-l-2 border-amber-500/30 pl-3 break-words">
+                                  &ldquo;{ev.topicTitle}&rdquo;
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          {ev.link && (
+                            <span className="shrink-0 w-8 h-8 mt-1 rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-blue-600 text-sm font-black">›</span>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              </section>
+            ))}
+            <p className="text-center text-xs font-bold text-slate-400 pt-2">
+              Showing {visibleEvents.length} of {events.length} activities
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
 export default Timeline;
-
