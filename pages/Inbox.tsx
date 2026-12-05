@@ -8,6 +8,7 @@ import { ensureKeyPair, getStoredPublicKeyJwk, encryptMessage, decryptMessage } 
 import { getConvId } from '../utils/convId';
 import Avatar from '../components/Avatar';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { isUserOnline, lastSeenLabel } from '../services/presence';
 
 interface InboxLetter {
   id: string;
@@ -34,6 +35,278 @@ interface Message {
   isEncrypted?: boolean;
 }
 
+// ── Messenger-style panes (UI only — all data/logic lives in InboxInner) ──
+
+const QUICK_EMOJIS = ['😀', '😂', '❤️', '👍', '🙏', '🔥', '🎉', '😢', '😮', '👋', '💯', '🏏'];
+
+const toastComingSoon = (what: string) => triggerToast({
+  id: `soon-${Date.now()}`,
+  senderId: 'system',
+  senderName: 'FriendsBD',
+  senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
+  type: 'SYSTEM',
+  message: `${what} is coming soon!`,
+  timestamp: Date.now(),
+  isRead: false,
+});
+
+interface ChatPaneProps {
+  chat: Conversation;
+  messages: Message[];
+  newMessageText: string;
+  setNewMessageText: (v: string) => void;
+  isSending: boolean;
+  onSend: () => void;
+  onBack?: () => void;
+  onFullView: () => void;
+  messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  showEmoji: boolean;
+  setShowEmoji: (v: boolean) => void;
+}
+
+const ChatPane: React.FC<ChatPaneProps> = ({
+  chat, messages, newMessageText, setNewMessageText, isSending, onSend,
+  onBack, onFullView, messagesEndRef, showEmoji, setShowEmoji,
+}) => {
+  const partner = !chat.isGroup ? chat.participants[0] : undefined;
+  const online = partner ? isUserOnline(partner) : false;
+  const seen = partner ? lastSeenLabel(partner) : null;
+  const chatName = chat.isGroup ? (chat.groupName || 'Group Chat') : (partner?.name || 'Member');
+  const chatAvatar = chat.isGroup ? undefined : partner?.avatar;
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 bg-[#f0f7ff]">
+      {/* Chat header */}
+      <header className="shrink-0 flex items-center gap-2 px-2 sm:px-3 h-[68px] bg-white border-b border-[#cfe0f5]">
+        {onBack && (
+          <button
+            onClick={onBack}
+            aria-label="Back to chats"
+            className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
+          >
+            <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+        )}
+        <div className="relative shrink-0">
+          {chat.isGroup ? (
+            <div className="w-11 h-11 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">
+              {chat.icon || '👥'}
+            </div>
+          ) : (
+            <Avatar src={chatAvatar} name={chatName} className="w-11 h-11 rounded-full object-cover border border-blue-200" />
+          )}
+          {!chat.isGroup && online && (
+            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h2 className="font-bold text-[15px] text-slate-900 truncate">{chatName}</h2>
+          <p className="text-xs font-semibold text-slate-500 truncate">
+            {chat.isGroup
+              ? `${chat.participants.length} members`
+              : online ? 'Active now' : seen ? `Active ${seen}` : 'Secure PM'}
+          </p>
+        </div>
+        <button
+          onClick={() => toastComingSoon('Voice calls')}
+          aria-label="Voice call"
+          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
+        >
+          <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+          </svg>
+        </button>
+        <button
+          onClick={() => toastComingSoon('Video calls')}
+          aria-label="Video call"
+          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
+        >
+          <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </button>
+        <button
+          onClick={onFullView}
+          className="hidden sm:flex h-11 px-3.5 shrink-0 rounded-full bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 text-xs font-black uppercase tracking-wider items-center transition-all"
+        >
+          Full View
+        </button>
+      </header>
+
+      {/* Message list */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 no-scrollbar">
+        {messages.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center px-6">
+            <span className="text-5xl mb-3">👋</span>
+            <p className="font-bold text-slate-900 text-sm">Say hello to {chatName}!</p>
+            <p className="text-xs text-slate-500 font-medium mt-1">Messages are end-to-end encrypted.</p>
+          </div>
+        ) : (
+          messages.map((msg, index) => (
+            <div key={`${msg.id}-${index}`} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[75%] px-3.5 py-2.5 rounded-[1.25rem] text-sm shadow-sm leading-relaxed break-words ${
+                msg.isMe
+                  ? 'bg-blue-600 text-white rounded-br-md'
+                  : 'bg-white text-slate-900 rounded-bl-md border border-[#cfe0f5]'
+              }`}>
+                {!msg.isMe && (
+                  <p className="font-bold text-xs text-blue-600 mb-0.5">{msg.sender}</p>
+                )}
+                <p className="font-medium text-[14px] leading-snug break-words">{msg.displayText || msg.text}</p>
+                <div className={`flex items-center gap-2 mt-1 ${msg.isMe ? 'justify-end text-blue-100' : 'justify-start text-slate-400'}`}>
+                  <span className="text-[10px] font-bold">{msg.time}</span>
+                  {msg.isMe && (
+                    <span className="text-[10px] font-bold">{msg.isRead ? '✓✓ Seen' : '✓ Sent'}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Composer */}
+      <div className="shrink-0 bg-white border-t border-[#cfe0f5] px-2 sm:px-3 pt-2 pb-2">
+        <p className="text-[11px] text-emerald-600 font-bold px-2 pb-1.5">🔒 End-to-end encrypted</p>
+        {showEmoji && (
+          <div className="flex flex-wrap gap-1 px-1 pb-2">
+            {QUICK_EMOJIS.map((e) => (
+              <button
+                key={e}
+                onClick={() => setNewMessageText(newMessageText + e)}
+                aria-label={`Emoji ${e}`}
+                className="w-11 h-11 rounded-xl hover:bg-blue-50 text-2xl flex items-center justify-center active:scale-90 transition-all"
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowEmoji(!showEmoji)}
+            aria-label="Emoji"
+            className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xl ${
+              showEmoji ? 'bg-blue-100' : 'hover:bg-blue-50'
+            }`}
+          >
+            😊
+          </button>
+          <button
+            onClick={() => toastComingSoon('Photo & file sharing')}
+            aria-label="Attach a file"
+            className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-slate-500 flex items-center justify-center active:scale-95 transition-all"
+          >
+            <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.586-6.586a4 4 0 10-5.656-5.656l-6.586 6.586a6 6 0 108.486 8.486L20.5 13" />
+            </svg>
+          </button>
+          <div className="flex-1 min-w-0 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full px-4 h-11 flex items-center focus-within:border-blue-400 focus-within:bg-white transition-all">
+            <input
+              type="text"
+              value={newMessageText}
+              onChange={(e) => setNewMessageText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && onSend()}
+              placeholder="Write a message..."
+              className="w-full min-w-0 bg-transparent outline-none text-sm font-medium text-slate-900 placeholder:text-slate-400"
+            />
+          </div>
+          <button
+            onClick={onSend}
+            disabled={!newMessageText.trim() || isSending}
+            aria-label="Send message"
+            className="w-11 h-11 shrink-0 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shadow active:scale-90 disabled:opacity-50 transition-all"
+          >
+            {isSending ? (
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+              <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface LetterDetailPaneProps {
+  letter: InboxLetter;
+  onClose?: () => void;
+  onClaim: (letter: InboxLetter) => void;
+}
+
+const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose, onClaim }) => (
+  <div className="flex flex-col flex-1 min-h-0 bg-white">
+    <header className="shrink-0 flex items-center gap-2 px-2 sm:px-3 h-[68px] border-b border-[#cfe0f5]">
+      {onClose && (
+        <button
+          onClick={onClose}
+          aria-label="Back to letters"
+          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
+        >
+          <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+      )}
+      <Avatar src={letter.senderAvatar} name={letter.sender} className="w-11 h-11 rounded-full object-cover border border-blue-200 shrink-0" />
+      <div className="flex-1 min-w-0">
+        <h2 className="font-bold text-[15px] text-slate-900 truncate">{letter.sender}</h2>
+        <p className="text-xs text-blue-600 font-bold uppercase tracking-wider truncate">{letter.senderRole}</p>
+      </div>
+      {onClose && (
+        <button
+          onClick={onClose}
+          aria-label="Close letter"
+          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all text-sm font-black"
+        >
+          ✕
+        </button>
+      )}
+    </header>
+    <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 no-scrollbar">
+      <div>
+        <h3 className="text-lg font-black text-[#1e3a8a] leading-snug">{letter.title}</h3>
+        <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mt-1">{letter.timestamp}</p>
+      </div>
+      <div className="text-sm text-slate-700 font-medium whitespace-pre-wrap leading-relaxed bg-[#f0f7ff] p-4 rounded-2xl border border-[#cfe0f5] break-words">
+        {letter.content}
+      </div>
+      {(letter.pointsReward || letter.coinsReward) && (
+        <div className="p-4 rounded-2xl bg-gradient-to-tr from-white to-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-black uppercase text-blue-600 tracking-widest mb-1">Enclosed Gifts</p>
+            <div className="flex flex-wrap gap-2">
+              {letter.pointsReward && (
+                <span className="text-sm font-black text-emerald-600">✨ {letter.pointsReward} Points</span>
+              )}
+              {letter.coinsReward && (
+                <span className="text-sm font-black text-amber-600">👑 {letter.coinsReward} Gold</span>
+              )}
+            </div>
+          </div>
+          <button
+            onClick={() => onClaim(letter)}
+            disabled={letter.isClaimed}
+            className={`h-11 px-4 shrink-0 rounded-xl text-xs font-black uppercase tracking-wider text-white transition-all ${
+              letter.isClaimed
+                ? 'bg-slate-300 cursor-default'
+                : 'bg-emerald-500 hover:bg-emerald-400 active:scale-95'
+            }`}
+          >
+            {letter.isClaimed ? 'Claimed ✓' : 'Claim Reward'}
+          </button>
+        </div>
+      )}
+    </div>
+  </div>
+);
+
 const InboxInner: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'pms' | 'letters' | 'requests'>('pms');
@@ -51,6 +324,9 @@ const InboxInner: React.FC = () => {
   const [isTyping, setIsTyping] = useState(false);
   const [isComposing, setIsComposing] = useState(false);
   const [composeSearch, setComposeSearch] = useState('');
+  // Messenger redesign: list search filter + emoji picker toggle (UI only).
+  const [listSearch, setListSearch] = useState('');
+  const [showEmoji, setShowEmoji] = useState(false);
   const [myPublicKey, setMyPublicKey] = useState<JsonWebKey | null>(null);
   const [isSending, setIsSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -506,561 +782,458 @@ const InboxInner: React.FC = () => {
     });
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] text-slate-900 relative flex flex-col font-inter overflow-x-hidden">
-      
-      {/* Background ambient glows */}
-      <div className="absolute top-[-10%] left-[-10%] w-full max-w-sm h-96 bg-blue-600/30 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-full max-w-sm h-96 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none" />
+  // ── Messenger layout: derived values (UI only, no new data) ──
+  const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+  const unreadLetters = letters.filter((l) => !l.isRead).length;
+  const q = listSearch.trim().toLowerCase();
+  const filteredConversations = q
+    ? conversations.filter((c) => {
+        const name = c.isGroup ? (c.groupName || 'Group') : (c.participants[0]?.name || 'Member');
+        return name.toLowerCase().includes(q) || (c.lastMessage || '').toLowerCase().includes(q);
+      })
+    : conversations;
+  const filteredLetters = q
+    ? letters.filter((l) => `${l.sender} ${l.title}`.toLowerCase().includes(q))
+    : letters;
+  const filteredRequests = q
+    ? requests.filter((r) => (r.name || '').toLowerCase().includes(q))
+    : requests;
+  const showChatMobile = activeTab === 'pms' && activeChat !== null;
+  const showLetterMobile = activeTab === 'letters' && activeLetter !== null;
 
-      {/* 1. Header Banner */}
-      <header className="bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-20 rounded-b-[3.5rem] shadow-2xl relative shrink-0 z-20">
-        
-        <div className="flex justify-between items-center relative z-10">
-          <div className="flex flex-wrap items-center gap-4">
-            <button 
-              onClick={() => navigate('/home')} 
-              className="p-2.5 bg-blue-50 border border-[#cfe0f5] rounded-2xl hover:bg-blue-100 transition-all active:scale-90"
+  return (
+    <div className="bg-[#f0f7ff] text-slate-900 font-inter flex flex-col md:h-screen md:overflow-hidden">
+      <div className="flex-1 flex min-h-0">
+        {/* ── LEFT: conversation list panel ── */}
+        <aside className="w-full md:w-[340px] lg:w-[380px] shrink-0 flex flex-col bg-white md:border-r md:border-[#cfe0f5] min-h-0">
+          {/* List header */}
+          <div className="shrink-0 flex items-center gap-2 px-3 pt-3 pb-2">
+            <button
+              onClick={() => navigate('/home')}
+              aria-label="Back to Home"
+              className="w-11 h-11 shrink-0 rounded-full bg-blue-50 border border-[#cfe0f5] text-blue-700 flex items-center justify-center hover:bg-blue-100 active:scale-95 transition-all"
             >
-              <svg className="w-5 h-5 text-blue-700 fill-none stroke-current" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
             </button>
-            <div>
-              <h2 className="text-2xl font-black tracking-tighter text-[#1e3a8a] flex flex-wrap items-center gap-2">
-                Inbox Hub
-              </h2>
-              <p className="text-sm text-blue-700 font-black uppercase tracking-widest mt-0.5">
+            <div className="flex-1 min-w-0">
+              <h1 className="text-xl font-black tracking-tight text-[#1e3a8a] truncate">Chats</h1>
+              <p className="text-xs text-blue-700 font-bold truncate">
                 Level {currentUser?.level || 1} • {currentUser?.points || 0} pts
               </p>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="bg-amber-500/10 text-amber-700 font-black border border-amber-500/20 text-sm px-3 py-1.5 rounded-full flex flex-wrap items-center gap-1.5 shadow-[0_0_10px_rgba(251,191,36,0.15)]">
+            <span className="shrink-0 bg-amber-500/10 text-amber-700 font-black border border-amber-500/20 text-xs px-2.5 py-2 rounded-full whitespace-nowrap">
               👑 {currentUser?.goldenCoins ?? 0}
-            </div>
-          </div>
-        </div>
-
-        {/* Tab Buttons */}
-        <div className="mt-8 flex bg-white/50 p-1.5 rounded-2.5xl border border-blue-500/20 backdrop-blur-md">
-          <button
-            onClick={() => { setActiveTab('pms'); setActiveChat(null); }}
-            className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all ${
-              activeTab === 'pms' ? 'bg-blue-600 text-white shadow-lg border border-blue-600 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
-            }`}
-          >
-            💬 PMs
-          </button>
-          
-          <button
-            onClick={() => { setActiveTab('letters'); setActiveLetter(null); }}
-            className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all relative ${
-              activeTab === 'letters' ? 'bg-blue-600 text-white shadow-lg border border-blue-600 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
-            }`}
-          >
-            📬 Letters
-            {letters.some(l => !l.isRead) && (
-              <span className="absolute top-2 right-2 w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(37, 99, 235,0.8)] animate-pulse"></span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('requests')}
-            className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all relative ${
-              activeTab === 'requests' ? 'bg-blue-600 text-white shadow-lg border border-blue-600 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
-            }`}
-          >
-            👥 Invites
-            {requests.length > 0 && (
-              <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-sm font-black px-2 py-0.5 rounded-full border border-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.6)]">
-                {requests.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </header>
-
-      {/* 2. Main Content Cards */}
-      <div className="px-4 -mt-12 flex-1 pb-24 overflow-y-auto no-scrollbar relative z-10">
-        
-        {/* TAB 1: PERSONAL DISCUSSIONS */}
-        {activeTab === 'pms' && (
-          <div className="space-y-4">
-            
-            {/* Compose trigger */}
-            <div className="flex items-center justify-between bg-white/60 backdrop-blur-md px-3 sm:px-6 py-4 rounded-[2rem] border border-blue-500/20 shadow-[0_4px_30px_rgba(0,0,0,0.1)]">
-              <span className="text-sm font-black text-blue-700 uppercase tracking-wider">Start a discussion</span>
-              <button 
-                onClick={() => setIsComposing(true)}
-                className="bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-700 font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm uppercase tracking-widest flex flex-wrap items-center gap-1.5 transition-all active:scale-95 shadow-[0_0_15px_rgba(37, 99, 235,0.1)]"
-              >
-                <span>➕ New Message</span>
-              </button>
-            </div>
-
-            {/* Conversation list */}
-            {conversations.length === 0 ? (
-              <div className="bg-white/40 backdrop-blur-md p-4 sm:p-6 sm:p-12 text-center rounded-[2.5rem] border border-dashed border-blue-500/20 shadow-xl">
-                <span className="text-5xl block mb-3 opacity-50">💬</span>
-                <h4 className="font-black text-slate-900 text-sm uppercase tracking-wider mb-1">No chats found</h4>
-                <p className="text-sm text-blue-700 font-medium">Click New Message to begin chatting with community mates!</p>
-              </div>
-            ) : (
-              <div className="bg-white/40 backdrop-blur-md rounded-[2.5rem] p-4 shadow-xl border border-blue-500/20 space-y-1">
-                <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600 tracking-widest pl-4 py-3 border-b border-blue-500/10">Active Threads</p>
-                {conversations.map(conv => {
-                  const isUnread = conv.unreadCount > 0;
-                  return (
-                    <button
-                      key={conv.id}
-                      onClick={() => setActiveChat(conv)}
-                      className={`w-full flex flex-wrap items-center gap-4 p-3.5 rounded-2.5xl transition-all border-b border-blue-500/10 last:border-none relative group ${
-                        isUnread 
-                          ? 'bg-blue-600/10 border-l-4 border-l-blue-500 pl-2.5 hover:bg-blue-600/20' 
-                          : 'hover:bg-blue-500/5'
-                      }`}
-                    >
-                      <div className="relative shrink-0">
-                        {conv.isGroup ? (
-                          <div className={`w-13 h-13 rounded-2xl flex items-center justify-center text-2xl border-2 font-bold transition-all ${
-                            isUnread ? 'bg-blue-500/30 border-blue-400 text-slate-900 shadow-[0_0_15px_rgba(37, 99, 235,0.4)]' : 'bg-[#f0f7ff] border-blue-500/30 text-blue-700 group-hover:border-blue-500/50'
-                          }`}>
-                            {conv.icon || '👥'}
-                          </div>
-                        ) : (
-                          <Avatar 
-                            src={conv.participants[0]?.avatar} 
-                            name={conv.participants[0]?.name || 'Member'}
-                            className={`w-13 h-13 rounded-2xl border-2 object-cover transition-all ${
-                              isUnread ? 'border-blue-400 shadow-[0_0_15px_rgba(37, 99, 235,0.4)]' : 'border-blue-500/30 group-hover:border-blue-500/50'
-                            }`} 
-                          />
-                        )}
-                        
-                        {isUnread && (
-                          <span className="absolute -top-1 -right-1 bg-blue-500 text-white text-sm w-5.5 h-5.5 rounded-full flex items-center justify-center border-2 border-[#ffffff] font-black shadow-[0_0_10px_rgba(37, 99, 235,0.8)] animate-pulse">
-                            {conv.unreadCount}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="flex justify-between items-baseline mb-0.5">
-                          <h4 className={`text-sm truncate tracking-tight ${
-                            isUnread ? 'font-black text-slate-900' : 'font-extrabold text-slate-900/90'
-                          }`}>
-                            {conv.isGroup ? conv.groupName : (conv.participants[0]?.name || 'Member')}
-                          </h4>
-                          <span className={`text-sm uppercase tracking-widest ${
-                            isUnread ? 'text-blue-600 font-extrabold' : 'text-slate-500 font-extrabold'
-                          }`}>{conv.timestamp}</span>
-                        </div>
-                        <p className={`text-sm truncate leading-relaxed ${
-                          isUnread ? 'font-bold text-slate-900/80' : 'font-medium text-slate-600'
-                        }`}>
-                          {isUnread ? '💬 ' + conv.lastMessage : conv.lastMessage}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: BULLETINS & OFFICIAL LETTERS */}
-        {activeTab === 'letters' && (
-          <div className="space-y-4">
-            
-            <div className="bg-white/40 backdrop-blur-md rounded-[2.5rem] p-5 shadow-xl border border-blue-500/20 space-y-3">
-              <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600 tracking-widest pl-2 mb-2">My Community Mailbox</p>
-              
-              {letters.length === 0 ? (
-                <div className="text-center py-12">
-                  <span className="text-5xl block mb-3 opacity-50">📬</span>
-                  <p className="text-sm font-black text-blue-700 uppercase tracking-widest">No letters in your inbox</p>
-                </div>
-              ) : (
-                letters.map(letter => (
-                  <button
-                    key={letter.id}
-                    onClick={() => handleOpenLetter(letter)}
-                    className={`w-full text-left p-4 rounded-2.5xl border flex flex-wrap items-start gap-4 transition-all relative group active:scale-[0.99] ${
-                      !letter.isRead ? 'bg-blue-600/10 border-blue-500/30 shadow-[0_0_15px_rgba(37, 99, 235,0.15)] hover:bg-blue-600/20' : 'bg-[#f0f7ff]/40 border-blue-500/10 hover:bg-blue-500/10'
-                    }`}
-                  >
-                    {!letter.isRead && (
-                      <span className="absolute top-4 right-4 w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_10px_rgba(37, 99, 235,0.8)] animate-pulse"></span>
-                    )}
-
-                    <Avatar 
-                      src={letter.senderAvatar} 
-                      name={letter.sender}
-                      className={`w-12 h-12 rounded-2xl shadow-sm border shrink-0 object-cover ${!letter.isRead ? 'border-blue-400' : 'border-blue-500/30'}`} 
-                    />
-
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-sm font-black bg-blue-500/20 text-blue-700 uppercase tracking-wider px-2 py-0.5 rounded-md border border-blue-500/30">
-                          {letter.sender}
-                        </span>
-                        <span className="text-sm font-extrabold uppercase tracking-widest text-slate-500">
-                          {letter.timestamp}
-                        </span>
-                      </div>
-                      
-                      <h4 className={`font-extrabold text-sm truncate leading-snug ${!letter.isRead ? 'text-slate-900' : 'text-slate-900/80'}`}>
-                        {letter.title}
-                      </h4>
-                      
-                      <p className="text-xs sm:text-sm text-slate-600 line-clamp-1 font-medium select-none">
-                        {letter.content}
-                      </p>
-
-                      {/* Reward indicators */}
-                      {(letter.pointsReward || letter.coinsReward) && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {letter.pointsReward && (
-                            <span className="text-sm bg-emerald-500/10 text-emerald-600 font-black px-2 py-0.5 rounded-lg flex flex-wrap items-center gap-0.5 border border-emerald-500/20 shadow-[0_0_10px_rgba(52,211,153,0.1)]">
-                              🎁 +{letter.pointsReward} Points
-                            </span>
-                          )}
-                          {letter.coinsReward && (
-                            <span className="text-sm bg-amber-500/10 text-amber-700 font-black px-2 py-0.5 rounded-lg flex flex-wrap items-center gap-0.5 border border-amber-500/20 shadow-[0_0_10px_rgba(251,191,36,0.1)]">
-                              👑 +{letter.coinsReward} Coins
-                            </span>
-                          )}
-                          {letter.isClaimed && (
-                            <span className="text-sm text-emerald-600/80 font-black uppercase tracking-wider flex flex-wrap items-center gap-1">
-                              ✓ Claimed
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: PARTIES & INVITES */}
-        {activeTab === 'requests' && (
-          <div className="space-y-4">
-            <div className="bg-white/40 backdrop-blur-md rounded-[2.5rem] p-5 shadow-xl border border-blue-500/20 space-y-4">
-              <p className="text-xs sm:text-sm font-extrabold uppercase text-blue-600 tracking-widest pl-2">Pending Requests</p>
-              
-              <AnimatePresence mode="popLayout">
-                {requests.length > 0 ? (
-                  requests.map(req => (
-                    <motion.div
-                      key={req.id}
-                      layout
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, x: -50 }}
-                      className="p-4 rounded-2.5xl bg-[#f0f7ff]/60 border border-blue-500/20 flex flex-wrap items-center gap-4 hover:bg-blue-500/10 transition-all group"
-                    >
-                      <Avatar src={req.avatar} name={req.name} className="w-13 h-13 rounded-2xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border-2 border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
-                      
-                      <div className="flex-1 min-w-0">
-                        <span className="text-sm font-black text-blue-600 uppercase tracking-widest block mb-0.5">
-                          {req.type}
-                        </span>
-                        
-                        <h4 className="font-black text-slate-900 text-sm truncate">
-                          {req.name}
-                        </h4>
-                        
-                        <p className="text-sm text-blue-700 font-black uppercase tracking-wider">
-                          {req.mutual} {typeof req.mutual === 'number' ? 'Mutual Mates' : 'Activity'}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5 shrink-0">
-                        <button
-                          onClick={() => handleRequestAction(req.id, req.name, true)}
-                          className="w-9 h-9 bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-600 border border-emerald-500/30 rounded-xl flex items-center justify-center transition-all hover:scale-105 active:scale-95 text-sm shadow-[0_0_10px_rgba(52,211,153,0.15)]"
-                        >
-                          ✓
-                        </button>
-                        <button
-                          onClick={() => handleRequestAction(req.id, req.name, false)}
-                          className="w-9 h-9 bg-rose-500/20 hover:bg-rose-500/40 text-rose-600 border border-rose-500/30 rounded-xl flex items-center justify-center transition-all hover:scale-105 active:scale-95 text-sm shadow-[0_0_10px_rgba(244,63,94,0.15)]"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))
-                ) : (
-                  <div className="text-center py-12 bg-[#f0f7ff]/40 rounded-2.5xl p-4 sm:p-6 border border-dashed border-blue-500/20">
-                    <span className="text-5xl block mb-3">✨</span>
-                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Inbox clean! No invites.</p>
-                  </div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        )}
-
-      </div>
-
-      {/* --- OVERLAY 1: ACTIVE LETTER COMPONENT PANEL --- */}
-      <AnimatePresence>
-        {activeLetter && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] bg-[#0f2040]/70 backdrop-blur-md flex items-end justify-center p-4"
-          >
-            <motion.div 
-              initial={{ y: 100, scale: 0.95 }} 
-              animate={{ y: 0, scale: 1 }} 
-              exit={{ y: 100, scale: 0.95 }}
-              className="bg-[#f0f7ff] w-full max-w-sm rounded-[3rem] p-4 sm:p-6 shadow-2xl relative border border-blue-500/30 overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
+            </span>
+            <button
+              onClick={() => setIsComposing(true)}
+              aria-label="New message"
+              className="w-11 h-11 shrink-0 rounded-full bg-blue-600 text-white flex items-center justify-center shadow hover:bg-blue-500 active:scale-95 transition-all"
             >
-              {/* Header inside modal */}
-              <div className="flex items-center justify-between mb-6 pb-4 border-b border-blue-500/10">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Avatar src={activeLetter.senderAvatar} name={activeLetter.sender} className="w-11 h-11 rounded-xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border-2 border-blue-500/30" />
-                  <div>
-                    <h4 className="text-sm font-black text-slate-900">{activeLetter.sender}</h4>
-                    <p className="text-sm text-blue-600 font-extrabold uppercase tracking-widest">{activeLetter.senderRole}</p>
-                  </div>
-                </div>
-                
-                <button 
-                  onClick={() => setActiveLetter(null)}
-                  className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-700 hover:text-slate-900 text-sm font-black hover:bg-blue-500/20 transition-all"
+              <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Search */}
+          <div className="shrink-0 px-3 pb-2">
+            <div className="flex items-center gap-2 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full px-3.5 h-11 focus-within:border-blue-400 focus-within:bg-white transition-all">
+              <svg className="w-5 h-5 shrink-0 fill-none stroke-current text-slate-400" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                value={listSearch}
+                onChange={(e) => setListSearch(e.target.value)}
+                placeholder="Search chats, letters, invites..."
+                className="flex-1 min-w-0 bg-transparent outline-none text-sm font-semibold text-slate-900 placeholder:text-slate-400"
+              />
+              {listSearch && (
+                <button
+                  onClick={() => setListSearch('')}
+                  aria-label="Clear search"
+                  className="w-8 h-8 shrink-0 rounded-full hover:bg-blue-100 text-slate-500 flex items-center justify-center text-sm font-black"
                 >
                   ✕
                 </button>
-              </div>
+              )}
+            </div>
+          </div>
 
-              {/* Content body */}
-              <div className="space-y-4 text-left">
-                <h3 className="text-base font-black text-[#1e3a8a] tracking-tight leading-snug">
-                  {activeLetter.title}
-                </h3>
-                
-                <div className="text-sm text-slate-700 font-medium whitespace-pre-wrap leading-relaxed h-48 overflow-y-auto no-scrollbar pr-1 bg-white/60 p-4 rounded-2xl border border-blue-500/20 shadow-inner">
-                  {activeLetter.content}
-                </div>
-                
-                {/* Reward Claim Card */}
-                {(activeLetter.pointsReward || activeLetter.coinsReward) && (
-                  <div className="p-4 rounded-2xl bg-gradient-to-tr from-white to-blue-50 border border-blue-500/30 flex items-center justify-between shadow-[0_0_20px_rgba(37, 99, 235,0.1)]">
-                    <div>
-                      <p className="text-xs sm:text-sm font-black uppercase text-blue-600 tracking-widest mb-1">Enclosed Gifts</p>
-                      <div className="flex flex-wrap gap-2">
-                        {activeLetter.pointsReward && (
-                          <span className="text-sm font-black text-emerald-600">✨ {activeLetter.pointsReward} Points</span>
-                        )}
-                        {activeLetter.coinsReward && (
-                          <span className="text-sm font-black text-amber-600">👑 {activeLetter.coinsReward} Gold</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => handleClaimReward(activeLetter)}
-                      disabled={activeLetter.isClaimed}
-                      className={`text-xs sm:text-sm font-black uppercase tracking-widest px-4 py-2.5 rounded-xl text-white transition-all shadow-[0_0_15px_rgba(37, 99, 235,0.3)] ${
-                        activeLetter.isClaimed 
-                          ? 'bg-slate-100 shadow-none cursor-default text-slate-500 border border-[#cfe0f5]' 
-                          : 'bg-emerald-500 hover:bg-emerald-400 hover:scale-105 active:scale-95'
-                      }`}
-                    >
-                      {activeLetter.isClaimed ? 'Claimed ✓' : 'Claim Reward'}
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-6 flex justify-end">
-                <button 
-                  onClick={() => setActiveLetter(null)}
-                  className="bg-white border border-blue-500/30 text-blue-700 hover:text-slate-900 font-black px-3 sm:px-6 py-3.5 rounded-xl text-xs sm:text-sm uppercase tracking-widest hover:bg-blue-600/30 transition-all text-center w-full"
-                >
-                  Close Letter
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* --- OVERLAY 2: INDEPENDENT DIRECT CHAT PANEL WITHIN INBOX --- */}
-      <AnimatePresence>
-        {activeChat && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#0f2040]/70 backdrop-blur-sm flex flex-col justify-end"
-          >
-            <motion.div 
-              initial={{ y: "100%" }} 
-              animate={{ y: 0 }} 
-              exit={{ y: "100%" }}
-              className="bg-[#f0f7ff] w-full h-[85vh] rounded-t-[3rem] shadow-[0_-10px_40px_rgba(37, 99, 235,0.15)] flex flex-col border-t border-blue-500/30 relative"
+          {/* Tabs */}
+          <div className="shrink-0 px-3 pb-2 flex gap-1.5" role="tablist" aria-label="Inbox tabs">
+            <button
+              role="tab"
+              aria-selected={activeTab === 'pms'}
+              onClick={() => { setActiveTab('pms'); setActiveChat(null); }}
+              className={`flex-1 min-w-0 h-11 rounded-full text-xs font-black uppercase tracking-wider transition-all truncate px-2 ${
+                activeTab === 'pms' ? 'bg-blue-600 text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
             >
-              {/* Background ambient glows for Chat */}
-              <div className="absolute top-0 right-0 w-64 h-64 bg-blue-600/20 blur-[80px] rounded-full pointer-events-none" />
-              
-              {/* Thread Header */}
-              <header className="bg-[#f0f7ff]/80 backdrop-blur-md text-slate-900 p-5 flex items-center justify-between shrink-0 border-b border-blue-500/20 relative z-10">
-                <div className="flex flex-wrap items-center gap-3">
-                  <button 
-                    onClick={() => setActiveChat(null)} 
-                    className="p-2 bg-blue-500/10 border border-blue-500/30 rounded-full transition-all hover:bg-blue-500/30 active:scale-90"
-                  >
-                    <svg className="w-5 h-5 fill-none stroke-current text-blue-700" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="w-10 h-10 bg-blue-600/20 rounded-xl flex items-center justify-center text-xl shadow-[0_0_15px_rgba(37, 99, 235,0.2)] border border-blue-500/40 shrink-0">
-                      {activeChat.isGroup ? '🦁' : '👤'}
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black tracking-tight truncate max-w-[200px] text-slate-900">
-                        {activeChat.isGroup ? activeChat.groupName : (activeChat.participants[0]?.name || 'Member')}
-                      </h4>
-                      <p className="text-sm text-blue-700/80 font-bold uppercase tracking-widest flex flex-wrap items-center gap-1">
-                        <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse"></span>
-                        Secure PM
-                      </p>
-                    </div>
-                  </div>
+              💬 PMs{totalUnread > 0 ? ` (${totalUnread})` : ''}
+            </button>
+            <button
+              role="tab"
+              aria-selected={activeTab === 'letters'}
+              onClick={() => { setActiveTab('letters'); setActiveLetter(null); }}
+              className={`flex-1 min-w-0 h-11 rounded-full text-xs font-black uppercase tracking-wider transition-all truncate px-2 relative ${
+                activeTab === 'letters' ? 'bg-blue-600 text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
+              📬 Letters
+              {unreadLetters > 0 && (
+                <span className="absolute top-1.5 right-2 w-2 h-2 bg-rose-500 rounded-full border border-white" />
+              )}
+            </button>
+            <button
+              role="tab"
+              aria-selected={activeTab === 'requests'}
+              onClick={() => setActiveTab('requests')}
+              className={`flex-1 min-w-0 h-11 rounded-full text-xs font-black uppercase tracking-wider transition-all truncate px-2 ${
+                activeTab === 'requests' ? 'bg-blue-600 text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
+              👥 Invites{requests.length > 0 ? ` (${requests.length})` : ''}
+            </button>
+          </div>
+
+          {/* Inbox at a Glance */}
+          <div className="shrink-0 px-3 pb-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
+                {conversations.length} chats
+              </span>
+              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
+                {totalUnread} unread
+              </span>
+              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
+                {unreadLetters} unread letters
+              </span>
+              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
+                {requests.length} invites
+              </span>
+            </div>
+          </div>
+
+          {/* List */}
+          <div className="flex-1 min-h-0 md:overflow-y-auto no-scrollbar pb-2">
+            {activeTab === 'pms' && (
+              filteredConversations.length === 0 ? (
+                <div className="text-center px-6 py-14">
+                  <span className="text-5xl block mb-3 opacity-60">💬</span>
+                  <h4 className="font-black text-slate-900 text-sm uppercase tracking-wider mb-1">
+                    {q ? 'No matching chats' : 'No chats found'}
+                  </h4>
+                  <p className="text-sm text-slate-500 font-medium">
+                    {q ? `Nothing matches "${listSearch}".` : 'Tap + to start a new message.'}
+                  </p>
                 </div>
+              ) : (
+                <div>
+                  <p className="px-4 pt-1 pb-1 text-[11px] font-black uppercase tracking-widest text-slate-400">
+                    Active Threads
+                  </p>
+                  {filteredConversations.map((conv) => {
+                    const isUnread = conv.unreadCount > 0;
+                    const other = !conv.isGroup ? conv.participants[0] : undefined;
+                    const online = other ? isUserOnline(other) : false;
+                    const isActive = activeChat?.id === conv.id;
+                    return (
+                      <button
+                        key={conv.id}
+                        onClick={() => setActiveChat(conv)}
+                        className={`w-full flex items-center gap-3 px-3 py-3 min-h-[76px] text-left transition-colors ${
+                          isActive ? 'bg-blue-50 md:border-r-[3px] md:border-blue-600' : 'hover:bg-blue-50/70'
+                        }`}
+                      >
+                        <div className="relative shrink-0">
+                          {conv.isGroup ? (
+                            <div className="w-12 h-12 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">
+                              {conv.icon || '👥'}
+                            </div>
+                          ) : (
+                            <Avatar
+                              src={other?.avatar}
+                              name={other?.name || 'Member'}
+                              className="w-12 h-12 rounded-full object-cover border border-blue-200"
+                            />
+                          )}
+                          {!conv.isGroup && online && (
+                            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+                          )}
+                          {isUnread && (
+                            <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-blue-600 text-white text-[11px] font-black rounded-full flex items-center justify-center border-2 border-white">
+                              {conv.unreadCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <h4 className={`text-[15px] truncate ${isUnread ? 'font-black text-slate-900' : 'font-bold text-slate-900'}`}>
+                              {conv.isGroup ? (conv.groupName || 'Group Chat') : (other?.name || 'Member')}
+                            </h4>
+                            <span className={`shrink-0 text-xs font-semibold ${isUnread ? 'text-blue-600' : 'text-slate-400'}`}>
+                              {conv.timestamp}
+                            </span>
+                          </div>
+                          <p className={`text-sm truncate mt-0.5 ${isUnread ? 'font-bold text-slate-700' : 'font-medium text-slate-500'}`}>
+                            {conv.lastMessage}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            )}
 
-                <button 
-                  onClick={() => {
-                    navigate('/chat');
-                  }}
-                  className="bg-blue-600/20 hover:bg-blue-600/40 font-black text-blue-700 text-sm uppercase tracking-wider px-3 py-1.5 rounded-lg border border-blue-500/30 transition-all shadow-[0_0_10px_rgba(37, 99, 235,0.1)]"
-                >
-                  Full View
-                </button>
-              </header>
+            {activeTab === 'letters' && (
+              filteredLetters.length === 0 ? (
+                <div className="text-center px-6 py-14">
+                  <span className="text-5xl block mb-3 opacity-60">📬</span>
+                  <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
+                    {q ? 'No matching letters' : 'No letters in your inbox'}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <p className="px-4 pt-1 pb-1 text-[11px] font-black uppercase tracking-widest text-slate-400">
+                    My Community Mailbox
+                  </p>
+                  {filteredLetters.map((letter) => {
+                    const isActive = activeLetter?.id === letter.id;
+                    return (
+                      <button
+                        key={letter.id}
+                        onClick={() => handleOpenLetter(letter)}
+                        className={`w-full flex items-start gap-3 px-3 py-3 min-h-[76px] text-left transition-colors relative ${
+                          isActive ? 'bg-blue-50 md:border-r-[3px] md:border-blue-600' : 'hover:bg-blue-50/70'
+                        }`}
+                      >
+                        <div className="relative shrink-0">
+                          <Avatar
+                            src={letter.senderAvatar}
+                            name={letter.sender}
+                            className="w-12 h-12 rounded-full object-cover border border-blue-200"
+                          />
+                          {!letter.isRead && (
+                            <span className="absolute top-0 right-0 w-3 h-3 bg-blue-600 border-2 border-white rounded-full" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[13px] font-black text-blue-700 truncate">{letter.sender}</span>
+                            <span className="shrink-0 text-xs font-semibold text-slate-400">{letter.timestamp}</span>
+                          </div>
+                          <h4 className={`text-[15px] truncate mt-0.5 ${!letter.isRead ? 'font-black text-slate-900' : 'font-bold text-slate-800'}`}>
+                            {letter.title}
+                          </h4>
+                          <p className="text-sm text-slate-500 truncate mt-0.5">{letter.content}</p>
+                          {(letter.pointsReward || letter.coinsReward) && (
+                            <span className="inline-flex flex-wrap gap-1.5 mt-1.5">
+                              {letter.pointsReward ? (
+                                <span className="text-[11px] bg-emerald-500/10 text-emerald-600 font-black px-2 py-0.5 rounded-full border border-emerald-500/20">
+                                  🎁 +{letter.pointsReward} Points
+                                </span>
+                              ) : null}
+                              {letter.coinsReward ? (
+                                <span className="text-[11px] bg-amber-500/10 text-amber-700 font-black px-2 py-0.5 rounded-full border border-amber-500/20">
+                                  👑 +{letter.coinsReward} Coins
+                                </span>
+                              ) : null}
+                              {letter.isClaimed && (
+                                <span className="text-[11px] text-emerald-600 font-black">✓ Claimed</span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            )}
 
-              {/* Message List */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-transparent relative z-10 no-scrollbar">
-                {chatMessages.map((msg, index) => (
-                  <div key={`${msg.id}-${index}`} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[75%] px-4 py-3 rounded-[1.75rem] text-sm shadow-lg relative leading-relaxed backdrop-blur-sm ${
-                      msg.isMe
-                        ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-br-sm border border-blue-400/30'
-                        : 'bg-white/80 text-slate-900 rounded-bl-sm border border-blue-500/20'
-                    }`}>
-                      <p className={`font-black text-sm mb-0.5 block select-none uppercase tracking-wider ${msg.isMe ? 'text-blue-100' : 'text-blue-600'}`}>
-                        {msg.sender}
-                      </p>
-                      <p className="font-bold text-[13px] leading-snug">{msg.displayText || msg.text}</p>
-                      
-                      <div className="flex flex-wrap items-center justify-between gap-3 mt-1.5 opacity-70 select-none">
-                        <span className="text-[7px] font-black uppercase tracking-widest leading-none">
-                          {msg.time}
-                        </span>
-                        {msg.isMe && (
-                          <span className={`text-[8.5px] font-black uppercase tracking-wider flex flex-wrap items-center gap-0.5 leading-none ${
-                            msg.isRead ? 'text-emerald-300' : 'text-blue-100'
-                          }`}>
-                            {msg.isRead ? (
-                              <>
-                                <span>✓✓</span>
-                                <span>Seen</span>
-                              </>
-                            ) : (
-                              <>
-                                <span>✓</span>
-                                <span>Sent</span>
-                              </>
-                            )}
+            {activeTab === 'requests' && (
+              filteredRequests.length === 0 ? (
+                <div className="text-center px-6 py-14">
+                  <span className="text-5xl block mb-3 opacity-60">✨</span>
+                  <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
+                    {q ? 'No matching invites' : 'Inbox clean! No invites.'}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <p className="px-4 pt-1 pb-1 text-[11px] font-black uppercase tracking-widest text-slate-400">
+                    Pending Requests
+                  </p>
+                  <AnimatePresence mode="popLayout">
+                    {filteredRequests.map((req) => (
+                      <motion.div
+                        key={req.id}
+                        layout
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, x: -50 }}
+                        className="flex items-center gap-3 px-3 py-3 min-h-[76px] hover:bg-blue-50/70 transition-colors"
+                      >
+                        <Avatar
+                          src={req.avatar}
+                          name={req.name}
+                          className="w-12 h-12 rounded-full object-cover border border-blue-200 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <span className="text-[11px] font-black text-blue-600 uppercase tracking-widest block">
+                            {req.type}
                           </span>
-                        )}
-                        {!msg.isMe && !msg.isRead && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(37, 99, 235,0.8)]"></span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Chat Textbar */}
-              <div className="p-4 bg-[#f0f7ff]/80 backdrop-blur-md border-t border-blue-500/20 shrink-0 relative z-10">
-                <div className="flex flex-wrap items-center gap-1 mb-2">
-                  <span className="text-sm text-emerald-600 font-black flex flex-wrap items-center gap-1 uppercase tracking-widest">
-                    🔒 End-to-end encrypted
-                  </span>
+                          <h4 className="font-bold text-[15px] text-slate-900 truncate">{req.name}</h4>
+                          <p className="text-xs text-slate-500 font-medium truncate">
+                            {req.mutual} {typeof req.mutual === 'number' ? 'Mutual Mates' : 'Activity'}
+                          </p>
+                        </div>
+                        <div className="flex gap-2 shrink-0">
+                          <button
+                            onClick={() => handleRequestAction(req.id, req.name, true)}
+                            aria-label={`Accept request from ${req.name}`}
+                            className="w-11 h-11 bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-600 border border-emerald-500/30 rounded-full flex items-center justify-center transition-all active:scale-95 text-base font-black"
+                          >
+                            ✓
+                          </button>
+                          <button
+                            onClick={() => handleRequestAction(req.id, req.name, false)}
+                            aria-label={`Decline request from ${req.name}`}
+                            className="w-11 h-11 bg-rose-500/15 hover:bg-rose-500/30 text-rose-600 border border-rose-500/30 rounded-full flex items-center justify-center transition-all active:scale-95 text-base font-black"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <div className="flex-1 bg-white/60 border border-blue-500/30 rounded-2xl px-4 py-1 flex items-center shadow-inner focus-within:border-blue-400 focus-within:bg-white transition-all">
-                    <input
-                      type="text"
-                      value={newMessageText}
-                      onChange={e => setNewMessageText(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
-                      placeholder="Write an encrypted message..."
-                      className="flex-1 bg-transparent border-none text-sm font-semibold py-3 outline-none text-slate-900 placeholder:text-blue-700/40"
-                    />
-                  </div>
-                  
-                  <button
-                    onClick={handleSendMessage}
-                    disabled={!newMessageText.trim() || isSending}
-                    className="bg-blue-600 hover:bg-blue-500 text-white w-11 h-11 rounded-2xl flex items-center justify-center shadow-[0_0_15px_rgba(37, 99, 235,0.3)] transition-all active:scale-90 disabled:opacity-50 disabled:shadow-none"
-                  >
-                    {isSending ? (
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              )
+            )}
+          </div>
+        </aside>
 
-      {/* --- OVERLAY 3: COMPOSE POPUP --- */}
+        {/* ── RIGHT: chat / detail pane (desktop) ── */}
+        <main className="hidden md:flex flex-1 flex-col min-w-0 bg-[#f0f7ff]">
+          {activeTab === 'pms' && activeChat ? (
+            <ChatPane
+              chat={activeChat}
+              messages={chatMessages}
+              newMessageText={newMessageText}
+              setNewMessageText={setNewMessageText}
+              isSending={isSending}
+              onSend={handleSendMessage}
+              onFullView={() => navigate('/chat')}
+              messagesEndRef={messagesEndRef}
+              showEmoji={showEmoji}
+              setShowEmoji={setShowEmoji}
+            />
+          ) : activeTab === 'letters' && activeLetter ? (
+            <LetterDetailPane
+              letter={activeLetter}
+              onClose={() => setActiveLetter(null)}
+              onClaim={handleClaimReward}
+            />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
+              <span className="text-6xl mb-4">💬</span>
+              <h3 className="text-lg font-black text-[#1e3a8a]">
+                {activeTab === 'letters'
+                  ? 'Select a letter to read it'
+                  : activeTab === 'requests'
+                    ? 'Invites'
+                    : 'Select a conversation'}
+              </h3>
+              <p className="text-sm text-slate-500 font-medium mt-1 max-w-xs">
+                {activeTab === 'letters'
+                  ? 'Choose a letter from your mailbox to read the full message and claim any enclosed gifts.'
+                  : activeTab === 'requests'
+                    ? 'Accept or decline pending friend requests and invites from the list.'
+                    : 'Choose a chat from the list, or start a new message with the + button.'}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 mt-5">
+                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
+                  {conversations.length} chats
+                </span>
+                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
+                  {totalUnread} unread
+                </span>
+                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
+                  {letters.length} letters
+                </span>
+                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
+                  {requests.length} invites
+                </span>
+              </div>
+              {activeTab === 'pms' && (
+                <button
+                  onClick={() => setIsComposing(true)}
+                  className="mt-5 h-11 px-5 rounded-full bg-blue-600 text-white text-xs font-black uppercase tracking-wider hover:bg-blue-500 active:scale-95 transition-all"
+                >
+                  ➕ New Message
+                </button>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* ── MOBILE: full-screen chat overlay ── */}
+      {showChatMobile && activeChat && (
+        <div className="fixed inset-0 z-[60] bg-[#f0f7ff] flex flex-col md:hidden">
+          <ChatPane
+            chat={activeChat}
+            messages={chatMessages}
+            newMessageText={newMessageText}
+            setNewMessageText={setNewMessageText}
+            isSending={isSending}
+            onSend={handleSendMessage}
+            onBack={() => setActiveChat(null)}
+            onFullView={() => navigate('/chat')}
+            messagesEndRef={messagesEndRef}
+            showEmoji={showEmoji}
+            setShowEmoji={setShowEmoji}
+          />
+        </div>
+      )}
+
+      {/* ── MOBILE: full-screen letter overlay ── */}
+      {showLetterMobile && activeLetter && (
+        <div className="fixed inset-0 z-[60] bg-white flex flex-col md:hidden">
+          <LetterDetailPane
+            letter={activeLetter}
+            onClose={() => setActiveLetter(null)}
+            onClaim={handleClaimReward}
+          />
+        </div>
+      )}
+
+      {/* ── COMPOSE modal (kept from before, buttons sized to 44px) ── */}
       <AnimatePresence>
         {isComposing && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#0f2040]/70 backdrop-blur-sm flex flex-col justify-end"
+            className="fixed inset-0 z-[70] bg-[#0f2040]/70 backdrop-blur-sm flex flex-col justify-end"
           >
-            <motion.div 
-              initial={{ y: "100%" }} 
-              animate={{ y: 0 }} 
-              exit={{ y: "100%" }}
-              className="bg-[#f0f7ff] w-full h-[70vh] rounded-t-[3rem] shadow-[0_-10px_40px_rgba(37, 99, 235,0.15)] flex flex-col border-t border-blue-500/30 relative"
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              className="bg-[#f0f7ff] w-full h-[70vh] rounded-t-[2rem] shadow-[0_-10px_40px_rgba(37,99,235,0.15)] flex flex-col border-t border-blue-500/30 relative"
             >
-              {/* Ambient glow */}
-              <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 blur-[80px] rounded-full pointer-events-none" />
-
-              <header className="bg-[#f0f7ff]/80 backdrop-blur-md text-slate-900 p-5 flex items-center justify-between shrink-0 border-b border-blue-500/20 relative z-10">
+              <header className="bg-[#f0f7ff]/80 backdrop-blur-md text-slate-900 px-4 py-3 flex items-center justify-between shrink-0 border-b border-blue-500/20 relative z-10">
                 <h3 className="font-black text-sm uppercase tracking-widest text-[#1e3a8a]">New Private Message</h3>
-                <button 
+                <button
                   onClick={() => setIsComposing(false)}
-                  className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-700 hover:text-slate-900 text-sm font-black hover:bg-blue-500/20 transition-all border border-blue-500/20"
+                  aria-label="Close"
+                  className="w-11 h-11 shrink-0 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-700 hover:bg-blue-500/20 text-sm font-black transition-all border border-blue-500/20"
                 >
                   ✕
                 </button>
@@ -1071,30 +1244,30 @@ const InboxInner: React.FC = () => {
                   type="text"
                   placeholder="Search user..."
                   value={composeSearch}
-                  onChange={e => setComposeSearch(e.target.value)}
-                  className="w-full bg-white/60 text-slate-900 rounded-xl px-4 py-3 text-sm font-bold border border-blue-500/30 outline-none focus:border-blue-400 focus:bg-white transition-all placeholder:text-blue-700/40"
+                  onChange={(e) => setComposeSearch(e.target.value)}
+                  className="w-full bg-white/60 text-slate-900 rounded-full px-4 h-11 text-sm font-bold border border-blue-500/30 outline-none focus:border-blue-400 focus:bg-white transition-all placeholder:text-slate-400"
                 />
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 space-y-2 no-scrollbar bg-transparent relative z-10">
-                <p className="text-sm font-black uppercase text-blue-600 tracking-widest pl-2 mb-2">My Friends List</p>
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2 no-scrollbar bg-transparent relative z-10">
+                <p className="text-[11px] font-black uppercase text-blue-600 tracking-widest pl-2 mb-2">My Friends List</p>
                 {filteredFriends.length === 0 ? (
                   <div className="text-center py-8">
                     <p className="text-sm font-bold text-blue-700">No matching friends list</p>
                   </div>
                 ) : (
-                  filteredFriends.map(friend => (
+                  filteredFriends.map((friend) => (
                     <button
                       key={friend.id}
                       onClick={() => handleStartComposeChat(friend)}
-                      className="w-full bg-[#f0f7ff]/60 p-3.5 rounded-2xl border border-blue-500/20 flex flex-wrap items-center gap-3.5 hover:bg-blue-500/10 hover:border-blue-500/30 text-left transition-all active:scale-[0.98] group"
+                      className="w-full bg-white/70 min-h-[64px] p-3.5 rounded-2xl border border-blue-500/20 flex items-center gap-3.5 hover:bg-blue-500/10 hover:border-blue-500/30 text-left transition-all active:scale-[0.98] group"
                     >
-                      <Avatar src={friend.avatar} name={friend.name} className="w-10 h-10 rounded-xl object-cover shadow-[0_0_15px_rgba(37, 99, 235,0.1)] border border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
+                      <Avatar src={friend.avatar} name={friend.name} className="w-11 h-11 rounded-full object-cover border border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
                       <div className="flex-1 min-w-0">
                         <h4 className="font-extrabold text-sm text-slate-900 truncate">{friend.name}</h4>
-                        <p className="text-xs sm:text-sm text-slate-600 font-bold">@{friend.username}</p>
+                        <p className="text-xs text-slate-600 font-bold truncate">@{friend.username}</p>
                       </div>
-                      <span className="text-xs sm:text-sm font-black text-blue-700 bg-blue-500/20 px-2.5 py-1 rounded-lg border border-blue-500/30 group-hover:bg-blue-600/30 group-hover:text-slate-900 transition-all">
+                      <span className="shrink-0 text-xs font-black text-blue-700 bg-blue-500/20 px-3 py-2 rounded-full border border-blue-500/30 group-hover:bg-blue-600/30 transition-all">
                         Chat
                       </span>
                     </button>
