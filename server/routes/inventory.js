@@ -47,13 +47,22 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.json({ success: true, inventory: await Inventory.findOne({ userId, itemId }).lean() });
     }
 
-    const entry = new Inventory({
+    // findOneAndUpdate upsert — Inventory.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every first-time inventory grant threw a 500 and was lost. Same
+    // proven pattern as Activity (PR #48) and the PR #51 upserts.
+    const entryDoc = {
       id: `inv_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId, itemId: itemId.slice(0, 100), itemName: itemName.slice(0, 200),
       itemType: typeof itemType === 'string' ? itemType.slice(0, 50) : 'item',
       quantity: qty, acquiredAt: Date.now()
-    });
-    await entry.save();
+    };
+    const entry = await Inventory.findOneAndUpdate(
+      { id: entryDoc.id },
+      { $set: entryDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, inventory: entry });
   } catch (err) {
     res.status(500).json({ error: err.message });

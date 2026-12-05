@@ -92,6 +92,17 @@ router.get('/wallet-overview', authenticateToken, requireAdmin, async (req, res)
 //      `u.ap` is undefined there, so every value showed 0. Fixed on the
 //      client; the server also sorts deterministically now (points desc,
 //      earliest registration first, id) so ties never shuffle.
+//
+// ROUND-2 (2026-12-06) — this pipeline 500'd live with "Invalid
+// $addFields :: caused by :: $convert found an unknown argument:
+// onFailure", reproduced against real mongod 7.0.24: MongoDB's $convert
+// does NOT accept `onFailure` (only input / to / onError) — the extra
+// key is rejected at parse time, so the whole /admin/stats call failed.
+// Also fixed the number branch: aggregation `$type` returns 'int' /
+// 'long' / 'double' / 'decimal' for numbers, NEVER 'number', so the
+// epoch-seconds branch was dead code and seconds values fell through to
+// the default and were read as ms (1970 dates). `$isNumber` matches
+// every numeric BSON type.
 router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const now = Date.now();
@@ -107,15 +118,22 @@ router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
     );
 
     // Normalise createdAt (any stored shape) to a Date for grouping.
+    // $convert takes input / to / onError only — `onFailure` is NOT a
+    // valid $convert argument and makes the whole pipeline throw
+    // ("found an unknown argument: onFailure"). Verified against real
+    // mongod 7.0.24, all shapes: ms, seconds, ISO string, Date,
+    // missing, garbage.
     const joinedAtExpr = {
       $convert: {
         input: {
           $switch: {
             branches: [
-              // Epoch seconds (a 10-digit number) → ms first.
-              { case: { $eq: [{ $type: '$createdAt' }, 'number'] }, then: { $cond: [{ $lt: ['$createdAt', 1000000000000] }, { $multiply: ['$createdAt', 1000] }, '$createdAt'] } },
+              // Epoch seconds (a 10-digit number) → ms first. $isNumber
+              // matches int/long/double/decimal; $type never returns
+              // the string 'number' for a numeric value.
+              { case: { $isNumber: '$createdAt' }, then: { $cond: [{ $lt: ['$createdAt', 1000000000000] }, { $multiply: ['$createdAt', 1000] }, '$createdAt'] } },
               // ISO date string → parsed date (unparseable → null).
-              { case: { $eq: [{ $type: '$createdAt' }, 'string'] }, then: { $convert: { input: '$createdAt', to: 'date', onError: null, onFailure: null } } },
+              { case: { $eq: [{ $type: '$createdAt' }, 'string'] }, then: { $convert: { input: '$createdAt', to: 'date', onError: null } } },
             ],
             // Date values pass through; missing/other types → null.
             default: '$createdAt',
@@ -123,7 +141,6 @@ router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
         },
         to: 'date',
         onError: null,
-        onFailure: null,
       },
     };
 

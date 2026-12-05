@@ -8,7 +8,7 @@ const router = express.Router();
 const Report = require('../models/Report');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction } = require('../middleware/admin');
+const { requirePermission, logAdminAction } = require('../middleware/admin');
 
 const BAD_WORDS = ['spam', 'scam', 'fraud', 'abuse', 'hate'];
 
@@ -40,8 +40,13 @@ router.post('/', authenticateToken, async (req, res) => {
     const reporter = await User.findOne({ id: req.user.id }).lean();
     if (!reporter) return res.status(404).json({ error: 'User not found' });
 
+    // findOneAndUpdate upsert — Report.create()/save() on a NEW document
+    // does not work with this model's {_id: false} schema (Mongoose
+    // throws "document must have an _id before saving"), so every user
+    // report threw a 500 and was lost. Same proven pattern as Activity
+    // (PR #48) and the PR #51 upserts.
     const reportId = `rpt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
-    const report = new Report({
+    const reportDoc = {
       id: reportId,
       reporterId: req.user.id,
       reporterName: reporter.name || reporter.username || '',
@@ -51,8 +56,12 @@ router.post('/', authenticateToken, async (req, res) => {
       reason: String(reason).slice(0, 500),
       details: typeof details === 'string' ? details.slice(0, 5000) : '',
       status: 'pending', createdAt: Date.now()
-    });
-    await report.save();
+    };
+    const report = await Report.findOneAndUpdate(
+      { id: reportDoc.id },
+      { $set: reportDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     const modResult = autoModerate(details || reason);
     res.json({ success: true, report, autoModerated: modResult });
@@ -62,7 +71,7 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // GET /api/reports - List reports (admin only, optional status filter)
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requirePermission('report.review'), async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) filter.status = req.query.status;
@@ -75,7 +84,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
 
 // PATCH /api/reports/:id - Resolve or dismiss a report (admin only;
 // resolvedBy is always the token holder)
-router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id', authenticateToken, requirePermission('report.review'), async (req, res) => {
   try {
     const { status } = req.body;
     if (!['resolved', 'dismissed'].includes(status)) {

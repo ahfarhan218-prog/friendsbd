@@ -56,7 +56,14 @@ router.post('/rooms', authenticateToken, async (req, res) => {
     }
     const creator = await User.findOne({ id: req.user.id }).lean();
     if (!creator) return res.status(404).json({ error: 'User not found' });
-    const newRoom = new ConferenceRoom({
+    // findOneAndUpdate upsert — ConferenceRoom.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every room create threw a 500 and was lost. Same proven pattern
+    // as Activity (PR #48) and the PR #51 upserts. (save() on a FETCHED
+    // room in invite/remove/join below is fine — the stored doc already
+    // carries a server-assigned _id.)
+    const roomDoc = {
       id: Math.random().toString(36).substring(2, 9),
       name: name.slice(0, 200),
       creatorId: req.user.id,
@@ -64,8 +71,12 @@ router.post('/rooms', authenticateToken, async (req, res) => {
       members: [req.user.id],
       invites: [],
       createdAt: Date.now()
-    });
-    await newRoom.save();
+    };
+    const newRoom = await ConferenceRoom.findOneAndUpdate(
+      { id: roomDoc.id },
+      { $set: roomDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json(newRoom);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -207,7 +218,12 @@ router.post('/rooms/:id/messages', authenticateToken, async (req, res) => {
     const sender = await User.findOne({ id: req.user.id }).lean();
     const msgId = Math.random().toString(36).substring(2, 9);
 
-    const newMsg = new ConferenceMessage({
+    // findOneAndUpdate upsert — ConferenceMessage.create()/save() on a
+    // NEW document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every conference message threw a 500 and was lost. Same proven
+    // pattern as Activity (PR #48) and the PR #51 upserts.
+    const msgDoc = {
       id: msgId,
       roomId: id,
       senderId: req.user.id,
@@ -219,9 +235,13 @@ router.post('/rooms/:id/messages', authenticateToken, async (req, res) => {
       reactions: {},
       seenBy: [req.user.id],
       isEdited: false
-    });
+    };
+    const newMsg = await ConferenceMessage.findOneAndUpdate(
+      { id: msgDoc.id },
+      { $set: msgDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
-    await newMsg.save();
     res.json(newMsg);
   } catch (error) {
     res.status(500).json({ error: error.message });

@@ -9,6 +9,8 @@ const userSchema = new mongoose.Schema({
   avatar: String,
   level: { type: Number, default: 1 },
   points: { type: Number, default: 0 },
+  claimedRewards: [{ type: String }], // Rewards Hub items redeemed via POST /api/rewards/redeem
+  lastCheckIn: Number, // epoch ms of the last daily-bonus check-in (Asia/Dhaka day)
   silverPoints: { type: Number, default: 0 },
   goldenCoins: { type: Number, default: 0 },
   colorBalls: { type: Number, default: 0 },

@@ -253,7 +253,13 @@ router.post('/claim', authenticateToken, async (req, res) => {
 
     await user.save();
 
-    const notif = new Notification({
+    // findOneAndUpdate upsert — Notification.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // the hunt-finish notification threw a 500 AFTER the rewards above
+    // were saved. Same proven pattern as Activity (PR #48) and the
+    // PR #51 notification upserts.
+    const notifDoc = {
       id: 'mnst_' + Date.now(),
       userId,
       senderId: 'system',
@@ -263,8 +269,12 @@ router.post('/claim', authenticateToken, async (req, res) => {
       link: '/monster-catcher',
       isRead: false,
       timestamp: Date.now()
-    });
-    await notif.save();
+    };
+    await Notification.findOneAndUpdate(
+      { id: notifDoc.id },
+      { $set: notifDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     res.json({ success: true, monsterName, rarity, apReward, plussesReward });
   } catch (err) {
@@ -543,7 +553,12 @@ router.post('/market/buy', authenticateToken, async (req, res) => {
       seller.plusses = (seller.plusses || 0) + listing.pricePlusses;
       await seller.save();
 
-      const notif = new Notification({
+      // findOneAndUpdate upsert — Notification.create()/save() on a NEW
+      // document does not work with this model's {_id: false} schema
+      // (Mongoose throws "document must have an _id before saving"), so
+      // the sold notification threw a 500 after the sale itself went
+      // through. Same proven pattern as the PR #51 notification upserts.
+      const notifDoc = {
         id: 'mnst_sold_' + Date.now(),
         userId: seller.id,
         senderId: 'system',
@@ -553,8 +568,12 @@ router.post('/market/buy', authenticateToken, async (req, res) => {
         link: '/monster-catcher',
         isRead: false,
         timestamp: Date.now()
-      });
-      await notif.save();
+      };
+      await Notification.findOneAndUpdate(
+        { id: notifDoc.id },
+        { $set: notifDoc },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
     }
 
     res.json({ success: true, plusses: buyer.plusses });

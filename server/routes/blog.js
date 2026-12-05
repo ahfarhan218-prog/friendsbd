@@ -52,7 +52,12 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
     if (!title || !content) return res.status(400).json({ error: 'title and content required.' });
     const author = await User.findOne({ id: req.user.id }).lean();
     const now = Date.now();
-    const post = new BlogPost({
+    // findOneAndUpdate upsert — BlogPost.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every blog post create threw a 500 and was lost. Same proven
+    // pattern as Activity (PR #48) and the PR #51 upserts.
+    const postDoc = {
       id: `blog_${now}_${Math.random().toString(36).substr(2, 6)}`,
       authorId: req.user.id,
       authorName: author?.name || author?.username || '',
@@ -62,8 +67,12 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
       excerpt: String(content).replace(/\[.*?\]/g, '').replace(/\n/g, ' ').substring(0, 200),
       tags: Array.isArray(tags) ? tags.filter(t => typeof t === 'string').map(t => t.slice(0, 50)).slice(0, 20) : [],
       status: 'published', createdAt: now, publishedAt: now
-    });
-    await post.save();
+    };
+    const post = await BlogPost.findOneAndUpdate(
+      { id: postDoc.id },
+      { $set: postDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, post });
   } catch (err) {
     res.status(500).json({ error: err.message });
