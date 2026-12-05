@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { PERMISSION_GROUPS } from '../services/permissions';
 import { isPremiumActive } from '../services/membership';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { triggerToast } from '../components/NotificationToast';
@@ -109,6 +110,12 @@ const AdminUserManagement: React.FC = () => {
   const [confirmRemoveRole, setConfirmRemoveRole] = useState(false);
   const [badges, setBadges] = useState<string[]>([]);
 
+  // Power Checklist — the per-user moderator powers the admin ticks.
+  // Loaded from the target's `permissions` array (admin view only) and
+  // saved with admin-update; the server validates every key and enforces
+  // them on every request. Default: all OFF for a new moderator.
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+
   // Profile tab — admin password change
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -179,6 +186,7 @@ const AdminUserManagement: React.FC = () => {
       setTargetUser(userData);
       setSelectedRole(userData.user_role || userData.role || 'user');
       setBadges(userData.badges || []);
+      setSelectedPermissions(Array.isArray(userData.permissions) ? userData.permissions : []);
       setStrikes(userData.strikes || 0);
       setBanStates({
         fullBan: !!userData.isBanned,
@@ -300,6 +308,7 @@ const AdminUserManagement: React.FC = () => {
         });
         setStrikes(res.strikes || 0);
         setBadges(res.badges || []);
+        setSelectedPermissions(Array.isArray(res.permissions) ? res.permissions : []);
       }
       toastOk('User updated successfully.');
       setReason(''); // clear reason
@@ -326,6 +335,20 @@ const AdminUserManagement: React.FC = () => {
   };
 
   const hasAnyRole = (targetUser?.role && targetUser.role !== 'user') || (targetUser?.user_role && targetUser.user_role !== 'user');
+
+  // ── Power Checklist ───────────────────────────────────────────────
+  // Tick/untick one power (local state only — nothing is saved until
+  // "Save Powers" is tapped, and the server validates every key).
+  const togglePermission = (key: string) => {
+    setSelectedPermissions(prev =>
+      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
+    );
+  };
+
+  const savePermissions = async () => {
+    // handleAdminUpdate requires the Action Reason and toasts on success.
+    await handleAdminUpdate({ permissions: selectedPermissions });
+  };
 
   // ── Admin password change (Profile tab) ─────────────────────────────
   // POST /users/:id/change-password — admin only. Two-step confirm (same
@@ -780,6 +803,81 @@ const AdminUserManagement: React.FC = () => {
                   </div>
                 </div>
               ))}
+
+              {/* ── Power Checklist (moderators only) ──
+                  Admin ticks exactly what this moderator may do. New
+                  moderators start with everything OFF. The server
+                  enforces these on every request — unticking a box takes
+                  effect immediately, no re-login needed for enforcement
+                  (the moderator's own UI picks it up at next login). */}
+              {currentRole === 'moderator' && (
+                <div className="bg-white border border-[#2563eb]/40 rounded-2xl p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">✅ Power Checklist</h4>
+                      <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                        Tick what <span className="font-bold text-slate-900">@{targetUser.username || targetUser.name}</span> may do.
+                        Unticked powers are blocked server-side (403). {selectedPermissions.length} of {PERMISSION_GROUPS.flatMap(g => g.keys).length} powers on.
+                      </p>
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      <button
+                        onClick={() => setSelectedPermissions(PERMISSION_GROUPS.flatMap(g => g.keys.map(k => k.key)))}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-50 border border-[#cfe0f5] text-blue-700 font-black text-xs sm:text-sm hover:bg-blue-100"
+                      >
+                        Select all
+                      </button>
+                      <button
+                        onClick={() => setSelectedPermissions([])}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-50 border border-[#cfe0f5] text-slate-500 font-black text-xs sm:text-sm hover:bg-blue-100"
+                      >
+                        Clear all
+                      </button>
+                    </div>
+                  </div>
+                  {PERMISSION_GROUPS.map((group) => (
+                    <div key={group.id}>
+                      <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">{group.label}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {group.keys.map((perm) => {
+                          const on = selectedPermissions.includes(perm.key);
+                          return (
+                            <button
+                              key={perm.key}
+                              onClick={() => togglePermission(perm.key)}
+                              aria-pressed={on}
+                              className={`min-h-[44px] px-4 py-2.5 rounded-xl text-left flex items-center gap-3 transition-all border ${
+                                on
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-lg'
+                                  : 'bg-[#f0f7ff] text-slate-500 border-[#cfe0f5] hover:bg-blue-50'
+                              }`}
+                            >
+                              <span className={`shrink-0 w-6 h-6 rounded-md flex items-center justify-center text-sm font-black ${on ? 'bg-white text-blue-600' : 'bg-white border border-[#cfe0f5] text-transparent'}`}>✓</span>
+                              <span className="min-w-0">
+                                <span className="block text-sm font-black">{perm.label}</span>
+                                <span className={`block text-xs font-medium ${on ? 'text-blue-100' : 'text-slate-400'}`}>{perm.desc}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    onClick={savePermissions}
+                    className="w-full min-h-[44px] py-3 rounded-xl bg-blue-600 text-white font-black text-sm uppercase tracking-wider shadow-lg hover:bg-blue-700 active:scale-[0.99] transition-all"
+                  >
+                    💾 Save Powers ({selectedPermissions.length} on)
+                  </button>
+                  <p className="text-xs text-slate-400">Saving needs an Action Reason above (written to the audit log).</p>
+                </div>
+              )}
+              {currentRole === 'admin' && (
+                <div className="bg-white border border-amber-500/30 rounded-2xl p-4 sm:p-5">
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">👑 Admin Powers</h4>
+                  <p className="text-sm text-slate-500 mt-1">Admins hold every power automatically — no checklist needed for this user.</p>
+                </div>
+              )}
 
               {/* Account status: Verify / Premium */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">

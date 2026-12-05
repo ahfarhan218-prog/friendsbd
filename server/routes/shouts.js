@@ -88,6 +88,10 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
     const existing = body.id ? await Shout.findOne({ id: body.id }).lean() : null;
     const author = await User.findOne({ id: req.user.id }).lean();
     const isAdmin = !!author && author.role === 'admin';
+    // Power Checklist `shout.pin`: a moderator with this tick may change
+    // ONLY the pin/close fields of a shout (handled in the update branch
+    // below). Content edits stay owner-or-admin.
+    const canPin = isAdmin || (!!author && author.role === 'moderator' && Array.isArray(author.permissions) && author.permissions.includes('shout.pin'));
     // H-4: content-length limit applies to creates and edits alike.
     if (typeof body.content === 'string' && body.content.length > SHOUT_MAX_LENGTH) {
       return res.status(400).json({ error: `Shout content must be at most ${SHOUT_MAX_LENGTH} characters.` });
@@ -184,11 +188,24 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
     // ── Update of an existing shout ──
     const isOwner = existing.userId === req.user.id;
     if (!isOwner && !isAdmin) {
-      // Non-owner, non-admin: only appending/changing replies is allowed.
-      const protectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'time', 'timestamp', 'isPremium', 'isQuiz', 'isPinned', 'isClosed', 'pinExpiry']
+      // Non-owner, non-admin: only appending/changing replies is allowed —
+      // except a moderator with the `shout.pin` tick, who may change ONLY
+      // the pin/close fields (content and every other protected field
+      // still 403).
+      const pinChanged = ['isPinned', 'isClosed', 'pinExpiry']
         .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(existing[k]));
-      if (protectedChanged) {
+      const otherProtectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'time', 'timestamp', 'isPremium', 'isQuiz']
+        .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(existing[k]));
+      if (otherProtectedChanged || (pinChanged && !canPin)) {
         return res.status(403).json({ error: 'Only the shout author or an admin can edit this shout.' });
+      }
+      if (pinChanged) {
+        const shout = { ...pick(body, SHOUT_ADMIN_FIELDS), id: existing.id };
+        await Shout.findOneAndUpdate({ id: existing.id }, { $set: shout }, { new: true });
+        if (global.__socketEmitter) {
+          global.__socketEmitter.emitToRoom('shouts', 'shout:updated', { ...existing, ...shout });
+        }
+        return res.json({ success: true });
       }
       const shout = { ...pick(body, ['replies']), id: existing.id };
       await Shout.findOneAndUpdate({ id: existing.id }, { $set: shout }, { new: true });
@@ -228,15 +245,17 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
   }
 });
 
-// DELETE shout — H-1: only the shout author or an admin may delete it.
+// DELETE shout — H-1: only the shout author, an admin, or a moderator
+// with the Power Checklist `shout.delete` tick may delete it.
 router.delete('/:shoutId', authenticateToken, async (req, res) => {
   try {
     const shout = await Shout.findOne({ id: req.params.shoutId }).lean();
     if (!shout) return res.status(404).json({ error: 'Shout not found' });
     const author = await User.findOne({ id: req.user.id }).lean();
     const isAdmin = !!author && author.role === 'admin';
-    if (shout.userId !== req.user.id && !isAdmin) {
-      return res.status(403).json({ error: 'Only the shout author or an admin can delete this shout.' });
+    const canDelete = isAdmin || (!!author && author.role === 'moderator' && Array.isArray(author.permissions) && author.permissions.includes('shout.delete'));
+    if (shout.userId !== req.user.id && !canDelete) {
+      return res.status(403).json({ error: 'Only the shout author, an admin, or a moderator with delete power can delete this shout.' });
     }
     await Shout.findOneAndDelete({ id: req.params.shoutId });
     if (global.__socketEmitter) {

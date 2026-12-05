@@ -92,4 +92,83 @@ async function notifyUser(userId, message, link) {
   }
 }
 
-module.exports = { requireAdmin, requireAdminOrMod, logAdminAction, notifyUser, logId };
+// ── Per-user moderator powers (Power Checklist) ─────────────────────────
+// Admin assigns powers per person by ticking a checklist when making
+// someone a moderator (default: all OFF). `role` still decides WHO is a
+// moderator; `permissions` (string keys on the User doc) decides WHAT that
+// moderator may do. Admins implicitly hold every power — they never need
+// entries in the array. The list below is the single source of truth for
+// validation; the client mirrors the same keys/labels in
+// services/permissions.ts for the checklist UI.
+const PERMISSION_GROUPS = [
+  {
+    id: 'content', label: '📝 Content',
+    keys: [
+      { key: 'shout.delete', label: 'Delete Shout', desc: 'Delete any shout' },
+      { key: 'shout.pin', label: 'Pin / Lock Shout', desc: 'Pin, unpin, lock or open a shout' },
+      { key: 'forum.thread.delete', label: 'Delete Forum Thread', desc: 'Delete any forum thread + its replies' },
+      { key: 'forum.post.delete', label: 'Delete Forum Reply', desc: 'Delete any forum reply' },
+      { key: 'marketplace.remove', label: 'Remove Marketplace Listing', desc: 'Cancel any marketplace listing' },
+      { key: 'story.remove', label: 'Remove Story', desc: 'Delete any story' },
+    ],
+  },
+  {
+    id: 'users', label: '👥 Users',
+    keys: [
+      { key: 'user.warn', label: 'Warn User', desc: 'Send a system warning to a user' },
+      { key: 'user.strike', label: 'Issue Strike', desc: 'Give a strike (auto-ban at 3)' },
+      { key: 'user.ban', label: 'Ban / Unban User', desc: 'Ban or unban a user account' },
+      { key: 'appeal.review', label: 'Review Ban Appeals', desc: 'Approve or reject ban appeals' },
+      { key: 'report.review', label: 'Review Reports', desc: 'Resolve or dismiss user reports' },
+    ],
+  },
+  {
+    id: 'money', label: '💰 Money & Rewards',
+    keys: [
+      { key: 'deposit.approve', label: 'Approve Deposits', desc: 'Approve or reject wallet deposits' },
+      { key: 'balance.adjust', label: 'Adjust Balance', desc: 'Give or take wallet balances' },
+      { key: 'reward.approve', label: 'Approve Rewards', desc: 'Approve or reject reward redemptions' },
+    ],
+  },
+  {
+    id: 'site', label: '⚙️ Site',
+    keys: [
+      { key: 'wordfilter.manage', label: 'Manage Word Filters', desc: 'Add, edit or delete word filters' },
+      { key: 'announcement.post', label: 'Post Announcements', desc: 'Create or delete announcements' },
+      { key: 'siteconfig.manage', label: 'Manage Site Config', desc: 'Change site settings (lockdown, maintenance…)' },
+      { key: 'analytics.view', label: 'View Analytics', desc: 'See admin stats and analytics' },
+      { key: 'game.manage', label: 'Manage Games', desc: 'Spawn, schedule or cancel coin games' },
+    ],
+  },
+];
+const PERMISSION_KEYS = PERMISSION_GROUPS.flatMap(g => g.keys.map(k => k.key));
+
+// Pure check on a DB user record (never on a JWT claim): admins hold
+// every power; moderators hold only the keys ticked in their array.
+function hasPermission(user, key) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (user.role !== 'moderator') return false;
+  return Array.isArray(user.permissions) && user.permissions.includes(key);
+}
+
+// Middleware: admin always passes; a moderator passes only with the
+// ticked key in their DB record; everyone else gets 403. The DB record
+// is read fresh on every request, so an admin ticking/unticking a box
+// takes effect immediately — no re-login needed.
+function requirePermission(key) {
+  return async (req, res, next) => {
+    try {
+      const user = await User.findOne({ id: req.user.id }).lean();
+      if (!user || !hasPermission(user, key)) {
+        return res.status(403).json({ error: 'This power has not been assigned to you.' });
+      }
+      req.adminUser = user;
+      next();
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  };
+}
+
+module.exports = { requireAdmin, requireAdminOrMod, requirePermission, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };

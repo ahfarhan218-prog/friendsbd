@@ -3,21 +3,11 @@ const router = express.Router();
 const Announcement = require('../models/Announcement');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { requirePermission } = require('../middleware/admin');
 
 // Security (C-2): announcements are site-wide official posts, so creating
-// or deactivating one is admin-only (DB role check). The author is always
-// the token holder.
-async function requireAdmin(req, res, next) {
-  try {
-    const adminUser = await User.findOne({ id: req.user.id }).lean();
-    if (!adminUser || adminUser.role !== 'admin') {
-      return res.status(403).json({ error: 'Admin access required.' });
-    }
-    next();
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-}
+// or deactivating one needs the Power Checklist `announcement.post` tick
+// (admins hold every power). The author is always the token holder.
 
 // GET /api/announcements - List active announcements
 router.get('/', async (req, res) => {
@@ -32,8 +22,8 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/announcements - Create an announcement (admin only)
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+// POST /api/announcements - Create an announcement (Power Checklist `announcement.post`)
+router.post('/', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
   try {
     const { title, content, type, expiresAt } = req.body;
     if (!title || !content) return res.status(400).json({ error: 'title and content required.' });
@@ -53,8 +43,8 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// DELETE /api/announcements/:id - Deactivate an announcement (admin only)
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+// DELETE /api/announcements/:id - Deactivate an announcement (Power Checklist `announcement.post`)
+router.delete('/:id', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
   try {
     const updated = await Announcement.findByIdAndUpdate(req.params.id, { $set: { active: false } }, { new: true });
     if (!updated) return res.status(404).json({ error: 'Announcement not found.' });

@@ -8,6 +8,7 @@ const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
+const { requirePermission, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery } = require('../utils/membership');
@@ -19,7 +20,7 @@ const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationToke
 const SALT_ROUNDS = 12;
 const MIN_PASSWORD_LENGTH = 10;
 
-function sanitizeUser(user, includeEmail = false) {
+function sanitizeUser(user, includeEmail = false, includePermissions = false) {
   if (!user) return user;
   const safe = { ...user };
   for (const field of SENSITIVE_FIELDS) {
@@ -27,6 +28,13 @@ function sanitizeUser(user, includeEmail = false) {
   }
   if (!includeEmail) {
     delete safe.email;
+  }
+  // Permissions are only ever visible to the user themselves or to an
+  // admin (who assigns them) — never to other users. viewOf() passes
+  // includePermissions for self/admin views only; the public projection
+  // never contains the field at all.
+  if (!includePermissions) {
+    delete safe.permissions;
   }
   return safe;
 }
@@ -59,7 +67,7 @@ async function isAdminUser(userId) {
 function viewOf(user, reqUserId, requesterIsAdmin) {
   if (!user) return user;
   if (requesterIsAdmin || reqUserId === user.id) {
-    return sanitizeUser(user, reqUserId === user.id);
+    return sanitizeUser(user, reqUserId === user.id, true);
   }
   return publicUser(user);
 }
@@ -253,7 +261,8 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
       { new: true }
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });
-    res.json(sanitizeUser(updated));
+    // Self view: the user sees their own assigned powers.
+    res.json(sanitizeUser(updated, false, true));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -714,10 +723,24 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
     // Phase 1 adds premiumExpiry (Premium extend: set isPremium +
     // premiumExpiry together) and badges (ManageUser badge toggles were
     // silently dropped by this list).
-    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'magicPoints', 'totalAp', 'stamina', 'badges'];
+    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'magicPoints', 'totalAp', 'stamina', 'badges', 'permissions'];
     const safeUpdates = {};
     for (const key of ALLOWED_ADMIN_UPDATES) {
       if (updates[key] !== undefined) safeUpdates[key] = updates[key];
+    }
+    // Power Checklist: only known keys may be assigned, and only as an
+    // array of strings — an unknown key or a non-array is rejected, never
+    // silently stored.
+    if (safeUpdates.permissions !== undefined) {
+      if (!Array.isArray(safeUpdates.permissions) || safeUpdates.permissions.some(p => typeof p !== 'string' || !PERMISSION_KEYS.includes(p))) {
+        return res.status(400).json({ error: `permissions must be an array of known keys: ${PERMISSION_KEYS.join(', ')}.` });
+      }
+      safeUpdates.permissions = [...new Set(safeUpdates.permissions)];
+    }
+    // Demoting to a plain user clears the checklist — powers must never
+    // silently reappear if the person is made a moderator again later.
+    if (safeUpdates.role === 'user') {
+      safeUpdates.permissions = [];
     }
 
     const updated = await User.findOneAndUpdate(
@@ -740,7 +763,7 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
       details: reason
     });
 
-    res.json(sanitizeUser(updated));
+    res.json(sanitizeUser(updated, false, true));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -848,7 +871,7 @@ router.post('/:userId/change-password', authenticateToken, requireAdmin, async (
 // { field, delta, reason }. `ap` deltas also mirror to balance_ap (the
 // M11 canonical mirror, same as claim-coin).
 const ADJUSTABLE_FIELDS = ['points', 'ap', 'plusses', 'goldenCoins', 'silverPoints', 'colorBalls', 'balance_ap', 'balance_taka', 'reputation_points'];
-router.post('/:userId/adjust-balance', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:userId/adjust-balance', authenticateToken, requirePermission('balance.adjust'), async (req, res) => {
   try {
     const { field, delta, reason } = req.body;
     if (!ADJUSTABLE_FIELDS.includes(field)) {
@@ -901,7 +924,7 @@ router.post('/:userId/adjust-balance', authenticateToken, requireAdmin, async (r
 // applyStrike): increments strikes, auto-bans at 3 (with tokenVersion
 // bump, revoking the user's sessions), logs to adminLogs, notifies user.
 // { reason }
-router.post('/:userId/strike', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:userId/strike', authenticateToken, requirePermission('user.strike'), async (req, res) => {
   try {
     const { reason } = req.body;
     if (!reason || typeof reason !== 'string' || !reason.trim()) {
@@ -914,6 +937,70 @@ router.post('/:userId/strike', authenticateToken, requireAdmin, async (req, res)
     });
     if (!result) return res.status(404).json({ error: 'User not found' });
     res.json({ success: true, userId: req.params.userId, strikes: result.strikes, banned: result.banned });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/warn — Power Checklist `user.warn`: send a
+// system warning to a user (no strike, no ban). Admins hold every power;
+// a moderator needs the `user.warn` tick. { reason }
+router.post('/:userId/warn', authenticateToken, requirePermission('user.warn'), async (req, res) => {
+  try {
+    const { reason } = req.body;
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'Reason is required' });
+    }
+    const target = await User.findOne({ id: req.params.userId }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const admin = req.adminUser;
+    await notifyUser(req.params.userId, `⚠️ Warning from FriendsBD moderation: ${reason.trim()}`);
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random()*1000)}`,
+      action: `Warn User: ${reason.trim()}`,
+      targetId: req.params.userId,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: admin?.name || admin?.username || 'Admin',
+      details: reason.trim(),
+    });
+    res.json({ success: true, userId: req.params.userId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/ban — Power Checklist `user.ban`: ban or unban
+// a user. Admins hold every power; a moderator needs the `user.ban`
+// tick. Banning bumps tokenVersion (H-2), revoking the user's sessions
+// immediately. { reason, isBanned: boolean }
+router.post('/:userId/ban', authenticateToken, requirePermission('user.ban'), async (req, res) => {
+  try {
+    const { reason, isBanned } = req.body;
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'Reason is required' });
+    }
+    if (typeof isBanned !== 'boolean') {
+      return res.status(400).json({ error: 'isBanned must be a boolean.' });
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.params.userId },
+      { $set: { isBanned }, ...(isBanned ? { $inc: { tokenVersion: 1 } } : {}) },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    const admin = req.adminUser;
+    await notifyUser(req.params.userId, isBanned ? `⛔ Your FriendsBD account has been banned. Reason: ${reason.trim()}` : '✅ Your FriendsBD account has been unbanned.');
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random()*1000)}`,
+      action: isBanned ? 'Ban User' : 'Unban User',
+      targetId: req.params.userId,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: admin?.name || admin?.username || 'Admin',
+      details: reason.trim(),
+    });
+    res.json({ success: true, userId: req.params.userId, isBanned });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

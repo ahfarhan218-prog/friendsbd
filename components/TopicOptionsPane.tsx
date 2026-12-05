@@ -6,6 +6,7 @@ import { forumService } from '../services/forumService';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from './NotificationToast';
 import { BBCodeParser } from './BBCodeParser';
+import { hasPermission } from '../services/permissions';
 
 interface TopicOptionsPaneProps {
   thread: ForumThread;
@@ -72,6 +73,10 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
   const isStaff = isAdmin || isMod;
   const canEdit = isStaff || isAuthor;
   const canManage = isStaff;
+  // Delete needs the Power Checklist `forum.thread.delete` tick — admins
+  // hold every power. Pin/lock stay any-moderator (the server allows any
+  // moderator to change those fields).
+  const canDeleteThread = isAuthor || hasPermission(currentUser, 'forum.thread.delete');
 
   // Insert markdown into textarea
   const insertFormat = (wrap: string[], sample: string) => {
@@ -493,7 +498,9 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                   </div>
                 </div>
 
-                {/* Danger zone */}
+                {/* Danger zone — only the thread author or a moderator with
+                    the `forum.thread.delete` tick sees it. */}
+                {canDeleteThread && (
                 <div className="bg-rose-500/5 border border-rose-500/20 rounded-3xl overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-rose-500/20">
                     <h3 className="text-xs sm:text-sm font-black text-rose-500/70 uppercase tracking-widest">⚠️ Danger Zone</h3>
@@ -529,6 +536,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     </div>
                   )}
                 </div>
+                )}
               </motion.div>
             )}
 

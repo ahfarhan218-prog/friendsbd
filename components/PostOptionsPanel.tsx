@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ForumPost, User } from '../types';
+import { hasPermission } from '../services/permissions';
 
 interface PostOptionsPanelProps {
   post: ForumPost;
@@ -20,6 +21,10 @@ const PostOptionsPanel: React.FC<PostOptionsPanelProps> = ({
   const isAdmin = currentUser.role === 'admin' || currentUser.role === 'moderator';
   const isAuthor = currentUser.id === post.authorId;
   const canEdit = isAuthor || isAdmin;
+  // Delete needs the Power Checklist `forum.post.delete` tick — admins
+  // hold every power. Editing stays author-or-any-moderator (the server
+  // allows any moderator to edit a post).
+  const canDelete = isAuthor || hasPermission(currentUser, 'forum.post.delete');
 
   const handleSave = () => {
     if (!editContent.trim()) return;
@@ -111,7 +116,7 @@ const PostOptionsPanel: React.FC<PostOptionsPanelProps> = ({
               )}
 
               {/* Delete Post */}
-              {canEdit && (
+              {canDelete && (
                 <button 
                   onClick={() => {
                     if (window.confirm('Are you sure you want to delete this reply permanently?')) {

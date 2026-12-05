@@ -1,5 +1,5 @@
 // Admin-only aggregate endpoints (Phase 1, 2026-12-01). Mounted at
-// /api/admin. Every route here is authenticateToken + requireAdmin.
+// /api/admin. Every route here is authenticateToken + requireAdmin, except wallet-overview (Power Checklist `deposit.approve`) and stats (Power Checklist `analytics.view`).
 //   GET /wallet-overview — deposit totals + pending deposits (with user names)
 //   GET /stats           — user growth (30d), online now, shouts today, top users/games
 //   GET /export/users    — public-projection user export (no email, no secrets)
@@ -12,7 +12,7 @@ const Game = require('../models/Game');
 const WalletTransaction = require('../models/WalletTransaction');
 const AdminLog = require('../models/AdminLog');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin } = require('../middleware/admin');
+const { requireAdmin, requirePermission } = require('../middleware/admin');
 
 // Server-side copy of the shared presence rule (services/presence.ts):
 // bot accounts are always online; ghost-mode users are never online; a
@@ -32,7 +32,7 @@ function isOnlineNow(user, socketIds) {
 }
 
 // GET /api/admin/wallet-overview — admin only.
-router.get('/wallet-overview', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/wallet-overview', authenticateToken, requirePermission('deposit.approve'), async (req, res) => {
   try {
     const [pending, completedSum, pendingSum] = await Promise.all([
       WalletTransaction.find({ type: 'deposit', status: 'pending' }).sort({ createdAt: -1 }).limit(100).lean(),
@@ -103,7 +103,7 @@ router.get('/wallet-overview', authenticateToken, requireAdmin, async (req, res)
 // epoch-seconds branch was dead code and seconds values fell through to
 // the default and were read as ms (1970 dates). `$isNumber` matches
 // every numeric BSON type.
-router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/stats', authenticateToken, requirePermission('analytics.view'), async (req, res) => {
   try {
     const now = Date.now();
     const dayMs = 24 * 60 * 60 * 1000;

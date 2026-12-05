@@ -5,6 +5,7 @@ import { ShoutEntry, User } from '../types';
 import { parseMentions } from '../utils/textUtils';
 import { BBCodeParser } from './BBCodeParser';
 import Avatar from './Avatar';
+import { hasPermission } from '../services/permissions';
 
 const REACTIONS = [
   { type: 'like',  icon: '👍', label: 'Like',  bg: 'from-blue-500 to-blue-600'   },
@@ -75,8 +76,12 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
   const reactionsRef = useRef<HTMLDivElement>(null);
 
   const isOwner = currentUser.id === shout.userId;
-  const isAdmin = currentUser.role === 'admin' || currentUser.role === 'moderator' || currentUser.isPremium;
+  // Power Checklist (services/permissions.ts): admins hold every power;
+  // a moderator holds only the ticked keys. Edit stays owner-or-admin
+  // (the server only lets owners/admins change shout content).
   const isSuperAdmin = currentUser.role === 'admin';
+  const canDeleteShout = isSuperAdmin || hasPermission(currentUser, 'shout.delete');
+  const canPinShout = isSuperAdmin || hasPermission(currentUser, 'shout.pin');
   const myReaction = shout.userReactions?.[currentUser.id];
 
   useEffect(() => {
@@ -219,13 +224,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
               {showMenu && (
                 <motion.div initial={{ opacity: 0, scale: 0.9, y: -5 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: -5 }}
                   className="absolute top-10 right-0 w-48 bg-white border border-blue-100 rounded-2xl shadow-2xl p-2 z-[60]">
-                  {(isOwner || isAdmin) && (
+                  {(isOwner || isSuperAdmin) && (
                     <button onClick={() => { onEdit?.(shout); setShowMenu(false); }}
                       className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3">
                       ✏️ Edit Shout
                     </button>
                   )}
-                  {isAdmin && (
+                  {canPinShout && (
                     <>
                       <div className="relative">
                         <button onClick={() => shout.isPinned ? (onPin?.(shout.id), setShowMenu(false)) : setShowPinMenu(!showPinMenu)}
@@ -251,13 +256,15 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                         className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-slate-600 hover:bg-orange-400/10 hover:text-orange-400 rounded-xl transition-all flex flex-wrap items-center gap-3">
                         {shout.isClosed ? '🔓 Open Comments' : '🔒 Hide/Close Comments'}
                       </button>
-                      <button onClick={() => { onDelete?.(shout.id); setShowMenu(false); }}
-                        className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-rose-400/70 hover:bg-rose-400/10 hover:text-rose-400 rounded-xl transition-all flex flex-wrap items-center gap-3">
-                        🗑️ Delete
-                      </button>
                     </>
                   )}
-                  {!isAdmin && !isOwner && (
+                  {(isOwner || canDeleteShout) && (
+                    <button onClick={() => { onDelete?.(shout.id); setShowMenu(false); }}
+                      className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-rose-400/70 hover:bg-rose-400/10 hover:text-rose-400 rounded-xl transition-all flex flex-wrap items-center gap-3">
+                      🗑️ Delete
+                    </button>
+                  )}
+                  {!isOwner && !canDeleteShout && !canPinShout && (
                     <button className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-600 hover:bg-blue-400/10 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3">
                       🚩 Report
                     </button>

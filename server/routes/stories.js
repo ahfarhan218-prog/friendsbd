@@ -265,4 +265,24 @@ router.post('/:id/view', authenticateToken, async (req, res) => {
   }
 });
 
+// DELETE /api/stories/:id — the story owner, an admin, or a moderator
+// with the Power Checklist `story.remove` tick may delete a story.
+// (No delete route existed before — stories could only expire via TTL.)
+router.delete('/:id', authenticateToken, async (req, res) => {
+  try {
+    const story = await Story.findOne({ id: req.params.id }).lean();
+    if (!story) return res.status(404).json({ error: 'Story not found.' });
+    const me = await User.findOne({ id: req.user.id }).lean();
+    const canRemove = (!!me && me.role === 'admin') ||
+      (!!me && me.role === 'moderator' && Array.isArray(me.permissions) && me.permissions.includes('story.remove'));
+    if (story.userId !== req.user.id && !canRemove) {
+      return res.status(403).json({ error: 'Only the story owner, an admin, or a moderator with story-remove power can delete this story.' });
+    }
+    await Story.findOneAndDelete({ id: req.params.id });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

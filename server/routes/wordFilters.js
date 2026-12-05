@@ -1,14 +1,14 @@
-// Word-filter admin CRUD (Phase 1, 2026-12-01). All routes admin-only.
+// Word-filter admin CRUD (Phase 1, 2026-12-01). All routes need the Power Checklist `wordfilter.manage` tick (admins hold every power).
 // Entries are enforced server-side by shouts POST and forum thread/post
 // POST (see server/utils/moderation.js).
 const express = require('express');
 const router = express.Router();
 const WordFilter = require('../models/WordFilter');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction } = require('../middleware/admin');
+const { requirePermission, logAdminAction } = require('../middleware/admin');
 
 // GET /api/word-filters — admin only.
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
   try {
     const filters = await WordFilter.find({}).sort({ createdAt: -1 }).lean();
     res.json(filters);
@@ -18,7 +18,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // POST /api/word-filters — admin only. { word, action?: 'block' | 'flag' }
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
   try {
     const { word, action } = req.body;
     if (!word || typeof word !== 'string' || !word.trim()) {
@@ -57,7 +57,7 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // PATCH /api/word-filters/:id — admin only. { word?, action? }
-router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
   try {
     const updates = {};
     if (req.body.word !== undefined) {
@@ -90,7 +90,7 @@ router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // DELETE /api/word-filters/:id — admin only.
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
   try {
     const filter = await WordFilter.findOneAndDelete({ id: req.params.id }).lean();
     if (!filter) return res.status(404).json({ error: 'Filter entry not found.' });

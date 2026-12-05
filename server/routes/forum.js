@@ -45,6 +45,15 @@ async function isModerator(userId) {
   const u = await User.findOne({ id: userId }).lean();
   return !!u && MODERATOR_ROLES.includes(u.role);
 }
+// Power Checklist: does this user hold one moderator power? Admins hold
+// every power; a moderator needs the exact tick in their DB record.
+async function hasModPermission(userId, key) {
+  const u = await User.findOne({ id: userId }).lean();
+  if (!u) return false;
+  if (u.role === 'admin') return true;
+  if (u.role !== 'moderator') return false;
+  return Array.isArray(u.permissions) && u.permissions.includes(key);
+}
 async function canModerateThread(req, thread) {
   if (!thread) return false;
   if (thread.authorId === req.user.id) return true;
@@ -337,11 +346,12 @@ router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
 
 router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
-    // H-1: only the thread author or a moderator may delete a thread.
+    // H-1: only the thread author, an admin, or a moderator with the
+    // Power Checklist `forum.thread.delete` tick may delete a thread.
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
-    if (!(await canModerateThread(req, thread))) {
-      return res.status(403).json({ error: 'Only the thread author or a moderator can delete this thread.' });
+    if (thread.authorId !== req.user.id && !(await hasModPermission(req.user.id, 'forum.thread.delete'))) {
+      return res.status(403).json({ error: 'Only the thread author, an admin, or a moderator with thread-delete power can delete this thread.' });
     }
     await ForumThread.findOneAndDelete({ id: req.params.threadId });
     await ForumPost.deleteMany({ threadId: req.params.threadId });
@@ -595,11 +605,12 @@ router.patch('/posts/:postId', authenticateToken, async (req, res) => {
 
 router.delete('/posts/:postId', authenticateToken, async (req, res) => {
   try {
-    // H-1: only the post author or a moderator may delete a post.
+    // H-1: only the post author, an admin, or a moderator with the Power
+    // Checklist `forum.post.delete` tick may delete a post.
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (!post) return res.status(404).json({ error: 'Post not found' });
-    if (post.authorId !== req.user.id && !(await isModerator(req.user.id))) {
-      return res.status(403).json({ error: 'Only the post author or a moderator can delete this post.' });
+    if (post.authorId !== req.user.id && !(await hasModPermission(req.user.id, 'forum.post.delete'))) {
+      return res.status(403).json({ error: 'Only the post author, an admin, or a moderator with reply-delete power can delete this post.' });
     }
     await ForumPost.findOneAndUpdate({ id: req.params.postId }, { $set: { is_deleted: true } });
     await ForumThread.findOneAndUpdate({ id: post.threadId }, { $inc: { replyCount: -1 } });

@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const RewardApproval = require('../models/RewardApproval');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
 
 function validAmount(v) {
   const n = Number(v);
@@ -82,7 +82,7 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // GET /api/reward-approvals - List approvals by status — admin only.
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requirePermission('reward.approve'), async (req, res) => {
   try {
     const filter = { status: req.query.status || 'Pending' };
     if (!['Pending', 'Approved', 'Rejected'].includes(filter.status)) {
@@ -98,7 +98,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
 // PATCH /api/reward-approvals/:id - Approve/reject — admin only.
 // Approving credits the target user atomically (see header). The request
 // body only carries the decision; approved_by_* come from the token.
-router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id', authenticateToken, requirePermission('reward.approve'), async (req, res) => {
   try {
     const { status } = req.body;
     if (!['Approved', 'Rejected'].includes(status)) {

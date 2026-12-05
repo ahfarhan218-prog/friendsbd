@@ -8,7 +8,7 @@ const router = express.Router();
 const SiteConfig = require('../models/SiteConfig');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction } = require('../middleware/admin');
+const { requirePermission, logAdminAction } = require('../middleware/admin');
 
 const DEFAULT_CONFIG = {
   id: 'site',
@@ -63,7 +63,7 @@ router.get('/', async (req, res) => {
 });
 
 // PATCH /api/site-config — admin only. Only known fields are accepted.
-router.patch('/', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/', authenticateToken, requirePermission('siteconfig.manage'), async (req, res) => {
   try {
     const allowed = ['announcement', 'announcementStart', 'announcementEnd', 'lockdown', 'maintenance', 'maintenanceMessage'];
     const updates = {};
