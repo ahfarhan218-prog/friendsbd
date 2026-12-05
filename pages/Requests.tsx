@@ -63,17 +63,17 @@ const Requests: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <p className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest mb-1">{r.type === 'FRIEND_REQ' ? 'Friend Request' : r.type}</p>
                 <h3 className="text-sm font-black text-slate-900 truncate">{r.senderName}</h3>
-                <p className="text-sm text-slate-900/40 font-bold uppercase truncate">{r.message}</p>
+                <p className="text-sm text-slate-500 font-bold uppercase truncate">{r.message}</p>
               </div>
               <div className="flex flex-col gap-2">
                 <button onClick={() => handleAction(r, true)} className="w-9 h-9 bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-900/30 flex items-center justify-center hover:bg-emerald-500 transition-all active:scale-90">✓</button>
-                <button onClick={() => handleAction(r, false)} className="w-9 h-9 bg-white text-slate-900/40 rounded-xl border border-[#cfe0f5] flex items-center justify-center hover:bg-red-900/20 hover:text-red-600 transition-all active:scale-90">✕</button>
+                <button onClick={() => handleAction(r, false)} className="w-9 h-9 bg-white text-slate-500 rounded-xl border border-[#cfe0f5] flex items-center justify-center hover:bg-red-50 hover:text-red-600 transition-all active:scale-90">✕</button>
               </div>
             </motion.div>
           )) : (
             <div className="bg-white rounded-[3rem] p-16 text-center border border-[#cfe0f5] shadow-md">
               <div className="text-5xl mb-4 opacity-30">📭</div>
-              <p className="text-sm font-black text-slate-900/40 uppercase tracking-widest">No pending requests</p>
+              <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No pending requests</p>
             </div>
           )}
         </AnimatePresence>

@@ -47,8 +47,8 @@ const Leaderboard: React.FC = () => {
         @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
         .lb-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
         .lb-card:hover { border-color:rgba(37, 99, 235,0.15); }
-        .lb-input { background:rgba(22,27,34,0.8); border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-        .lb-input:focus { border-color:#93c5fd; }
+        .lb-input { background:#ffffff; border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#1e293b; font-size:0.85rem; outline:none; transition:all .3s; }
+        .lb-input:focus { border-color:#2563eb; }
         .lb-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
         .lb-btn-primary { background:linear-gradient(135deg,#2563eb,#2563eb); color:#fff; }
         .lb-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(37, 99, 235,0.3); }
@@ -82,7 +82,7 @@ const Leaderboard: React.FC = () => {
               className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-black uppercase tracking-wider transition-all ${
                 period === tab.key
                   ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105'
-                  : 'text-slate-900/40 hover:text-slate-900/80 hover:bg-blue-50'
+                  : 'text-slate-500 hover:text-slate-900/80 hover:bg-blue-50'
               }`}
             >
               <span>{tab.icon}</span>
@@ -100,7 +100,7 @@ const Leaderboard: React.FC = () => {
             {/* Top 3 Podium */}
             <div className="lb-card p-4 sm:p-6 flex flex-col items-center">
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-4xl mb-3">👑</motion.div>
-              <p className="text-xs font-bold text-slate-900/40 uppercase tracking-widest mb-4">{period === 'daily' ? "Today's" : period === 'weekly' ? "This Week's" : 'All Time'} Champions</p>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">{period === 'daily' ? "Today's" : period === 'weekly' ? "This Week's" : 'All Time'} Champions</p>
               <div className="flex items-end justify-center gap-3 sm:gap-6 w-full min-h-[200px]">
                 {/* 2nd */}
                 {podium[1] && (
@@ -157,11 +157,11 @@ const Leaderboard: React.FC = () => {
                 Rankings ({users.length})
               </div>
               {/* FIX-08: competition ranking — equal points share a rank, the next rank is skipped. */}
-              <p className="text-[11px] text-slate-900/40 font-medium px-3 mb-3">Ranked by points from the same source as Admin Users — every member included, bots too. Ties share a rank.</p>
+              <p className="text-[11px] text-slate-500 font-medium px-3 mb-3">Ranked by points from the same source as Admin Users — every member included, bots too. Ties share a rank.</p>
 
               <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
                 {others.length === 0 && users.length === 0 && (
-                  <p className="text-center text-sm text-slate-900/40 py-8">No users found.</p>
+                  <p className="text-center text-sm text-slate-500 py-8">No users found.</p>
                 )}
                 {others.map((rank, index) => {
                   // FIX-08: the rank is the server-computed competition rank — never index+4.
@@ -180,7 +180,7 @@ const Leaderboard: React.FC = () => {
                       }`}
                     >
                       <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs ${
-                        displayRank <= 10 ? 'bg-blue-500/20 text-blue-600' : 'bg-[#cfe0f5]/50 text-slate-900/40'
+                        displayRank <= 10 ? 'bg-blue-500/20 text-blue-600' : 'bg-[#cfe0f5]/50 text-slate-500'
                       }`}>
                         {displayRank}
                       </div>
@@ -192,7 +192,7 @@ const Leaderboard: React.FC = () => {
                             {rank.isBot && <span className="ml-1 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">BOT</span>}
                             {rank.isVerified && <span className="ml-1 text-blue-600">✓</span>}
                           </h4>
-                          <p className="text-xs text-slate-900/40 font-medium">Level {rank.level || 1}</p>
+                          <p className="text-xs text-slate-500 font-medium">Level {rank.level || 1}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">

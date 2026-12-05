@@ -164,29 +164,29 @@ const LottoService: React.FC = () => {
       <div className="max-w-md mx-auto px-4 pt-6 flex justify-between items-center">
         <button 
           onClick={() => navigate('/apps')} 
-          className="p-3 bg-white border border-[#cfe0f5] rounded-2xl active:scale-95 transition-all text-black hover:bg-slate-50 shadow-sm"
+          className="p-3 bg-white border border-[#cfe0f5] rounded-2xl active:scale-95 transition-all text-slate-900 hover:bg-slate-50 shadow-sm"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <h2 className="text-lg font-black text-black uppercase tracking-tight">Golden Lotto Portal</h2>
+        <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Golden Lotto Portal</h2>
         <div className="flex flex-wrap items-center gap-2 bg-white border border-[#cfe0f5] px-4 py-2 rounded-2xl shadow-sm">
           <span className="text-amber-500">🪙</span>
-          <span className="font-extrabold text-sm text-black">{activeUser.goldenCoins}</span>
+          <span className="font-extrabold text-sm text-slate-900">{activeUser.goldenCoins}</span>
         </div>
       </div>
 
       <div className="max-w-md mx-auto px-4 mt-6 space-y-6">
-        <div className="overflow-hidden w-full relative whitespace-nowrap bg-[#0f766e]/10 text-[#0f766e] border border-[#0f766e]/20 py-2.5 px-4 rounded-xl font-bold text-sm flex flex-wrap items-center gap-4">
-          <span className="shrink-0 font-bold bg-[#0f766e] text-slate-900 px-2.5 py-1 rounded-lg uppercase tracking-wider text-sm z-10">
+        <div className="overflow-hidden w-full relative whitespace-nowrap bg-[#2563eb]/10 text-[#2563eb] border border-[#2563eb]/20 py-2.5 px-4 rounded-xl font-bold text-sm flex flex-wrap items-center gap-4">
+          <span className="shrink-0 font-bold bg-[#2563eb] text-white px-2.5 py-1 rounded-lg uppercase tracking-wider text-sm z-10">
             Live Winners
           </span>
           <div className="animate-marquee-wrapper overflow-hidden w-full relative flex">
             <div className="animate-marquee flex flex-wrap gap-8 whitespace-nowrap">
               {marqueeWinners.map((w, index) => (
                 <span key={`${w.id}-${index}`} className="inline-block font-semibold">
-                  🎉 @{w.username} won <strong className="text-black">{w.prize_won}</strong>
+                  🎉 @{w.username} won <strong className="text-slate-900">{w.prize_won}</strong>
                 </span>
               ))}
             </div>
@@ -195,10 +195,10 @@ const LottoService: React.FC = () => {
 
         <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5 shadow-sm flex items-center justify-between">
           <div className="space-y-1">
-            <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase tracking-wider">Subscription Status</p>
-            <h3 className="font-extrabold text-base text-black">Golden Lotto</h3>
+            <p className="text-xs sm:text-sm text-slate-500 font-bold uppercase tracking-wider">Subscription Status</p>
+            <h3 className="font-extrabold text-base text-slate-900">Golden Lotto</h3>
           </div>
-          <span className={`font-black text-sm px-3.5 py-1 rounded-full uppercase tracking-wider ${getLottoStatusText().startsWith('Active') ? 'text-[#0f766e] bg-[#0f766e]/10 border border-[#0f766e]/20' : 'text-slate-500 bg-slate-100 border border-slate-200'}`}>
+          <span className={`font-black text-sm px-3.5 py-1 rounded-full uppercase tracking-wider ${getLottoStatusText().startsWith('Active') ? 'text-[#2563eb] bg-[#2563eb]/10 border border-[#2563eb]/20' : 'text-slate-500 bg-slate-100 border border-slate-200'}`}>
             {getLottoStatusText()}
           </span>
         </div>
@@ -206,13 +206,13 @@ const LottoService: React.FC = () => {
         <div className="flex flex-wrap bg-[#cfe0f5]/40 p-1 rounded-2xl gap-1 border border-[#cfe0f5]/65">
           <button
             onClick={() => setActiveTab('subscribe')}
-            className={`flex-1 py-3 text-sm font-black uppercase tracking-wider rounded-xl transition-all ${activeTab === 'subscribe' ? 'bg-white text-black shadow-sm' : 'text-slate-500 hover:text-black'}`}
+            className={`flex-1 py-3 text-sm font-black uppercase tracking-wider rounded-xl transition-all ${activeTab === 'subscribe' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
           >
             🎫 Subscribe Portal
           </button>
           <button
             onClick={() => setActiveTab('gift')}
-            className={`flex-1 py-3 text-sm font-black uppercase tracking-wider rounded-xl transition-all ${activeTab === 'gift' ? 'bg-white text-black shadow-sm' : 'text-slate-500 hover:text-black'}`}
+            className={`flex-1 py-3 text-sm font-black uppercase tracking-wider rounded-xl transition-all ${activeTab === 'gift' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
           >
             🎁 Lotto Gifting Hub
           </button>
@@ -229,26 +229,26 @@ const LottoService: React.FC = () => {
               className="space-y-6"
             >
               <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
-                <h3 className="font-black text-black uppercase tracking-wider text-sm">✨ Subscription Perks</h3>
+                <h3 className="font-black text-slate-900 uppercase tracking-wider text-sm">✨ Subscription Perks</h3>
                 <ul className="space-y-3.5 text-sm text-slate-600 font-medium">
                   <li className="flex flex-wrap items-start gap-3">
-                    <span className="text-[#0f766e] text-base shrink-0">⚡</span>
+                    <span className="text-[#2563eb] text-base shrink-0">⚡</span>
                     <div>
-                      <strong className="text-black block">3x AP Boost Multiplier</strong>
+                      <strong className="text-slate-900 block">3x AP Boost Multiplier</strong>
                       Boost hourly online duration rewards from 5 Plusses to 15 Plusses per hour automatically.
                     </div>
                   </li>
                   <li className="flex flex-wrap items-start gap-3">
-                    <span className="text-[#0f766e] text-base shrink-0">🎁</span>
+                    <span className="text-[#2563eb] text-base shrink-0">🎁</span>
                     <div>
-                      <strong className="text-black block">Instant Magic Box Loot Roll</strong>
+                      <strong className="text-slate-900 block">Instant Magic Box Loot Roll</strong>
                       Unboxing roll executes instantly upon subscribing: win either 7 Days Premium, +5 RP, or +250 Plusses.
                     </div>
                   </li>
                   <li className="flex flex-wrap items-start gap-3">
-                    <span className="text-[#0f766e] text-base shrink-0">🛡️</span>
+                    <span className="text-[#2563eb] text-base shrink-0">🛡️</span>
                     <div>
-                      <strong className="text-black block">Secure Server Roll</strong>
+                      <strong className="text-slate-900 block">Secure Server Roll</strong>
                       Every transaction and roll runs on the MongoDB backend.
                     </div>
                   </li>
@@ -257,14 +257,14 @@ const LottoService: React.FC = () => {
 
               <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-6">
                 <div>
-                  <h3 className="font-black text-black uppercase tracking-wider text-sm">🎫 Select Package</h3>
+                  <h3 className="font-black text-slate-900 uppercase tracking-wider text-sm">🎫 Select Package</h3>
                   <p className="text-sm text-slate-500 font-medium mt-1">Confirm subscription to start your boost.</p>
                 </div>
 
                 <div className="border border-[#cfe0f5] bg-[#f0f7ff] rounded-2xl p-5 flex justify-between items-center">
                   <div className="space-y-1">
-                    <p className="text-sm font-extrabold text-black">Package 1 (Standard)</p>
-                    <p className="text-xs sm:text-sm text-slate-400 font-bold uppercase">7 Days Boost Subscription</p>
+                    <p className="text-sm font-extrabold text-slate-900">Package 1 (Standard)</p>
+                    <p className="text-xs sm:text-sm text-slate-500 font-bold uppercase">7 Days Boost Subscription</p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-black text-[#2563eb]">15 Golden Coins</p>
@@ -274,7 +274,7 @@ const LottoService: React.FC = () => {
                 <button
                   onClick={handleSubscribe}
                   disabled={subLoading || activeUser.goldenCoins < 15}
-                  className="w-full bg-[#2563eb] hover:bg-[#2563eb]/90 active:scale-95 text-[#f4f5f6] font-bold py-4 px-3 sm:px-6 rounded-2xl shadow-md transition-all uppercase tracking-widest text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="w-full bg-[#2563eb] hover:bg-[#2563eb]/90 active:scale-95 text-white font-bold py-4 px-3 sm:px-6 rounded-2xl shadow-md transition-all uppercase tracking-widest text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {subLoading ? 'PROCESSING...' : activeUser.goldenCoins < 15 ? 'INSUFFICIENT GOLDEN COINS' : 'SUBSCRIBE & OPEN MAGIC BOX'}
                 </button>

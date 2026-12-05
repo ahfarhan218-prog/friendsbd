@@ -30,7 +30,7 @@ const BBCodeDashboard: React.FC = () => {
           </button>
           <div className="text-center">
             <h1 className="text-2xl font-black italic tracking-tighter">BB DASHBOARD</h1>
-            <p className="text-sm font-black uppercase tracking-widest text-slate-900/50">Formatted Social Feed</p>
+            <p className="text-sm font-black uppercase tracking-widest text-blue-100">Formatted Social Feed</p>
           </div>
           <button onClick={() => navigate('/bb-editor')} className="p-3 bg-black/20 rounded-2xl border border-[#cfe0f5] backdrop-blur-sm active:scale-90 transition-all">✍️</button>
         </div>
@@ -40,7 +40,7 @@ const BBCodeDashboard: React.FC = () => {
         <div className="flex flex-wrap gap-3 overflow-x-auto pb-2 no-scrollbar">
           {['All Posts', 'Shouts', 'Announcements', 'Forum'].map((cat) => (
             <button key={cat} onClick={() => setFilter(cat)}
-              className={`whitespace-nowrap px-3 sm:px-6 py-3 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${filter === cat ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xl shadow-blue-900/30' : 'bg-white text-slate-900/40 border border-[#cfe0f5]'}`}>
+              className={`whitespace-nowrap px-3 sm:px-6 py-3 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${filter === cat ? 'bg-[#2563eb] text-white shadow-xl shadow-blue-900/30' : 'bg-white text-slate-500 border border-[#cfe0f5]'}`}>
               {cat}
             </button>
           ))}
@@ -51,7 +51,7 @@ const BBCodeDashboard: React.FC = () => {
             <div className="py-20 text-center"><div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div></div>
           ) : filtered.length === 0 ? (
             <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 sm:p-12 text-center border border-[#cfe0f5]">
-              <p className="text-xs sm:text-sm font-black text-slate-900/40 uppercase tracking-widest">No posts yet. Create one!</p>
+              <p className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest">No posts yet. Create one!</p>
             </div>
           ) : (
             filtered.map((post) => (
@@ -74,17 +74,17 @@ const BBCodeDashboard: React.FC = () => {
 
                 {post.title && <h2 className="text-base font-black text-slate-700 mb-3">{post.title}</h2>}
 
-                <div className="bg-white p-5 rounded-2xl border border-[#cfe0f5] text-[13px] text-slate-900/70 leading-relaxed overflow-hidden">
+                <div className="bg-white p-5 rounded-2xl border border-[#cfe0f5] text-[13px] text-slate-700 leading-relaxed overflow-hidden">
                   <BBCodeParser rawText={post.content} />
                 </div>
 
                 <div className="flex justify-between items-center mt-6 pt-4 border-t border-[#cfe0f5]">
                   <div className="flex flex-wrap gap-4">
-                    <button className="flex flex-wrap items-center gap-1.5 text-slate-900/40 hover:text-blue-600 transition-colors">
+                    <button className="flex flex-wrap items-center gap-1.5 text-slate-500 hover:text-blue-600 transition-colors">
                       <span className="text-lg">👍</span>
                       <span className="text-xs sm:text-sm font-black">{post.likes || 0}</span>
                     </button>
-                    <button className="flex flex-wrap items-center gap-1.5 text-slate-900/40 hover:text-blue-600 transition-colors">
+                    <button className="flex flex-wrap items-center gap-1.5 text-slate-500 hover:text-blue-600 transition-colors">
                       <span className="text-lg">💬</span>
                       <span className="text-xs sm:text-sm font-black">{post.views || 0}</span>
                     </button>
@@ -98,7 +98,7 @@ const BBCodeDashboard: React.FC = () => {
       </div>
 
       <button onClick={() => navigate('/bb-editor')}
-        className="fixed bottom-28 md:bottom-8 right-6 md:right-8 w-16 h-16 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-[2rem] shadow-2xl shadow-blue-900/40 flex items-center justify-center text-2xl active:scale-90 transition-transform z-50 border border-white/10">
+        className="fixed bottom-28 md:bottom-8 right-6 md:right-8 w-16 h-16 bg-[#2563eb] text-white rounded-[2rem] shadow-2xl shadow-blue-900/40 flex items-center justify-center text-2xl active:scale-90 transition-transform z-50 border border-white/10">
         ✍️
       </button>
     </div>

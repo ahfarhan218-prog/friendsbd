@@ -146,7 +146,7 @@ const VideoCall: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-black relative overflow-x-hidden">
-      {msg && <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-blue-900/80 text-slate-900 text-sm px-4 py-2 rounded-xl">{msg}</div>}
+      {msg && <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-white text-slate-900 text-sm font-bold px-4 py-2 rounded-xl border border-[#cfe0f5] shadow-lg">{msg}</div>}
 
       <div className="relative h-screen flex flex-col">
         <div className="flex-1 relative bg-[#f0f7ff]">
@@ -155,7 +155,7 @@ const VideoCall: React.FC = () => {
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="text-center">
                 <p className="text-6xl mb-4">📹</p>
-                <p className="text-slate-900/60">Waiting to connect...</p>
+                <p className="text-slate-600">Waiting to connect...</p>
                 <button onClick={startCall} className="mt-4 bg-emerald-600 text-white font-bold px-8 py-3 rounded-2xl">Start Call</button>
               </div>
             </div>
@@ -166,11 +166,11 @@ const VideoCall: React.FC = () => {
         </div>
 
         <div className="bg-[#f0f7ff]/90 backdrop-blur-xl p-4 flex items-center justify-center gap-4">
-          <button onClick={toggleMute} className={`p-4 rounded-full ${isMuted ? 'bg-red-600' : 'bg-blue-100'} text-white text-xl`}>
+          <button onClick={toggleMute} className={`p-4 rounded-full ${isMuted ? 'bg-red-600 text-white' : 'bg-blue-100 text-blue-700'} text-xl`}>
             {isMuted ? '🔇' : '🎤'}
           </button>
           <button onClick={endCall} className="p-4 rounded-full bg-red-600 text-white text-xl shadow-lg shadow-red-600/30">📞</button>
-          <button onClick={toggleVideo} className={`p-4 rounded-full ${isVideoOff ? 'bg-red-600' : 'bg-blue-100'} text-white text-xl`}>
+          <button onClick={toggleVideo} className={`p-4 rounded-full ${isVideoOff ? 'bg-red-600 text-white' : 'bg-blue-100 text-blue-700'} text-xl`}>
             {isVideoOff ? '🚫' : '📷'}
           </button>
         </div>

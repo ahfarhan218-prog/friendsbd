@@ -51,10 +51,10 @@ const BlogEditor: React.FC = () => {
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-black text-slate-900">{id ? '✏️ Edit Post' : '📝 New Blog Post'}</h1>
+          <h1 className="text-2xl font-black text-[#1e3a8a]">{id ? '✏️ Edit Post' : '📝 New Blog Post'}</h1>
           <button onClick={() => navigate('/blog')} className="pf-btn pf-btn-ghost">Back</button>
         </div>
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-900/80">{msg}</div>}
@@ -71,13 +71,13 @@ const BlogEditor: React.FC = () => {
 };
 
 const pfStyles = `
-  .pf-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
-  .pf-input { background:rgba(22,27,34,0.8); border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-  .pf-input:focus { border-color:#93c5fd; }
+  .pf-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; transition:all .3s; }
+  .pf-input { background:#ffffff; border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#1e293b; font-size:0.85rem; outline:none; transition:all .3s; }
+  .pf-input:focus { border-color:#2563eb; }
   .pf-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
   .pf-btn-primary { background:linear-gradient(135deg,#2563eb,#2563eb); color:#fff; }
   .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(37, 99, 235,0.3); }
-  .pf-btn-ghost { background:rgba(37, 99, 235,0.05); color:#93c5fd; border:1px solid rgba(37, 99, 235,0.2); }
+  .pf-btn-ghost { background:#eff6ff; color:#2563eb; border:1px solid #93c5fd; }
 `;
 
 export default BlogEditor;

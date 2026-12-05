@@ -404,8 +404,8 @@ const ModernQuizDashboard: React.FC = () => {
   const liveArenaCount = quizzes.filter(q => q.type === 'live' && !q.isClosed).length;
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-24 relative overflow-x-hidden">
-      <div className="absolute top-0 right-0 w-full max-w-[400px] h-[400px] bg-indigo-600/5 rounded-full blur-[120px] pointer-events-none" />
+    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-24 relative overflow-x-hidden">
+      <div className="absolute top-0 right-0 w-full max-w-[400px] h-[400px] bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-10 w-[300px] h-[300px] bg-blue-600/5 rounded-full blur-[100px] pointer-events-none" />
 
       <header className="p-4 sm:p-6 border-b border-[#cfe0f5]/50 bg-[#f0f7ff]/20 backdrop-blur-md">
@@ -413,17 +413,17 @@ const ModernQuizDashboard: React.FC = () => {
           <div className="flex flex-wrap items-center gap-4">
             <button
               onClick={() => navigate(-1)}
-              className="p-3 text-slate-400 hover:text-slate-900 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl transition-all"
+              className="p-3 text-slate-500 hover:text-[#1e3a8a] bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl transition-all"
             >
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
             </button>
             <div>
-              <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-indigo-400 tracking-tight">
+              <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] tracking-tight">
                 Executive Quiz Deck
               </h1>
-              <p className="text-sm text-slate-400 mt-1">
+              <p className="text-sm text-slate-600 mt-1">
                 Participate in community trivia events, complete modules, and claim active points.
               </p>
             </div>
@@ -439,7 +439,7 @@ const ModernQuizDashboard: React.FC = () => {
               </button>
               <button
                 onClick={() => openCreateModal('standard')}
-                className="px-5 py-3 text-sm font-bold bg-white hover:bg-slate-100 text-blue-600 hover:text-blue-700 border border-indigo-500/20 hover:border-indigo-500/40 rounded-2xl shadow-lg transition-all flex flex-wrap items-center gap-1.5"
+                className="px-5 py-3 text-sm font-bold bg-white hover:bg-slate-100 text-blue-600 hover:text-blue-700 border border-blue-500/20 hover:border-blue-500/40 rounded-2xl shadow-lg transition-all flex flex-wrap items-center gap-1.5"
               >
                 <span>➕</span> Standard Quiz
               </button>
@@ -458,7 +458,7 @@ const ModernQuizDashboard: React.FC = () => {
       <section className="p-4 sm:p-6 max-w-full max-w-7xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {[
-            { label: 'Active Modules', value: activeQuizzesCount, icon: '📂', color: 'text-blue-600', bg: 'from-indigo-500/10 to-transparent' },
+            { label: 'Active Modules', value: activeQuizzesCount, icon: '📂', color: 'text-blue-600', bg: 'from-blue-500/10 to-transparent' },
             { label: 'My Completions', value: completedCount, icon: '🏆', color: 'text-emerald-600', bg: 'from-emerald-500/10 to-transparent' },
             { label: 'Total AP Claimed', value: `${totalApEarned} AP`, icon: '⚡', color: 'text-amber-600', bg: 'from-amber-500/10 to-transparent' },
             { label: 'Active Live Arenas', value: liveArenaCount, icon: '🔥', color: 'text-rose-600', bg: 'from-rose-500/10 to-transparent' },
@@ -468,7 +468,7 @@ const ModernQuizDashboard: React.FC = () => {
               className={`bg-white border border-[#cfe0f5] p-5 rounded-[2rem] bg-gradient-to-r ${stat.bg} flex items-center justify-between shadow-sm`}
             >
               <div className="text-left space-y-1">
-                <span className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">{stat.label}</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">{stat.label}</span>
                 <h3 className={`text-xl font-black font-mono ${stat.color}`}>{stat.value}</h3>
               </div>
               <span className="text-2xl p-3 bg-[#f0f7ff]/40 border border-[#cfe0f5]/50 rounded-2xl">{stat.icon}</span>
@@ -493,7 +493,7 @@ const ModernQuizDashboard: React.FC = () => {
                 className={`flex flex-wrap items-center gap-1.5 px-4.5 py-2 text-sm font-bold rounded-xl transition-all whitespace-nowrap ${
                   activeTab === tab.id
                     ? 'bg-white text-slate-900 border border-[#cfe0f5] shadow-sm'
-                    : 'text-slate-400 hover:text-slate-900'
+                    : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 <span>{tab.emoji}</span>
@@ -508,7 +508,7 @@ const ModernQuizDashboard: React.FC = () => {
               value={searchQuery}
               onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
               placeholder="Search by title or host..."
-              className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-500 focus:border-indigo-500 outline-none transition-all"
+              className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-500 focus:border-[#2563eb] outline-none transition-all"
             />
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm">🔍</span>
           </div>
@@ -554,7 +554,7 @@ const ModernQuizDashboard: React.FC = () => {
             <h3 className="text-base font-black text-slate-900">
               {quizzes.length === 0 ? 'No quizzes yet' : 'No Quiz Modules Found'}
             </h3>
-            <p className="text-sm text-slate-400 max-w-xs mx-auto">
+            <p className="text-sm text-slate-500 max-w-xs mx-auto">
               {quizzes.length === 0
                 ? 'There are no quizzes in the deck yet. Check back soon — new quizzes appear here as soon as staff publish one.'
                 : "We couldn't find any quizzes matching your filter or query. Try a different search or tab."}
@@ -593,7 +593,7 @@ const ModernQuizDashboard: React.FC = () => {
             <button
               disabled={currentPage === 1}
               onClick={() => handlePageChange(currentPage - 1)}
-              className="p-2 text-slate-400 hover:text-slate-900 disabled:text-slate-600 disabled:bg-transparent bg-[#f0f7ff]/40 hover:bg-slate-100 border border-[#cfe0f5] rounded-xl transition-all disabled:pointer-events-none"
+              className="p-2 text-slate-500 hover:text-slate-900 disabled:text-slate-600 disabled:bg-transparent bg-[#f0f7ff]/40 hover:bg-slate-100 border border-[#cfe0f5] rounded-xl transition-all disabled:pointer-events-none"
             >
               ◀
             </button>
@@ -605,8 +605,8 @@ const ModernQuizDashboard: React.FC = () => {
                   onClick={() => handlePageChange(pNum)}
                   className={`w-9 h-9 text-sm font-bold rounded-xl transition-all ${
                     currentPage === pNum
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-900 hover:bg-slate-850'
+                      ? 'bg-[#2563eb] text-white'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-blue-50'
                   }`}
                 >
                   {pNum}
@@ -616,13 +616,13 @@ const ModernQuizDashboard: React.FC = () => {
             <button
               disabled={currentPage === totalPages}
               onClick={() => handlePageChange(currentPage + 1)}
-              className="p-2 text-slate-400 hover:text-slate-900 disabled:text-slate-600 disabled:bg-transparent bg-[#f0f7ff]/40 hover:bg-slate-100 border border-[#cfe0f5] rounded-xl transition-all disabled:pointer-events-none"
+              className="p-2 text-slate-500 hover:text-slate-900 disabled:text-slate-600 disabled:bg-transparent bg-[#f0f7ff]/40 hover:bg-slate-100 border border-[#cfe0f5] rounded-xl transition-all disabled:pointer-events-none"
             >
               ▶
             </button>
           </div>
           <form onSubmit={handlePageJump} className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold text-slate-400">Go to page:</span>
+            <span className="text-sm font-bold text-slate-500">Go to page:</span>
             <input
               type="number"
               min={1}
@@ -630,11 +630,11 @@ const ModernQuizDashboard: React.FC = () => {
               value={pageJumpInput}
               onChange={e => setPageJumpInput(e.target.value)}
               placeholder={currentPage.toString()}
-              className="w-16 bg-white border border-[#cfe0f5] focus:border-indigo-500 text-center text-sm text-slate-900 rounded-xl py-2 outline-none transition-all font-mono font-bold"
+              className="w-16 bg-white border border-[#cfe0f5] focus:border-[#2563eb] text-center text-sm text-slate-900 rounded-xl py-2 outline-none transition-all font-mono font-bold"
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-indigo-600/10 hover:bg-indigo-600 text-indigo-400 hover:text-white border border-indigo-500/20 rounded-xl text-sm font-bold transition-all"
+              className="px-4 py-2 bg-blue-600/10 hover:bg-[#2563eb] text-blue-600 hover:text-white border border-blue-500/20 rounded-xl text-sm font-bold transition-all"
             >
               Jump
             </button>
@@ -651,22 +651,22 @@ const ModernQuizDashboard: React.FC = () => {
               exit={{ opacity: 0, scale: 0.95, y: 30 }}
               className="w-full max-w-xl bg-white border border-[#cfe0f5] rounded-[2.5rem] p-4 sm:p-6 shadow-2xl relative overflow-hidden"
             >
-              <div className="absolute top-0 left-0 w-32 h-32 bg-indigo-500/5 rounded-full blur-[80px]" />
+              <div className="absolute top-0 left-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[80px]" />
               <div className="absolute bottom-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[80px]" />
 
               {!quizFinished ? (
                 <div className="space-y-6">
                   <div className="flex items-center justify-between border-b border-[#cfe0f5] pb-4">
-                    <span className="text-xs sm:text-sm font-black font-mono uppercase tracking-widest px-3 py-1 bg-indigo-500/10 text-blue-600 border border-indigo-500/20 rounded-full">
+                    <span className="text-xs sm:text-sm font-black font-mono uppercase tracking-widest px-3 py-1 bg-blue-500/10 text-blue-600 border border-blue-500/20 rounded-full">
                       Question {currentQuestionStep + 1} of {activePlayingQuiz.questions.length}
                     </span>
-                    <span className="text-xs sm:text-sm font-black text-slate-400 font-mono">
+                    <span className="text-xs sm:text-sm font-black text-slate-500 font-mono">
                       Answered: {selectedAnswers.length} of {activePlayingQuiz.questions.length}
                     </span>
                   </div>
                   <div className="h-1.5 bg-[#f0f7ff] rounded-full overflow-hidden">
                     <motion.div
-                      className="h-full bg-gradient-to-r from-indigo-500 to-blue-500"
+                      className="h-full bg-gradient-to-r from-[#2563eb] to-[#1d4ed8]"
                       initial={{ width: 0 }}
                       animate={{ width: `${((currentQuestionStep) / activePlayingQuiz.questions.length) * 100}%` }}
                       transition={{ duration: 0.3 }}
@@ -680,10 +680,10 @@ const ModernQuizDashboard: React.FC = () => {
                       <button
                         key={oIdx}
                         onClick={() => selectAnswer(oIdx)}
-                        className="w-full text-left p-4 bg-[#f0f7ff] hover:bg-white border border-[#cfe0f5] hover:border-indigo-500/50 rounded-2xl text-sm font-bold text-slate-700 hover:text-slate-900 transition-all flex justify-between items-center group shadow-sm"
+                        className="w-full text-left p-4 bg-[#f0f7ff] hover:bg-white border border-[#cfe0f5] hover:border-blue-500/50 rounded-2xl text-sm font-bold text-slate-700 hover:text-slate-900 transition-all flex justify-between items-center group shadow-sm"
                       >
                         <span>{opt}</span>
-                        <span className="w-5 h-5 rounded-lg border-2 border-[#cfe0f5] group-hover:border-indigo-500 group-hover:bg-indigo-500/10 flex items-center justify-center font-mono text-sm text-slate-500 group-hover:text-blue-600 font-bold transition-all">
+                        <span className="w-5 h-5 rounded-lg border-2 border-[#cfe0f5] group-hover:border-blue-500 group-hover:bg-blue-500/10 flex items-center justify-center font-mono text-sm text-slate-500 group-hover:text-blue-600 font-bold transition-all">
                           {String.fromCharCode(65 + oIdx)}
                         </span>
                       </button>
@@ -692,7 +692,7 @@ const ModernQuizDashboard: React.FC = () => {
                   <div className="pt-2 flex justify-end">
                     <button
                       onClick={() => setActivePlayingQuiz(null)}
-                      className="px-4 py-2 text-slate-400 hover:text-rose-600 text-sm font-bold transition-all"
+                      className="px-4 py-2 text-slate-500 hover:text-rose-600 text-sm font-bold transition-all"
                     >
                       Quit Quiz
                     </button>
@@ -703,7 +703,7 @@ const ModernQuizDashboard: React.FC = () => {
                   <span className="text-5xl block animate-bounce">🏆</span>
                   <div className="space-y-2">
                     <h3 className="text-xl font-black text-slate-900">Arena Finished!</h3>
-                    <p className="text-sm text-slate-400">
+                    <p className="text-sm text-slate-600">
                       You successfully completed "{activePlayingQuiz.title}".
                     </p>
                   </div>
@@ -721,7 +721,7 @@ const ModernQuizDashboard: React.FC = () => {
                       </h4>
                     </div>
                   </div>
-                  <div className="p-4 bg-[#f0f7ff]/50 rounded-2xl text-sm max-w-md mx-auto text-slate-400 leading-relaxed">
+                  <div className="p-4 bg-[#f0f7ff]/50 rounded-2xl text-sm max-w-md mx-auto text-slate-600 leading-relaxed">
                     {quizScore === activePlayingQuiz.questions.length ? (
                       <span className="text-green-600 font-semibold">
                         🎉 Perfect score! Reward claimed and successfully added to your Active Points (AP) log.
@@ -736,7 +736,7 @@ const ModernQuizDashboard: React.FC = () => {
                     <button
                       onClick={() => setActivePlayingQuiz(null)}
                       disabled={isSubmittingScore}
-                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-indigo-600/10 hover:shadow-indigo-600/20 text-sm transition-all flex flex-wrap items-center justify-center gap-2"
+                      className="w-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-600/20 hover:shadow-blue-600/30 text-sm transition-all flex flex-wrap items-center justify-center gap-2"
                     >
                       {isSubmittingScore ? (
                         <>
@@ -750,7 +750,7 @@ const ModernQuizDashboard: React.FC = () => {
                     {quizScore < activePlayingQuiz.questions.length && (
                       <button
                         onClick={() => startPlayingQuiz(activePlayingQuiz)}
-                        className="w-full bg-[#f0f7ff] hover:bg-white text-slate-600 hover:text-slate-900 font-bold py-3.5 rounded-2xl border border-[#cfe0f5] hover:border-indigo-500/50 text-sm transition-all"
+                        className="w-full bg-[#f0f7ff] hover:bg-white text-slate-600 hover:text-slate-900 font-bold py-3.5 rounded-2xl border border-[#cfe0f5] hover:border-blue-500/50 text-sm transition-all"
                       >
                         Try Again
                       </button>

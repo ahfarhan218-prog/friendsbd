@@ -78,8 +78,8 @@ const Timeline: React.FC = () => {
             <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
           </button>
           <div className="text-center">
-            <h2 className="text-2xl font-black uppercase tracking-tighter italic text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-400 drop-shadow-[0_0_10px_rgba(37, 99, 235,0.3)]">Global Timeline</h2>
-            <p className="text-sm font-black uppercase tracking-widest text-slate-400">Live Activity Feed</p>
+            <h2 className="text-2xl font-black uppercase tracking-tighter italic text-[#1e3a8a]">Global Timeline</h2>
+            <p className="text-sm font-black uppercase tracking-widest text-slate-500">Live Activity Feed</p>
           </div>
           <div className="w-12 h-12" /> {/* Spacer for centering */}
         </div>
@@ -98,7 +98,7 @@ const Timeline: React.FC = () => {
             </div>
           ) : events.length === 0 ? (
             <div className="text-center py-12">
-              <p className="text-sm font-black text-slate-900/50 uppercase tracking-widest">No activities recorded yet.</p>
+              <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No activities recorded yet.</p>
             </div>
           ) : (
             <div className="relative pl-6 sm:pl-8 border-l-2 border-blue-500/30 space-y-8">

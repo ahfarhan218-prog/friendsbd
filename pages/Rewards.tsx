@@ -77,11 +77,11 @@ const Rewards: React.FC = () => {
             </button>
             <div>
               <h2 className="text-2xl font-bold">Rewards Hub</h2>
-              <p className="text-xs sm:text-sm opacity-70 uppercase tracking-widest font-bold">Earn & Redeem Points</p>
+              <p className="text-xs sm:text-sm opacity-90 uppercase tracking-widest font-bold">Earn & Redeem Points</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <div className="bg-blue-100 backdrop-blur-sm px-4 py-2 rounded-2xl flex flex-wrap items-center gap-2 border border-[#cfe0f5]">
+            <div className="bg-blue-100 backdrop-blur-sm px-4 py-2 rounded-2xl flex flex-wrap items-center gap-2 border border-[#cfe0f5] text-[#1e3a8a]">
               <span className="text-yellow-600 text-sm">💰</span>
               <span className="font-black text-sm">{user.points}</span>
             </div>
@@ -95,13 +95,13 @@ const Rewards: React.FC = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex flex-col">
               <h3 className="text-lg font-black text-slate-900">Daily Bonus</h3>
-              <p className="text-sm text-slate-900/50">Come back tomorrow for more!</p>
+              <p className="text-sm text-slate-600">Come back tomorrow for more!</p>
             </div>
             <div className="w-12 h-12 bg-amber-500/10 rounded-2xl flex items-center justify-center text-2xl">🎁</div>
           </div>
           <button onClick={handleCheckIn} disabled={checkedIn}
             className={`w-full py-4 rounded-2xl font-black text-sm flex flex-wrap items-center justify-center gap-2 transition-all shadow-lg ${
-              checkedIn ? 'bg-white text-slate-900/60 shadow-none cursor-not-allowed border border-[#cfe0f5]' : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-900/30 hover:opacity-90 active:scale-[0.98]'}`}>
+              checkedIn ? 'bg-white text-slate-500 shadow-none cursor-not-allowed border border-[#cfe0f5]' : 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30 hover:opacity-90 active:scale-[0.98]'}`}>
             {checkedIn ? 'CHECKED IN TODAY' : 'CLAIM DAILY +20 COINS'}
           </button>
         </div>
@@ -109,11 +109,11 @@ const Rewards: React.FC = () => {
         {/* Tabs */}
         <div className="bg-white p-2 rounded-[2rem] border border-[#cfe0f5] grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2">
           <button onClick={() => setActiveTab('earn')}
-            className={`py-3 rounded-2xl text-sm font-black transition-all flex flex-wrap items-center justify-center gap-2 ${activeTab === 'earn' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-900/30' : 'text-slate-900/40 hover:bg-white'}`}>
+            className={`py-3 rounded-2xl text-sm font-black transition-all flex flex-wrap items-center justify-center gap-2 ${activeTab === 'earn' ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30' : 'text-slate-500 hover:bg-blue-50'}`}>
             <span>⭐</span> EARN POINTS
           </button>
           <button onClick={() => setActiveTab('redeem')}
-            className={`py-3 rounded-2xl text-sm font-black transition-all flex flex-wrap items-center justify-center gap-2 ${activeTab === 'redeem' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-900/30' : 'text-slate-900/40 hover:bg-white'}`}>
+            className={`py-3 rounded-2xl text-sm font-black transition-all flex flex-wrap items-center justify-center gap-2 ${activeTab === 'redeem' ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30' : 'text-slate-500 hover:bg-blue-50'}`}>
             <span>🎁</span> REDEEM SHOP
           </button>
         </div>
@@ -123,8 +123,8 @@ const Rewards: React.FC = () => {
           {activeTab === 'earn' ? (
             <div className="space-y-6">
               <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-black text-slate-900/50 uppercase tracking-widest">Available Tasks</h4>
-                <span className="text-xs sm:text-sm text-slate-900/60">Refreshes Daily</span>
+                <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Available Tasks</h4>
+                <span className="text-xs sm:text-sm text-slate-500">Refreshes Daily</span>
               </div>
               <div className="space-y-5">
                 {earnTasks.map((task) => (
@@ -135,7 +135,7 @@ const Rewards: React.FC = () => {
                       </div>
                       <div>
                         <h5 className="font-bold text-slate-900 text-sm leading-tight">{task.label}</h5>
-                        <p className="text-xs sm:text-sm text-slate-900/50 mt-0.5">{task.desc}</p>
+                        <p className="text-xs sm:text-sm text-slate-600 mt-0.5">{task.desc}</p>
                       </div>
                     </div>
                     <div className="bg-white px-3 py-1 rounded-full border border-[#cfe0f5]">
@@ -148,10 +148,10 @@ const Rewards: React.FC = () => {
           ) : (
             <div className="space-y-6">
               <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-black text-slate-900/50 uppercase tracking-widest">Redeem Rewards</h4>
+                <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Redeem Rewards</h4>
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-xs sm:text-sm text-slate-900/40">Balance:</span>
-                  <span className="text-xs sm:text-sm font-black text-amber-500">💰 {user.points}</span>
+                  <span className="text-xs sm:text-sm text-slate-500">Balance:</span>
+                  <span className="text-xs sm:text-sm font-black text-amber-700">💰 {user.points}</span>
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-4">
@@ -166,12 +166,12 @@ const Rewards: React.FC = () => {
                         </div>
                         <div>
                           <h5 className="font-bold text-slate-900 text-sm">{item.label}</h5>
-                          <p className="text-xs sm:text-sm text-slate-900/50">{item.desc}</p>
+                          <p className="text-xs sm:text-sm text-slate-600">{item.desc}</p>
                         </div>
                       </div>
                       <button onClick={() => handleRedeem(item.id, item.cost)} disabled={isOwned || !canAfford}
                         className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black uppercase tracking-tighter transition-all ${
-                          isOwned ? 'bg-emerald-500/10 text-emerald-600 cursor-default' : canAfford ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-900/30 hover:opacity-90 active:scale-95' : 'bg-white text-slate-900/60 cursor-not-allowed border border-[#cfe0f5]'}`}>
+                          isOwned ? 'bg-emerald-500/10 text-emerald-600 cursor-default' : canAfford ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30 hover:opacity-90 active:scale-95' : 'bg-white text-slate-500 cursor-not-allowed border border-[#cfe0f5]'}`}>
                         {isOwned ? 'OWNED' : `REDEEM ${item.cost}`}
                       </button>
                     </div>
@@ -183,18 +183,18 @@ const Rewards: React.FC = () => {
         </div>
 
         {/* Level Progress */}
-        <div className="bg-gradient-to-br from-indigo-700 to-blue-900 rounded-[2.5rem] p-4 sm:p-6 text-white shadow-xl mb-6 overflow-hidden relative border border-blue-500/10">
+        <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 text-slate-900 shadow-xl mb-6 overflow-hidden relative border border-[#cfe0f5]">
           <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-blue-50 rounded-full blur-2xl" />
           <div className="relative z-10">
             <div className="flex justify-between items-end mb-4">
               <div>
-                <p className="text-xs sm:text-sm font-black uppercase tracking-widest opacity-60">Level Progress</p>
-                <h4 className="text-xl font-black">Level {user.level} <span className="text-sm opacity-50 ml-1">→ Level {(user.level || 1) + 1}</span></h4>
+                <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500">Level Progress</p>
+                <h4 className="text-xl font-black text-[#1e3a8a]">Level {user.level} <span className="text-sm text-slate-500 ml-1">→ Level {(user.level || 1) + 1}</span></h4>
               </div>
-              <p className="text-sm font-bold">{user.points}/5000 XP</p>
+              <p className="text-sm font-bold text-slate-700">{user.points}/5000 XP</p>
             </div>
-            <div className="h-2.5 bg-black/20 rounded-full overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-cyan-400 to-blue-400 transition-all duration-1000" style={{ width: `${Math.min((user.points / 5000) * 100, 100)}%` }} />
+            <div className="h-2.5 bg-blue-100 rounded-full overflow-hidden">
+              <div className="h-full bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] transition-all duration-1000" style={{ width: `${Math.min((user.points / 5000) * 100, 100)}%` }} />
             </div>
           </div>
         </div>

@@ -174,9 +174,9 @@ const AddNewQuizForm: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased p-4 sm:p-6 flex flex-col justify-center items-center relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased p-4 sm:p-6 flex flex-col justify-center items-center relative overflow-x-hidden">
       {/* Decorative Glow elements */}
-      <div className="absolute top-10 left-10 w-64 h-64 bg-indigo-500/5 rounded-full blur-[80px] pointer-events-none" />
+      <div className="absolute top-10 left-10 w-64 h-64 bg-blue-500/5 rounded-full blur-[80px] pointer-events-none" />
       <div className="absolute bottom-10 right-10 w-64 h-64 bg-blue-500/5 rounded-full blur-[80px] pointer-events-none" />
 
       {/* Main Form Container */}
@@ -190,7 +190,7 @@ const AddNewQuizForm: React.FC = () => {
           <h2 className="text-xl font-black text-slate-900 flex flex-wrap items-center justify-center gap-2">
             🆕 Launch New Quiz
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 uppercase tracking-widest mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 uppercase tracking-widest mt-1">
             Specify database tags & metadata details
           </p>
         </div>
@@ -199,7 +199,7 @@ const AddNewQuizForm: React.FC = () => {
           
           {/* Title input */}
           <div className="space-y-1">
-            <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Quiz Title</label>
+            <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Quiz Title</label>
             <input
               type="text"
               disabled={isSubmitting}
@@ -211,7 +211,7 @@ const AddNewQuizForm: React.FC = () => {
                 }
               }}
               placeholder="e.g. World Cup 2026 Finals"
-              className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
+              className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
                 validationErrors.title ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
               }`}
             />
@@ -227,7 +227,7 @@ const AddNewQuizForm: React.FC = () => {
             
             {/* Topic ID */}
             <div className="space-y-1">
-              <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Topic ID</label>
+              <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Topic ID</label>
               <input
                 type="text"
                 disabled={isSubmitting}
@@ -239,7 +239,7 @@ const AddNewQuizForm: React.FC = () => {
                   }
                 }}
                 placeholder="e.g. 1997 or general"
-                className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
+                className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
                   validationErrors.topicId ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
                 }`}
               />
@@ -252,7 +252,7 @@ const AddNewQuizForm: React.FC = () => {
 
             {/* Host Username */}
             <div className="space-y-1">
-              <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Host Name</label>
+              <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Host Name</label>
               <input
                 type="text"
                 disabled={isSubmitting}
@@ -264,7 +264,7 @@ const AddNewQuizForm: React.FC = () => {
                   }
                 }}
                 placeholder="Host handle..."
-                className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
+                className={`bg-[#f0f7ff] border text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full transition-all duration-200 text-sm ${
                   validationErrors.host ? 'border-rose-500/50 focus:border-rose-500' : 'border-[#cfe0f5]'
                 }`}
               />
@@ -279,20 +279,20 @@ const AddNewQuizForm: React.FC = () => {
 
           {/* Description input */}
           <div className="space-y-1">
-            <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Short Description</label>
+            <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Short Description</label>
             <textarea
               disabled={isSubmitting}
               value={description}
               onChange={e => setDescription(e.target.value)}
               placeholder="Provide a brief context or instructions for this quiz..."
               rows={3}
-              className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full transition-all duration-200 text-sm resize-none"
+              className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full transition-all duration-200 text-sm resize-none"
             />
           </div>
 
           {/* Status Selection with glowing accent */}
           <div className="space-y-1">
-            <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Status Deck</label>
+            <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Status Deck</label>
             <div className={`relative rounded-2xl transition-all duration-350 p-[1.5px] ${
               status === 'Open'
                 ? 'bg-gradient-to-r from-green-500/20 via-green-500/50 to-green-500/20 shadow-[0_0_12px_rgba(34,197,94,0.15)]'
@@ -307,7 +307,7 @@ const AddNewQuizForm: React.FC = () => {
                 <option value="Open" className="bg-white text-slate-900 font-semibold">🟢 Open (Available to play)</option>
                 <option value="Closed" className="bg-white text-slate-900 font-semibold">🔴 Closed (Locked/Disabled)</option>
               </select>
-              <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sm text-slate-400 font-bold">
+              <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sm text-slate-500 font-bold">
                 ▼
               </div>
             </div>
@@ -318,12 +318,12 @@ const AddNewQuizForm: React.FC = () => {
             
             {/* Quiz Type */}
             <div className="space-y-1">
-              <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Quiz Type</label>
+              <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Quiz Type</label>
               <select
                 disabled={isSubmitting}
                 value={quizType}
                 onChange={e => setQuizType(e.target.value as 'Standard' | 'Live')}
-                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm cursor-pointer"
+                className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm cursor-pointer"
               >
                 <option value="Standard" className="bg-white text-slate-900 font-semibold">Standard</option>
                 <option value="Live" className="bg-white text-slate-900 font-semibold">Live Tournament</option>
@@ -333,7 +333,7 @@ const AddNewQuizForm: React.FC = () => {
             {/* Pinned Switch */}
             <div className="flex flex-col justify-between p-3.5 bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl text-left h-[68px]">
               <div className="flex items-center justify-between">
-                <span className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">Pin Deck</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">Pin Deck</span>
                 <button
                   type="button"
                   disabled={isSubmitting}
@@ -357,7 +357,7 @@ const AddNewQuizForm: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className={`bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-black py-4 px-3 sm:px-6 rounded-2xl shadow-xl shadow-indigo-600/10 hover:shadow-indigo-600/25 w-full text-sm uppercase tracking-widest transition-all duration-150 flex flex-wrap items-center justify-center gap-2 ${
+              className={`bg-[#2563eb] hover:bg-[#1d4ed8] active:scale-[0.98] text-white font-black py-4 px-3 sm:px-6 rounded-2xl shadow-xl shadow-blue-600/20 hover:shadow-blue-600/30 w-full text-sm uppercase tracking-widest transition-all duration-150 flex flex-wrap items-center justify-center gap-2 ${
                 isSubmitting ? 'opacity-80 cursor-not-allowed' : ''
               }`}
             >
@@ -379,7 +379,7 @@ const AddNewQuizForm: React.FC = () => {
           <button
             onClick={() => navigate('/quiz')}
             disabled={isSubmitting}
-            className="text-sm font-bold text-slate-400 hover:text-blue-600 transition-colors inline-flex flex-wrap items-center gap-1 bg-transparent border-none cursor-pointer disabled:opacity-50"
+            className="text-sm font-bold text-slate-500 hover:text-blue-600 transition-colors inline-flex flex-wrap items-center gap-1 bg-transparent border-none cursor-pointer disabled:opacity-50"
           >
             ← Back to Quiz Menu
           </button>

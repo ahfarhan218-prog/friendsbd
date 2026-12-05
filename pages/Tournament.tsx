@@ -139,12 +139,12 @@ const Tournament: React.FC = () => {
 
   const renderMatch = (roundKey: keyof BracketData, match: Match, index: number, isFinal: boolean = false) => (
     <div key={match.id} className="relative py-6 z-10">
-      <div className={`rounded-2xl shadow-lg border overflow-hidden w-44 transition-all duration-300 ${isFinal ? 'bg-gradient-to-br from-amber-600/80 to-orange-900/80 border-amber-500/50 backdrop-blur-md' : 'bg-[#f0f7ff]/90 border-[#cfe0f5] backdrop-blur-sm'}`}>
+      <div className={`rounded-2xl shadow-lg border overflow-hidden w-44 transition-all duration-300 ${isFinal ? 'bg-amber-50 border-amber-300' : 'bg-[#f0f7ff]/90 border-[#cfe0f5] backdrop-blur-sm'}`}>
         <div 
           onClick={() => handleSelectWinner(roundKey, index, match.team1)}
           className={`px-4 py-3 text-xs sm:text-sm font-black border-b border-[#cfe0f5] flex justify-between items-center transition-all cursor-pointer h-12 ${
             match.winner === match.team1 
-            ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-inner border-b-transparent' 
+            ? 'bg-gradient-to-r from-emerald-700 to-teal-700 text-white shadow-inner border-b-transparent' 
             : match.team1 === 'TBD' ? 'bg-white/50 text-slate-500' : 'text-slate-700 hover:bg-blue-50 hover:text-slate-900'
           }`}
         >
@@ -155,7 +155,7 @@ const Tournament: React.FC = () => {
           onClick={() => handleSelectWinner(roundKey, index, match.team2)}
           className={`px-4 py-3 text-xs sm:text-sm font-black flex justify-between items-center transition-all cursor-pointer h-12 ${
             match.winner === match.team2 
-            ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-inner' 
+            ? 'bg-gradient-to-r from-emerald-700 to-teal-700 text-white shadow-inner' 
             : match.team2 === 'TBD' ? 'bg-white/50 text-slate-500' : 'text-slate-700 hover:bg-blue-50 hover:text-slate-900'
           }`}
         >
@@ -183,8 +183,8 @@ const Tournament: React.FC = () => {
                 <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
              </button>
              <div>
-               <h2 className="text-2xl font-black italic tracking-tighter uppercase text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-400 drop-shadow-[0_0_10px_rgba(37, 99, 235,0.3)]">Tournaments</h2>
-               <p className="text-sm font-black uppercase tracking-widest text-slate-400">Competitive Arena</p>
+               <h2 className="text-2xl font-black italic tracking-tighter uppercase text-[#1e3a8a]">Tournaments</h2>
+               <p className="text-sm font-black uppercase tracking-widest text-slate-500">Competitive Arena</p>
              </div>
            </div>
            <div className="text-3xl drop-shadow-[0_0_15px_rgba(37, 99, 235,0.4)]">🏆</div>
@@ -202,9 +202,9 @@ const Tournament: React.FC = () => {
            <div className="absolute -right-10 -top-10 w-40 h-40 bg-blue-100 rounded-full blur-2xl pointer-events-none" />
            
            <div className="mt-6 relative z-10">
-              <h3 className="text-2xl font-black mb-2 flex flex-col items-center justify-center gap-2 uppercase italic leading-tight text-slate-900 drop-shadow-md">
+              <h3 className="text-2xl font-black mb-2 flex flex-col items-center justify-center gap-2 uppercase italic leading-tight text-white drop-shadow-md">
                  <span>🏏 {event ? event.title : 'Super Over League'}</span>
-                 <span className="text-amber-600 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)] text-lg">SEASON 1</span>
+                 <span className="text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)] text-lg">SEASON 1</span>
               </h3>
               <p className="text-xs sm:text-sm text-blue-100 font-medium leading-relaxed max-w-[240px] mx-auto mt-4 px-4 bg-black/20 rounded-2xl py-3 border border-[#cfe0f5] backdrop-blur-sm">
                  {event ? `${event.description || 'Tap on a team to advance them through the bracket. Experience the journey to glory!'} ${event.prize ? `Prize pool: ${event.prize}.` : ''}` : 'Tap on a team to advance them through the bracket. Experience the journey to glory!'}
@@ -227,7 +227,7 @@ const Tournament: React.FC = () => {
                className={`py-3 rounded-[1.5rem] text-sm font-black transition-all uppercase tracking-widest ${
                  tab === t 
                     ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-500/50' 
-                    : 'text-slate-400 hover:bg-blue-50 hover:text-slate-700'
+                    : 'text-slate-500 hover:bg-blue-50 hover:text-slate-700'
                }`}
              >
                {t}
@@ -238,7 +238,7 @@ const Tournament: React.FC = () => {
         {/* Bracket Content */}
         {tab === 'bracket' && (
           <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-6 pt-10 shadow-xl border border-[#cfe0f5] overflow-x-auto no-scrollbar relative min-h-[600px]">
-             <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-12 bg-blue-900/30 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
+             <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-12 bg-blue-50 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
                 <span className="text-xl">📊</span> Knockout Stage
              </div>
 
@@ -282,7 +282,7 @@ const Tournament: React.FC = () => {
 
                 {/* Round 3: Finals */}
                 <div className="flex flex-col justify-center relative">
-                   <p className="text-sm font-black text-amber-600 uppercase tracking-[0.2em] text-center mb-6 bg-[#1e3a8a] py-2 rounded-full border border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.2)]">Grand Finale</p>
+                   <p className="text-sm font-black text-amber-700 uppercase tracking-[0.2em] text-center mb-6 bg-amber-50 py-2 rounded-full border border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]">Grand Finale</p>
                    <div className="flex flex-col justify-center h-full">
                     {bracket.round3.map((m, i) => (
                       <div key={m.id} className="relative">
@@ -292,7 +292,7 @@ const Tournament: React.FC = () => {
                         {m.winner && (
                           <div className="absolute -top-24 left-1/2 -translate-x-1/2 flex flex-col items-center animate-bounce z-20">
                              <div className="w-16 h-16 bg-gradient-to-br from-amber-300 to-amber-600 rounded-full flex items-center justify-center text-4xl shadow-[0_0_30px_rgba(245,158,11,0.6)] border-4 border-[#ffffff]">🏆</div>
-                             <span className="text-sm font-black text-amber-700 uppercase mt-3 tracking-[0.2em] bg-amber-900/80 backdrop-blur-sm px-4 py-1.5 rounded-full border border-amber-500/50 shadow-lg">Season Champion</span>
+                             <span className="text-sm font-black text-amber-700 uppercase mt-3 tracking-[0.2em] bg-white px-4 py-1.5 rounded-full border border-amber-300 shadow-lg">Season Champion</span>
                           </div>
                         )}
                         
@@ -301,7 +301,7 @@ const Tournament: React.FC = () => {
                         {/* Winner label inside match card if applicable */}
                         {m.winner && (
                           <div className="absolute -bottom-12 left-0 right-0 text-center">
-                             <p className="text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500 uppercase tracking-widest drop-shadow-md">{m.winner} Wins!</p>
+                             <p className="text-xs sm:text-sm font-black text-amber-700 uppercase tracking-widest drop-shadow-md">{m.winner} Wins!</p>
                           </div>
                         )}
                       </div>
@@ -311,8 +311,8 @@ const Tournament: React.FC = () => {
              </div>
              
              <div className="mt-20 p-4 sm:p-6 bg-white rounded-[2rem] border border-[#cfe0f5] flex flex-wrap items-center gap-5 shadow-inner">
-               <div className="w-12 h-12 shrink-0 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-2xl shadow-[0_0_15px_rgba(99,102,241,0.2)]">💡</div>
-               <p className="text-xs sm:text-sm text-slate-400 font-medium leading-relaxed italic pr-2">
+               <div className="w-12 h-12 shrink-0 rounded-2xl bg-blue-100 border border-[#cfe0f5] flex items-center justify-center text-2xl ">💡</div>
+               <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed italic pr-2">
                  Click on a participating team to declare them the winner of their current match. 
                  The bracket will automatically update and advance the winner to the next round.
                </p>
@@ -323,7 +323,7 @@ const Tournament: React.FC = () => {
         {/* Other Tabs content */}
         {tab === 'schedule' && (
           <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5] space-y-6">
-             <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-6 bg-blue-900/30 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
+             <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-6 bg-blue-50 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
                 <span className="text-xl">📅</span> Full Schedule
              </div>
              {/* FIX-15: real matches from GET /matches (admin-created from the
@@ -367,7 +367,7 @@ const Tournament: React.FC = () => {
                         <span className="w-1.5 h-1.5 bg-slate-500 rounded-full inline-block"></span> {m.createdAt ? new Date(m.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'FriendsBD Arena'}
                      </p>
                    </div>
-                   <div className="bg-blue-900/20 px-4 py-2 rounded-2xl text-sm font-black text-blue-700 border border-blue-500/20 uppercase tracking-[0.2em] shadow-sm">{m.status === 'LIVE' ? '🔴 Live' : m.status === 'COMPLETED' ? 'Done' : 'Upcoming'}</div>
+                   <div className="bg-blue-50 px-4 py-2 rounded-2xl text-sm font-black text-blue-700 border border-blue-500/20 uppercase tracking-[0.2em] shadow-sm">{m.status === 'LIVE' ? '🔴 Live' : m.status === 'COMPLETED' ? 'Done' : 'Upcoming'}</div>
                  </div>
                ))
              )}
@@ -378,27 +378,27 @@ const Tournament: React.FC = () => {
           <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5]">
              <div className="space-y-6">
                 <div className="flex flex-wrap items-center gap-4 mb-4 bg-[#f0f7ff]/80 p-5 rounded-[2rem] border border-[#cfe0f5]">
-                   <div className="w-14 h-14 rounded-[1.5rem] bg-amber-500/10 border border-amber-500/30 text-amber-600 flex items-center justify-center text-3xl shadow-[0_0_20px_rgba(245,158,11,0.2)]">💰</div>
+                   <div className="w-14 h-14 rounded-[1.5rem] bg-amber-500/10 border border-amber-500/30 text-amber-700 flex items-center justify-center text-3xl shadow-[0_0_20px_rgba(245,158,11,0.2)]">💰</div>
                    <div>
-                      <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-1">Prize Pool</h4>
-                      <p className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500 italic tracking-tighter">{event?.prize || '50,000 Coins'}</p>
+                      <h4 className="text-sm font-black text-slate-500 uppercase tracking-widest mb-1">Prize Pool</h4>
+                      <p className="text-xl font-black text-amber-700 italic tracking-tighter">{event?.prize || '50,000 Coins'}</p>
                    </div>
                 </div>
-                <div className="p-4 sm:p-6 bg-indigo-900/20 rounded-[2rem] border border-indigo-500/20 shadow-inner">
+                <div className="p-4 sm:p-6 bg-blue-50 rounded-[2rem] border border-[#cfe0f5] shadow-inner">
                    <h5 className="text-xs sm:text-sm font-black text-blue-600 uppercase mb-4 tracking-[0.2em] flex flex-wrap items-center gap-3">
                      <span className="text-xl">📜</span> Rules & Format
                    </h5>
                    <ul className="space-y-4 pl-1">
                       <li className="text-xs sm:text-sm font-medium text-slate-600 flex flex-wrap items-center gap-4">
-                         <div className="w-6 h-6 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-xs sm:text-sm text-blue-700 shadow-[0_0_10px_rgba(99,102,241,0.2)]">1</div>
+                         <div className="w-6 h-6 rounded-full bg-blue-100 border border-[#cfe0f5] flex items-center justify-center text-xs sm:text-sm text-blue-700 ">1</div>
                          Single elimination knockout format
                       </li>
                       <li className="text-xs sm:text-sm font-medium text-slate-600 flex flex-wrap items-center gap-4">
-                         <div className="w-6 h-6 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-xs sm:text-sm text-blue-700 shadow-[0_0_10px_rgba(99,102,241,0.2)]">2</div>
+                         <div className="w-6 h-6 rounded-full bg-blue-100 border border-[#cfe0f5] flex items-center justify-center text-xs sm:text-sm text-blue-700 ">2</div>
                          6 Over Super matches (Virtual)
                       </li>
                       <li className="text-xs sm:text-sm font-medium text-slate-600 flex flex-wrap items-center gap-4">
-                         <div className="w-6 h-6 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-xs sm:text-sm text-blue-700 shadow-[0_0_10px_rgba(99,102,241,0.2)]">3</div>
+                         <div className="w-6 h-6 rounded-full bg-blue-100 border border-[#cfe0f5] flex items-center justify-center text-xs sm:text-sm text-blue-700 ">3</div>
                          Grand Finals on Sunday, Jan 28
                       </li>
                    </ul>
@@ -412,7 +412,7 @@ const Tournament: React.FC = () => {
                        ✅ You're Registered — See You On Match Day
                     </button>
                   ) : (
-                    <button onClick={handleRegister} disabled={registering} className="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black py-5 rounded-[2rem] shadow-[0_0_20px_rgba(99,102,241,0.3)] uppercase text-xs sm:text-sm tracking-[0.2em] hover:shadow-[0_0_30px_rgba(99,102,241,0.5)] transition-all border border-blue-400/30 disabled:opacity-60">
+                    <button onClick={handleRegister} disabled={registering} className="w-full bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white font-black py-5 rounded-[2rem] shadow-[0_0_20px_rgba(37,99,235,0.3)] uppercase text-xs sm:text-sm tracking-[0.2em] hover:shadow-[0_0_30px_rgba(37,99,235,0.5)] transition-all border border-blue-400/30 disabled:opacity-60">
                        {registering ? 'Registering…' : 'Register My Team'}
                     </button>
                   )
@@ -448,9 +448,9 @@ const Tournament: React.FC = () => {
                    registeredNames.map((name: string, idx: number) => (
                      <div key={idx} className="flex items-center justify-between p-5 bg-[#f0f7ff]/80 rounded-[2rem] border border-[#cfe0f5] shadow-inner hover:border-blue-500/30 transition-colors group">
                         <div className="flex flex-wrap items-center gap-4">
-                           <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xs sm:text-sm font-black text-white shadow-lg ${
-                              idx === 0 ? 'bg-gradient-to-br from-amber-400 to-orange-500 border border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.4)]'
-                              : 'bg-blue-100 border border-[#cfe0f5] text-slate-400'
+                           <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xs sm:text-sm font-black shadow-lg ${
+                              idx === 0 ? 'bg-gradient-to-br from-amber-400 to-orange-500 border border-amber-300 text-slate-900 shadow-[0_0_15px_rgba(245,158,11,0.4)]'
+                              : 'bg-blue-100 border border-[#cfe0f5] text-slate-500'
                            }`}>
                              #{idx + 1}
                            </div>
@@ -459,8 +459,8 @@ const Tournament: React.FC = () => {
                               <p className="text-sm text-slate-500 font-bold uppercase tracking-widest mt-1">Registered{isRegistered && session && (event.participants || [])[idx] === session.id ? ' • You' : ''}</p>
                            </div>
                         </div>
-                        <div className="bg-blue-900/30 px-4 py-2 rounded-xl border border-blue-500/20 flex flex-col items-center">
-                           <span className="text-[12px] font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-blue-300">IN</span>
+                        <div className="bg-blue-50 px-4 py-2 rounded-xl border border-[#cfe0f5] flex flex-col items-center">
+                           <span className="text-[12px] font-black text-blue-700">IN</span>
                            <span className="text-[7px] font-black text-slate-500 uppercase tracking-widest">DRAW</span>
                         </div>
                      </div>

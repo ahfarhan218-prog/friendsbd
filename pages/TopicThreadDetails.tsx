@@ -78,10 +78,10 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
       editTime = parseInt(parts[3]) || post.timestamp;
     }
     return (
-      <div className="bg-white border border-indigo-500/20 rounded-3xl p-5 shadow-lg shadow-indigo-500/5 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 blur-[50px] pointer-events-none" />
+      <div className="bg-white border border-blue-500/20 rounded-3xl p-5 shadow-lg shadow-blue-500/5 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-[50px] pointer-events-none" />
         <div className="flex flex-wrap items-start gap-4">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border-2 border-indigo-500/30 flex items-center justify-center shrink-0 text-xl">
+          <div className="w-10 h-10 rounded-2xl bg-blue-500/20 border-2 border-blue-500/30 flex items-center justify-center shrink-0 text-xl">
             ⚙️
           </div>
           <div className="flex-1 min-w-0">
@@ -109,11 +109,11 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
       transition={{ duration: 0.25, delay: Math.min(index * 0.05, 0.3) }}
       className={`${
         isMainPost 
-        ? 'bg-white/90 backdrop-blur-xl border border-indigo-500/30 ring-1 ring-indigo-500/10 rounded-[2.5rem] shadow-2xl relative overflow-hidden' 
+        ? 'bg-white/90 backdrop-blur-xl border border-blue-500/30 ring-1 ring-blue-500/10 rounded-[2.5rem] shadow-2xl relative overflow-hidden' 
         : 'bg-white/70 backdrop-blur-md border border-[#cfe0f5]/70 rounded-3xl shadow-lg relative overflow-hidden ml-0 md:ml-8 mt-2'
       }`}
     >
-      {isMainPost && <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 to-blue-500" />}
+      {isMainPost && <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 to-blue-600" />}
       <div className={`${isMainPost ? 'p-4 sm:p-6 md:p-8' : 'p-5'}`}>
         {/* Post header */}
         <div className="flex flex-wrap items-start gap-4 mb-4">
@@ -144,13 +144,13 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
                 <span className="px-1.5 py-0.5 bg-blue-500/15 border border-blue-500/30 text-blue-600 text-[7px] font-black uppercase tracking-widest rounded-md">⭐ Premium</span>
               )}
               {isMainPost && (
-                <span className="px-1.5 py-0.5 bg-indigo-500/15 border border-indigo-500/30 text-blue-600 text-[7px] font-black uppercase tracking-widest rounded-md">OP</span>
+                <span className="px-1.5 py-0.5 bg-blue-500/15 border border-blue-500/30 text-blue-600 text-[7px] font-black uppercase tracking-widest rounded-md">OP</span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-0.5">
               <span className="text-xs sm:text-sm text-slate-500 font-medium">{timeAgo(post.timestamp)}</span>
               {post.updated_at && post.updated_at > post.timestamp && (
-                <span className="text-sm text-emerald-500/70 font-bold italic">· edited {timeAgo(post.updated_at)}</span>
+                <span className="text-sm text-emerald-600 font-bold italic">· edited {timeAgo(post.updated_at)}</span>
               )}
               <span className="text-xs sm:text-sm text-slate-600">#{index + 1}</span>
             </div>
@@ -197,7 +197,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
                   onClick={() => currentUser && onReact(post.id, emoji)}
                   className={`flex flex-wrap items-center gap-1 px-2.5 py-1 rounded-xl text-sm font-bold transition-all active:scale-95 border ${
                     userReacted === emoji
-                      ? 'bg-indigo-500/20 border-indigo-500/40 text-blue-700'
+                      ? 'bg-blue-500/20 border-blue-500/40 text-blue-700'
                       : 'bg-slate-100/60 border-[#cfe0f5]/50 text-slate-600 hover:border-slate-300'
                   }`}
                 >
@@ -228,7 +228,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
                         <button
                           key={em}
                           onClick={() => { if (currentUser) { onReact(post.id, em); setShowReactions(false); } }}
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center text-base hover:bg-slate-200 active:scale-90 transition-all ${userReacted === em ? 'bg-indigo-500/30 ring-1 ring-indigo-500' : ''}`}
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center text-base hover:bg-slate-200 active:scale-90 transition-all ${userReacted === em ? 'bg-blue-500/30 ring-1 ring-blue-500' : ''}`}
                         >{em}</button>
                       ))}
                     </motion.div>
@@ -240,7 +240,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
             {/* Quote button */}
             <button
               onClick={() => onQuote(post)}
-              className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500 hover:text-blue-600 hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 transition-all"
+              className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500 hover:text-blue-600 hover:bg-blue-500/10 border border-transparent hover:border-blue-500/20 transition-all"
             >
               <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M3 10h11M3 6h11M3 14h5m5 4l3-3-3-3" />
@@ -483,7 +483,7 @@ const TopicThreadDetails: React.FC = () => {
   // --- Loading / Error states ---
   if (loading) return (
     <div className="min-h-screen bg-transparent flex flex-col items-center justify-center gap-4 overflow-x-hidden">
-      <div className="w-10 h-10 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+      <div className="w-10 h-10 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
       <span className="text-sm text-slate-500 font-bold uppercase tracking-widest">Loading thread...</span>
     </div>
   );
@@ -494,7 +494,7 @@ const TopicThreadDetails: React.FC = () => {
       <h2 className="text-base font-black text-slate-900">{error || 'Topic Not Found'}</h2>
       <p className="text-sm text-slate-500">This topic may have been deleted or moved.</p>
       <button onClick={() => navigate('/forum')}
-        className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">
+        className="px-5 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">
         Back to Forums
       </button>
     </div>
@@ -505,7 +505,7 @@ const TopicThreadDetails: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
       {/* Ambient glows */}
-      <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-indigo-600/4 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
 
       {/* STICKY HEADER */}
@@ -513,7 +513,7 @@ const TopicThreadDetails: React.FC = () => {
         <div className="bg-[#f0f7ff]/70 backdrop-blur-xl border border-[#cfe0f5]/60 rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 shadow-2xl">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-slate-400 hover:text-slate-900 transition-all active:scale-95 shrink-0"
+            className="p-2 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-slate-500 hover:text-slate-900 transition-all active:scale-95 shrink-0"
           >
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -539,14 +539,14 @@ const TopicThreadDetails: React.FC = () => {
               <div className="flex flex-wrap items-center gap-1">
                 <button
                   onClick={() => handleUpdateThread({ isPinned: !thread.isPinned })}
-                  className={`px-2.5 py-1.5 rounded-xl text-sm font-black uppercase border transition-all ${thread.isPinned ? 'bg-amber-500/20 border-amber-500/40 text-amber-600 hover:bg-amber-500/10' : 'bg-slate-100 border-[#cfe0f5] text-slate-400 hover:text-amber-600 hover:border-amber-500/30'}`}
+                  className={`px-2.5 py-1.5 rounded-xl text-sm font-black uppercase border transition-all ${thread.isPinned ? 'bg-amber-500/20 border-amber-500/40 text-amber-600 hover:bg-amber-500/10' : 'bg-slate-100 border-[#cfe0f5] text-slate-500 hover:text-amber-600 hover:border-amber-500/30'}`}
                   title={thread.isPinned ? 'Unpin' : 'Pin'}
                 >
                   {thread.isPinned ? '📌 Pinned' : '📌 Pin'}
                 </button>
                 <button
                   onClick={() => handleUpdateThread({ isLocked: !thread.isLocked })}
-                  className={`px-2.5 py-1.5 rounded-xl text-sm font-black uppercase border transition-all ${thread.isLocked ? 'bg-rose-500/20 border-rose-500/40 text-rose-600' : 'bg-slate-100 border-[#cfe0f5] text-slate-400 hover:text-rose-600 hover:border-rose-500/30'}`}
+                  className={`px-2.5 py-1.5 rounded-xl text-sm font-black uppercase border transition-all ${thread.isLocked ? 'bg-rose-500/20 border-rose-500/40 text-rose-600' : 'bg-slate-100 border-[#cfe0f5] text-slate-500 hover:text-rose-600 hover:border-rose-500/30'}`}
                   title={thread.isLocked ? 'Unlock' : 'Lock'}
                 >
                   {thread.isLocked ? '🔒 Locked' : '🔒 Lock'}
@@ -556,7 +556,7 @@ const TopicThreadDetails: React.FC = () => {
 
             <button
               onClick={() => setShowOptions(true)}
-              className="p-2 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-slate-400 hover:text-slate-900 transition-all"
+              className="p-2 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-slate-500 hover:text-slate-900 transition-all"
             >
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
@@ -588,7 +588,7 @@ const TopicThreadDetails: React.FC = () => {
           {(thread.tags || []).length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap ml-auto">
               {thread.tags!.map(tag => (
-                <span key={tag} className="px-2 py-0.5 bg-slate-100 border border-[#cfe0f5] text-slate-400 text-sm font-black rounded-lg">#{tag}</span>
+                <span key={tag} className="px-2 py-0.5 bg-slate-100 border border-[#cfe0f5] text-slate-500 text-sm font-black rounded-lg">#{tag}</span>
               ))}
             </div>
           )}
@@ -645,7 +645,7 @@ const TopicThreadDetails: React.FC = () => {
 
           {/* Reply box */}
           <div ref={replyRef} className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-40 h-40 bg-indigo-500/5 blur-[50px] pointer-events-none" />
+            <div className="absolute top-0 right-0 w-40 h-40 bg-blue-500/5 blur-[50px] pointer-events-none" />
             {thread.isLocked && !isStaff ? (
               <div className="text-center py-4">
                 <p className="text-sm text-slate-500 font-bold">🔒 This topic is locked. New replies are disabled.</p>
@@ -670,14 +670,14 @@ const TopicThreadDetails: React.FC = () => {
                   disabled={sending}
                   placeholder="Write your reply... Markdown formatting supported: **bold**, *italic*, > quote, `code`"
                   rows={5}
-                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
+                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
                 />
                 <div className="flex items-center justify-between">
                   <span className="text-xs sm:text-sm text-slate-600 font-bold">{replyContent.length} chars · +5 AP on submit</span>
                   <button
                     onClick={handleSendReply}
                     disabled={sending || !replyContent.trim()}
-                    className="px-3 sm:px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.97] flex flex-wrap items-center gap-2"
+                    className="px-3 sm:px-6 py-2.5 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.97] flex flex-wrap items-center gap-2"
                   >
                     {sending ? (
                       <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Posting...</>
@@ -687,9 +687,9 @@ const TopicThreadDetails: React.FC = () => {
               </div>
             ) : (
               <div className="text-center py-6 space-y-2">
-                <p className="text-sm text-slate-400 font-bold">Login to join the discussion</p>
+                <p className="text-sm text-slate-500 font-bold">Login to join the discussion</p>
                 <button onClick={() => navigate('/login')}
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">
+                  className="px-5 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">
                   Sign In
                 </button>
               </div>
@@ -700,7 +700,7 @@ const TopicThreadDetails: React.FC = () => {
         {/* Related threads */}
         {relatedThreads.length > 0 && (
           <section className="space-y-3">
-            <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest px-1">Related Topics</h3>
+            <h3 className="text-sm font-black text-slate-500 uppercase tracking-widest px-1">Related Topics</h3>
             <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
               {relatedThreads.map(t => (
                 <div
@@ -746,19 +746,19 @@ const TopicThreadDetails: React.FC = () => {
               <div className="border-b border-[#cfe0f5]/60 px-3 sm:px-6 py-4 flex items-center justify-between">
                 <h3 className="text-sm font-black text-slate-900">✏️ Edit Post</h3>
                 <button onClick={() => !savingEdit && setEditingPost(null)}
-                  className="w-7 h-7 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all text-sm">✕</button>
+                  className="w-7 h-7 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all text-sm">✕</button>
               </div>
               <div className="p-4 sm:p-6 space-y-4">
                 <textarea
                   value={editContent} onChange={e => setEditContent(e.target.value)}
                   disabled={savingEdit} rows={8}
-                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
+                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
                 />
                 <div className="flex flex-wrap gap-3">
                   <button disabled={savingEdit} onClick={() => setEditingPost(null)}
-                    className="w-1/3 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-400 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">Cancel</button>
+                    className="w-1/3 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-500 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">Cancel</button>
                   <button disabled={savingEdit || !editContent.trim()} onClick={handleSaveEdit}
-                    className="flex flex-wrap-1 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all flex flex-wrap items-center justify-center gap-2">
+                    className="flex flex-wrap-1 py-3 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all flex flex-wrap items-center justify-center gap-2">
                     {savingEdit ? <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Saving...</> : '💾 Save Changes'}
                   </button>
                 </div>
@@ -781,10 +781,10 @@ const TopicThreadDetails: React.FC = () => {
             >
               <span className="text-4xl block">🗑️</span>
               <h3 className="text-sm font-black text-slate-900">Delete This Post?</h3>
-              <p className="text-sm text-slate-400">This action cannot be undone. The post will be marked as deleted.</p>
+              <p className="text-sm text-slate-500">This action cannot be undone. The post will be marked as deleted.</p>
               <div className="flex flex-wrap gap-3">
                 <button onClick={() => setDeletingPost(null)}
-                  className="flex-1 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-400 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">Cancel</button>
+                  className="flex-1 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-500 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">Cancel</button>
                 <button onClick={() => handleDeletePost(deletingPost)}
                   className="flex-1 py-3 bg-rose-600 hover:bg-rose-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">Delete</button>
               </div>

@@ -436,15 +436,15 @@ const ShoutHistory: React.FC = () => {
           <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 pt-4 border-t border-[#cfe0f5]">
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{shoutsLoaded ? (totalShouts ?? shouts.length) : '—'}</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Shouts</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Shouts</p>
             </div>
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-amber-600 tabular-nums">{pinnedCount}</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pinned</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pinned</p>
             </div>
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-[#2563eb] tabular-nums">{myCount}</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">My shouts</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">My shouts</p>
             </div>
           </div>
         </header>
@@ -488,9 +488,9 @@ const ShoutHistory: React.FC = () => {
             <img src={activeUser.avatar} className="w-10 h-10 rounded-2xl object-cover border-2 border-[#cfe0f5] shrink-0" alt="" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
-              <p className="text-xs text-slate-400 font-bold">Broadcasting to the community</p>
+              <p className="text-xs text-slate-500 font-bold">Broadcasting to the community</p>
             </div>
-            <span className="text-xs font-bold text-slate-400 font-mono tabular-nums shrink-0">{shoutText.length} chars</span>
+            <span className="text-xs font-bold text-slate-500 font-mono tabular-nums shrink-0">{shoutText.length} chars</span>
           </div>
 
           {['admin', 'moderator'].includes(activeUser.role || '') && (
@@ -548,7 +548,7 @@ const ShoutHistory: React.FC = () => {
             <button
               onClick={handleAddShout}
               disabled={!shoutText.trim() || isLockdown}
-              className="flex items-center gap-2 bg-gradient-to-r from-[#2563eb] to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-wider px-5 py-2.5 rounded-2xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all shrink-0"
+              className="flex items-center gap-2 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-wider px-5 py-2.5 rounded-2xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all shrink-0"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -562,7 +562,7 @@ const ShoutHistory: React.FC = () => {
         <div className="sticky top-0 z-40 bg-[#f0f7ff]/85 backdrop-blur-xl py-2 -mx-1 px-1">
           <div className="bg-white border border-[#cfe0f5] rounded-3xl shadow-sm p-2 space-y-2">
             <div className="flex items-center gap-2 px-3 py-1.5">
-              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
@@ -573,7 +573,7 @@ const ShoutHistory: React.FC = () => {
                 className="w-full bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 outline-none font-medium py-1"
               />
               {searchQuery && (
-                <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-slate-900 text-sm font-black shrink-0">✕</button>
+                <button onClick={() => setSearchQuery('')} className="text-slate-500 hover:text-slate-900 text-sm font-black shrink-0">✕</button>
               )}
             </div>
             <div className="flex gap-1.5 overflow-x-auto">
@@ -583,7 +583,7 @@ const ShoutHistory: React.FC = () => {
                   onClick={() => setFilter(f.id)}
                   className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-1 ${
                     filter === f.id
-                      ? 'bg-gradient-to-r from-[#2563eb] to-indigo-600 text-white shadow-md shadow-blue-600/25'
+                      ? 'bg-[#2563eb] text-white shadow-md shadow-blue-600/25'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-[#eff6ff]'
                   }`}
                 >
@@ -672,7 +672,7 @@ const ShoutHistory: React.FC = () => {
                 <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
                   {query ? 'No shouts match your search' : 'No shouts here yet'}
                 </p>
-                <p className="text-xs text-slate-400 font-bold mt-1">
+                <p className="text-xs text-slate-500 font-bold mt-1">
                   {query ? `Nothing found for "${searchQuery.trim()}" — try another word` : 'Try changing your filter, or be the first to shout!'}
                 </p>
                 {(query || filter !== 'all') && (
@@ -688,7 +688,7 @@ const ShoutHistory: React.FC = () => {
           </AnimatePresence>
         </div>
 
-        <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-400 pb-2">
+        <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-500 pb-2">
           Showing {filtered.length} of {totalShouts ?? shouts.length} shouts · Updates live
         </p>
       </div>

@@ -60,12 +60,12 @@ const Gallery: React.FC = () => {
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-slate-900">📸 Gallery</h1>
-            <p className="text-sm text-slate-900/40 mt-1">Community photo albums — create your own and share</p>
+            <h1 className="text-2xl font-black text-[#1e3a8a]">📸 Gallery</h1>
+            <p className="text-sm text-slate-500 mt-1">Community photo albums — create your own and share</p>
           </div>
           <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ New Album'}</button>
         </div>
@@ -81,7 +81,7 @@ const Gallery: React.FC = () => {
         )}
 
         {albums.length === 0 ? (
-          <div className="text-center py-20 text-slate-900/60"><p className="text-5xl mb-4">📸</p><p className="font-bold">No albums yet</p><p className="text-sm mt-1">Be the first — tap + New Album above.</p></div>
+          <div className="text-center py-20 text-slate-600"><p className="text-5xl mb-4">📸</p><p className="font-bold">No albums yet</p><p className="text-sm mt-1">Be the first — tap + New Album above.</p></div>
         ) : (
           <div className="space-y-6">
             {albums.map(album => (
@@ -104,9 +104,9 @@ const Gallery: React.FC = () => {
                       <span className="w-14 h-14 shrink-0 rounded-xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-2xl">📷</span>
                     )}
                     <span className="min-w-0">
-                      <span className="text-lg font-black text-slate-900 block truncate">{album.title} {album.userId === session?.id && <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full align-middle">Mine</span>}</span>
-                      <span className="text-sm text-slate-900/50 block truncate">{album.description}</span>
-                      <span className="text-xs sm:text-sm text-slate-900/60 mt-1 block">{album.photos?.length || 0} photos {viewAlbum === album.id ? '· ▲ Close' : '· ▼ View'}</span>
+                      <span className="text-lg font-black text-[#1e3a8a] block truncate">{album.title} {album.userId === session?.id && <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full align-middle">Mine</span>}</span>
+                      <span className="text-sm text-slate-600 block truncate">{album.description}</span>
+                      <span className="text-xs sm:text-sm text-slate-600 mt-1 block">{album.photos?.length || 0} photos {viewAlbum === album.id ? '· ▲ Close' : '· ▼ View'}</span>
                     </span>
                   </button>
                   <button onClick={() => setSelectedAlbum(selectedAlbum === album.id ? null : album.id)} className="pf-btn pf-btn-ghost text-sm shrink-0">
@@ -127,12 +127,12 @@ const Gallery: React.FC = () => {
                       {album.photos.map((p: any, i: number) => (
                         <figure key={i} className="rounded-xl overflow-hidden border border-[#cfe0f5] bg-blue-50">
                           <img src={photoSrc(p) || FALLBACK_IMG} className="w-full h-28 object-cover" alt={photoCaption(p) || `Photo ${i + 1}`} loading="lazy" onError={e => { const t = e.target as HTMLImageElement; if (t.src !== FALLBACK_IMG) t.src = FALLBACK_IMG; }} />
-                          {photoCaption(p) && <figcaption className="text-xs font-bold text-slate-900/70 px-2 py-1.5 truncate">{photoCaption(p)}</figcaption>}
+                          {photoCaption(p) && <figcaption className="text-xs font-bold text-slate-700 px-2 py-1.5 truncate">{photoCaption(p)}</figcaption>}
                         </figure>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-slate-900/50 py-4 text-center">No photos in this album yet — tap + Add Photo to add the first one.</p>
+                    <p className="text-sm text-slate-600 py-4 text-center">No photos in this album yet — tap + Add Photo to add the first one.</p>
                   )
                 )}
               </div>
@@ -146,14 +146,14 @@ const Gallery: React.FC = () => {
 };
 
 const pfStyles = `
-  .pf-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
+  .pf-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; transition:all .3s; }
   .pf-card:hover { border-color:rgba(37, 99, 235,0.15); }
-  .pf-input { background:rgba(22,27,34,0.8); border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-  .pf-input:focus { border-color:#93c5fd; }
+  .pf-input { background:#ffffff; border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#1e293b; font-size:0.85rem; outline:none; transition:all .3s; }
+  .pf-input:focus { border-color:#2563eb; }
   .pf-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
   .pf-btn-primary { background:linear-gradient(135deg,#2563eb,#2563eb); color:#fff; }
   .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(37, 99, 235,0.3); }
-  .pf-btn-ghost { background:rgba(37, 99, 235,0.05); color:#93c5fd; border:1px solid rgba(37, 99, 235,0.2); }
+  .pf-btn-ghost { background:#eff6ff; color:#2563eb; border:1px solid #93c5fd; }
 `;
 
 export default Gallery;

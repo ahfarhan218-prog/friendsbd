@@ -167,7 +167,7 @@ const TopicListView: React.FC = () => {
 
   const categoryName = category?.name || (slug ? slug.replace(/-/g, ' ').toUpperCase() : 'Forums');
   const catGradient = category?.color ? ({
-    indigo: 'from-indigo-600 to-blue-600',
+    indigo: 'from-blue-600 to-blue-500',
     blue:   'from-blue-600 to-cyan-500',
     orange: 'from-orange-500 to-amber-500',
     teal:   'from-teal-500 to-emerald-500',
@@ -177,7 +177,7 @@ const TopicListView: React.FC = () => {
     violet: 'from-blue-600 to-blue-500',
     red:    'from-red-600 to-rose-500',
     cyan:   'from-cyan-500 to-sky-500',
-  } as Record<string,string>)[category.color] || 'from-indigo-600 to-blue-600' : 'from-indigo-600 to-blue-600';
+  } as Record<string,string>)[category.color] || 'from-blue-600 to-blue-500' : 'from-blue-600 to-blue-500';
 
   const timeAgo = (ts: number) => {
     const diff = Date.now() - ts;
@@ -192,7 +192,7 @@ const TopicListView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
-      <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-indigo-600/4 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
 
       {/* HEADER */}
@@ -201,7 +201,7 @@ const TopicListView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => navigate('/forum')}
-              className="p-2.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-400 hover:text-slate-900 transition-all active:scale-95"
+              className="p-2.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-500 hover:text-slate-900 transition-all active:scale-95"
             >
               <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -223,7 +223,7 @@ const TopicListView: React.FC = () => {
           </div>
           <button
             onClick={() => setIsModalOpen(true)}
-            className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-indigo-600/25 transition-all active:scale-[0.97] flex flex-wrap items-center gap-1.5"
+            className="px-4 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-blue-600/25 transition-all active:scale-[0.97] flex flex-wrap items-center gap-1.5"
           >
             <span className="text-sm leading-none">+</span> New Topic
           </button>
@@ -236,7 +236,7 @@ const TopicListView: React.FC = () => {
         {category?.description && (
           <div className="bg-white/60 border border-[#cfe0f5]/40 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
             <span className="text-blue-600 text-sm shrink-0">ℹ️</span>
-            <p className="text-xs sm:text-sm text-slate-400 font-medium">{category.description}</p>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium">{category.description}</p>
           </div>
         )}
 
@@ -256,7 +256,7 @@ const TopicListView: React.FC = () => {
                   onClick={() => setSortMode(mode)}
                   className={`px-3 py-1.5 text-sm font-black uppercase tracking-widest rounded-xl transition-all ${
                     sortMode === mode
-                      ? 'bg-indigo-600/30 border border-indigo-500/40 text-blue-600'
+                      ? 'bg-blue-100 border border-blue-500/40 text-blue-700'
                       : 'bg-white border border-[#cfe0f5] text-slate-500 hover:text-slate-600'
                   }`}
                 >
@@ -286,10 +286,10 @@ const TopicListView: React.FC = () => {
             <div className="py-20 text-center space-y-4 max-w-xs mx-auto">
               <span className="text-5xl block">💬</span>
               <h3 className="text-sm font-black text-slate-900">No Topics Yet</h3>
-              <p className="text-sm text-slate-400 leading-relaxed">Be the first to start a discussion in this category!</p>
+              <p className="text-sm text-slate-500 leading-relaxed">Be the first to start a discussion in this category!</p>
               <button
                 onClick={() => setIsModalOpen(true)}
-                className="mx-auto px-3 sm:px-6 py-3 bg-indigo-600/20 border border-indigo-500/30 text-blue-600 hover:bg-indigo-600/40 text-sm font-black uppercase tracking-widest rounded-2xl transition-all block"
+                className="mx-auto px-3 sm:px-6 py-3 bg-blue-600/10 border border-blue-500/30 text-blue-700 hover:bg-blue-600/20 text-sm font-black uppercase tracking-widest rounded-2xl transition-all block"
               >
                 Start First Topic
               </button>
@@ -310,7 +310,7 @@ const TopicListView: React.FC = () => {
                     <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-base shrink-0 transition-transform group-hover:scale-105 ${
                       thread.isLocked ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20' :
                       thread.isPinned ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20' :
-                      'bg-indigo-500/10 text-blue-600 border border-indigo-500/20'
+                      'bg-blue-500/10 text-blue-600 border border-blue-500/20'
                     }`}>
                       {thread.isLocked ? '🔒' : thread.isPinned ? '📌' : '💬'}
                     </div>
@@ -324,7 +324,7 @@ const TopicListView: React.FC = () => {
                           <span className="px-1.5 py-0.5 text-[7px] font-black uppercase tracking-widest bg-rose-500/15 text-rose-600 border border-rose-500/25 rounded-md">Locked</span>
                         )}
                         {(thread.tags || []).slice(0, 2).map(tag => (
-                          <span key={tag} className="px-1.5 py-0.5 text-[7px] font-black uppercase tracking-widest bg-slate-100 text-slate-400 border border-[#cfe0f5] rounded-md">
+                          <span key={tag} className="px-1.5 py-0.5 text-[7px] font-black uppercase tracking-widest bg-slate-100 text-slate-500 border border-[#cfe0f5] rounded-md">
                             #{tag}
                           </span>
                         ))}
@@ -334,14 +334,14 @@ const TopicListView: React.FC = () => {
                       </h4>
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <p className="text-xs sm:text-sm text-slate-500 font-semibold">
-                          by <span className="text-slate-400">@{thread.authorName}</span>
+                          by <span className="text-slate-500">@{thread.authorName}</span>
                         </p>
                         <span className="text-slate-700">·</span>
                         <p className="text-xs sm:text-sm text-slate-500 font-semibold">{timeAgo(thread.lastActivity || thread.createdAt)}</p>
                         {thread.lastPostAuthor && thread.lastPostAuthor !== thread.authorName && (
                           <>
                             <span className="text-slate-700">·</span>
-                            <p className="text-xs sm:text-sm text-slate-500 font-semibold">last by <span className="text-slate-400">@{thread.lastPostAuthor}</span></p>
+                            <p className="text-xs sm:text-sm text-slate-500 font-semibold">last by <span className="text-slate-500">@{thread.lastPostAuthor}</span></p>
                           </>
                         )}
                       </div>
@@ -394,31 +394,31 @@ const TopicListView: React.FC = () => {
                   <p className="text-xs sm:text-sm text-blue-600 font-bold mt-0.5">in {categoryName}</p>
                 </div>
                 <button onClick={() => !isSubmitting && setIsModalOpen(false)}
-                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all text-sm">✕</button>
+                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all text-sm">✕</button>
               </div>
 
               <form onSubmit={handleCreateTopic} className="p-4 sm:p-6 space-y-4">
                 {/* Title */}
                 <div className="space-y-1.5">
-                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">Topic Title *</label>
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">Topic Title *</label>
                   <input
                     type="text" required maxLength={100} disabled={isSubmitting}
                     value={newTitle} onChange={e => setNewTitle(e.target.value)}
                     placeholder="Enter a clear and descriptive topic title..."
-                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3.5 w-full text-sm font-semibold transition-colors placeholder-slate-600"
+                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl p-3.5 w-full text-sm font-semibold transition-colors placeholder-slate-600"
                   />
                   <div className="text-right text-sm text-slate-600 font-bold pr-1">{newTitle.length}/100</div>
                 </div>
 
                 {/* Markdown toolbar + content */}
                 <div className="space-y-1.5">
-                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">Content *</label>
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">Content *</label>
                   <div className="flex flex-wrap gap-1 p-1.5 bg-[#f0f7ff] rounded-t-2xl border border-b-0 border-[#cfe0f5]">
                     {TOOLBAR_ACTIONS.map(action => (
                       <button key={action.label} type="button"
                         onClick={() => insertFormat(action.wrap, action.sample)}
                         title={action.title}
-                        className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-[#cfe0f5] text-slate-400 hover:text-slate-900 active:scale-95 transition-all text-xs sm:text-sm font-black"
+                        className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-[#cfe0f5] text-slate-500 hover:text-slate-900 active:scale-95 transition-all text-xs sm:text-sm font-black"
                       >{action.label}</button>
                     ))}
                   </div>
@@ -427,24 +427,24 @@ const TopicListView: React.FC = () => {
                     required rows={7} disabled={isSubmitting}
                     value={newContent} onChange={e => setNewContent(e.target.value)}
                     placeholder="Write your post content here... Markdown formatting supported: **bold**, *italic*, > quote, `code`, [link](url)"
-                    className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-b-2xl text-slate-900 focus:outline-none focus:border-indigo-500 px-4 py-3 text-sm font-medium resize-none leading-relaxed transition-colors placeholder-slate-600"
+                    className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-b-2xl text-slate-900 focus:outline-none focus:border-blue-500 px-4 py-3 text-sm font-medium resize-none leading-relaxed transition-colors placeholder-slate-600"
                   />
                   <div className="text-right text-sm text-slate-600 font-bold pr-1">{newContent.length} chars</div>
                 </div>
 
                 {/* Tags */}
                 <div className="space-y-1.5">
-                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">Tags <span className="text-slate-600 normal-case">(optional, comma separated)</span></label>
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">Tags <span className="text-slate-600 normal-case">(optional, comma separated)</span></label>
                   <input
                     type="text" disabled={isSubmitting}
                     value={newTags} onChange={e => setNewTags(e.target.value)}
                     placeholder="e.g. cricket, news, discussion"
-                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3 w-full text-sm font-medium transition-colors placeholder-slate-600"
+                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl p-3 w-full text-sm font-medium transition-colors placeholder-slate-600"
                   />
                   {newTags && (
                     <div className="flex flex-wrap gap-1 px-1">
                       {newTags.split(',').map(t => t.trim()).filter(Boolean).map(tag => (
-                        <span key={tag} className="px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/20 text-blue-600 text-sm font-black rounded-lg">#{tag}</span>
+                        <span key={tag} className="px-2 py-0.5 bg-blue-500/10 border border-blue-500/20 text-blue-600 text-sm font-black rounded-lg">#{tag}</span>
                       ))}
                     </div>
                   )}
@@ -477,10 +477,10 @@ const TopicListView: React.FC = () => {
                 {/* Actions */}
                 <div className="flex flex-wrap gap-3 pt-1">
                   <button type="button" disabled={isSubmitting} onClick={() => setIsModalOpen(false)}
-                    className="w-1/3 py-3.5 border border-[#cfe0f5] hover:bg-slate-100 text-slate-400 hover:text-slate-900 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all"
+                    className="w-1/3 py-3.5 border border-[#cfe0f5] hover:bg-slate-100 text-slate-500 hover:text-slate-900 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all"
                   >Cancel</button>
                   <button type="submit" disabled={isSubmitting || !newTitle.trim() || !newContent.trim()}
-                    className="flex flex-wrap-1 py-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.98] flex flex-wrap items-center justify-center gap-2"
+                    className="flex flex-wrap-1 py-3.5 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.98] flex flex-wrap items-center justify-center gap-2"
                   >
                     {isSubmitting ? (
                       <><div className="w-4 h-4 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Publishing...</>

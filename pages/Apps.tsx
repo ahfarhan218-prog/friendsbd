@@ -217,19 +217,19 @@ const Apps: React.FC = () => {
           <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 -mb-1">
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{totalApps}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Apps</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Apps</p>
             </div>
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{APP_DRAWER_DATA.length}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Categories</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Categories</p>
             </div>
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-emerald-600 tabular-nums">{onlineUsers}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Online now</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Online now</p>
             </div>
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{totalUsers}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Members</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Members</p>
             </div>
           </div>
         </header>
@@ -237,7 +237,7 @@ const Apps: React.FC = () => {
         {/* Sticky search + category filter bar */}
         <div className="sticky top-0 z-30 ac-card p-3 space-y-3 shadow-sm">
           <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-[#2563eb] transition-colors">
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500 group-focus-within:text-[#2563eb] transition-colors">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             </div>
             <input
@@ -245,12 +245,12 @@ const Apps: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search apps or categories..."
-              className="w-full bg-white border border-[#cfe0f5] focus:border-[#2563eb] rounded-xl py-3 px-5 pl-12 text-sm text-slate-900 font-medium transition-all outline-none placeholder:text-slate-400"
+              className="w-full bg-white border border-[#cfe0f5] focus:border-[#2563eb] rounded-xl py-3 px-5 pl-12 text-sm text-slate-900 font-medium transition-all outline-none placeholder:text-slate-500"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-900 text-xs font-black uppercase tracking-widest transition-colors"
+                className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-500 hover:text-slate-900 text-xs font-black uppercase tracking-widest transition-colors"
               >
                 ✕ Clear
               </button>
@@ -322,7 +322,7 @@ const Apps: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-black text-base text-[#1e3a8a] tracking-tight truncate">{section.name}</h3>
-                      <p className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">{section.desc}</p>
+                      <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">{section.desc}</p>
                     </div>
                   </div>
                   <span className="text-xs font-black text-[#2563eb] bg-blue-50 border border-[#cfe0f5] px-3 py-1 rounded-full whitespace-nowrap shrink-0">
@@ -388,7 +388,7 @@ const Apps: React.FC = () => {
             ))}
 
             {/* Footer */}
-            <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-400 pb-2">
+            <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-500 pb-2">
               Showing {visibleApps} of {totalApps} apps · Updates live
             </p>
           </div>

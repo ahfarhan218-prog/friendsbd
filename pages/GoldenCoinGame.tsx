@@ -246,10 +246,10 @@ const GoldenCoinGame: React.FC = () => {
               <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.3)]">Golden Coin</h2>
-             <p className="text-sm font-black uppercase tracking-widest text-slate-400">Real-Time Event Hub</p>
+             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-amber-700">Golden Coin</h2>
+             <p className="text-sm font-black uppercase tracking-widest text-slate-500">Real-Time Event Hub</p>
            </div>
-           <Link to="/coin-leaderboard" className="p-3 bg-blue-50 text-amber-600 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-amber-400/30 transition-all shadow-lg group relative">
+           <Link to="/coin-leaderboard" className="p-3 bg-blue-50 text-amber-700 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-amber-400/30 transition-all shadow-lg group relative">
               <span className="text-sm font-black">🏆</span>
               <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full border border-transparent shadow-[0_0_10px_#2563eb] animate-pulse"></span>
            </Link>
@@ -265,10 +265,10 @@ const GoldenCoinGame: React.FC = () => {
               <div className="bg-white/80 rounded-3xl p-4 sm:p-6 sm:p-8 backdrop-blur-xl border border-[#cfe0f5] shadow-2xl shadow-blue-900/20 text-center w-full max-w-[400px]">
                  <div className="text-5xl mb-4 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">🌙</div>
                  <h3 className="text-xl font-black text-slate-900 italic tracking-tighter mb-2">EVENT CLOSED</h3>
-                 <p className="text-sm text-slate-400 font-medium">Golden Coins drop daily from 5:00 PM to 12:00 AM BDT.</p>
+                 <p className="text-sm text-slate-500 font-medium">Golden Coins drop daily from 5:00 PM to 12:00 AM BDT.</p>
                  
-                 <div className="mt-6 p-4 bg-black/40 rounded-2xl border border-[#cfe0f5]">
-                    <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-600/70 mb-1">Opens In</p>
+                 <div className="mt-6 p-4 bg-amber-50 rounded-2xl border border-amber-300">
+                    <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 mb-1">Opens In</p>
                     <p className="text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
                        {(() => {
                          const bdNow = getDhakaDate();
@@ -302,7 +302,7 @@ const GoldenCoinGame: React.FC = () => {
               </div>
             ) : (
               <div className="bg-white/80 rounded-3xl p-5 sm:p-6 backdrop-blur-xl border border-[#cfe0f5] shadow-2xl shadow-blue-900/20 text-center w-full max-w-[400px]">
-              <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-400 mb-4">Network Status</p>
+              <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500 mb-4">Network Status</p>
               
               {/* Daily Grab Counter */}
               <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
@@ -314,14 +314,14 @@ const GoldenCoinGame: React.FC = () => {
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-black border-2 transition-all ${
                       i < todayGrabs
                         ? 'bg-amber-400 border-amber-300 text-slate-900 shadow-[0_0_15px_rgba(251,191,36,0.5)]'
-                        : 'bg-blue-50 border-[#cfe0f5] text-slate-900/40'
+                        : 'bg-blue-50 border-[#cfe0f5] text-slate-500'
                     }`}
                   >
                     {i < todayGrabs ? '🪙' : '○'}
                   </motion.div>
                 ))}
               </div>
-              <p className="text-sm font-black uppercase tracking-widest text-slate-400 mb-5">
+              <p className="text-sm font-black uppercase tracking-widest text-slate-500 mb-5">
                 {limitReached ? '⛔ Daily Limit Reached' : `${remaining} grab${remaining !== 1 ? 's' : ''} remaining today`}
               </p>
               
@@ -335,8 +335,8 @@ const GoldenCoinGame: React.FC = () => {
                     className="space-y-4 py-2"
                   >
                     <div className="text-5xl drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">🔒</div>
-                    <h3 className="text-lg font-black text-amber-600 italic tracking-tighter drop-shadow-lg">LIMIT REACHED</h3>
-                    <p className="text-xs sm:text-sm font-bold text-slate-400 leading-relaxed">You've grabbed 5 coins today.<br/>Come back tomorrow for more!</p>
+                    <h3 className="text-lg font-black text-amber-700 italic tracking-tighter drop-shadow-lg">LIMIT REACHED</h3>
+                    <p className="text-xs sm:text-sm font-bold text-slate-500 leading-relaxed">You've grabbed 5 coins today.<br/>Come back tomorrow for more!</p>
                     <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Resets at 12:00 AM BDT</p>
                   </motion.div>
                 ) : isActive ? (
@@ -365,12 +365,12 @@ const GoldenCoinGame: React.FC = () => {
                          >💰</motion.div>
                        )}
                      </AnimatePresence>
-                     <h3 className="text-2xl font-black text-amber-600 italic tracking-tighter drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">COIN DETECTED!</h3>
-                     <p className="text-xs sm:text-sm font-bold text-slate-900/80 bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl">FIRST USER TO GRAB WINS 1 COIN & 10 AP</p>
+                     <h3 className="text-2xl font-black text-amber-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">COIN DETECTED!</h3>
+                     <p className="text-xs sm:text-sm font-bold text-slate-700 bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl">FIRST USER TO GRAB WINS 1 COIN & 10 AP</p>
                      <button 
                        onClick={handleGrab}
                        disabled={isClaiming}
-                       className="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black py-4 rounded-2xl shadow-[0_0_20px_rgba(245,158,11,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_30px_rgba(245,158,11,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-amber-400"
+                       className="w-full bg-gradient-to-r from-amber-700 to-orange-700 text-white font-black py-4 rounded-2xl shadow-[0_0_20px_rgba(245,158,11,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_30px_rgba(245,158,11,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-amber-600"
                      >
                        {isClaiming ? 'GRABBING...' : 'GRAB YOUR COIN NOW'}
                        <motion.div 
@@ -388,7 +388,7 @@ const GoldenCoinGame: React.FC = () => {
                     className="space-y-4 py-4"
                   >
                      <div className="text-4xl opacity-50 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">📡</div>
-                     <p className="text-sm font-black text-slate-900/50 uppercase leading-relaxed">
+                     <p className="text-sm font-black text-slate-500 uppercase leading-relaxed">
                         {status === 'SEARCHING' ? 'Scanning community nodes...' : "No coin available right now."}
                      </p>
                      <button 
@@ -410,16 +410,16 @@ const GoldenCoinGame: React.FC = () => {
          {/* REVEAL RADAR */}
          {isOpen && (
            <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-[#cfe0f5]">
-              <h4 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
+              <h4 className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
                  <span className="text-lg drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">📡</span> {isPremium || hasReveal ? 'Live Countdown' : 'Coin Drop Radar'}
               </h4>
               {isPremium || hasReveal ? (
-                 <div className="p-5 bg-gradient-to-r from-amber-900/40 to-blue-900/40 rounded-2xl border border-amber-500/30 shadow-[0_0_20px_rgba(251,191,36,0.15)] text-white flex items-center justify-between">
+                 <div className="p-5 bg-amber-50 rounded-2xl border border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.15)] flex items-center justify-between">
                     <div>
-                       <p className="text-xs sm:text-sm font-black uppercase text-amber-600/80 mb-1">Next Drop In</p>
+                       <p className="text-xs sm:text-sm font-black uppercase text-amber-700/80 mb-1">Next Drop In</p>
                        <p className="text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
                           {isActive ? (
-                            <span className="text-amber-600 font-bold animate-pulse text-sm">COIN ACTIVE NOW!</span>
+                            <span className="text-amber-700 font-bold animate-pulse text-sm">COIN ACTIVE NOW!</span>
                           ) : nextSpawn && nextSpawn > Date.now() ? (() => {
                             const diff = Math.floor((nextSpawn - Date.now()) / 1000);
                             const m = Math.floor(diff / 60);
@@ -427,16 +427,16 @@ const GoldenCoinGame: React.FC = () => {
                             return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
                           })() : 'Calculating...'}
                         </p>
-                        <p className="text-sm text-amber-700/70 mt-1">Drops every 13–18 min</p>
+                        <p className="text-sm text-amber-700 mt-1">Drops every 13–18 min</p>
                     </div>
                     <div className="text-3xl animate-pulse drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">🎯</div>
                  </div>
               ) : (
-                 <div className="p-5 bg-black/30 rounded-2xl border border-[#cfe0f5] text-center space-y-3">
+                 <div className="p-5 bg-blue-50 rounded-2xl border border-[#cfe0f5] text-center space-y-3">
                     <div className="text-2xl drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">🔒</div>
-                    <p className="text-sm font-bold text-slate-400">See the countdown timer for the next Golden Coin drop!</p>
+                    <p className="text-sm font-bold text-slate-500">See the countdown timer for the next Golden Coin drop!</p>
                     <div className="flex flex-col sm:flex-row gap-2 justify-center">
-                      <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-5 py-2.5 rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
+                      <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-5 py-2.5 rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
                          🎁 Subscribe w/ Plusses
                       </button>
                       <button onClick={() => navigate('/premium')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-white bg-blue-600 px-5 py-2.5 rounded-xl hover:bg-blue-500 transition-colors shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-400">
@@ -461,7 +461,7 @@ const GoldenCoinGame: React.FC = () => {
              the server records coin claims in a real queryable history.
              Showing an empty panel, or inventing entries, would be worse. */}
          {/* HOW IT WORKS */}
-         <div className="bg-gradient-to-br from-[#ffffff] to-[#1e3a8a] rounded-[3rem] p-4 sm:p-8 text-white relative overflow-hidden shadow-2xl border border-white/5">
+         <div className="bg-white rounded-[3rem] p-4 sm:p-8 relative overflow-hidden shadow-2xl border border-[#cfe0f5]">
             <div className="absolute -top-10 -right-10 w-48 h-48 bg-blue-600/20 rounded-full blur-3xl pointer-events-none" />
             <div className="relative z-10 space-y-4">
                <h3 className="text-sm font-black uppercase tracking-[0.3em] text-blue-600 drop-shadow-md">How It Works</h3>
@@ -481,7 +481,7 @@ const GoldenCoinGame: React.FC = () => {
                </div>
                 <button 
                   onClick={() => navigate('/shop')}
-                  className="mt-4 w-full text-xs sm:text-sm font-black uppercase tracking-widest text-amber-600 hover:text-amber-700 transition-colors border border-amber-400/30 rounded-xl px-4 py-3 hover:bg-amber-400/10 shadow-[0_0_15px_rgba(251,191,36,0.1)]"
+                  className="mt-4 w-full text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 hover:text-amber-700 transition-colors border border-amber-400/30 rounded-xl px-4 py-3 hover:bg-amber-400/10 shadow-[0_0_15px_rgba(251,191,36,0.1)]"
                 >
                   🎁 Get Reveal Subscription — See Next Drop Time
                 </button>

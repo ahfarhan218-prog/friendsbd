@@ -7,7 +7,7 @@ import { DAILY_MISSIONS, checkMissionCompletion } from '../utils/missions';
 // ─── Extended mission data with extra metadata ────────────────────────────────
 const MISSION_META: Record<string, { icon: string; color: string; gradient: string; category: string; difficulty: 'Easy' | 'Medium' | 'Hard'; xp: number; navigateTo?: string }> = {
   daily_login:   { icon: '☀️', color: 'from-amber-500 to-orange-500',    gradient: 'from-amber-500/20 to-orange-500/10',   category: 'Daily',   difficulty: 'Easy',   xp: 10 },
-  visit_forum:   { icon: '💬', color: 'from-blue-500 to-indigo-600',     gradient: 'from-blue-500/20 to-indigo-500/10',    category: 'Social',  difficulty: 'Easy',   xp: 20, navigateTo: '/forum' },
+  visit_forum:   { icon: '💬', color: 'from-blue-500 to-blue-700',     gradient: 'from-blue-500/20 to-blue-500/10',    category: 'Social',  difficulty: 'Easy',   xp: 20, navigateTo: '/forum' },
   play_game:     { icon: '🎮', color: 'from-blue-500 to-blue-600',     gradient: 'from-blue-500/20 to-blue-500/10',    category: 'Gaming',  difficulty: 'Easy',   xp: 25, navigateTo: '/coin-game' },
   send_message:  { icon: '✉️', color: 'from-teal-500 to-cyan-600',       gradient: 'from-teal-500/20 to-cyan-500/10',      category: 'Social',  difficulty: 'Easy',   xp: 15, navigateTo: '/inbox' },
   visit_profile: { icon: '👤', color: 'from-rose-500 to-blue-600',       gradient: 'from-rose-500/20 to-blue-500/10',      category: 'Profile', difficulty: 'Easy',   xp: 10, navigateTo: '/profile' },
@@ -97,7 +97,7 @@ const DailyMissions: React.FC = () => {
       {/* ── Hero Header ─────────────────────────────────────────────────── */}
       <div className="relative overflow-hidden px-4 pt-6 pb-32">
         {/* Animated background orbs */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-indigo-600/20 rounded-full blur-[80px] pointer-events-none" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-blue-600/20 rounded-full blur-[80px] pointer-events-none" />
         <div className="absolute top-8 left-10 w-40 h-40 bg-blue-600/15 rounded-full blur-[60px] pointer-events-none" />
         <div className="absolute top-8 right-10 w-40 h-40 bg-blue-600/15 rounded-full blur-[60px] pointer-events-none" />
 
@@ -105,25 +105,25 @@ const DailyMissions: React.FC = () => {
           <div className="flex items-center gap-3 mb-1">
             <button
               onClick={() => navigate(-1)}
-              className="w-9 h-9 bg-blue-50 border border-[#cfe0f5] rounded-xl flex items-center justify-center text-slate-900/50 hover:bg-blue-100 hover:text-slate-900 transition-all"
+              className="w-9 h-9 bg-blue-50 border border-[#cfe0f5] rounded-xl flex items-center justify-center text-slate-500 hover:bg-blue-100 hover:text-slate-900 transition-all"
             >
               ←
             </button>
-            <span className="text-slate-900/40 text-sm font-bold uppercase tracking-widest">Missions</span>
+            <span className="text-slate-500 text-sm font-bold uppercase tracking-widest">Missions</span>
           </div>
 
           <div className="mt-4 flex items-start justify-between">
             <div>
               <h1 className="text-3xl font-black text-slate-900 leading-tight">
-                Daily <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-blue-400">Missions</span>
+                Daily <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb]">Missions</span>
               </h1>
-              <p className="text-slate-900/50 text-sm mt-1">Complete tasks, earn rewards & climb ranks</p>
+              <p className="text-slate-600 text-sm mt-1">Complete tasks, earn rewards & climb ranks</p>
             </div>
             {/* Streak badge */}
             <div className="flex flex-col items-center bg-gradient-to-br from-orange-500/20 to-amber-500/10 border border-orange-500/30 rounded-2xl px-4 py-2">
               <span className="text-2xl">🔥</span>
               <span className="text-orange-600 font-black text-lg leading-none">{streak}</span>
-              <span className="text-orange-600/60 text-xs font-bold uppercase tracking-wider">Streak</span>
+              <span className="text-orange-700 text-xs font-bold uppercase tracking-wider">Streak</span>
             </div>
           </div>
 
@@ -139,19 +139,19 @@ const DailyMissions: React.FC = () => {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.1 }}
-                className="bg-blue-50 border border-white/8 rounded-2xl p-3 text-center backdrop-blur-sm"
+                className="bg-blue-50 border border-[#cfe0f5] rounded-2xl p-3 text-center backdrop-blur-sm"
               >
                 <div className="text-xl mb-1">{s.icon}</div>
                 <div className={`text-xl font-black ${s.color}`}>{s.value}</div>
-                <div className="text-slate-900/40 text-xs font-bold uppercase tracking-wider mt-0.5">{s.label}</div>
+                <div className="text-slate-500 text-xs font-bold uppercase tracking-wider mt-0.5">{s.label}</div>
               </motion.div>
             ))}
           </div>
 
           {/* ── Progress bar ──────────────────────────────────────────── */}
-          <div className="mt-4 bg-blue-50 border border-white/8 rounded-2xl p-4 backdrop-blur-sm">
+          <div className="mt-4 bg-blue-50 border border-[#cfe0f5] rounded-2xl p-4 backdrop-blur-sm">
             <div className="flex justify-between items-center mb-3">
-              <span className="text-slate-900/70 text-sm font-bold">Daily Progress</span>
+              <span className="text-slate-600 text-sm font-bold">Daily Progress</span>
               <span className="text-blue-600 font-black text-sm">{progressPercent}%</span>
             </div>
             <div className="w-full h-3 bg-blue-50 rounded-full overflow-hidden">
@@ -159,7 +159,7 @@ const DailyMissions: React.FC = () => {
                 initial={{ width: 0 }}
                 animate={{ width: `${progressPercent}%` }}
                 transition={{ duration: 1, ease: 'easeOut' }}
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-blue-500 to-blue-500 relative"
+                className="h-full rounded-full bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] relative"
               >
                 <div className="absolute inset-0 bg-blue-100 rounded-full animate-pulse" />
               </motion.div>
@@ -179,23 +179,23 @@ const DailyMissions: React.FC = () => {
 
       {/* ── Main Card (overlaps header) ─────────────────────────────────── */}
       <div className="relative z-10 -mt-24 max-w-xl mx-auto px-4">
-        <div className="bg-[#f0f7ff]/90 border border-white/8 rounded-3xl backdrop-blur-xl shadow-2xl overflow-hidden">
+        <div className="bg-[#f0f7ff]/90 border border-[#cfe0f5] rounded-3xl backdrop-blur-xl shadow-2xl overflow-hidden">
 
           {/* Tabs */}
-          <div className="flex border-b border-white/8 p-2 gap-1">
+          <div className="flex border-b border-[#cfe0f5] p-2 gap-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
                   activeTab === tab.id
-                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/30'
-                    : 'text-slate-900/40 hover:text-slate-900/70 hover:bg-blue-50'
+                    ? 'bg-[#2563eb] text-white shadow-lg shadow-blue-600/30'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-blue-50'
                 }`}
               >
                 <span className="text-base">{tab.icon}</span>
                 <span>{tab.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold ${activeTab === tab.id ? 'bg-blue-100 text-slate-900' : 'bg-blue-50 text-slate-900/30'}`}>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold ${activeTab === tab.id ? 'bg-blue-100 text-slate-900' : 'bg-blue-50 text-slate-500'}`}>
                   {tab.count}
                 </span>
               </button>
@@ -221,7 +221,7 @@ const DailyMissions: React.FC = () => {
                   >
                     <div>
                       <div className="text-emerald-600 font-black text-sm">🎊 All Done!</div>
-                      <div className="text-emerald-600/60 text-xs">Claim your bonus reward</div>
+                      <div className="text-emerald-700 text-xs">Claim your bonus reward</div>
                     </div>
                     <button
                       onClick={handleClaimAll}
@@ -246,7 +246,7 @@ const DailyMissions: React.FC = () => {
                       className={`relative overflow-hidden rounded-2xl border transition-all duration-300 cursor-pointer group ${
                         isCompleted
                           ? 'bg-emerald-500/5 border-emerald-500/20'
-                          : `bg-gradient-to-br ${meta.gradient} border-white/8 hover:border-white/20 hover:scale-[1.01]`
+                          : `bg-gradient-to-br ${meta.gradient} border-[#cfe0f5] hover:border-blue-300 hover:scale-[1.01]`
                       }`}
                     >
                       {/* Completed overlay shimmer */}
@@ -273,11 +273,11 @@ const DailyMissions: React.FC = () => {
                             }`}>
                               {meta.difficulty}
                             </span>
-                            <span className="text-[10px] font-bold text-slate-900/30 bg-blue-50 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] font-bold text-slate-500 bg-blue-50 px-2 py-0.5 rounded-full">
                               {meta.category}
                             </span>
                           </div>
-                          <p className="text-slate-900/50 text-xs leading-relaxed">{mission.description}</p>
+                          <p className="text-slate-600 text-xs leading-relaxed">{mission.description}</p>
 
                           {/* Progress */}
                           <div className="mt-2.5 flex items-center gap-2">
@@ -289,7 +289,7 @@ const DailyMissions: React.FC = () => {
                                 className={`h-full rounded-full ${isCompleted ? 'bg-emerald-400' : `bg-gradient-to-r ${meta.color}`}`}
                               />
                             </div>
-                            <span className="text-slate-900/30 text-[10px] font-bold">{isCompleted ? '1/1' : '0/1'}</span>
+                            <span className="text-slate-500 text-[10px] font-bold">{isCompleted ? '1/1' : '0/1'}</span>
                           </div>
 
                           {/* XP */}
@@ -303,14 +303,14 @@ const DailyMissions: React.FC = () => {
                           <div className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-black ${
                             mission.rewardType === 'points'       ? 'bg-amber-500/10 border-amber-500/30 text-amber-600' :
                             mission.rewardType === 'goldenCoins'  ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-600' :
-                                                                    'bg-slate-500/10 border-slate-500/30 text-slate-400'
+                                                                    'bg-slate-500/10 border-slate-500/30 text-slate-600'
                           }`}>
                             <span>{REWARD_ICONS[mission.rewardType]}</span>
                             <span>+{mission.rewardAmount}</span>
                           </div>
 
                           {!isCompleted && meta.navigateTo && (
-                            <button className="text-[10px] font-black uppercase tracking-wider text-blue-600 bg-indigo-500/10 border border-indigo-500/30 px-3 py-1.5 rounded-xl hover:bg-indigo-500/20 transition-all">
+                            <button className="text-[10px] font-black uppercase tracking-wider text-blue-600 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-xl hover:bg-blue-500/20 transition-all">
                               Go →
                             </button>
                           )}
@@ -325,11 +325,11 @@ const DailyMissions: React.FC = () => {
                 })}
 
                 {/* ── Bonus tip card ── */}
-                <div className="mt-2 bg-gradient-to-r from-indigo-500/10 to-blue-500/10 border border-indigo-500/20 rounded-2xl p-4 flex items-start gap-3">
+                <div className="mt-2 bg-gradient-to-r from-blue-500/10 to-blue-500/5 border border-blue-500/20 rounded-2xl p-4 flex items-start gap-3">
                   <span className="text-2xl">💡</span>
                   <div>
                     <div className="text-blue-700 font-black text-xs uppercase tracking-wider mb-1">Pro Tip</div>
-                    <p className="text-slate-900/50 text-xs leading-relaxed">
+                    <p className="text-slate-600 text-xs leading-relaxed">
                       Complete all daily missions to maintain your streak and unlock exclusive badges. Missions reset every day at midnight!
                     </p>
                   </div>
@@ -379,7 +379,7 @@ const DailyMissions: React.FC = () => {
                       className={`relative overflow-hidden rounded-2xl border transition-all ${
                         done
                           ? 'bg-emerald-500/5 border-emerald-500/20'
-                          : `bg-gradient-to-br ${mission.gradient} border-white/8`
+                          : `bg-gradient-to-br ${mission.gradient} border-[#cfe0f5]`
                       }`}
                     >
                       <div className="p-4">
@@ -400,11 +400,11 @@ const DailyMissions: React.FC = () => {
                                 {mission.difficulty}
                               </span>
                             </div>
-                            <p className="text-slate-900/50 text-xs leading-relaxed">{mission.description}</p>
+                            <p className="text-slate-600 text-xs leading-relaxed">{mission.description}</p>
 
                             {/* Progress */}
                             <div className="mt-2.5">
-                              <div className="flex justify-between text-[10px] font-bold text-slate-900/30 mb-1">
+                              <div className="flex justify-between text-[10px] font-bold text-slate-500 mb-1">
                                 <span>Progress</span>
                                 <span>{mission.progress} / {mission.target}</span>
                               </div>
@@ -423,7 +423,7 @@ const DailyMissions: React.FC = () => {
                           <div className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-black flex-shrink-0 ${
                             mission.rewardType === 'points'       ? 'bg-amber-500/10 border-amber-500/30 text-amber-600' :
                             mission.rewardType === 'goldenCoins'  ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-600' :
-                                                                    'bg-slate-500/10 border-slate-500/30 text-slate-400'
+                                                                    'bg-slate-500/10 border-slate-500/30 text-slate-600'
                           }`}>
                             <span>{REWARD_ICONS[mission.rewardType]}</span>
                             <span>+{mission.reward}</span>
@@ -445,7 +445,7 @@ const DailyMissions: React.FC = () => {
                 exit={{ opacity: 0, x: 10 }}
                 className="p-4"
               >
-                <div className="text-slate-900/40 text-xs font-bold uppercase tracking-widest mb-4 flex items-center gap-2">
+                <div className="text-slate-500 text-xs font-bold uppercase tracking-widest mb-4 flex items-center gap-2">
                   <span>🏅</span> Achievement Badges
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -457,7 +457,7 @@ const DailyMissions: React.FC = () => {
                       transition={{ delay: idx * 0.07 }}
                       className={`relative rounded-2xl border p-4 text-center transition-all ${
                         badge.unlocked
-                          ? 'bg-gradient-to-br from-indigo-500/15 to-blue-500/10 border-indigo-500/30'
+                          ? 'bg-gradient-to-br from-blue-500/15 to-blue-500/10 border-blue-500/30'
                           : 'bg-blue-50 border-[#cfe0f5] opacity-50 grayscale'
                       }`}
                     >
@@ -465,10 +465,10 @@ const DailyMissions: React.FC = () => {
                         <div className="absolute top-2 right-2 w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
                       )}
                       <div className="text-3xl mb-2">{badge.icon}</div>
-                      <div className={`font-black text-xs mb-1 ${badge.unlocked ? 'text-slate-900' : 'text-slate-900/30'}`}>
+                      <div className={`font-black text-xs mb-1 ${badge.unlocked ? 'text-slate-900' : 'text-slate-500'}`}>
                         {badge.label}
                       </div>
-                      <div className="text-slate-900/30 text-[10px] leading-tight">{badge.desc}</div>
+                      <div className="text-slate-500 text-[10px] leading-tight">{badge.desc}</div>
                       {badge.unlocked && (
                         <div className="mt-2 text-[10px] font-black text-emerald-600 bg-emerald-500/10 rounded-lg py-0.5">
                           ✓ Unlocked
@@ -479,9 +479,9 @@ const DailyMissions: React.FC = () => {
                 </div>
 
                 {/* Badge progress */}
-                <div className="mt-4 bg-gradient-to-r from-indigo-500/10 to-blue-500/10 border border-indigo-500/20 rounded-2xl p-4">
+                <div className="mt-4 bg-gradient-to-r from-blue-500/10 to-blue-500/5 border border-blue-500/20 rounded-2xl p-4">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-slate-900/60 text-xs font-bold">Badge Collection</span>
+                    <span className="text-slate-600 text-xs font-bold">Badge Collection</span>
                     <span className="text-blue-600 font-black text-xs">{BADGES.filter(b => b.unlocked).length}/{BADGES.length}</span>
                   </div>
                   <div className="w-full h-2 bg-blue-50 rounded-full overflow-hidden">
@@ -489,7 +489,7 @@ const DailyMissions: React.FC = () => {
                       initial={{ width: 0 }}
                       animate={{ width: `${(BADGES.filter(b => b.unlocked).length / BADGES.length) * 100}%` }}
                       transition={{ duration: 1 }}
-                      className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-blue-500"
+                      className="h-full rounded-full bg-gradient-to-r from-[#2563eb] to-[#1d4ed8]"
                     />
                   </div>
                 </div>
@@ -499,8 +499,8 @@ const DailyMissions: React.FC = () => {
         </div>
 
         {/* ── Streak calendar ──────────────────────────────────────────────── */}
-        <div className="mt-4 bg-[#f0f7ff]/90 border border-white/8 rounded-3xl backdrop-blur-xl p-4">
-          <div className="text-slate-900/40 text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-2">
+        <div className="mt-4 bg-[#f0f7ff]/90 border border-[#cfe0f5] rounded-3xl backdrop-blur-xl p-4">
+          <div className="text-slate-500 text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-2">
             <span>📆</span> Login Streak — Last 7 Days
           </div>
           <div className="grid grid-cols-7 gap-2">
@@ -514,11 +514,11 @@ const DailyMissions: React.FC = () => {
                   <div className={`w-full aspect-square rounded-xl flex items-center justify-center text-sm font-black transition-all ${
                     active
                       ? 'bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-500/30'
-                      : 'bg-blue-50 text-slate-900/20'
+                      : 'bg-blue-50 text-slate-500'
                   }`}>
                     {active ? '🔥' : '·'}
                   </div>
-                  <span className="text-slate-900/30 text-[10px] font-bold">{label}</span>
+                  <span className="text-slate-500 text-[10px] font-bold">{label}</span>
                 </div>
               );
             })}
@@ -530,7 +530,7 @@ const DailyMissions: React.FC = () => {
           <div className="text-4xl">🎁</div>
           <div className="flex-1">
             <div className="text-amber-600 font-black text-sm">Daily Bonus Chest</div>
-            <div className="text-slate-900/40 text-xs mt-0.5">Complete all missions to unlock your bonus reward chest</div>
+            <div className="text-slate-500 text-xs mt-0.5">Complete all missions to unlock your bonus reward chest</div>
             <div className="mt-2 flex items-center gap-2">
               <div className="flex-1 h-1.5 bg-blue-50 rounded-full overflow-hidden">
                 <div
@@ -546,7 +546,7 @@ const DailyMissions: React.FC = () => {
             className={`text-xs font-black px-4 py-2.5 rounded-2xl uppercase tracking-wider transition-all ${
               allDone
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black shadow-lg shadow-amber-500/30 hover:scale-105'
-                : 'bg-blue-50 text-slate-900/20 cursor-not-allowed'
+                : 'bg-blue-50 text-slate-500 cursor-not-allowed'
             }`}
           >
             {allDone ? 'Open!' : 'Locked'}
