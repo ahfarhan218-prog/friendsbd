@@ -49,7 +49,7 @@ const PostOptionsPanel: React.FC<PostOptionsPanelProps> = ({
           </div>
           <button 
             onClick={onClose} 
-            className="w-8 h-8 bg-[#f0f7ff] hover:bg-slate-100 border border-[#cfe0f5] rounded-full flex items-center justify-center text-slate-400 hover:text-slate-900 active:scale-90 transition-all text-sm font-black"
+            className="w-10 h-10 bg-[#f0f7ff] hover:bg-slate-100 border border-[#cfe0f5] rounded-full flex items-center justify-center text-slate-400 hover:text-slate-900 active:scale-90 transition-all text-sm font-black"
           >
             ✕
           </button>

@@ -400,7 +400,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     placeholder={shout.isClosed ? "Write your answer..." : "Write a reply..."}
                     className="flex-1 bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 py-3 outline-none font-medium" />
                   <button onClick={handleSendReply} disabled={!replyText.trim()}
-                    className="w-8 h-8 bg-blue-600 disabled:opacity-30 text-white rounded-xl flex items-center justify-center active:scale-90 transition-all shrink-0">
+                    className="w-10 h-10 bg-blue-600 disabled:opacity-30 text-white rounded-xl flex items-center justify-center active:scale-90 transition-all shrink-0">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                     </svg>

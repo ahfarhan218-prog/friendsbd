@@ -1414,7 +1414,7 @@ const AdminPanel: React.FC = () => {
                           ].map(btn => (
                             <button key={btn.title} title={btn.title} onClick={btn.action}
                               disabled={btn.icon === '🗑️' && u.id === sessionUserId}
-                              className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm border transition-all active:scale-90 ${btn.active ? btn.activeColor : 'bg-slate-50 border-[#cfe0f5]'} hover:bg-blue-50 disabled:opacity-20`}>
+                              className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm border transition-all active:scale-90 ${btn.active ? btn.activeColor : 'bg-slate-50 border-[#cfe0f5]'} hover:bg-blue-50 disabled:opacity-20`}>
                               {btn.icon}
                             </button>
                           ))}

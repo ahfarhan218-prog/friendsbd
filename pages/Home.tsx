@@ -433,12 +433,12 @@ const Home: React.FC = () => {
             <div className="flex items-center gap-2">
               {isAdmin && (
                 <button onClick={() => navigate('/admin')}
-                  className="w-9 h-9 sm:w-10 sm:h-10 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
+                  className="w-10 h-10 sm:w-11 sm:h-11 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                   ⚙️
                 </button>
               )}
               <button onClick={() => navigate('/notifications')}
-                className="relative w-9 h-9 sm:w-10 sm:h-10 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
+                className="relative w-10 h-10 sm:w-11 sm:h-11 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                 🔔
               </button>
             </div>
@@ -609,7 +609,7 @@ const Home: React.FC = () => {
               <div className="flex gap-1 overflow-x-auto py-0.5 no-scrollbar flex-1 max-w-[70%] sm:max-w-none">
                 {QUICK_EMOJIS.map(e => (
                   <button key={e} onClick={() => !isLockdown && setShoutText(prev => prev + e)} disabled={isLockdown}
-                    className="w-7 h-7 shrink-0 rounded-lg bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all">
+                    className="w-9 h-9 shrink-0 rounded-lg bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all">
                     {e}
                   </button>
                 ))}

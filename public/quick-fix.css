@@ -345,11 +345,18 @@ table {
   .sidebar-nav-item {
     min-height: 44px;
   }
-  /* But don't force height on inline/icon-only buttons */
+  /* But don't force height on icon buttons that carry an explicit height:
+     they are designed square (w-7 h-7, w-10 h-10, ...) and a 44px
+     min-height would stretch them into rectangles. Text buttons (no
+     h-* class) still get the 44px floor. */
   button.icon-btn,
-  button[class*="w-6"],
-  button[class*="w-7"],
-  button[class*="w-8"] {
+  button[class*="h-6"],
+  button[class*="h-7"],
+  button[class*="h-8"],
+  button[class*="h-9"],
+  button[class*="h-10"],
+  button[class*="h-11"],
+  button[class*="h-12"] {
     min-height: unset;
   }
 }
@@ -357,6 +364,14 @@ table {
 /* ─── 19. TEXT OVERFLOW PREVENTION ─── */
 * {
   min-width: 0; /* Prevents flex children from overflowing */
+}
+/* Buttons must never shrink below their own label: with min-width: 0
+   above, a flex-item button with whitespace-nowrap text shrinks and
+   its label spills out of the button box on mobile. min-content keeps
+   the label inside; overflow-wrap lets long unbroken words break. */
+button {
+  min-width: min-content;
+  overflow-wrap: anywhere;
 }
 
 /* ─── 20. SCROLLBAR STYLING ─── */

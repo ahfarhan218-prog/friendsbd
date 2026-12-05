@@ -160,13 +160,13 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
           <div className="flex flex-wrap items-center gap-1 shrink-0">
             {canEdit && (
               <button onClick={() => onEdit(post)}
-                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600 flex items-center justify-center text-sm transition-all"
+                className="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600 flex items-center justify-center text-sm transition-all"
                 title="Edit post"
               >✏️</button>
             )}
             {canDelete && (
               <button onClick={() => onDelete(post)}
-                className="w-7 h-7 rounded-lg hover:bg-rose-500/10 text-slate-500 hover:text-rose-600 flex items-center justify-center text-sm transition-all"
+                className="w-9 h-9 rounded-lg hover:bg-rose-500/10 text-slate-500 hover:text-rose-600 flex items-center justify-center text-sm transition-all"
                 title="Delete post"
               >🗑️</button>
             )}
@@ -746,7 +746,7 @@ const TopicThreadDetails: React.FC = () => {
               <div className="border-b border-[#cfe0f5]/60 px-3 sm:px-6 py-4 flex items-center justify-between">
                 <h3 className="text-sm font-black text-slate-900">✏️ Edit Post</h3>
                 <button onClick={() => !savingEdit && setEditingPost(null)}
-                  className="w-7 h-7 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all text-sm">✕</button>
+                  className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all text-sm">✕</button>
               </div>
               <div className="p-4 sm:p-6 space-y-4">
                 <textarea
