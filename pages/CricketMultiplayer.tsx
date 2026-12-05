@@ -99,7 +99,16 @@ const CricketMultiplayer: React.FC = () => {
     setDigit('');
   };
 
-  const battingPlayer = activeMatch?.currentBatting === 1 ? activeMatch.player1 : activeMatch.player2;
+  // FIX: guard the batting-player lookup. activeMatch starts as null (no
+  // match joined yet) and stays null until one is created/joined or a
+  // socket event delivers one — but the old ternary read
+  // activeMatch.player2 in its else branch whenever currentBatting was
+  // not 1, so the page crashed on FIRST RENDER ("Cannot read properties
+  // of null (reading 'player2')") for anyone with no active match. The
+  // {activeMatch ? ...} guard below only protects the JSX, not this line.
+  const battingPlayer = activeMatch
+    ? (activeMatch.currentBatting === 1 ? activeMatch.player1 : activeMatch.player2)
+    : null;
   const isMyTurn = battingPlayer?.id === session?.id;
 
   return (
