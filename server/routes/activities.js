@@ -52,6 +52,16 @@ router.post('/', authenticateToken, async (req, res) => {
       msg: typeof req.body.msg === 'string' ? req.body.msg.slice(0, 500) : '',
       isTopic: req.body.isTopic === true,
       topicTitle: typeof req.body.topicTitle === 'string' ? req.body.topicTitle.slice(0, 200) : '',
+      // The callers have always sent a link (e.g. '/forum/thread/<id>'),
+      // but this handler never stored it — and the schema had no link
+      // field — so no stored activity ever had one and Timeline cards
+      // could never navigate (live repro 2026-12-06: forum-reply card
+      // did not navigate). Only in-app paths: must start with a single
+      // '/' (no '//', no scheme), max 200 chars.
+      link: (() => {
+        const raw = typeof req.body.link === 'string' ? req.body.link.trim() : '';
+        return /^\/[^/].{0,200}$/.test(raw) ? raw : '';
+      })(),
       timestamp: Date.now(),
     };
     // Server-verified "new": no identical activity from this user in the
