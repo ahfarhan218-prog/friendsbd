@@ -313,15 +313,15 @@ const Conference: React.FC = () => {
                      <div className={`absolute -top-8 ${isMe ? 'right-0' : 'left-0'} opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap gap-1 bg-[#f0f7ff]/90 backdrop-blur-md border border-[#cfe0f5] p-1 rounded-xl z-20`}>
                         {(isMe || isAdmin) && (
                           <>
-                            <button onClick={() => { setInputText(m.text); setEditingId(m.id); }} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-blue-600 transition-colors bg-blue-50 rounded-lg">✏️</button>
-                            <button onClick={() => handleDeleteMessage(m.id)} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-rose-600 transition-colors bg-blue-50 rounded-lg">🗑️</button>
+                            <button onClick={() => { setInputText(m.text); setEditingId(m.id); }} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-blue-600 transition-colors bg-blue-50 rounded-lg">✏️</button>
+                            <button onClick={() => handleDeleteMessage(m.id)} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-rose-600 transition-colors bg-blue-50 rounded-lg">🗑️</button>
                           </>
                         )}
                         {(isOwner || isAdmin) && (
-                          <button onClick={() => handlePinMessage(m.id)} className={`w-6 h-6 flex items-center justify-center text-xs sm:text-sm transition-colors bg-blue-50 rounded-lg ${m.isPinned ? 'text-amber-500' : 'text-slate-500 hover:text-amber-600'}`}>📌</button>
+                          <button onClick={() => handlePinMessage(m.id)} className={`w-8 h-8 flex items-center justify-center text-xs sm:text-sm transition-colors bg-blue-50 rounded-lg ${m.isPinned ? 'text-amber-500' : 'text-slate-500 hover:text-amber-600'}`}>📌</button>
                         )}
-                        <button onClick={() => handleReact(m.id, '👍')} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">👍</button>
-                        <button onClick={() => handleReact(m.id, '❤️')} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">❤️</button>
+                        <button onClick={() => handleReact(m.id, '👍')} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">👍</button>
+                        <button onClick={() => handleReact(m.id, '❤️')} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">❤️</button>
                      </div>
 
                      {/* Message Content */}
@@ -429,7 +429,7 @@ const Conference: React.FC = () => {
                                </div>
                             </div>
                             {(isOwner || isAdmin) && mid !== room.creatorId && (
-                              <button onClick={() => handleRemoveMember(mid)} className="w-7 h-7 bg-blue-50 hover:bg-rose-500/20 text-xs sm:text-sm rounded-lg border border-[#cfe0f5] flex items-center justify-center text-slate-500 hover:text-rose-600 transition-colors">✕</button>
+                              <button onClick={() => handleRemoveMember(mid)} className="w-9 h-9 bg-blue-50 hover:bg-rose-500/20 text-xs sm:text-sm rounded-lg border border-[#cfe0f5] flex items-center justify-center text-slate-500 hover:text-rose-600 transition-colors">✕</button>
                             )}
                          </div>
                        );

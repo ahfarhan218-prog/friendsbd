@@ -367,7 +367,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCorrectChange(qIdx, optIdx)}
-                          className={`w-7 h-7 rounded-xl border flex items-center justify-center transition-all ${
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all ${
                             q.correct === optIdx
                               ? 'bg-green-500/10 border-green-500 text-green-600 shadow-[0_0_12px_rgba(34,197,94,0.2)]'
                               : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-500 hover:border-[#cfe0f5]'

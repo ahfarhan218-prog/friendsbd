@@ -581,7 +581,7 @@ const ShoutHistory: React.FC = () => {
                 <button
                   key={f.id}
                   onClick={() => setFilter(f.id)}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap flex-1 ${
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
                     filter === f.id
                       ? 'bg-[#2563eb] text-white shadow-md shadow-blue-600/25'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-[#eff6ff]'

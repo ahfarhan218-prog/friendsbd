@@ -310,7 +310,7 @@ const DailyMissions: React.FC = () => {
                           </div>
 
                           {!isCompleted && meta.navigateTo && (
-                            <button className="text-[10px] font-black uppercase tracking-wider text-blue-600 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-xl hover:bg-blue-500/20 transition-all">
+                            <button className="text-xs font-black uppercase tracking-wider text-blue-600 bg-blue-500/10 border border-blue-500/30 px-3 py-2 rounded-xl hover:bg-blue-500/20 transition-all">
                               Go →
                             </button>
                           )}

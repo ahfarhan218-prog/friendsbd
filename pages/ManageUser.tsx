@@ -591,7 +591,7 @@ const AdminUserManagement: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 whitespace-nowrap py-2.5 px-3 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900 hover:bg-blue-50'}`}
+              className={`shrink-0 whitespace-nowrap py-2.5 px-3 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900 hover:bg-blue-50'}`}
             >
               {tab.label}
             </button>

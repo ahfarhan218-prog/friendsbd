@@ -48,7 +48,7 @@ const ShoutModal: React.FC<ShoutModalProps> = ({ shoutId, onClose, currentUser }
             <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">Avatar Post</h3>
             <button 
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-slate-900/50 hover:text-slate-900 transition-colors"
+              className="w-10 h-10 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-slate-900/50 hover:text-slate-900 transition-colors"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>

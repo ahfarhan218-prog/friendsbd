@@ -79,7 +79,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, index, onOptions
            ) : (
              <div className="flex flex-wrap gap-1.5">
                {['❤️', '👍', '🔥'].map(e => (
-                 <button key={e} className="w-9 h-9 rounded-xl bg-slate-50 text-sm grayscale hover:grayscale-0 hover:bg-blue-50 hover:shadow-inner transition-all active:scale-125 border border-transparent hover:border-blue-100">{e}</button>
+                 <button key={e} className="w-10 h-10 rounded-xl bg-slate-50 text-sm grayscale hover:grayscale-0 hover:bg-blue-50 hover:shadow-inner transition-all active:scale-125 border border-transparent hover:border-blue-100">{e}</button>
                ))}
              </div>
            )}

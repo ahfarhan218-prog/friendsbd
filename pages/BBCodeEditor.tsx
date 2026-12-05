@@ -104,7 +104,7 @@ const BBCodeEditor: React.FC = () => {
                 </button>
               ))}
               <button onClick={insertColor}
-                className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-[#cfe0f5] text-xs sm:text-sm font-black hover:border-blue-500/30 transition-all active:scale-90">🎨</button>
+                className="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-[#cfe0f5] text-xs sm:text-sm font-black hover:border-blue-500/30 transition-all active:scale-90">🎨</button>
             </div>
           )}
 
