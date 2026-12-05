@@ -62,7 +62,16 @@ router.post('/', authenticateToken, async (req, res) => {
       timestamp: { $gte: Date.now() - ACTIVITY_DEDUPE_MS }
     });
     const isNew = !recentDup;
-    await Activity.create(act);
+    // findOneAndUpdate upsert — Activity.create() (which calls save()
+    // internally) does not work with this model's {_id: false} schema,
+    // so every POST threw a 500 and no activity was ever recorded after
+    // this handler switched to create() (2026-12-01). The upsert is the
+    // same pattern Shout uses for the same reason (see shouts.js).
+    await Activity.findOneAndUpdate(
+      { id: act.id },
+      { $set: act },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     let pointsAwarded = false;
     if (isNew) {
       const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });

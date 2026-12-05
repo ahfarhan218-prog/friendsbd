@@ -368,7 +368,13 @@ export const mongoService = {
   },
 
   addActivity: async (act: any): Promise<void> => {
-    await post('/activities', act);
+    try {
+      await post('/activities', act);
+    } catch (err: any) {
+      // Same pattern as addShout: a failed activity write used to fail
+      // silently (fire-and-forget), which hid the frozen feed for days.
+      console.error('[addActivity] Failed to save activity:', err?.message || err);
+    }
   },
 
   // ── Notifications ─────────────────────────────────────────────────────────

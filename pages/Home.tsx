@@ -701,12 +701,12 @@ const Home: React.FC = () => {
           </AnimatePresence>
         </div>
 
-        {activities.length > 0 && (
-          <div className="bg-white border border-blue-100 rounded-2xl p-4 w-full shadow-sm shadow-blue-200/40">
-            <div className="flex items-center justify-between mb-3.5">
-              <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🕒 Recent Activity</h3>
-              <button onClick={() => navigate('/timeline')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">All →</button>
-            </div>
+        <div className="bg-white border border-blue-100 rounded-2xl p-4 w-full shadow-sm shadow-blue-200/40">
+          <div className="flex items-center justify-between mb-3.5">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🕒 Recent Activity</h3>
+            <button onClick={() => navigate('/timeline')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">All →</button>
+          </div>
+          {activities.length > 0 ? (
             <div className="space-y-2.5">
               {activities.slice(0, 5).map((act, i) => (
                 <div key={act.id || i} className="flex items-start gap-2 min-w-0">
@@ -724,8 +724,10 @@ const Home: React.FC = () => {
                 </div>
               ))}
             </div>
-          </div>
-        )}
+            ) : (
+              <p className="text-sm font-black text-slate-500 uppercase tracking-widest text-center py-4">No recent activity yet</p>
+            )}
+        </div>
 
         <div className="bg-white backdrop-blur-xl border border-blue-100 shadow-sm shadow-blue-200/40 rounded-2xl p-4 w-full relative overflow-hidden">
           <div className="flex items-center justify-between mb-3.5">
