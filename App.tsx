@@ -232,7 +232,7 @@ const AppContent: React.FC = () => {
         senderName: 'Session Guard',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: '⏰ তোমার session ৩ ঘণ্টা পরে মেয়াদ শেষ। আবার login করো।',
+        message: '⏰ তোমার session-এর মেয়াদ শেষ। আবার login করো।',
         timestamp: Date.now(),
         isRead: false,
       } as any);

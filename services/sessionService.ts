@@ -86,8 +86,22 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
         if (res.status === 403 && (data as any)?.code === 'MUST_CHANGE_PASSWORD') {
           return 'must_change_password';
         }
-        localStorage.removeItem('auth_token');
-        return 'expired';
+        // Only a definitive auth failure ends the session. A transient
+        // failure (429 rate-limit, 5xx, Render hiccup) must NOT delete
+        // the token: this check runs immediately on mount and every 30s,
+        // so one bad response used to log the user out ~10s after login
+        // even though the token was still valid (live repro 2026-12-06:
+        // login OK, Home fully loaded, then a spontaneous bounce to
+        // #/login). Keep the token and let the next check retry — the
+        // session validator fails OPEN on transient errors.
+        // 401 = invalid/expired/revoked token, 404 = account gone,
+        // 403 = banned/other auth refusal: the session really is dead.
+        if (res.status === 401 || res.status === 404 || res.status === 403) {
+          localStorage.removeItem('auth_token');
+          return 'expired';
+        }
+        console.warn('[sessionService] /auth/me transient failure:', res.status, '— keeping session, will retry.');
+        return null;
       }
       // H-2: persist the mustChangePassword flag from /auth/me into the
       // stored session (the login response carries it top-level, where
