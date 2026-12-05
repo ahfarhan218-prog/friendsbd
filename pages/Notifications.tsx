@@ -267,8 +267,8 @@ const NotificationsInner: React.FC = () => {
             </div>
             <p className="notif-subtitle">
               {unreadCount > 0
-                ? `You have ${unreadCount} unread notification${unreadCount === 1 ? '' : 's'} — likes, replies, mentions, messages and rewards, all in one place.`
-                : 'You are all caught up — likes, replies, mentions, messages and rewards, all in one place.'}
+                ? `You have ${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}.`
+                : 'You are all caught up.'}
             </p>
           </div>
 
