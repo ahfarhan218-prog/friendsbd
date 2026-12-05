@@ -28,7 +28,7 @@ const Statistics: React.FC = () => {
   };
 
   const CardHeader = ({ title }: { title: string }) => (
-    <h2 className="text-sm font-black text-slate-900/50 uppercase tracking-[0.2em] mb-4 border-b border-[#cfe0f5] pb-2">
+    <h2 className="text-sm font-black text-[#1e3a8a] uppercase tracking-[0.2em] mb-4 border-b border-[#cfe0f5] pb-2">
       {title}
     </h2>
   );
@@ -36,18 +36,18 @@ const Statistics: React.FC = () => {
   const StatItem = ({ label, value, icon, color, onClick }: any) => (
     <div 
       onClick={onClick}
-      className={`bg-white/80 border border-[#cfe0f5] rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${onClick ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-500/30 hover:-translate-y-1' : ''}`}
+      className={`bg-white border border-[#cfe0f5] rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${onClick ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-500/30 hover:-translate-y-1' : ''}`}
     >
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-lg" style={{ backgroundColor: `${color}15`, color }}>
           {icon}
         </div>
-        <span className="text-sm font-bold text-slate-900/70 uppercase tracking-widest">{label}</span>
+        <span className="text-sm font-bold text-slate-700 uppercase tracking-widest">{label}</span>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-lg font-black text-slate-900">{typeof value === 'number' ? formatLargeNumber(value) : value}</span>
         {onClick && (
-          <span className="text-slate-900/40 group-hover:text-blue-600 group-hover:translate-x-1 transition-all">
+          <span className="text-slate-500 group-hover:text-blue-600 group-hover:translate-x-1 transition-all">
             ➜
           </span>
         )}
@@ -69,21 +69,21 @@ const Statistics: React.FC = () => {
         
         {/* Header */}
         <div className="flex flex-wrap items-center gap-4 mb-8">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-slate-900/50 hover:bg-blue-100 hover:text-slate-900 transition-all">
+          <button onClick={() => navigate(-1)} className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-slate-500 hover:bg-blue-100 hover:text-slate-900 transition-all">
             ←
           </button>
           <div>
-            <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">
+            <h1 className="text-2xl font-black text-[#1e3a8a]">
               Statistics Dashboard
             </h1>
-            <p className="text-xs sm:text-sm font-bold text-slate-900/60 uppercase tracking-[0.2em] mt-1">
+            <p className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
               Global Platform Analytics
             </p>
           </div>
         </div>
 
         {/* General Stats */}
-        <section className="bg-white/60 border border-blue-500/10 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-md">
+        <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
           <CardHeader title="General Stats" />
           <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4">
             <StatItem label="All Members" value={overview?.totalUsers} icon="👥" color="#2563eb" onClick={() => openList('all-members')} />
@@ -95,7 +95,7 @@ const Statistics: React.FC = () => {
         </section>
 
         {/* Members Toplist */}
-        <section className="bg-white/60 border border-blue-500/10 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-md">
+        <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
           <CardHeader title="Members Toplist" />
           <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <StatItem label="Top Posters" icon="📝" color="#f59e0b" onClick={() => openList('top-posters')} />
@@ -110,7 +110,7 @@ const Statistics: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-1 sm:grid-cols-2 gap-4 gap-8">
           {/* Permission Stats */}
-          <section className="bg-white/60 border border-blue-500/10 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-md">
+          <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
             <CardHeader title="Permission Stats" />
             <div className="space-y-4">
               <StatItem label="Staff List" value={overview?.staff} icon="🛡️" color="#ef4444" onClick={() => openList('staff')} />
@@ -120,7 +120,7 @@ const Statistics: React.FC = () => {
           </section>
 
           {/* Other Stats */}
-          <section className="bg-white/60 border border-blue-500/10 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-md">
+          <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
             <CardHeader title="Other Stats" />
             <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4">
               <StatItem label="Banned" value={overview?.banned} icon="🔨" color="#ef4444" onClick={() => openList('banned')} />

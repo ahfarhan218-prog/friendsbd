@@ -131,27 +131,27 @@ const ColorBallGame: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] pb-32 overflow-x-hidden">
       <style>{`
         @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
         @keyframes shimmer { 0%{background-position:-200%} 100%{background-position:200%} }
         @keyframes pulse-glow { 0%,100%{box-shadow:0 0 20px rgba(37, 99, 235,0.3)} 50%{box-shadow:0 0 40px rgba(37, 99, 235,0.6)} }
-        .color-card { background:linear-gradient(135deg,rgba(28,28,46,0.9),rgba(17,10,42,0.9)); border:1px solid rgba(37, 99, 235,0.06); border-radius:24px; backdrop-filter:blur(12px); transition:all .3s; }
-        .color-card:hover { border-color:rgba(37, 99, 235,0.2); }
+        .color-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:24px; backdrop-filter:blur(12px); transition:all .3s; }
+        .color-card:hover { border-color:rgba(37, 99, 235,0.3); }
       `}</style>
 
       {/* HEADER */}
       <header className="relative pt-12 pb-28 px-3 sm:px-6 overflow-hidden shrink-0">
-        <div className="absolute inset-0 bg-gradient-to-b from-blue-900/40 via-rose-900/20 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-b from-blue-100/60 via-transparent to-transparent" />
         <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-[100px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-rose-500/10 rounded-full blur-[80px] pointer-events-none" />
+        <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-blue-500/10 rounded-full blur-[80px] pointer-events-none" />
 
         <div className="relative z-10 flex justify-between items-center mb-8 max-w-4xl mx-auto">
           <button onClick={() => navigate('/apps')} className="p-3 bg-blue-50 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-blue-500/30 transition-all">
             <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
           </button>
           <div className="text-center">
-            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tighter italic text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-rose-600 to-amber-600 drop-shadow-[0_0_15px_rgba(251,113,133,0.3)]">Color Ball</h2>
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tighter italic text-[#1e3a8a]">Color Ball</h2>
             <p className="text-sm font-black uppercase tracking-widest text-blue-700">Nightly Canvas Event</p>
           </div>
           <Link to="/color-ball-leaderboard" className="p-3 bg-blue-50 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-blue-500/30 transition-all group">
@@ -168,11 +168,11 @@ const ColorBallGame: React.FC = () => {
               {!isOpen ? (
                 <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-6 space-y-4">
                   <motion.div animate={{ rotate: [0, 5, -5, 0] }} transition={{ duration: 4, repeat: Infinity }} className="text-6xl mb-2 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.2)]">🌜</motion.div>
-                  <h3 className="text-2xl font-black text-white italic tracking-tighter uppercase drop-shadow-[0_0_10px_rgba(37, 99, 235,0.1)]">Studio Closed</h3>
+                  <h3 className="text-2xl font-black text-slate-900 italic tracking-tighter uppercase drop-shadow-[0_0_10px_rgba(37, 99, 235,0.1)]">Studio Closed</h3>
                   <div className="inline-block bg-blue-500/10 border border-blue-500/20 rounded-2xl px-4 py-2">
-                    <p className="text-xs sm:text-sm font-bold text-blue-300 uppercase tracking-widest">Active 5:00 PM — 12:00 AM</p>
+                    <p className="text-xs sm:text-sm font-bold text-blue-700 uppercase tracking-widest">Active 5:00 PM — 12:00 AM</p>
                   </div>
-                  <p className="text-xs sm:text-sm font-bold text-slate-300">{nextOpeningLabel()}</p>
+                  <p className="text-xs sm:text-sm font-bold text-slate-600">{nextOpeningLabel()}</p>
                 </motion.div>
               ) : isActive ? (
                 <motion.div
@@ -185,11 +185,11 @@ const ColorBallGame: React.FC = () => {
                   >
                     🎨
                   </motion.div>
-                  <h3 className="text-2xl font-black text-blue-400 italic tracking-tighter drop-shadow-[0_0_10px_rgba(37, 99, 235,0.5)]">BALL DETECTED!</h3>
-                  <motion.div animate={{ scale: [1, 1.02, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="text-sm font-bold text-blue-300 uppercase tracking-widest">Tap to claim your color</motion.div>
+                  <h3 className="text-2xl font-black text-blue-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(37, 99, 235,0.5)]">BALL DETECTED!</h3>
+                  <motion.div animate={{ scale: [1, 1.02, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="text-sm font-bold text-blue-700 uppercase tracking-widest">Tap to claim your color</motion.div>
                   <button
                     onClick={handleGrab} disabled={isClaiming}
-                    className="w-full bg-gradient-to-r from-blue-600 via-rose-500 to-amber-500 text-white font-black py-4 rounded-2xl shadow-[0_0_25px_rgba(37, 99, 235,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_40px_rgba(37, 99, 235,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-blue-400/30"
+                    className="w-full bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white font-black py-4 rounded-2xl shadow-[0_0_25px_rgba(37, 99, 235,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_40px_rgba(37, 99, 235,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-blue-400/30"
                     style={{ animation: 'pulse-glow 2s ease-in-out infinite' }}
                   >
                     {isClaiming ? '🎨 COLLECTING...' : '🎨 COLLECT BALL NOW'}
@@ -206,7 +206,7 @@ const ColorBallGame: React.FC = () => {
                 // closed branch above already handled out-of-window).
                 <motion.div key="waiting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-6">
                   <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 2.5, repeat: Infinity }} className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.2)]">🖼️</motion.div>
-                  <p className="text-lg font-black text-blue-300 uppercase tracking-widest">Awaiting inspiration...</p>
+                  <p className="text-lg font-black text-blue-700 uppercase tracking-widest">Awaiting inspiration...</p>
                   <div className="flex flex-wrap justify-center gap-1.5 mt-4">
                     {[1,2,3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2], scale: [0.8, 1.2, 0.8] }} transition={{ repeat: Infinity, duration: 1.5, delay: i*0.3 }} className="w-2 h-2 bg-blue-400 rounded-full shadow-[0_0_8px_#f43f5e]" />)}
                   </div>
@@ -221,14 +221,14 @@ const ColorBallGame: React.FC = () => {
         {/* STATS ROW */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
-            { icon: '🎨', label: 'My Balls', value: currentUser?.colorBalls || 0, color: 'from-blue-600/20 to-rose-600/20 border-blue-500/20' },
-            { icon: '🏆', label: 'Rank', value: '#—', color: 'from-amber-600/20 to-orange-600/20 border-amber-500/20' },
-            { icon: '⚡', label: 'AP Earned', value: `+${winners.reduce((s,w)=>s+(w.pointsWon||0),0)*5}`, color: 'from-blue-600/20 to-blue-600/20 border-blue-500/20' },
+            { icon: '🎨', label: 'My Balls', value: currentUser?.colorBalls || 0, color: 'from-blue-50 to-blue-50 border-[#cfe0f5]' },
+            { icon: '🏆', label: 'Rank', value: '#—', color: 'from-blue-50 to-blue-50 border-[#cfe0f5]' },
+            { icon: '⚡', label: 'AP Earned', value: `+${winners.reduce((s,w)=>s+(w.pointsWon||0),0)*5}`, color: 'from-blue-50 to-blue-50 border-[#cfe0f5]' },
           ].map(s => (
             <div key={s.label} className={`bg-gradient-to-br ${s.color} border rounded-2xl p-3 text-center`}>
               <span className="text-lg block mb-0.5">{s.icon}</span>
               <p className="text-sm sm:text-lg font-black text-slate-900">{s.value}</p>
-              <p className="text-xs text-slate-900/50 font-bold uppercase tracking-wider">{s.label}</p>
+              <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">{s.label}</p>
             </div>
           ))}
         </div>
@@ -236,7 +236,7 @@ const ColorBallGame: React.FC = () => {
         {/* RECENT WINNERS */}
         <div className="color-card p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+            <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
               Recent Painters
             </h4>
@@ -266,7 +266,7 @@ const ColorBallGame: React.FC = () => {
             )) : (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-10">
                 <div className="text-4xl mb-3 opacity-30">🎨</div>
-                <p className="text-sm font-black text-slate-400 uppercase tracking-widest">No recent activity</p>
+                <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No recent activity</p>
               </motion.div>
             )}
           </div>
@@ -275,16 +275,16 @@ const ColorBallGame: React.FC = () => {
         {/* PROTOCOL NOTE */}
         <div className="color-card p-4 sm:p-6 text-center relative overflow-hidden">
           <div className="absolute -bottom-10 -right-10 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -top-10 -left-10 w-32 h-32 bg-rose-600/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -top-10 -left-10 w-32 h-32 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
           <div className="relative z-10">
-            <p className="text-xs font-black text-blue-400 uppercase tracking-[0.3em] mb-3 drop-shadow-md">Protocol Note</p>
-            <p className="text-sm font-medium text-slate-300 leading-relaxed">
-              Color balls spawn randomly every <span className="text-blue-300 font-bold">10-15 minutes</span> between{' '}
-              <span className="text-rose-300 font-bold">5:00 PM — 12:00 AM</span>.
+            <p className="text-xs font-black text-blue-700 uppercase tracking-[0.3em] mb-3 drop-shadow-md">Protocol Note</p>
+            <p className="text-sm font-medium text-slate-600 leading-relaxed">
+              Color balls spawn randomly every <span className="text-blue-700 font-bold">10-15 minutes</span> between{' '}
+              <span className="text-rose-600 font-bold">5:00 PM — 12:00 AM</span>.
               Be quick to expand your canvas!
             </p>
           </div>
-          <Link to="/color-ball-leaderboard" className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-rose-500 text-white font-black text-sm rounded-xl uppercase tracking-wider hover:scale-105 transition-all shadow-lg shadow-blue-900/30">
+          <Link to="/color-ball-leaderboard" className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white font-black text-sm rounded-xl uppercase tracking-wider hover:scale-105 transition-all shadow-lg shadow-blue-900/30">
             🏆 View Leaderboard
           </Link>
         </div>

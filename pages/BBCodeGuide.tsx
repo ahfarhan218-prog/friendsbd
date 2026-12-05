@@ -19,33 +19,33 @@ const BBCodeGuide: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-transparent pb-24 font-inter overflow-x-hidden">
-      <header className="bg-blue-600 text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3.5rem] flex items-center gap-4 flex-wrap">
-        <button onClick={() => navigate(-1)} className="p-2 bg-blue-500 rounded-xl">
+    <div className="min-h-screen bg-[#f0f7ff] pb-24 font-inter overflow-x-hidden">
+      <header className="bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3.5rem] flex items-center gap-4 flex-wrap">
+        <button onClick={() => navigate(-1)} className="p-2 bg-white/20 rounded-xl">
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
         </button>
         <div>
           <h2 className="text-xl font-black italic tracking-tighter">BBCODE GUIDE</h2>
-          <p className="text-sm font-black uppercase opacity-60">Master the formatting</p>
+          <p className="text-sm font-black uppercase text-blue-100">Master the formatting</p>
         </div>
       </header>
 
       <div className="px-5 -mt-10 space-y-6">
-        <div className="bg-white rounded-[2.5rem] shadow-xl border border-slate-100 overflow-hidden">
+        <div className="bg-white rounded-[2.5rem] shadow-xl border border-[#cfe0f5] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left">
-              <thead className="bg-slate-50 text-sm font-black uppercase tracking-widest text-slate-400">
+              <thead className="bg-[#f0f7ff] text-sm font-black uppercase tracking-widest text-slate-500">
                 <tr>
                   <th className="p-5">BBCode Tag</th>
                   <th className="p-5">Result</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-[#cfe0f5]">
                 {tags.map((item, idx) => (
                   <tr key={idx}>
                     <td className="p-5">
                       <code className="text-xs sm:text-sm font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-md">{item.tag}</code>
-                      <p className="text-sm text-slate-400 mt-1 uppercase font-bold">{item.desc}</p>
+                      <p className="text-sm text-slate-500 mt-1 uppercase font-bold">{item.desc}</p>
                     </td>
                     <td className="p-5">
                       <div className="text-xs sm:text-sm font-medium text-slate-700">
@@ -59,9 +59,9 @@ const BBCodeGuide: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-[2.5rem] p-4 sm:p-8 text-slate-900 relative overflow-hidden">
-           <div className="absolute -top-10 -right-10 w-48 h-48 bg-blue-500/20 rounded-full blur-3xl" />
-           <h4 className="text-sm font-black uppercase tracking-widest mb-2 relative z-10">Complex Example</h4>
+        <div className="bg-white rounded-[2.5rem] p-4 sm:p-8 text-slate-900 relative overflow-hidden border border-[#cfe0f5]">
+           <div className="absolute -top-10 -right-10 w-48 h-48 bg-[#2563eb]/10 rounded-full blur-3xl" />
+           <h4 className="text-sm font-black uppercase tracking-widest mb-2 relative z-10 text-[#1e3a8a]">Complex Example</h4>
            <div className="bg-blue-50 border border-[#cfe0f5] rounded-2xl p-4 mb-6 relative z-10">
               <p className="text-xs sm:text-sm font-mono text-blue-700 mb-4 whitespace-pre-wrap">
                 [center][b][size=20px]GRAND TOURNAMENT![/size][/b][/center]
@@ -71,7 +71,7 @@ const BBCodeGuide: React.FC = () => {
                 <BBCodeParser rawText="[center][b][size=18px]GRAND TOURNAMENT![/size][/b][/center]\n[quote]Join the battle this weekend and win [color=#FFD700]GOLD COINS![/color][/quote]" />
               </div>
            </div>
-           <button onClick={() => navigate('/bb-editor')} className="w-full bg-blue-600 text-white font-black py-4 rounded-2xl text-xs sm:text-sm uppercase tracking-widest shadow-xl">Try Editor Now 🚀</button>
+           <button onClick={() => navigate('/bb-editor')} className="w-full bg-[#2563eb] text-white font-black py-4 rounded-2xl text-xs sm:text-sm uppercase tracking-widest shadow-xl">Try Editor Now 🚀</button>
         </div>
       </div>
     </div>

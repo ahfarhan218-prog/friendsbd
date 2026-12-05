@@ -239,20 +239,20 @@ const Conference: React.FC = () => {
   const pinnedMessages = messages.filter(m => m.isPinned);
 
   return (
-    <div className="h-screen bg-[#f0f7ff] flex flex-col font-inter text-slate-900 overflow-x-hidden" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235,0.15) 0%, transparent 70%), linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #1d4ed8 100%)' }}>
+    <div className="h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] flex flex-col font-inter text-slate-900 overflow-x-hidden">
       
       {/* HEADER */}
-      <header className="relative z-50 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-6 shadow-[0_4px_30px_rgba(0,0,0,0.5)] shrink-0">
+      <header className="relative z-50 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-6 shadow-[0_4px_30px_rgba(37,99,235,0.15)] shrink-0">
          <div className="flex justify-between items-center mb-4">
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                <button onClick={() => navigate('/conference')} className="p-2 bg-blue-50 hover:bg-blue-100 rounded-xl active:scale-90 border border-[#cfe0f5] transition-colors">
                   <svg className="w-5 h-5 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
                </button>
                <div>
-                  <h2 className="text-lg sm:text-xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">{room.name}</h2>
+                  <h2 className="text-lg sm:text-xl font-black italic tracking-tighter text-[#1e3a8a]">{room.name}</h2>
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                      <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
-                     <p className="text-sm sm:text-xs sm:text-sm font-black uppercase tracking-widest text-emerald-600/80">{room.members.length} Secure Connections</p>
+                     <p className="text-sm sm:text-xs sm:text-sm font-black uppercase tracking-widest text-emerald-600">{room.members.length} Secure Connections</p>
                   </div>
                </div>
             </div>
@@ -260,7 +260,7 @@ const Conference: React.FC = () => {
                {(isOwner || isAdmin) && (
                  <button onClick={handleDeleteRoom} className="w-10 h-10 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 rounded-xl border border-rose-500/30 flex items-center justify-center transition-colors">🗑️</button>
                )}
-               <button onClick={() => setShowMembers(true)} className="w-10 h-10 bg-indigo-500/10 hover:bg-indigo-500/20 rounded-xl border border-indigo-500/30 flex items-center justify-center transition-colors shadow-[0_0_15px_rgba(99,102,241,0.2)]">👥</button>
+               <button onClick={() => setShowMembers(true)} className="w-10 h-10 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl border border-blue-500/30 flex items-center justify-center transition-colors shadow-[0_0_15px_rgba(37,99,235,0.2)]">👥</button>
             </div>
          </div>
 
@@ -291,7 +291,7 @@ const Conference: React.FC = () => {
            <div className="h-full flex flex-col items-center justify-center text-center p-4 sm:p-6 sm:p-12 opacity-50">
               <div className="text-6xl mb-6 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.5)]">🛡️</div>
               <h3 className="text-sm font-black uppercase tracking-[0.2em] text-blue-700">Encrypted Tunnel Active</h3>
-              <p className="text-xs sm:text-sm font-bold text-slate-400 mt-2">All data is ephemeral and secured locally.</p>
+              <p className="text-xs sm:text-sm font-bold text-slate-500 mt-2">All data is ephemeral and secured locally.</p>
            </div>
          ) : messages.map((m) => {
            const isMe = m.senderId === activeUser.id;
@@ -302,9 +302,9 @@ const Conference: React.FC = () => {
                 <div className={`flex flex-col max-w-[85%] sm:max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
                    {/* Name & Time */}
                    <div className={`flex flex-wrap items-center gap-2 mb-1 px-1 ${isMe ? 'flex flex-wrap-row-reverse' : ''}`}>
-                      <p className="text-xs sm:text-sm font-black text-blue-700/80 uppercase tracking-widest">{isMe ? 'YOU' : m.senderName}</p>
+                      <p className="text-xs sm:text-sm font-black text-blue-700 uppercase tracking-widest">{isMe ? 'YOU' : m.senderName}</p>
                       <p className="text-sm font-bold text-slate-500 uppercase">{new Date(m.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}</p>
-                      {m.isEdited && <span className="text-[7px] font-bold text-slate-400 uppercase">Edited</span>}
+                      {m.isEdited && <span className="text-[7px] font-bold text-slate-500 uppercase">Edited</span>}
                    </div>
                    
                    {/* Bubble */}
@@ -313,21 +313,21 @@ const Conference: React.FC = () => {
                      <div className={`absolute -top-8 ${isMe ? 'right-0' : 'left-0'} opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap gap-1 bg-[#f0f7ff]/90 backdrop-blur-md border border-[#cfe0f5] p-1 rounded-xl z-20`}>
                         {(isMe || isAdmin) && (
                           <>
-                            <button onClick={() => { setInputText(m.text); setEditingId(m.id); }} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-400 hover:text-blue-600 transition-colors bg-blue-50 rounded-lg">✏️</button>
-                            <button onClick={() => handleDeleteMessage(m.id)} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-400 hover:text-rose-600 transition-colors bg-blue-50 rounded-lg">🗑️</button>
+                            <button onClick={() => { setInputText(m.text); setEditingId(m.id); }} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-blue-600 transition-colors bg-blue-50 rounded-lg">✏️</button>
+                            <button onClick={() => handleDeleteMessage(m.id)} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-rose-600 transition-colors bg-blue-50 rounded-lg">🗑️</button>
                           </>
                         )}
                         {(isOwner || isAdmin) && (
-                          <button onClick={() => handlePinMessage(m.id)} className={`w-6 h-6 flex items-center justify-center text-xs sm:text-sm transition-colors bg-blue-50 rounded-lg ${m.isPinned ? 'text-amber-500' : 'text-slate-400 hover:text-amber-600'}`}>📌</button>
+                          <button onClick={() => handlePinMessage(m.id)} className={`w-6 h-6 flex items-center justify-center text-xs sm:text-sm transition-colors bg-blue-50 rounded-lg ${m.isPinned ? 'text-amber-500' : 'text-slate-500 hover:text-amber-600'}`}>📌</button>
                         )}
-                        <button onClick={() => handleReact(m.id, '👍')} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-400 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">👍</button>
-                        <button onClick={() => handleReact(m.id, '❤️')} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-400 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">❤️</button>
+                        <button onClick={() => handleReact(m.id, '👍')} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">👍</button>
+                        <button onClick={() => handleReact(m.id, '❤️')} className="w-6 h-6 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">❤️</button>
                      </div>
 
                      {/* Message Content */}
                      <div className={`px-4 sm:px-5 py-3 sm:py-4 rounded-[1.5rem] shadow-xl relative z-10 ${
                        isMe 
-                         ? 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-br-sm border border-blue-400/30' 
+                         ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-br-sm border border-blue-400/30' 
                          : 'bg-white/80 backdrop-blur-md text-slate-700 rounded-bl-sm border border-[#cfe0f5]'
                      }`}>
                         <div className="text-sm font-medium leading-relaxed whitespace-pre-wrap break-words">
@@ -341,9 +341,9 @@ const Conference: React.FC = () => {
                                acc[emoji] = (acc[emoji] || 0) + 1;
                                return acc;
                              }, {})).map(([emoji, count]) => (
-                               <button key={emoji} onClick={() => handleReact(m.id, emoji)} className="bg-black/20 border border-[#cfe0f5] rounded-lg px-2 py-0.5 flex flex-wrap items-center gap-1.5 hover:bg-black/40 transition-colors">
+                               <button key={emoji} onClick={() => handleReact(m.id, emoji)} className="bg-blue-50 border border-[#cfe0f5] rounded-lg px-2 py-0.5 flex flex-wrap items-center gap-1.5 hover:bg-blue-100 transition-colors">
                                   <span className="text-xs sm:text-sm">{emoji}</span>
-                                  <span className="text-sm font-black text-slate-900/70">{count}</span>
+                                  <span className="text-sm font-black text-slate-700">{count}</span>
                                </button>
                              ))}
                           </div>
@@ -360,7 +360,7 @@ const Conference: React.FC = () => {
                                <img src={`https://picsum.photos/seed/${id}/20`} alt="" className="w-full h-full object-cover" />
                             </div>
                           ))}
-                          {m.seenBy.length > 4 && <span className="text-[6px] font-black text-slate-400 pl-2">+{m.seenBy.length - 4} Seen</span>}
+                          {m.seenBy.length > 4 && <span className="text-[6px] font-black text-slate-500 pl-2">+{m.seenBy.length - 4} Seen</span>}
                         </div>
                       )}
                    </div>
@@ -372,11 +372,11 @@ const Conference: React.FC = () => {
       </div>
 
       {/* INPUT AREA */}
-      <div className="p-4 sm:p-6 bg-[#f0f7ff]/80 backdrop-blur-xl border-t border-blue-500/20 shrink-0 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] z-50">
+      <div className="p-4 sm:p-6 bg-[#f0f7ff]/80 backdrop-blur-xl border-t border-blue-500/20 shrink-0 shadow-[0_-10px_40px_rgba(37,99,235,0.15)] z-50">
          <div className="flex flex-wrap items-center gap-2 sm:gap-3 max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
             {/* Attachment Placeholders */}
-            <button className="w-10 h-10 shrink-0 bg-blue-50 hover:bg-blue-100 rounded-full flex items-center justify-center text-slate-400 transition-colors" title="Attach File (Simulated)">📎</button>
-            <button className="hidden sm:flex w-10 h-10 shrink-0 bg-blue-50 hover:bg-blue-100 rounded-full items-center justify-center text-slate-400 transition-colors" title="Audio Message (Simulated)">🎤</button>
+            <button className="w-10 h-10 shrink-0 bg-blue-50 hover:bg-blue-100 rounded-full flex items-center justify-center text-slate-500 transition-colors" title="Attach File (Simulated)">📎</button>
+            <button className="hidden sm:flex w-10 h-10 shrink-0 bg-blue-50 hover:bg-blue-100 rounded-full items-center justify-center text-slate-500 transition-colors" title="Audio Message (Simulated)">🎤</button>
 
             <div className={`flex-1 bg-[#f0f7ff] border ${editingId ? 'border-amber-500/50' : 'border-blue-500/30'} focus-within:border-blue-500/70 rounded-full px-5 py-1.5 flex items-center transition-all shadow-inner`}>
                <input 
@@ -392,7 +392,7 @@ const Conference: React.FC = () => {
             <button 
               onClick={handleSend}
               disabled={!inputText.trim()}
-              className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(37, 99, 235,0.4)] transition-all active:scale-90 disabled:opacity-50 disabled:shadow-none hover:shadow-[0_0_30px_rgba(37, 99, 235,0.6)]"
+              className="bg-blue-600 hover:bg-blue-500 text-white w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(37, 99, 235,0.4)] transition-all active:scale-90 disabled:opacity-50 disabled:shadow-none hover:shadow-[0_0_30px_rgba(37, 99, 235,0.6)]"
             >
                <svg className="w-5 h-5 sm:w-6 sm:h-6 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
             </button>
@@ -404,7 +404,7 @@ const Conference: React.FC = () => {
         {showMembers && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowMembers(false)} className="fixed inset-0 bg-[#0f2040]/70 backdrop-blur-md z-[200]" />
-            <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25 }} className="fixed inset-y-0 right-0 w-full max-w-[20rem] sm:w-80 bg-[#f0f7ff] border-l border-blue-500/20 z-[201] p-4 sm:p-6 sm:p-8 flex flex-col rounded-l-[2rem] sm:rounded-l-[3rem] shadow-[0_0_50px_rgba(0,0,0,0.8)]">
+            <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25 }} className="fixed inset-y-0 right-0 w-full max-w-[20rem] sm:w-80 bg-[#f0f7ff] border-l border-blue-500/20 z-[201] p-4 sm:p-6 sm:p-8 flex flex-col rounded-l-[2rem] sm:rounded-l-[3rem] shadow-[0_0_50px_rgba(37,99,235,0.25)]">
                <div className="flex items-center justify-between mb-8 sm:mb-10">
                   <div>
                     <h2 className="text-xl font-black italic tracking-tighter text-slate-900">Personnel</h2>
@@ -416,7 +416,7 @@ const Conference: React.FC = () => {
                <div className="flex-1 overflow-y-auto space-y-6 custom-scrollbar pr-2">
                   {/* CURRENT MEMBERS */}
                   <div className="space-y-3">
-                     <h3 className="text-sm font-black text-slate-400 uppercase tracking-[0.2em] px-2">Members ({room.members.length})</h3>
+                     <h3 className="text-sm font-black text-slate-500 uppercase tracking-[0.2em] px-2">Members ({room.members.length})</h3>
                      {room.members.map(mid => {
                        const mUser = [...allUsers, activeUser].find(u => u?.id === mid);
                        return (
@@ -429,7 +429,7 @@ const Conference: React.FC = () => {
                                </div>
                             </div>
                             {(isOwner || isAdmin) && mid !== room.creatorId && (
-                              <button onClick={() => handleRemoveMember(mid)} className="w-7 h-7 bg-blue-50 hover:bg-rose-500/20 text-xs sm:text-sm rounded-lg border border-[#cfe0f5] flex items-center justify-center text-slate-400 hover:text-rose-600 transition-colors">✕</button>
+                              <button onClick={() => handleRemoveMember(mid)} className="w-7 h-7 bg-blue-50 hover:bg-rose-500/20 text-xs sm:text-sm rounded-lg border border-[#cfe0f5] flex items-center justify-center text-slate-500 hover:text-rose-600 transition-colors">✕</button>
                             )}
                          </div>
                        );
@@ -445,20 +445,20 @@ const Conference: React.FC = () => {
                             <button key={f.id} onClick={() => handleInvite(f.id)} className="w-full flex items-center justify-between p-3 sm:p-4 bg-blue-500/10 rounded-2xl border border-blue-500/20 hover:bg-blue-500/20 transition-colors group">
                                <div className="flex flex-wrap items-center gap-3">
                                   <img src={f.avatar} className="w-8 h-8 rounded-lg border border-[#cfe0f5]" alt="" />
-                                  <p className="text-sm font-black text-blue-100">{f.name}</p>
+                                  <p className="text-sm font-black text-slate-900">{f.name}</p>
                                </div>
                                <span className="text-sm font-black text-blue-600 group-hover:scale-125 transition-transform">➕</span>
                             </button>
                           ))}
                           {room.invites.length > 0 && (
                             <div className="pt-4 space-y-2 opacity-60">
-                               <p className="text-sm font-black uppercase text-slate-400 px-2 tracking-widest">Pending Invites</p>
+                               <p className="text-sm font-black uppercase text-slate-500 px-2 tracking-widest">Pending Invites</p>
                                {room.invites.map(iid => {
                                  const iUser = allUsers.find(u => u.id === iid);
                                  return (
                                    <div key={iid} className="flex flex-wrap items-center gap-3 p-3 border border-dashed border-[#cfe0f5] rounded-xl grayscale opacity-70">
                                       <img src={iUser?.avatar || `https://picsum.photos/seed/${iid}/30`} className="w-6 h-6 rounded-lg" alt="" />
-                                      <p className="text-xs sm:text-sm font-bold text-slate-400">{iUser?.name || 'Unknown'}</p>
+                                      <p className="text-xs sm:text-sm font-bold text-slate-500">{iUser?.name || 'Unknown'}</p>
                                    </div>
                                  );
                                })}

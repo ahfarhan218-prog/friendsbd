@@ -70,10 +70,10 @@ const ConferenceList: React.FC = () => {
   const otherRooms = rooms.filter(r => !r.members.includes(activeUser.id) && !r.invites.includes(activeUser.id));
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] font-inter text-slate-900 relative overflow-x-hidden" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235,0.15) 0%, transparent 70%), linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #1d4ed8 100%)' }}>
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-inter text-slate-900 relative overflow-x-hidden">
       {/* Background glow */}
       <div className="absolute top-[-10%] left-[-10%] w-full max-w-sm h-96 bg-blue-600/30 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-full max-w-sm h-96 bg-indigo-600/20 blur-[100px] rounded-full pointer-events-none" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-full max-w-sm h-96 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none" />
 
       <header className="relative z-10 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-20 rounded-b-[3rem] flex items-center justify-between shadow-2xl">
          <div className="flex flex-wrap items-center gap-4">
@@ -81,7 +81,7 @@ const ConferenceList: React.FC = () => {
                <svg className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
             </button>
             <div>
-               <h2 className="text-2xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">Conference Hub</h2>
+               <h2 className="text-2xl font-black italic tracking-tighter text-[#1e3a8a]">Conference Hub</h2>
                <p className="text-sm font-black uppercase tracking-widest text-blue-700">Secure Collaboration</p>
             </div>
          </div>
@@ -122,13 +122,13 @@ const ConferenceList: React.FC = () => {
          {/* INVITATIONS */}
          {invitedRooms.length > 0 && (
            <section className="space-y-4">
-              <h3 className="text-xs sm:text-sm font-black text-orange-600/80 uppercase tracking-widest px-2">Incoming Invitations ({invitedRooms.length})</h3>
+              <h3 className="text-xs sm:text-sm font-black text-orange-600 uppercase tracking-widest px-2">Incoming Invitations ({invitedRooms.length})</h3>
               {invitedRooms.map(room => (
                 <div key={room.id} className="bg-white/60 backdrop-blur-md p-5 rounded-[2rem] shadow-xl border border-orange-500/20 flex flex-wrap items-center gap-4">
                   <div className="w-14 h-14 bg-orange-500/20 rounded-2xl flex items-center justify-center text-2xl border border-orange-500/30">📩</div>
                   <div className="flex-1 min-w-0">
                     <h4 className="text-sm font-black text-slate-900 truncate">{room.name}</h4>
-                    <p className="text-sm text-orange-700/60 font-bold uppercase mt-1">From: {room.creatorName}</p>
+                    <p className="text-sm text-orange-700 font-bold uppercase mt-1">From: {room.creatorName}</p>
                   </div>
                   <button 
                     onClick={() => navigate(`/conference/${room.id}`)}
@@ -158,7 +158,7 @@ const ConferenceList: React.FC = () => {
                   <div className="w-14 h-14 bg-rose-500/10 rounded-2xl flex items-center justify-center text-2xl border border-rose-500/20 group-hover:bg-rose-500/20 transition-colors">⚡</div>
                   <div className="flex-1 min-w-0">
                     <h4 className="text-sm font-black text-slate-900 truncate">{room.name}</h4>
-                    <p className="text-sm text-rose-600/50 font-bold uppercase mt-1">Creator ID: {room.creatorId}</p>
+                    <p className="text-sm text-rose-600 font-bold uppercase mt-1">Creator ID: {room.creatorId}</p>
                   </div>
                   <div className="bg-rose-500/10 text-rose-600 text-sm font-black px-3 py-1 rounded-full border border-rose-500/20 uppercase shadow-[0_0_10px_rgba(244,63,94,0.2)]">Override</div>
                 </motion.button>

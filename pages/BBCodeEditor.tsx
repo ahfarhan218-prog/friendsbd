@@ -73,7 +73,7 @@ const BBCodeEditor: React.FC = () => {
           </button>
           <div>
             <h2 className="text-xl font-black italic tracking-tighter">BB EDITOR</h2>
-            <p className="text-sm font-black uppercase tracking-[0.2em] text-slate-900/50">Creative Workspace</p>
+            <p className="text-sm font-black uppercase tracking-[0.2em] text-blue-100">Creative Workspace</p>
           </div>
         </div>
       </header>
@@ -83,15 +83,15 @@ const BBCodeEditor: React.FC = () => {
           {/* Title input */}
           <div className="px-3 sm:px-6 pt-6 pb-2">
             <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Post title (optional)"
-              className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500/40 transition-colors placeholder-slate-400/30" />
+              className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500/40 transition-colors placeholder-slate-400" />
           </div>
 
           {/* Tab selector */}
           <div className="flex bg-white p-2 mx-6 border border-[#cfe0f5] rounded-xl">
             <button onClick={() => setPreviewMode(false)}
-              className={`flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${!previewMode ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg' : 'text-slate-900/40'}`}>Write</button>
+              className={`flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${!previewMode ? 'bg-[#2563eb] text-white shadow-lg' : 'text-slate-500'}`}>Write</button>
             <button onClick={() => setPreviewMode(true)}
-              className={`flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${previewMode ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg' : 'text-slate-900/40'}`}>Preview</button>
+              className={`flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${previewMode ? 'bg-[#2563eb] text-white shadow-lg' : 'text-slate-500'}`}>Preview</button>
           </div>
 
           {/* Toolbar */}
@@ -99,7 +99,7 @@ const BBCodeEditor: React.FC = () => {
             <div className="px-3 sm:px-6 py-3 border-b border-[#cfe0f5] flex flex-wrap gap-2 overflow-x-auto no-scrollbar">
               {toolbarButtons.map(btn => (
                 <button key={btn.label} onClick={() => insertTag(btn.tag, btn.placeholder)}
-                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-[#cfe0f5] text-slate-900/40 text-xs sm:text-sm font-black hover:border-blue-500/30 hover:text-blue-600 transition-all active:scale-90" title={btn.label}>
+                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-[#cfe0f5] text-slate-500 text-xs sm:text-sm font-black hover:border-blue-500/30 hover:text-blue-600 transition-all active:scale-90" title={btn.label}>
                   {btn.icon}
                 </button>
               ))}
@@ -127,9 +127,9 @@ const BBCodeEditor: React.FC = () => {
           {/* Bottom actions */}
           <div className="p-4 sm:p-6 bg-white border-t border-[#cfe0f5] flex items-center justify-between">
             <button onClick={() => navigate('/bb-guide')}
-              className="text-sm font-black text-slate-900/40 uppercase tracking-widest hover:text-blue-600 transition-colors">📖 BBCode Guide</button>
+              className="text-sm font-black text-slate-500 uppercase tracking-widest hover:text-blue-600 transition-colors">📖 BBCode Guide</button>
             <button onClick={handlePublish} disabled={!content.trim() || publishing}
-              className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-4 sm:px-8 py-3.5 rounded-2xl shadow-xl shadow-blue-900/30 font-black text-xs sm:text-sm uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 hover:opacity-90">
+              className="bg-[#2563eb] text-white px-4 sm:px-8 py-3.5 rounded-2xl shadow-xl shadow-blue-900/30 font-black text-xs sm:text-sm uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 hover:opacity-90">
               {publishing ? 'Publishing...' : 'Publish Post 🚀'}
             </button>
           </div>
@@ -137,10 +137,10 @@ const BBCodeEditor: React.FC = () => {
 
         {/* Tips */}
         <div className="bg-[#f0f7ff]/80 backdrop-blur-xl border border-[#cfe0f5] shadow-xl shadow-blue-900/10 rounded-[2.5rem] p-4 sm:p-6 relative overflow-hidden">
-          <h4 className="text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-500 uppercase tracking-[0.2em] mb-4 flex flex-wrap items-center gap-2">
+          <h4 className="text-xs sm:text-sm font-black text-[#1e3a8a] uppercase tracking-[0.2em] mb-4 flex flex-wrap items-center gap-2">
             <span className="text-lg">💡</span> Pro Tip
           </h4>
-          <p className="text-xs sm:text-sm text-slate-900/50 font-medium leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
             You can use the [color] tag to make your posts stand out! Try combinations like
             [b][color=#FF0000]RED TEXT[/color][/b] to grab attention in the feed.
           </p>

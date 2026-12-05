@@ -79,20 +79,20 @@ const StatsList: React.FC = () => {
         
         {/* Header */}
         <div className="flex items-center gap-4 mb-8 flex-wrap">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-slate-900/50 hover:bg-blue-100 hover:text-slate-900 transition-all">
+          <button onClick={() => navigate(-1)} className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-slate-500 hover:bg-blue-100 hover:text-slate-900 transition-all">
             ←
           </button>
           <div>
-            <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">
+            <h1 className="text-2xl font-black text-[#1e3a8a]">
               {title}
             </h1>
-            <p className="text-xs sm:text-sm font-bold text-slate-900/60 uppercase tracking-[0.2em] mt-1">
+            <p className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
               Top 20 Aggregate
             </p>
           </div>
         </div>
 
-        <div className="bg-white/60 border border-blue-500/10 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-md">
+        <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
           <div className="space-y-3">
             {loading ? (
               // Skeleton Loader
@@ -110,17 +110,17 @@ const StatsList: React.FC = () => {
             ) : data.length === 0 ? (
               <div className="text-center py-20">
                 <span className="text-4xl opacity-20">📭</span>
-                <p className="text-sm font-bold text-slate-900/60 uppercase mt-4">No Data Available</p>
+                <p className="text-sm font-bold text-slate-600 uppercase mt-4">No Data Available</p>
               </div>
             ) : (
               data.map((user, index) => (
                 <div 
                   key={user.id} 
                   onClick={() => navigate(`/profile/${user.id}`)}
-                  className="flex flex-wrap items-center gap-4 p-4 bg-white/50 hover:bg-white border border-transparent hover:border-blue-500/20 rounded-2xl cursor-pointer transition-all group"
+                  className="flex flex-wrap items-center gap-4 p-4 bg-white hover:bg-[#f0f7ff] border border-transparent hover:border-blue-500/20 rounded-2xl cursor-pointer transition-all group"
                 >
                   {/* Rank Badge */}
-                  <div className="w-8 h-8 flex items-center justify-center bg-blue-50 text-sm font-black text-slate-900/60 rounded-xl shrink-0 group-hover:text-blue-600 transition-colors">
+                  <div className="w-8 h-8 flex items-center justify-center bg-blue-50 text-sm font-black text-slate-500 rounded-xl shrink-0 group-hover:text-blue-600 transition-colors">
                     #{index + 1}
                   </div>
                   
@@ -138,13 +138,13 @@ const StatsList: React.FC = () => {
                       {user.isVerified && <span className="text-blue-600 text-sm">✅</span>}
                       {user.isPremium && <span className="text-amber-600 text-sm">💎</span>}
                     </div>
-                    <span className="text-sm font-bold text-slate-900/60 uppercase tracking-widest truncate">@{user.username}</span>
+                    <span className="text-sm font-bold text-slate-500 uppercase tracking-widest truncate">@{user.username}</span>
                   </div>
                   
                   {/* Metric */}
                   <div className="text-right shrink-0">
-                    <div className="text-xs sm:text-sm font-black text-slate-900/40 uppercase tracking-[0.2em] mb-1">{metricLabel}</div>
-                    <div className="text-base font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">
+                    <div className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-[0.2em] mb-1">{metricLabel}</div>
+                    <div className="text-base font-black text-[#2563eb]">
                       {getMetricDisplay(user)}
                     </div>
                   </div>

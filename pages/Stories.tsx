@@ -26,7 +26,7 @@ interface UserGroup {
   stories: Story[];
 }
 
-const BG_COLORS = ['#f0f7ff', '#2563eb', '#2563eb', '#EF4444', '#F59E0B', '#10B981', '#3B82F6'];
+const BG_COLORS = ['#1e3a8a', '#2563eb', '#2563eb', '#EF4444', '#F59E0B', '#10B981', '#3B82F6'];
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 const Stories: React.FC = () => {
@@ -294,7 +294,7 @@ const Stories: React.FC = () => {
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 relative overflow-x-hidden">
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-black text-slate-900">📖 Stories</h1>
+          <h1 className="text-2xl font-black text-[#1e3a8a]">📖 Stories</h1>
           <button 
             onClick={() => setCreateModalOpen(true)}
             className="px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-600 rounded-lg text-white font-bold text-sm hover:opacity-90 transition-opacity flex flex-wrap items-center gap-2 shadow-lg"
@@ -305,7 +305,7 @@ const Stories: React.FC = () => {
         </div>
 
         {feed.length === 0 ? (
-          <div className="text-center py-20 text-slate-900/60">
+          <div className="text-center py-20 text-slate-600">
             <p className="text-5xl mb-4">📖</p>
             <p className="font-bold">No stories right now</p>
           </div>
@@ -342,8 +342,8 @@ const Stories: React.FC = () => {
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden border border-[#cfe0f5] shadow-2xl">
               <div className="flex justify-between items-center p-4 border-b border-[#cfe0f5]">
-                <h3 className="text-slate-900 font-bold text-lg">Create Story</h3>
-                <button onClick={closeCreateModal} className="text-slate-900/50 hover:text-slate-900">✕</button>
+                <h3 className="text-[#1e3a8a] font-bold text-lg">Create Story</h3>
+                <button onClick={closeCreateModal} className="text-slate-500 hover:text-slate-700">✕</button>
               </div>
               
               <div className="p-4 space-y-4">
@@ -363,14 +363,14 @@ const Stories: React.FC = () => {
                   {/* Text Overlay in Preview */}
                   {newStoryText && (
                     <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6">
-                      <p className={`text-slate-900 text-2xl font-bold text-center leading-snug drop-shadow-lg ${newStoryFile ? 'bg-black/40 px-4 py-2 rounded-xl backdrop-blur-sm' : ''}`}>
+                      <p className={`text-white text-2xl font-bold text-center leading-snug drop-shadow-lg ${newStoryFile ? 'bg-black/40 px-4 py-2 rounded-xl backdrop-blur-sm' : ''}`}>
                         {newStoryText}
                       </p>
                     </div>
                   )}
 
                   {!newStoryFile && !newStoryText && (
-                    <p className="text-slate-900/60 text-sm font-medium">Type something or upload a file</p>
+                    <p className="text-white/80 text-sm font-medium">Type something or upload a file</p>
                   )}
                 </div>
 
@@ -380,14 +380,14 @@ const Stories: React.FC = () => {
                     placeholder="Add text..." 
                     value={newStoryText}
                     onChange={(e) => setNewStoryText(e.target.value)}
-                    className="w-full bg-black/30 border border-[#cfe0f5] rounded-lg p-3 text-slate-900 placeholder-slate-400/30 resize-none outline-none focus:border-blue-500"
+                    className="w-full bg-white border border-[#cfe0f5] rounded-lg p-3 text-slate-800 placeholder-slate-400 resize-none outline-none focus:border-blue-500"
                     rows={2}
                   />
                 </div>
 
                 {!newStoryFile && (
                   <div>
-                    <p className="text-sm text-slate-900/50 mb-2 uppercase tracking-wider font-bold">Background Color</p>
+                    <p className="text-sm text-slate-600 mb-2 uppercase tracking-wider font-bold">Background Color</p>
                     <div className="flex flex-wrap gap-2">
                       {BG_COLORS.map(color => (
                         <button 
@@ -465,15 +465,15 @@ const Stories: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-3">
                   <img src={activeGroup.userAvatar} className="w-10 h-10 rounded-full border border-[#cfe0f5]" alt="" />
                   <div>
-                    <p className="text-slate-900 font-semibold text-sm shadow-black drop-shadow-md">{activeGroup.userName}</p>
-                    <p className="text-slate-900/70 text-sm drop-shadow-md">
+                    <p className="text-white font-semibold text-sm shadow-black drop-shadow-md">{activeGroup.userName}</p>
+                    <p className="text-white/80 text-sm drop-shadow-md">
                       {new Date(activeStory.createdAt).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
                 </div>
                 <button 
                   onClick={(e) => { e.stopPropagation(); closePlayer(); }} 
-                  className="p-2 text-slate-900/80 hover:text-slate-900 pointer-events-auto"
+                  className="p-2 text-white/80 hover:text-white pointer-events-auto"
                 >
                   ✕
                 </button>
@@ -486,7 +486,7 @@ const Stories: React.FC = () => {
                     className="w-full h-full flex items-center justify-center p-4 sm:p-8"
                     style={{ backgroundColor: activeStory.backgroundColor || '#f0f7ff' }}
                   >
-                    <p className="text-slate-900 text-3xl font-bold text-center leading-snug drop-shadow-lg">
+                    <p className="text-white text-3xl font-bold text-center leading-snug drop-shadow-lg">
                       {activeStory.content}
                     </p>
                   </div>
@@ -519,7 +519,7 @@ const Stories: React.FC = () => {
                 {/* Text Overlay for Image/Video */}
                 {activeStory.mediaType !== 'text' && activeStory.content && (
                   <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 p-4 text-center z-20 pointer-events-none">
-                    <p className="text-slate-900 text-2xl font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-4 py-2 bg-black/40 rounded-xl inline-block backdrop-blur-sm">
+                    <p className="text-white text-2xl font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-4 py-2 bg-black/40 rounded-xl inline-block backdrop-blur-sm">
                       {activeStory.content}
                     </p>
                   </div>
@@ -542,7 +542,7 @@ const Stories: React.FC = () => {
                     </div>
                   )}
                   {activeStory.reactions && activeStory.reactions.length > 0 && (
-                    <div className="absolute bottom-full left-0 mb-2 hidden group-hover:flex flex-col bg-black/80 rounded p-2 text-sm text-slate-900 whitespace-nowrap z-50">
+                    <div className="absolute bottom-full left-0 mb-2 hidden group-hover:flex flex-col bg-black/80 rounded p-2 text-sm text-white whitespace-nowrap z-50">
                       {activeStory.reactions.map(r => (
                         <div key={r.userId} className="flex flex-wrap items-center gap-2">
                           <img src={r.userAvatar} className="w-4 h-4 rounded-full" />

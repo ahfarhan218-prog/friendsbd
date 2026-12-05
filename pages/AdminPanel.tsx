@@ -1277,7 +1277,7 @@ const AdminPanel: React.FC = () => {
                           </div>
                         ))}
                       </div>
-                      <div className="flex justify-between pt-2 text-[10px] text-slate-400 font-mono">
+                      <div className="flex justify-between pt-2 text-[10px] text-slate-500 font-mono">
                         <span>{adminStats.newUsersPerDay[0]?.date}</span>
                         <span>{adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1]?.date}</span>
                       </div>
@@ -1302,7 +1302,7 @@ const AdminPanel: React.FC = () => {
                         <p className="text-sm text-slate-600"><span className="font-black text-slate-900">@{act.username}</span> {act.msg}</p>
                       </div>
                     ))}
-                    {activities.length === 0 && <p className="text-center text-slate-400 text-sm py-6">No activity yet</p>}
+                    {activities.length === 0 && <p className="text-center text-slate-500 text-sm py-6">No activity yet</p>}
                   </div>
                 </Card>
 
@@ -1313,13 +1313,13 @@ const AdminPanel: React.FC = () => {
                     <div className="space-y-2">
                       {(adminStats?.topUsersByAp || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                          <span className="text-xs font-black text-slate-400 w-5">#{topRank((adminStats?.topUsersByAp || []).map(x => x.ap ?? 0), i)}</span>
+                          <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByAp || []).map(x => x.ap ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · Lv.{u.level}</span>
                         </div>
                       ))}
-                      {(!adminStats || adminStats.topUsersByAp.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
+                      {(!adminStats || adminStats.topUsersByAp.length === 0) && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
                     </div>
                   </Card>
                   <Card>
@@ -1327,13 +1327,13 @@ const AdminPanel: React.FC = () => {
                     <div className="space-y-2">
                       {(adminStats?.topUsersByPoints || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                          <span className="text-xs font-black text-slate-400 w-5">#{topRank((adminStats?.topUsersByPoints || []).map(x => x.points ?? 0), i)}</span>
+                          <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByPoints || []).map(x => x.points ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · Lv.{u.level}</span>
                         </div>
                       ))}
-                      {(!adminStats || adminStats.topUsersByPoints.length === 0) && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
+                      {(!adminStats || adminStats.topUsersByPoints.length === 0) && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
                     </div>
                   </Card>
                 </div>
@@ -1346,7 +1346,7 @@ const AdminPanel: React.FC = () => {
                 <Card>
                   <div className="flex flex-wrap gap-2">
                     <div className="flex-1 min-w-[220px] flex items-center gap-2 bg-white border border-[#cfe0f5] rounded-xl px-3 focus-within:border-[#2563eb]">
-                      <span className="text-slate-400 text-sm">🔍</span>
+                      <span className="text-slate-500 text-sm">🔍</span>
                       <input placeholder="Search name, username, email, role…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="flex-1 bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 py-2.5 outline-none font-medium" />
                     </div>
                     <div className="flex gap-1.5 flex-wrap">
@@ -1423,7 +1423,7 @@ const AdminPanel: React.FC = () => {
                     );
                   })}
                   {filteredUsers.length === 0 && (
-                    <div className="py-16 text-center text-slate-400 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No users found.</div>
+                    <div className="py-16 text-center text-slate-500 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No users found.</div>
                   )}
                 </div>
                 <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Ranks match the public Leaderboard (same points source, ties share a rank) · Online = socket-connected or active within 5 minutes (shared presence rule) · Click a name for full history</p>
@@ -1457,7 +1457,7 @@ const AdminPanel: React.FC = () => {
                         )}
                       </div>
                     ))}
-                    {filteredReports.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No {reportFilter === 'all' ? '' : reportFilter + ' '}reports.</p>}
+                    {filteredReports.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {reportFilter === 'all' ? '' : reportFilter + ' '}reports.</p>}
                   </div>
                 </Card>
 
@@ -1476,12 +1476,12 @@ const AdminPanel: React.FC = () => {
                       <div key={f.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <span className="text-sm font-black text-slate-900 flex-1">“{f.word}”</span>
                         <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${f.action === 'block' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>{f.action}</span>
-                        <span className="text-xs text-slate-400 font-medium">by {f.createdBy || 'admin'} · {fmtDate(f.createdAt)}</span>
+                        <span className="text-xs text-slate-500 font-medium">by {f.createdBy || 'admin'} · {fmtDate(f.createdAt)}</span>
                         <button disabled={busy === `filter-${f.id}`} onClick={() => handleUpdateWordFilter(f, f.action === 'block' ? 'flag' : 'block')} className={btnGhost}>Switch to {f.action === 'block' ? 'flag' : 'block'}</button>
                         <button disabled={busy === `del-filter-${f.id}`} onClick={() => handleDeleteWordFilter(f)} className={btnDanger}>Delete</button>
                       </div>
                     ))}
-                    {wordFilters.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No word filters yet.</p>}
+                    {wordFilters.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No word filters yet.</p>}
                   </div>
                 </Card>
 
@@ -1509,7 +1509,7 @@ const AdminPanel: React.FC = () => {
                         )}
                       </div>
                     ))}
-                    {appeals.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No {appealFilter} appeals.</p>}
+                    {appeals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {appealFilter} appeals.</p>}
                   </div>
                 </Card>
 
@@ -1521,14 +1521,14 @@ const AdminPanel: React.FC = () => {
                       <div key={s.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <Avatar src={s.avatar} name={s.user} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-400 font-medium">· {formatShoutTime(s.timestamp)}</span></p>
+                          <p className="text-sm font-bold text-slate-900 truncate">{s.user} <span className="text-slate-500 font-medium">· {formatShoutTime(s.timestamp)}</span></p>
                           <p className="text-xs text-slate-500 truncate">{s.content}</p>
                         </div>
                         <button disabled={busy === `mod-shout-${s.id}`} onClick={() => handleModerateShout(s)} className={btnDanger}>Delete + Strike</button>
                         <button disabled={busy === `del-shout-${s.id}`} onClick={() => handleDeleteShout(s.id)} className={btnGhost}>Delete only</button>
                       </div>
                     ))}
-                    {shouts.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No shouts.</p>}
+                    {shouts.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No shouts.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -1555,7 +1555,7 @@ const AdminPanel: React.FC = () => {
                         {(walletOverview.pending || []).map((d: any) => (
                           <div key={d.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-black text-slate-900">৳{d.amount} · {d.method} <span className="text-slate-400 font-bold">· {d.userName || d.username || d.userId}</span></p>
+                              <p className="text-sm font-black text-slate-900">৳{d.amount} · {d.method} <span className="text-slate-500 font-bold">· {d.userName || d.username || d.userId}</span></p>
                               <p className="text-xs text-slate-500 font-medium">Ref: {d.reference || d.id} · balance now ৳{d.currentBalanceTaka ?? '—'} · {fmtDateTime(d.createdAt)}</p>
                             </div>
                             <div className="flex gap-1.5 shrink-0">
@@ -1564,7 +1564,7 @@ const AdminPanel: React.FC = () => {
                             </div>
                           </div>
                         ))}
-                        {(walletOverview.pending || []).length === 0 && <p className="text-sm text-slate-400 text-center py-6">No pending deposits.</p>}
+                        {(walletOverview.pending || []).length === 0 && <p className="text-sm text-slate-500 text-center py-6">No pending deposits.</p>}
                       </div>
                     </>
                   ) : (
@@ -1604,7 +1604,7 @@ const AdminPanel: React.FC = () => {
                       <div key={p.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <Avatar src={p.avatar} name={p.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-black text-slate-900 truncate">{p.name} <span className="text-slate-400 font-bold">@{p.username}</span></p>
+                          <p className="text-sm font-black text-slate-900 truncate">{p.name} <span className="text-slate-500 font-bold">@{p.username}</span></p>
                           <p className="text-xs text-slate-500 font-medium">{p.premiumPlan || 'Premium'} · expires {p.premiumExpiry ? fmtDate(p.premiumExpiry) : 'No expiry'} {p.premiumExpiry && p.premiumExpiry < Date.now() ? '· ⚠️ EXPIRED' : ''}</p>
                         </div>
                         <button disabled={busy === `extend-${p.id}`} onClick={() => handleExtendPremium(p)} className={btnPrimary}>Extend +{premiumDays}d</button>
@@ -1612,8 +1612,8 @@ const AdminPanel: React.FC = () => {
                       </div>
                     ))}
                     {premiumError && <p className="text-sm text-red-600 font-bold text-center py-6">Could not load premium users ({premiumError}). Try Refresh — the Dashboard premium count comes from the same server list.</p>}
-                    {!premiumError && !premiumLoaded && <p className="text-sm text-slate-400 text-center py-6">Loading premium users…</p>}
-                    {!premiumError && premiumLoaded && premiumUsers.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No premium users.</p>}
+                    {!premiumError && !premiumLoaded && <p className="text-sm text-slate-500 text-center py-6">Loading premium users…</p>}
+                    {!premiumError && premiumLoaded && premiumUsers.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No premium users.</p>}
                   </div>
                 </Card>
 
@@ -1641,7 +1641,7 @@ const AdminPanel: React.FC = () => {
                         )}
                       </div>
                     ))}
-                    {rewardApprovals.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
+                    {rewardApprovals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -1705,7 +1705,7 @@ const AdminPanel: React.FC = () => {
                 <Card>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-white border border-[#cfe0f5] rounded-xl px-3 focus-within:border-[#2563eb]">
-                      <span className="text-slate-400 text-sm">🔍</span>
+                      <span className="text-slate-500 text-sm">🔍</span>
                       <input placeholder="Search shouts…" value={shoutQuery} onChange={e => setShoutQuery(e.target.value)} className="flex-1 bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 py-2.5 outline-none font-medium" />
                     </div>
                     <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">{filteredShouts.length} of {shouts.length} shouts</p>
@@ -1728,10 +1728,10 @@ const AdminPanel: React.FC = () => {
                         </div>
                       </div>
                       <p className="text-sm text-slate-600 font-medium leading-relaxed">{shout.content}</p>
-                      <p className="text-xs text-slate-400 font-bold mt-2">{Object.keys(shout.userReactions || {}).length} reactions · {(shout.replies || []).length} replies</p>
+                      <p className="text-xs text-slate-500 font-bold mt-2">{Object.keys(shout.userReactions || {}).length} reactions · {(shout.replies || []).length} replies</p>
                     </div>
                   ))}
-                  {filteredShouts.length === 0 && <div className="py-16 text-center text-slate-400 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No shouts.</div>}
+                  {filteredShouts.length === 0 && <div className="py-16 text-center text-slate-500 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No shouts.</div>}
                 </div>
               </motion.div>
             )}
@@ -1795,7 +1795,7 @@ const AdminPanel: React.FC = () => {
                         </div>
                       </div>
                     ))}
-                    {categories.length === 0 && <div className="py-16 text-center text-slate-400 text-sm font-bold">No categories yet.</div>}
+                    {categories.length === 0 && <div className="py-16 text-center text-slate-500 text-sm font-bold">No categories yet.</div>}
                   </div>
                 </Card>
 
@@ -1819,8 +1819,8 @@ const AdminPanel: React.FC = () => {
                         <button onClick={() => { loadThreads(); }} className={btnPrimary + ' mt-3'}>Retry</button>
                       </div>
                     )}
-                    {!threadsError && threads.length === 0 && !threadsLoaded && <p className="text-sm text-slate-400 text-center py-6">Loading threads…</p>}
-                    {!threadsError && threads.length === 0 && threadsLoaded && <p className="text-sm text-slate-400 text-center py-6">No threads yet.</p>}
+                    {!threadsError && threads.length === 0 && !threadsLoaded && <p className="text-sm text-slate-500 text-center py-6">Loading threads…</p>}
+                    {!threadsError && threads.length === 0 && threadsLoaded && <p className="text-sm text-slate-500 text-center py-6">No threads yet.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -1869,14 +1869,14 @@ const AdminPanel: React.FC = () => {
                   <div className="space-y-2">
                     {[...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map((u, i) => (
                       <div key={u.id} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <span className="text-xs font-black text-slate-400 w-5">#{topRank([...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map(x => (x as any).goldenCoins || 0), i)}</span>
+                        <span className="text-xs font-black text-slate-500 w-5">#{topRank([...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map(x => (x as any).goldenCoins || 0), i)}</span>
                         <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                         <span className="text-sm font-black text-slate-900 flex-1">{u.name}</span>
                         <span className="text-xs font-black text-amber-600">🥇 {(u as any).goldenCoins || 0}</span>
                         <span className="text-xs font-black text-slate-500">🥈 {(u as any).silverPoints || 0}</span>
                       </div>
                     ))}
-                    {usersList.length === 0 && <p className="text-center text-slate-400 text-sm py-4">No data</p>}
+                    {usersList.length === 0 && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -1908,7 +1908,7 @@ const AdminPanel: React.FC = () => {
                       <input value={cfgMaintMsg} onChange={e => setCfgMaintMsg(e.target.value)} className={inputCls} placeholder="e.g. We are back shortly…" />
                     </div>
                     <button disabled={busy === 'save-config'} onClick={handleSaveSiteConfig} className={btnPrimary + ' w-full py-3.5'}>💾 Save &amp; Apply on Server</button>
-                    <p className="text-xs text-slate-400 font-medium text-center">Server state now: lockdown {siteConfig.lockdown ? 'ON' : 'off'} · maintenance {siteConfig.maintenance ? 'ON' : 'off'}{siteConfig.maintenanceMessage ? ` · “${siteConfig.maintenanceMessage}”` : ''}</p>
+                    <p className="text-xs text-slate-500 font-medium text-center">Server state now: lockdown {siteConfig.lockdown ? 'ON' : 'off'} · maintenance {siteConfig.maintenance ? 'ON' : 'off'}{siteConfig.maintenanceMessage ? ` · “${siteConfig.maintenanceMessage}”` : ''}</p>
                   </div>
                 </Card>
 
@@ -1956,7 +1956,7 @@ const AdminPanel: React.FC = () => {
                             </div>
                           ))}
                         </div>
-                        <div className="flex justify-between pt-2 text-[10px] text-slate-400 font-mono">
+                        <div className="flex justify-between pt-2 text-[10px] text-slate-500 font-mono">
                           <span>{adminStats.newUsersPerDay[0]?.date}</span>
                           <span>{adminStats.newUsersPerDay[adminStats.newUsersPerDay.length - 1]?.date}</span>
                         </div>
@@ -1971,9 +1971,9 @@ const AdminPanel: React.FC = () => {
                           <div className="space-y-2">
                             {adminStats.topUsersByAp.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                                <span className="text-xs font-black text-slate-400 w-5">#{topRank(adminStats.topUsersByAp.map(x => x.ap ?? 0), i)}</span>
+                                <span className="text-xs font-black text-slate-500 w-5">#{topRank(adminStats.topUsersByAp.map(x => x.ap ?? 0), i)}</span>
                                 <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
-                                <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
+                                <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP</span>
                               </div>
                             ))}
@@ -1984,9 +1984,9 @@ const AdminPanel: React.FC = () => {
                           <div className="space-y-2">
                             {adminStats.topUsersByPoints.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                                <span className="text-xs font-black text-slate-400 w-5">#{topRank(adminStats.topUsersByPoints.map(x => x.points ?? 0), i)}</span>
+                                <span className="text-xs font-black text-slate-500 w-5">#{topRank(adminStats.topUsersByPoints.map(x => x.points ?? 0), i)}</span>
                                 <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
-                                <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></span>
+                                <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts</span>
                               </div>
                             ))}
@@ -2003,7 +2003,7 @@ const AdminPanel: React.FC = () => {
                               <span className="text-xs text-slate-500 font-medium">spawn {g.spawnTime ? fmtDateTime(g.spawnTime) : '—'} · claimed by {g.claimedByName || '—'} · next {g.nextSpawnTime ? fmtDateTime(g.nextSpawnTime) : '—'}</span>
                             </div>
                           ))}
-                          {(adminStats.games || []).length === 0 && <p className="text-sm text-slate-400 text-center py-4">No game state returned.</p>}
+                          {(adminStats.games || []).length === 0 && <p className="text-sm text-slate-500 text-center py-4">No game state returned.</p>}
                         </div>
                       </div>
                     </div>
@@ -2030,7 +2030,7 @@ const AdminPanel: React.FC = () => {
                       <div key={u.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <Avatar src={u.avatar} name={u.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-black text-slate-900 truncate">{u.name} <span className="text-slate-400 font-bold">@{u.username}</span></p>
+                          <p className="text-sm font-black text-slate-900 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></p>
                           <p className="text-xs text-slate-500 font-medium">{(u as any).user_role || (u as any).role} · {isUserOnline(u, now) ? 'Online now' : (lastSeenLabel(u) || 'Offline')}</p>
                         </div>
                         <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)} className="bg-white border border-[#cfe0f5] rounded-lg text-xs font-black text-slate-600 py-1.5 px-2 outline-none cursor-pointer">
@@ -2040,7 +2040,7 @@ const AdminPanel: React.FC = () => {
                         <button onClick={() => navigate(`/manage-user/${u.id}`)} className={btnGhost}>Manage</button>
                       </div>
                     ))}
-                    {usersList.filter(isStaffUser).length === 0 && <p className="text-sm text-slate-400 text-center py-6">No staff users found.</p>}
+                    {usersList.filter(isStaffUser).length === 0 && <p className="text-sm text-slate-500 text-center py-6">No staff users found.</p>}
                   </div>
                 </Card>
 
@@ -2061,8 +2061,8 @@ const AdminPanel: React.FC = () => {
                         <button onClick={() => { loadLoginHistory(); }} className={btnPrimary + ' mt-3'}>Retry</button>
                       </div>
                     )}
-                    {!loginHistoryError && !loginHistoryLoaded && <p className="text-sm text-slate-400 text-center py-6">Loading login history…</p>}
-                    {!loginHistoryError && loginHistoryLoaded && loginHistory.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin login history yet.</p>}
+                    {!loginHistoryError && !loginHistoryLoaded && <p className="text-sm text-slate-500 text-center py-6">Loading login history…</p>}
+                    {!loginHistoryError && loginHistoryLoaded && loginHistory.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No admin login history yet.</p>}
                   </div>
                 </Card>
 
@@ -2080,10 +2080,10 @@ const AdminPanel: React.FC = () => {
                     {adminLogs.slice(0, 10).map((log, i) => (
                       <div key={log.id || i} className="flex flex-wrap items-start gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-[#cfe0f5] shrink-0">{fmtDateTime(log.timestamp)}</span>
-                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{log.action}</span> {stripIp(log.details) ? `— ${stripIp(log.details)}` : ''} <span className="text-slate-400">({log.deletedByName || log.byName || ''})</span></p>
+                        <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{log.action}</span> {stripIp(log.details) ? `— ${stripIp(log.details)}` : ''} <span className="text-slate-500">({log.deletedByName || log.byName || ''})</span></p>
                       </div>
                     ))}
-                    {adminLogs.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No admin activity logged yet.</p>}
+                    {adminLogs.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No admin activity logged yet.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -2107,11 +2107,11 @@ const AdminPanel: React.FC = () => {
                             <span className="font-black text-[#1e3a8a]">{log.action}</span>
                             {stripIp(log.details) ? ` — ${stripIp(log.details)}` : ''}
                           </p>
-                          <p className="text-xs text-slate-400 font-medium mt-0.5">by {log.deletedByName || (log as any).byName || 'unknown'}{log.targetId ? ` · target ${log.targetType || ''} ${log.targetId}` : ''}</p>
+                          <p className="text-xs text-slate-500 font-medium mt-0.5">by {log.deletedByName || (log as any).byName || 'unknown'}{log.targetId ? ` · target ${log.targetType || ''} ${log.targetId}` : ''}</p>
                         </div>
                       </div>
                     ))}
-                    {filteredLogs.length === 0 && <p className="text-center text-slate-400 text-sm py-8">No admin logs match.</p>}
+                    {filteredLogs.length === 0 && <p className="text-center text-slate-500 text-sm py-8">No admin logs match.</p>}
                   </div>
                 </Card>
 
@@ -2126,7 +2126,7 @@ const AdminPanel: React.FC = () => {
                         </p>
                       </div>
                     )) : (
-                      <p className="text-center text-slate-400 text-sm py-8">No deletion logs yet.</p>
+                      <p className="text-center text-slate-500 text-sm py-8">No deletion logs yet.</p>
                     )}
                   </div>
                 </Card>
@@ -2242,11 +2242,11 @@ const AdminPanel: React.FC = () => {
                               {sec.items.map((it, i) => <p key={i} className="text-sm text-slate-600 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2 break-words">{it}</p>)}
                             </div>
                           ) : (
-                            <p className="text-sm text-slate-400 py-1">None.</p>
+                            <p className="text-sm text-slate-500 py-1">None.</p>
                           )}
                         </div>
                       ))}
-                      <p className="text-xs text-slate-400 font-medium">Note: wallet transactions can only be read by their owner, so only this user's pending deposits from the wallet overview are shown here.</p>
+                      <p className="text-xs text-slate-500 font-medium">Note: wallet transactions can only be read by their owner, so only this user's pending deposits from the wallet overview are shown here.</p>
                     </>
                   )}
                 </div>

@@ -108,8 +108,8 @@ const SilverCoinGame: React.FC = () => {
               <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-transparent bg-clip-text bg-gradient-to-r from-slate-300 to-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.3)]">Silver Rush</h2>
-             <p className="text-sm font-black uppercase tracking-widest text-slate-400">High Frequency Event</p>
+             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-slate-700">Silver Rush</h2>
+             <p className="text-sm font-black uppercase tracking-widest text-slate-500">High Frequency Event</p>
            </div>
            <Link to="/silver-leaderboard" className="p-3 bg-blue-50 text-cyan-700 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-cyan-400/30 transition-all shadow-lg">
               <span className="text-sm font-black">🥈</span>
@@ -146,7 +146,7 @@ const SilverCoinGame: React.FC = () => {
                 ) : isGameTime ? (
                   <div className="py-6">
                      <div className="text-4xl opacity-50 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)] mb-4">📡</div>
-                     <p className="text-sm font-black text-cyan-600/70 uppercase tracking-widest">Scanning local nodes...</p>
+                     <p className="text-sm font-black text-cyan-700 uppercase tracking-widest">Scanning local nodes...</p>
                      <div className="flex flex-wrap justify-center gap-1.5 mt-4">
                         {[1,2,3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2] }} transition={{ repeat: Infinity, duration: 1.5, delay: i*0.2 }} className="w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-[0_0_5px_#22d3ee]" />)}
                      </div>
@@ -155,7 +155,7 @@ const SilverCoinGame: React.FC = () => {
                   <div className="py-6 space-y-4">
                      <div className="text-5xl mb-2 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">⏳</div>
                      <h3 className="text-xl font-black text-slate-900 italic tracking-tighter uppercase">Game Closed</h3>
-                     <p className="text-sm font-bold text-slate-400 uppercase tracking-widest max-w-[200px] mx-auto">
+                     <p className="text-sm font-bold text-slate-500 uppercase tracking-widest max-w-[200px] mx-auto">
                         Silver Rush opens daily from 10:00 AM to 3:00 PM. See you tomorrow!
                      </p>
                   </div>
@@ -182,7 +182,7 @@ const SilverCoinGame: React.FC = () => {
                         </div>
                      </div>
                      <div className="flex flex-col items-end gap-1">
-                        <span className="text-xs sm:text-sm font-black text-cyan-600 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg shadow-[0_0_10px_rgba(34,211,238,0.1)]">+{w.pointsWon} Coin</span>
+                        <span className="text-xs sm:text-sm font-black text-cyan-700 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg shadow-[0_0_10px_rgba(34,211,238,0.1)]">+{w.pointsWon} Coin</span>
                         <span className="text-sm font-black text-blue-600 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-lg">+5 AP</span>
                      </div>
                   </div>
@@ -193,10 +193,10 @@ const SilverCoinGame: React.FC = () => {
          </div>
 
          {/* PROTOCOL NOTE */}
-         <div className="bg-gradient-to-br from-[#ffffff] to-[#1e3a8a] rounded-[2.5rem] p-4 sm:p-8 text-center relative overflow-hidden shadow-2xl border border-white/5">
+         <div className="bg-white rounded-[2.5rem] p-4 sm:p-8 text-center relative overflow-hidden shadow-2xl border border-[#cfe0f5]">
             <div className="absolute -top-10 -left-10 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
             <div className="relative z-10">
-               <p className="text-xs sm:text-sm font-black text-cyan-600/80 uppercase tracking-[0.3em] mb-3 drop-shadow-md">Protocol Note</p>
+               <p className="text-xs sm:text-sm font-black text-cyan-700 uppercase tracking-[0.3em] mb-3 drop-shadow-md">Protocol Note</p>
                <p className="text-sm font-medium text-slate-600 leading-relaxed">
                   Silver coins spawn randomly every <span className="text-slate-900 font-bold">10-15 minutes</span> between <span className="text-cyan-700 font-bold">10:00 AM and 3:00 PM</span>. They are common, but highly competitive. 
                   Maintain low latency for optimal performance.

@@ -184,7 +184,7 @@ const ForumCreateThread: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
       {/* Decorative Orbs */}
-      <div className="absolute top-0 right-10 w-full max-w-[20rem] sm:w-80 h-80 bg-indigo-600/5 rounded-full blur-[110px] pointer-events-none" />
+      <div className="absolute top-0 right-10 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/5 rounded-full blur-[110px] pointer-events-none" />
       <div className="absolute bottom-20 left-10 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/5 rounded-full blur-[110px] pointer-events-none" />
 
       {/* HEADER SECTION */}
@@ -192,7 +192,7 @@ const ForumCreateThread: React.FC = () => {
         <div className="flex flex-wrap items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="p-3 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-400 hover:text-slate-900 transition-all active:scale-95 shadow-sm"
+            className="p-3 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-500 hover:text-slate-900 transition-all active:scale-95 shadow-sm"
           >
             <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -220,7 +220,7 @@ const ForumCreateThread: React.FC = () => {
 
         {/* CATEGORY SELECTOR */}
         <div className="bg-white rounded-3xl border border-[#cfe0f5] p-5 space-y-3 shadow-lg">
-          <label className="block text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Select category</label>
+          <label className="block text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Select category</label>
           <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2">
             {categories.map(cat => (
               <button
@@ -229,8 +229,8 @@ const ForumCreateThread: React.FC = () => {
                 onClick={() => setCategoryId(cat.id)}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-95 flex flex-wrap items-center gap-3 ${
                   categoryId === cat.id
-                    ? 'bg-indigo-600/10 border-indigo-500/50 shadow-md text-slate-900'
-                    : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-400 hover:border-[#cfe0f5]'
+                    ? 'bg-blue-600/10 border-blue-500/50 shadow-md text-slate-900'
+                    : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-500 hover:border-[#cfe0f5]'
                 }`}
               >
                 <span className="text-xl shrink-0">{cat.icon || '📁'}</span>
@@ -245,7 +245,7 @@ const ForumCreateThread: React.FC = () => {
 
         {/* TITLE */}
         <div className="bg-white rounded-3xl border border-[#cfe0f5] p-5 shadow-lg space-y-2">
-          <label className="block text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Topic Title</label>
+          <label className="block text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Topic Title</label>
           <input
             type="text"
             required
@@ -253,7 +253,7 @@ const ForumCreateThread: React.FC = () => {
             value={title}
             onChange={e => setTitle(e.target.value)}
             placeholder="Enter a descriptive topic title..."
-            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-600 font-semibold outline-none focus:border-indigo-500 transition-colors"
+            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-600 font-semibold outline-none focus:border-blue-500 transition-colors"
           />
           <div className="flex justify-between items-center px-1">
             <span className="text-sm text-slate-500 font-semibold">Make it clear and helpful.</span>
@@ -263,7 +263,7 @@ const ForumCreateThread: React.FC = () => {
 
         {/* DESCRIPTION + MARKDOWN TOOLBAR */}
         <div className="bg-white rounded-3xl border border-[#cfe0f5] p-5 shadow-lg space-y-2">
-          <label className="block text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Main Post / Description Body</label>
+          <label className="block text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Main Post / Description Body</label>
 
           {/* Markdown Toolbar */}
           <div className="flex flex-wrap gap-1 p-1.5 bg-[#f0f7ff] rounded-2xl border border-[#cfe0f5]/50">
@@ -281,7 +281,7 @@ const ForumCreateThread: React.FC = () => {
                 type="button"
                 onClick={() => insertMarkdown(t.syntax)}
                 title={t.title}
-                className="h-8 px-3 rounded-xl bg-white border border-[#cfe0f5] text-slate-400 hover:text-blue-600 hover:border-indigo-500/40 active:scale-95 transition-all text-sm font-black uppercase tracking-wider"
+                className="h-8 px-3 rounded-xl bg-white border border-[#cfe0f5] text-slate-500 hover:text-blue-600 hover:border-blue-500/40 active:scale-95 transition-all text-sm font-black uppercase tracking-wider"
               >
                 {t.label}
               </button>
@@ -295,7 +295,7 @@ const ForumCreateThread: React.FC = () => {
             onChange={e => setContent(e.target.value)}
             placeholder="Write your topic introduction... Markdown bold, italics, links, blockquotes, code, and glowing highlights (==text==) are fully supported."
             rows={8}
-            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-sm font-medium resize-y leading-relaxed transition-colors placeholder-slate-600"
+            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-medium resize-y leading-relaxed transition-colors placeholder-slate-600"
           />
           <div className="flex justify-between items-center px-1">
             <span className="text-sm text-slate-500 font-semibold">Write an informative description for other members.</span>
@@ -305,18 +305,18 @@ const ForumCreateThread: React.FC = () => {
 
         {/* TAGS */}
         <div className="bg-white rounded-3xl border border-[#cfe0f5] p-5 shadow-lg space-y-2">
-          <label className="block text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-2">Tags <span className="text-slate-600 normal-case font-medium">(optional, comma separated)</span></label>
+          <label className="block text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Tags <span className="text-slate-600 normal-case font-medium">(optional, comma separated)</span></label>
           <input
             type="text"
             value={tags}
             onChange={e => setTags(e.target.value)}
             placeholder="e.g. cricket, news, question"
-            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-600 font-medium outline-none focus:border-indigo-500 transition-colors"
+            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-600 font-medium outline-none focus:border-blue-500 transition-colors"
           />
           {tags && (
             <div className="flex flex-wrap gap-1 px-1">
               {tags.split(',').map(t => t.trim()).filter(Boolean).map(tag => (
-                <span key={tag} className="px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/20 text-blue-600 text-sm font-black rounded-lg">#{tag}</span>
+                <span key={tag} className="px-2 py-0.5 bg-blue-500/10 border border-blue-500/20 text-blue-600 text-sm font-black rounded-lg">#{tag}</span>
               ))}
             </div>
           )}
@@ -327,7 +327,7 @@ const ForumCreateThread: React.FC = () => {
           type="button"
           onClick={handlePublish}
           disabled={!title.trim() || !content.trim() || loading}
-          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black py-4 rounded-3xl text-sm uppercase tracking-widest shadow-lg shadow-indigo-600/20 flex flex-wrap items-center justify-center gap-2 transition-all active:scale-[0.98]"
+          className="w-full bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black py-4 rounded-3xl text-sm uppercase tracking-widest shadow-lg shadow-blue-600/20 flex flex-wrap items-center justify-center gap-2 transition-all active:scale-[0.98]"
         >
           {loading ? (
             <>

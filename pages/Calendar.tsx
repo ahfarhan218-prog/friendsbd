@@ -44,12 +44,12 @@ const Calendar: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-slate-900">📅 Events Calendar</h1>
-            <p className="text-sm text-slate-900/40 mt-1">Upcoming and ongoing events</p>
+            <h1 className="text-2xl font-black text-[#1e3a8a]">📅 Events Calendar</h1>
+            <p className="text-sm text-slate-500 mt-1">Upcoming and ongoing events</p>
           </div>
           {session && <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ Create Event'}</button>}
         </div>
@@ -79,7 +79,7 @@ const Calendar: React.FC = () => {
         )}
 
         {events.length === 0 ? (
-          <div className="text-center py-20 text-slate-900/60">
+          <div className="text-center py-20 text-slate-600">
             <p className="text-5xl mb-4">📅</p>
             <p className="font-bold">No events scheduled</p>
           </div>
@@ -92,16 +92,16 @@ const Calendar: React.FC = () => {
                   {dayEvents.map(e => (
                     <div key={e.id} className="pf-card p-5">
                       <div className="flex items-center justify-between mb-2">
-                        <span className={`text-xs sm:text-sm font-bold px-2 py-1 rounded-full ${e.status === 'ongoing' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-blue-500/10 text-blue-600'}`}>
+                        <span className={`text-xs sm:text-sm font-bold px-2 py-1 rounded-full ${e.status === 'ongoing' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-blue-500/10 text-blue-600'}`}>
                           {e.status === 'ongoing' ? '🔴 Live' : '📅 Upcoming'}
                         </span>
-                        <span className="text-xs sm:text-sm text-slate-900/60">{e.type}</span>
+                        <span className="text-xs sm:text-sm text-slate-600">{e.type}</span>
                       </div>
-                      <h3 className="text-lg font-black text-slate-900">{e.title}</h3>
-                      <p className="text-sm text-slate-900/50 mt-1">{e.description}</p>
-                      {e.prize && <p className="text-sm text-amber-600 mt-2">🎁 Prize: {e.prize}</p>}
+                      <h3 className="text-lg font-black text-[#1e3a8a]">{e.title}</h3>
+                      <p className="text-sm text-slate-600 mt-1">{e.description}</p>
+                      {e.prize && <p className="text-sm text-amber-700 mt-2">🎁 Prize: {e.prize}</p>}
                       <div className="flex items-center justify-between mt-3">
-                        <span className="text-sm text-slate-900/60">👥 {e.participants?.length || 0}{e.maxParticipants ? ` / ${e.maxParticipants}` : ''}</span>
+                        <span className="text-sm text-slate-600">👥 {e.participants?.length || 0}{e.maxParticipants ? ` / ${e.maxParticipants}` : ''}</span>
                         {e.status === 'upcoming' && session && (
                           <button onClick={() => handleRegister(e.id)} className="pf-btn pf-btn-primary text-sm">Register</button>
                         )}
@@ -120,14 +120,14 @@ const Calendar: React.FC = () => {
 };
 
 const pfStyles = `
-  .pf-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
+  .pf-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; transition:all .3s; }
   .pf-card:hover { border-color:rgba(37, 99, 235,0.15); }
-  .pf-input { background:rgba(22,27,34,0.8); border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#fff; font-size:0.85rem; outline:none; transition:all .3s; }
-  .pf-input:focus { border-color:#93c5fd; }
+  .pf-input { background:#ffffff; border:1px solid #cfe0f5; border-radius:12px; padding:10px 14px; color:#1e293b; font-size:0.85rem; outline:none; transition:all .3s; }
+  .pf-input:focus { border-color:#2563eb; }
   .pf-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
   .pf-btn-primary { background:linear-gradient(135deg,#2563eb,#2563eb); color:#fff; }
   .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(37, 99, 235,0.3); }
-  .pf-btn-ghost { background:rgba(37, 99, 235,0.05); color:#93c5fd; border:1px solid rgba(37, 99, 235,0.2); }
+  .pf-btn-ghost { background:#eff6ff; color:#2563eb; border:1px solid #93c5fd; }
 `;
 
 export default Calendar;

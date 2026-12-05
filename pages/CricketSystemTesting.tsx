@@ -188,55 +188,55 @@ function processTurn(state: CricketMatchState, batInput: string, bowlInput: stri
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 .cst2 { font-family:'Inter',sans-serif; min-height:100%; background:#f0f7ff; }
-.cst2-card { background:rgba(15,23,42,0.85); border:1px solid rgba(51,65,85,0.4); border-radius:20px; }
-.neon-bat { box-shadow:0 0 0 1.5px rgba(16,185,129,0.5), 0 0 18px rgba(16,185,129,0.15); }
+.cst2-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; }
+.neon-bat { box-shadow:0 0 0 1.5px rgba(37,99,235,0.5), 0 0 18px rgba(37,99,235,0.15); }
 .score-glow-bg { position:relative; }
-.score-glow-bg::before { content:''; position:absolute; inset:-30px; background:radial-gradient(ellipse at 30% 50%,rgba(16,185,129,0.14) 0%,transparent 70%); pointer-events:none; z-index:0; }
+.score-glow-bg::before { content:''; position:absolute; inset:-30px; background:radial-gradient(ellipse at 30% 50%,rgba(37,99,235,0.14) 0%,transparent 70%); pointer-events:none; z-index:0; }
 .score-glow-bg > * { position:relative; z-index:1; }
-@keyframes cst2-lp { 0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,0.7)} 50%{box-shadow:0 0 0 7px rgba(16,185,129,0)} }
+@keyframes cst2-lp { 0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,0.7)} 50%{box-shadow:0 0 0 7px rgba(37,99,235,0)} }
 .cst2-ld { animation:cst2-lp 1.4s ease-in-out infinite; }
 .cst2-ball { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:12px; flex-shrink:0; transition:transform .2s; }
 .cst2-ball-empty { background:radial-gradient(circle at 38% 38%,#f0f7ff,#f0f7ff); border:1.5px dashed rgba(71,85,105,0.35); }
 @keyframes cst2-dp { 0%,100%{opacity:0.3} 50%{opacity:0.7} }
 .cst2-ball-empty { animation:cst2-dp 2s ease-in-out infinite; }
-.cst2-ball-run { background:rgba(51,65,85,0.5); border:1.5px solid rgba(100,116,139,0.4); color:#94a3b8; }
-.cst2-ball-four { background:linear-gradient(135deg,rgba(251,191,36,.18),rgba(245,158,11,.08)); border:1.5px solid rgba(251,191,36,.6); color:#fbbf24; box-shadow:0 0 14px rgba(251,191,36,.28); }
-.cst2-ball-six { background:linear-gradient(135deg,rgba(245,158,11,.22),rgba(251,191,36,.12)); border:1.5px solid rgba(245,158,11,.8); color:#f59e0b; box-shadow:0 0 20px rgba(245,158,11,.38); }
+.cst2-ball-run { background:#f0f7ff; border:1.5px solid #cfe0f5; color:#475569; }
+.cst2-ball-four { background:linear-gradient(135deg,rgba(251,191,36,.18),rgba(245,158,11,.08)); border:1.5px solid rgba(251,191,36,.6); color:#b45309; box-shadow:0 0 14px rgba(251,191,36,.28); }
+.cst2-ball-six { background:linear-gradient(135deg,rgba(245,158,11,.22),rgba(251,191,36,.12)); border:1.5px solid rgba(245,158,11,.8); color:#b45309; box-shadow:0 0 20px rgba(245,158,11,.38); }
 @keyframes cst2-wp { 0%,100%{box-shadow:0 0 10px rgba(239,68,68,.4)} 50%{box-shadow:0 0 22px rgba(239,68,68,.7)} }
-.cst2-ball-wicket { background:radial-gradient(circle,rgba(239,68,68,.22),rgba(127,0,0,.18)); border:1.5px solid rgba(239,68,68,.65); color:#dc2626; animation:cst2-wp 1.5s ease-in-out infinite; }
-.cst2-inp { background:rgba(37, 99, 235,0.04); backdrop-filter:blur(12px); border:1px solid rgba(37, 99, 235,0.08); color:#fff; font-family:'Inter',monospace; letter-spacing:.2em; font-weight:800; transition:border-color .25s,box-shadow .25s; outline:none; border-radius:14px; padding:12px 16px; font-size:18px; width:100%; }
-.cst2-inp:focus { border-color:rgba(16,185,129,.6); box-shadow:0 0 0 3px rgba(16,185,129,.12); }
+.cst2-ball-wicket { background:radial-gradient(circle,rgba(239,68,68,.08),rgba(239,68,68,.04)); border:1.5px solid rgba(239,68,68,.65); color:#dc2626; animation:cst2-wp 1.5s ease-in-out infinite; }
+.cst2-inp { background:#f0f7ff; backdrop-filter:blur(12px); border:1px solid #cfe0f5; color:#0f172a; font-family:'Inter',monospace; letter-spacing:.2em; font-weight:800; transition:border-color .25s,box-shadow .25s; outline:none; border-radius:14px; padding:12px 16px; font-size:18px; width:100%; }
+.cst2-inp:focus { border-color:rgba(37,99,235,.6); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
 .cst2-inp.err { border-color:rgba(239,68,68,.6); box-shadow:0 0 0 3px rgba(239,68,68,.12); }
-.cst2-btn { background:linear-gradient(135deg,#10b981,#059669); color:#fff; font-weight:800; border:none; border-radius:14px; cursor:pointer; font-size:13px; transition:opacity .2s,transform .15s; box-shadow:0 4px 20px rgba(16,185,129,.28); display:flex; align-items:center; justify-content:center; gap:6px; }
+.cst2-btn { background:linear-gradient(135deg,#2563eb,#1e3a8a); color:#fff; font-weight:800; border:none; border-radius:14px; cursor:pointer; font-size:13px; transition:opacity .2s,transform .15s; box-shadow:0 4px 20px rgba(37,99,235,.28); display:flex; align-items:center; justify-content:center; gap:6px; }
 .cst2-btn:active { transform:scale(.95); }
 .cst2-btn:disabled { opacity:.6; cursor:not-allowed; }
 .cst2-btn-danger { background:linear-gradient(135deg,#ef4444,#dc2626); }
 .cst2-btn-slate { background:linear-gradient(135deg,#475569,#334155); box-shadow:none; }
-.cst2-btn-amber { background:linear-gradient(135deg,#f59e0b,#d97706); box-shadow:0 4px 20px rgba(245,158,11,.2); }
-.cst2-btn-indigo { background:linear-gradient(135deg,#6366f1,#4f46e5); box-shadow:0 4px 20px rgba(99,102,241,.2); }
+.cst2-btn-amber { background:linear-gradient(135deg,#d97706,#b45309); box-shadow:0 4px 20px rgba(245,158,11,.2); }
+.cst2-btn-indigo { background:linear-gradient(135deg,#2563eb,#1e3a8a); box-shadow:0 4px 20px rgba(37,99,235,.2); }
 .cst2-table { width:100%; border-collapse:collapse; font-size:12px; }
-.cst2-table th { color:#475569; font-weight:700; font-size:10px; letter-spacing:.08em; text-transform:uppercase; padding:6px 8px; text-align:left; border-bottom:1px solid rgba(51,65,85,.5); }
-.cst2-table td { padding:6px 8px; border-bottom:1px solid rgba(30,41,59,.5); color:#94a3b8; }
-.cst2-table tr.active-bat td { color:#fff; background:rgba(16,185,129,.06); }
+.cst2-table th { color:#475569; font-weight:700; font-size:10px; letter-spacing:.08em; text-transform:uppercase; padding:6px 8px; text-align:left; border-bottom:1px solid #cfe0f5; }
+.cst2-table td { padding:6px 8px; border-bottom:1px solid #e2e8f0; color:#475569; }
+.cst2-table tr.active-bat td { color:#0f172a; background:rgba(37,99,235,.08); }
 .cst2-table tr.out td { color:#475569; }
-.cst2-setup-inp { background:rgba(37, 99, 235,0.04); border:1px solid rgba(51,65,85,.5); border-radius:10px; padding:8px 12px; color:#e2e8f0; font-size:13px; font-weight:600; width:100%; outline:none; font-family:'Inter',sans-serif; }
-.cst2-setup-inp:focus { border-color:rgba(16,185,129,.5); }
+.cst2-setup-inp { background:#f0f7ff; border:1px solid #cfe0f5; border-radius:10px; padding:8px 12px; color:#0f172a; font-size:13px; font-weight:600; width:100%; outline:none; font-family:'Inter',sans-serif; }
+.cst2-setup-inp:focus { border-color:rgba(37,99,235,.5); }
 @keyframes cst2-sp { to{transform:rotate(360deg)} }
 .cst2-spin { animation:cst2-sp .7s linear infinite; }
-.match-card { background:rgba(15,23,42,0.7); border:1px solid rgba(51,65,85,0.4); border-radius:18px; padding:16px; cursor:pointer; transition:all 0.2s; }
-.match-card:hover { background:rgba(15,23,42,0.95); border-color:rgba(16,185,129,0.3); transform:translateY(-2px); box-shadow:0 8px 30px rgba(0,0,0,0.4); }
+.match-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:18px; padding:16px; cursor:pointer; transition:all 0.2s; }
+.match-card:hover { background:#f0f7ff; border-color:rgba(37,99,235,0.3); transform:translateY(-2px); box-shadow:0 8px 30px rgba(30,58,138,0.15); }
 .match-card:active { transform:scale(.98); }
-.add-player-btn { background:rgba(16,185,129,0.08); border:1.5px dashed rgba(16,185,129,0.3); border-radius:10px; padding:7px; cursor:pointer; color:#34d399; font-weight:800; font-size:18px; width:100%; display:flex; align-items:center; justify-content:center; transition:all .2s; }
-.add-player-btn:hover { background:rgba(16,185,129,0.14); border-color:rgba(16,185,129,0.5); }
+.add-player-btn { background:rgba(37,99,235,0.08); border:1.5px dashed rgba(37,99,235,0.3); border-radius:10px; padding:7px; cursor:pointer; color:#1d4ed8; font-weight:800; font-size:18px; width:100%; display:flex; align-items:center; justify-content:center; transition:all .2s; }
+.add-player-btn:hover { background:rgba(37,99,235,0.14); border-color:rgba(37,99,235,0.5); }
 /* Forum posts */
 .forum-post { border-radius:14px; padding:12px; margin-bottom:8px; }
 .forum-post-bat { background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.2); }
-.forum-post-bowl { background:rgba(99,102,241,0.06); border:1px solid rgba(99,102,241,0.2); }
-.forum-post-text { background:rgba(15,23,42,0.6); border:1px solid rgba(51,65,85,0.3); }
-.forum-post-hidden { background:rgba(30,41,59,0.3); border:1px dashed rgba(51,65,85,0.4); }
+.forum-post-bowl { background:rgba(37,99,235,0.06); border:1px solid rgba(37,99,235,0.2); }
+.forum-post-text { background:#ffffff; border:1px solid #cfe0f5; }
+.forum-post-hidden { background:#f0f7ff; border:1px dashed #cfe0f5; }
 /* Modal */
 .cst2-modal-bg { position:fixed; inset:0; background:rgba(2,6,23,0.85); backdrop-filter:blur(10px); z-index:200; display:flex; align-items:flex-end; justify-content:center; padding:0; }
-.cst2-modal { background:rgba(15,23,42,0.98); border:1px solid rgba(51,65,85,0.6); border-radius:24px 24px 0 0; padding:24px 20px 32px; width:100%; max-width:540px; }
+.cst2-modal { background:#ffffff; border:1px solid #cfe0f5; border-radius:24px 24px 0 0; padding:24px 20px 32px; width:100%; max-width:540px; }
 @media (min-width:600px) { .cst2-modal-bg { align-items:center; padding:20px; } .cst2-modal { border-radius:24px; } }
 `;
 
@@ -267,9 +267,9 @@ const MatchListPage: React.FC<{
   }, []);
 
   const statusColor = (phase: string | null) => {
-    if (phase === 'live') return { bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.3)', text: '#34d399', label: '🔴 LIVE' };
-    if (phase === 'innings_break') return { bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.3)', text: '#fbbf24', label: '⏸ BREAK' };
-    if (phase === 'complete') return { bg: 'rgba(99,102,241,0.1)', border: 'rgba(99,102,241,0.25)', text: '#2563eb', label: '✅ DONE' };
+    if (phase === 'live') return { bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.3)', text: '#047857', label: '🔴 LIVE' };
+    if (phase === 'innings_break') return { bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.3)', text: '#b45309', label: '⏸ BREAK' };
+    if (phase === 'complete') return { bg: 'rgba(37,99,235,0.1)', border: 'rgba(37,99,235,0.25)', text: '#2563eb', label: '✅ DONE' };
     return { bg: 'rgba(51,65,85,0.1)', border: 'rgba(51,65,85,0.3)', text: '#64748b', label: '⏳ SETUP' };
   };
 
@@ -288,7 +288,7 @@ const MatchListPage: React.FC<{
     <div style={{ padding: '16px 14px 32px', overflowX: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
-          <h2 style={{ fontSize: 20, fontWeight: 900, color: '#fff', margin: 0, letterSpacing: '-0.02em' }}>🏏 Cricket Matches</h2>
+          <h2 style={{ fontSize: 20, fontWeight: 900, color: '#0f172a', margin: 0, letterSpacing: '-0.02em' }}>🏏 Cricket Matches</h2>
           <p style={{ fontSize: 11, color: '#475569', margin: '3px 0 0', fontWeight: 600 }}>{matches.length} match{matches.length !== 1 ? 'es' : ''} recorded</p>
         </div>
         {isAdmin && (
@@ -300,7 +300,7 @@ const MatchListPage: React.FC<{
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 40 }}>
-          <div className="cst2-spin" style={{ width: 28, height: 28, border: '3px solid rgba(16,185,129,.2)', borderTopColor: '#10b981', borderRadius: '50%', margin: '0 auto 12px' }} />
+          <div className="cst2-spin" style={{ width: 28, height: 28, border: '3px solid rgba(37,99,235,.2)', borderTopColor: '#2563eb', borderRadius: '50%', margin: '0 auto 12px' }} />
           <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>Loading matches...</div>
         </div>
       ) : matches.length === 0 ? (
@@ -333,7 +333,7 @@ const MatchListPage: React.FC<{
                       confirmId === sm.id ? (
                         <div style={{ display: 'flex', gap: 4 }}>
                           <button onClick={e => handleDelete(e, sm.id)} style={{ background: 'rgba(239,68,68,0.2)', border: '1px solid rgba(239,68,68,0.5)', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', color: '#dc2626', fontSize: 10, fontWeight: 800 }}>Confirm</button>
-                          <button onClick={e => { e.stopPropagation(); setConfirmId(null); }} style={{ background: 'rgba(51,65,85,0.4)', border: '1px solid rgba(51,65,85,0.8)', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', color: '#94a3b8', fontSize: 10, fontWeight: 800 }}>Cancel</button>
+                          <button onClick={e => { e.stopPropagation(); setConfirmId(null); }} style={{ background: '#f0f7ff', border: '1px solid #cfe0f5', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', color: '#64748b', fontSize: 10, fontWeight: 800 }}>Cancel</button>
                         </div>
                       ) : (
                         <button onClick={e => handleDelete(e, sm.id)} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, padding: '3px 8px', cursor: 'pointer', color: '#dc2626', fontSize: 11, fontWeight: 800 }}>✕ Delete</button>
@@ -343,32 +343,32 @@ const MatchListPage: React.FC<{
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 800, color: '#fff', marginBottom: 2 }}>{sm.cricketTeam1Name || 'Team 1'}</div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', marginBottom: 2 }}>{sm.cricketTeam1Name || 'Team 1'}</div>
                     {m && m.inn1Runs > 0 && <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Inn 1: {m.inn1Runs}/{m.inn1Wickets}</div>}
                   </div>
                   <div style={{ textAlign: 'center', flexShrink: 0 }}>
                     <div style={{ fontSize: 10, fontWeight: 800, color: '#334155', letterSpacing: '.08em' }}>VS</div>
                     {m && m.innings === 2 && m.target && (
-                      <div style={{ fontSize: 9, color: '#fbbf24', fontWeight: 700, marginTop: 2 }}>T: {m.target}</div>
+                      <div style={{ fontSize: 9, color: '#b45309', fontWeight: 700, marginTop: 2 }}>T: {m.target}</div>
                     )}
                   </div>
                   <div style={{ flex: 1, textAlign: 'right' }}>
                     <div style={{ fontSize: 14, fontWeight: 800, color: '#64748b', marginBottom: 2 }}>{sm.cricketTeam2Name || 'Team 2'}</div>
                   </div>
                 </div>
-                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(30,41,59,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div>
                     {m ? (
                       <>
-                        <span style={{ fontSize: 22, fontWeight: 900, color: '#fff', letterSpacing: '-0.02em' }}>{m.totalRuns}</span>
-                        <span style={{ fontSize: 14, fontWeight: 800, color: 'rgba(16,185,129,0.7)' }}>/{m.totalWickets}</span>
+                        <span style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em' }}>{m.totalRuns}</span>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: '#047857' }}>/{m.totalWickets}</span>
                         <span style={{ fontSize: 10, color: '#334155', fontWeight: 700, marginLeft: 8 }}>({overStr(m)} ov)</span>
                       </>
                     ) : <span style={{ fontSize: 11, color: '#334155' }}>Match starting...</span>}
                   </div>
-                  {sm.cricketMatchWinner && <div style={{ fontSize: 11, fontWeight: 800, color: '#fbbf24' }}>🏆 {sm.cricketMatchWinner.split(' won')[0]} won</div>}
+                  {sm.cricketMatchWinner && <div style={{ fontSize: 11, fontWeight: 800, color: '#b45309' }}>🏆 {sm.cricketMatchWinner.split(' won')[0]} won</div>}
                   {sm.cricketMatchPhase === 'live' && (
-                    <div style={{ fontSize: 11, fontWeight: 800, color: '#34d399', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#047857', display: 'flex', alignItems: 'center', gap: 5 }}>
                       <span className="cst2-ld" style={{ width: 6, height: 6, borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
                       Open Live →
                     </div>
@@ -455,7 +455,7 @@ const SetupPhase: React.FC<{ onStart: (t1: TeamSetup, t2: TeamSetup, o: number) 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
         <button className="cst2-btn cst2-btn-slate" onClick={onBack} style={{ padding: '8px 14px', fontSize: 12 }}>← Back</button>
         <div>
-          <h2 style={{ fontSize: 18, fontWeight: 900, color: '#fff', margin: 0 }}>New Match Setup</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 900, color: '#0f172a', margin: 0 }}>New Match Setup</h2>
           <p style={{ fontSize: 11, color: '#475569', margin: 0, fontWeight: 600 }}>A Forum Thread will be created for this match</p>
         </div>
       </div>
@@ -465,7 +465,7 @@ const SetupPhase: React.FC<{ onStart: (t1: TeamSetup, t2: TeamSetup, o: number) 
         <div style={{ display: 'flex', gap: 6 }}>
           {[2, 3, 4, 5, 6].map(o => (
             <button key={o} className="cst2-btn" onClick={() => setMaxOvers(o)}
-              style={{ padding: '6px 14px', fontSize: 13, background: maxOvers === o ? 'linear-gradient(135deg,#10b981,#059669)' : 'rgba(51,65,85,0.6)', boxShadow: 'none' }}>{o}</button>
+              style={{ padding: '6px 14px', fontSize: 13, background: maxOvers === o ? 'linear-gradient(135deg,#2563eb,#1e3a8a)' : '#64748b', boxShadow: 'none' }}>{o}</button>
           ))}
         </div>
       </div>
@@ -474,7 +474,7 @@ const SetupPhase: React.FC<{ onStart: (t1: TeamSetup, t2: TeamSetup, o: number) 
         <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center' }}>
           <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#34d399', flexShrink: 0 }} />
           <input className="cst2-setup-inp" value={t1name} onChange={e => setT1name(e.target.value)} placeholder="Team 1 Name" style={{ flex: 1, fontSize: 15, fontWeight: 800 }} />
-          <span style={{ fontSize: 9, fontWeight: 800, color: '#34d399', letterSpacing: '.1em' }}>BATTING 1ST</span>
+          <span style={{ fontSize: 9, fontWeight: 800, color: '#047857', letterSpacing: '.1em' }}>BATTING 1ST</span>
         </div>
         <PlayerRows players={t1bat} label="Batsmen" accentColor="#34d399" onChange={setT1bat} />
         <PlayerRows players={t1bow} label="Bowlers" accentColor="#2563eb" onChange={setT1bow} />
@@ -528,7 +528,7 @@ const DigitModal: React.FC<{
     onSubmit(val);
   };
 
-  const accent = type === 'bat' ? '#34d399' : '#2563eb';
+  const accent = type === 'bat' ? '#047857' : '#2563eb';
   const label = type === 'bat' ? '🏏 Batsman Digits' : '🎯 Bowler Digits';
 
   return (
@@ -536,17 +536,17 @@ const DigitModal: React.FC<{
       <div className="cst2-modal">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
           <div>
-            <div style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>{label}</div>
+            <div style={{ fontSize: 16, fontWeight: 900, color: '#0f172a' }}>{label}</div>
             <div style={{ fontSize: 11, color: '#475569', fontWeight: 600, marginTop: 3 }}>Enter {needed} digit{needed > 1 ? 's' : ''} for this over</div>
           </div>
-          <button onClick={onClose} style={{ background: 'rgba(51,65,85,0.4)', border: '1px solid rgba(51,65,85,0.8)', borderRadius: 10, width: 32, height: 32, cursor: 'pointer', color: '#94a3b8', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+          <button onClick={onClose} style={{ background: '#f0f7ff', border: '1px solid #cfe0f5', borderRadius: 10, width: 32, height: 32, cursor: 'pointer', color: '#64748b', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
         </div>
 
-        <div style={{ background: 'rgba(30,41,59,0.5)', borderRadius: 12, padding: '12px 14px', marginBottom: 16 }}>
+        <div style={{ background: '#f0f7ff', borderRadius: 12, padding: '12px 14px', marginBottom: 16 }}>
           <div style={{ fontSize: 10, color: '#475569', fontWeight: 800, marginBottom: 6, letterSpacing: '.1em', textTransform: 'uppercase' }}>Allowed digits per ball</div>
           <div style={{ display: 'flex', gap: 8 }}>
             {['1','2','3','4','6'].map(d => (
-              <div key={d} style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(51,65,85,0.4)', border: '1px solid rgba(71,85,105,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 800, color: accent }}>{d}</div>
+              <div key={d} style={{ width: 32, height: 32, borderRadius: 8, background: '#f0f7ff', border: '1px solid #cfe0f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 800, color: accent }}>{d}</div>
             ))}
           </div>
         </div>
@@ -562,11 +562,11 @@ const DigitModal: React.FC<{
         {err && <div style={{ fontSize: 11, color: '#dc2626', fontWeight: 600, marginBottom: 10 }}>{err}</div>}
 
         <div style={{ display: 'flex', gap: 8 }}>
-          <div style={{ flex: 1, textAlign: 'center', padding: '8px 0', background: 'rgba(30,41,59,0.4)', borderRadius: 10 }}>
+          <div style={{ flex: 1, textAlign: 'center', padding: '8px 0', background: '#f0f7ff', borderRadius: 10 }}>
             <div style={{ fontSize: 9, color: '#475569', fontWeight: 800, marginBottom: 2 }}>BALLS LEFT</div>
             <div style={{ fontSize: 22, fontWeight: 900, color: accent }}>{needed}</div>
           </div>
-          <div style={{ flex: 1, textAlign: 'center', padding: '8px 0', background: 'rgba(30,41,59,0.4)', borderRadius: 10 }}>
+          <div style={{ flex: 1, textAlign: 'center', padding: '8px 0', background: '#f0f7ff', borderRadius: 10 }}>
             <div style={{ fontSize: 9, color: '#475569', fontWeight: 800, marginBottom: 2 }}>ENTERED</div>
             <div style={{ fontSize: 22, fontWeight: 900, color: val.length === needed ? '#34d399' : '#64748b' }}>{val.length}/{needed}</div>
           </div>
@@ -595,9 +595,9 @@ const ScorecardBatTable: React.FC<{ stats: BatsmanStat[]; teamName: string; innL
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
       <div>
         <div style={{ fontSize: 9, fontWeight: 800, color: '#475569', letterSpacing: '.12em', textTransform: 'uppercase' }}>{innLabel} · Batting</div>
-        <div style={{ fontSize: 14, fontWeight: 900, color: '#fff', marginTop: 2 }}>{teamName}</div>
+        <div style={{ fontSize: 14, fontWeight: 900, color: '#0f172a', marginTop: 2 }}>{teamName}</div>
       </div>
-      <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', letterSpacing: '-0.02em' }}>{score}</div>
+      <div style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em' }}>{score}</div>
     </div>
     <table className="cst2-table">
       <thead><tr><th style={{ width: '40%' }}>Batsman</th><th>Status</th><th>R</th><th>B</th><th>SR</th><th>4s</th><th>6s</th></tr></thead>
@@ -615,8 +615,8 @@ const ScorecardBatTable: React.FC<{ stats: BatsmanStat[]; teamName: string; innL
               </td>
               <td>{s.balls}</td>
               <td style={{ color: '#64748b', fontSize: 11 }}>{sr}</td>
-              <td style={{ color: '#fbbf24', fontWeight: 700 }}>{s.fours || '—'}</td>
-              <td style={{ color: '#f59e0b', fontWeight: 700 }}>{s.sixes || '—'}</td>
+              <td style={{ color: '#b45309', fontWeight: 700 }}>{s.fours || '—'}</td>
+              <td style={{ color: '#b45309', fontWeight: 700 }}>{s.sixes || '—'}</td>
             </tr>
           );
         })}
@@ -670,7 +670,7 @@ const ForumPostCard: React.FC<{
           <img
             src={post.authorAvatar || 'https://picsum.photos/seed/anon/200'}
             alt={post.authorName}
-            style={{ width: 26, height: 26, borderRadius: 8, objectFit: 'cover', border: '1px solid rgba(51,65,85,0.5)' }}
+            style={{ width: 26, height: 26, borderRadius: 8, objectFit: 'cover', border: '1px solid #cfe0f5' }}
             onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
           />
           <div>
@@ -678,7 +678,7 @@ const ForumPostCard: React.FC<{
               {post.authorName}
             </span>
             {isDigitPost && (
-              <span style={{ fontSize: 9, fontWeight: 700, color: '#475569', marginLeft: 6, background: 'rgba(51,65,85,0.4)', padding: '1px 6px', borderRadius: 4 }}>
+              <span style={{ fontSize: 9, fontWeight: 700, color: '#475569', marginLeft: 6, background: '#f0f7ff', padding: '1px 6px', borderRadius: 4 }}>
                 {isBat ? '🏏 Bat' : '🎯 Bowl'}
               </span>
             )}
@@ -689,7 +689,7 @@ const ForumPostCard: React.FC<{
             <span style={{ fontSize: 9, color: '#334155', fontWeight: 700 }}>Over {post.overNum}</span>
           )}
           {post.isHidden && (
-            <span style={{ fontSize: 9, fontWeight: 800, color: '#f59e0b', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', padding: '1px 6px', borderRadius: 4 }}>
+            <span style={{ fontSize: 9, fontWeight: 800, color: '#b45309', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', padding: '1px 6px', borderRadius: 4 }}>
               🔒 Hidden
             </span>
           )}
@@ -697,14 +697,14 @@ const ForumPostCard: React.FC<{
         </div>
       </div>
 
-      <div style={{ background: 'rgba(0,0,0,0.2)', padding: '8px 12px', borderRadius: 8 }}>
+      <div style={{ background: 'rgba(240,247,255,0.6)', padding: '8px 12px', borderRadius: 8 }}>
         {canSeeContent ? (
           isDigitPost ? (
             <span style={{ fontFamily: 'monospace', letterSpacing: '.3em', fontWeight: 900, fontSize: 18, color: isBat ? '#34d399' : '#2563eb' }}>
               {post.content}
             </span>
           ) : (
-            <span style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 500, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{post.content}</span>
+            <span style={{ fontSize: 13, color: '#334155', fontWeight: 500, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{post.content}</span>
           )
         ) : (
           <span style={{ fontSize: 12, color: '#475569', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -851,10 +851,10 @@ const LivePhase: React.FC<{
 
       {/* SCORE HEADER */}
       <div className="cst2-card score-glow-bg" style={{ overflow: 'hidden', position: 'relative' }}>
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg,rgba(5,150,105,0.35) 0%,rgba(15,23,42,0.9) 60%)', zIndex: 0 }} />
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg,rgba(37,99,235,0.10) 0%,rgba(240,247,255,0.9) 60%)', zIndex: 0 }} />
         <div style={{ position: 'relative', zIndex: 1, padding: '14px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 800, color: '#34d399' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 800, color: '#047857' }}>
               <span className="cst2-ld" style={{ width: 7, height: 7, borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
               INNINGS {match.innings} · LIVE
             </span>
@@ -863,12 +863,12 @@ const LivePhase: React.FC<{
             </span>
           </div>
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-            <div className="neon-bat" style={{ flex: 1, textAlign: 'center', padding: '7px 10px', borderRadius: 14, background: 'rgba(6,78,59,0.35)' }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#fff' }}>{match.battingTeam.name}</div>
-              <div style={{ fontSize: 9, color: '#34d399', fontWeight: 800, letterSpacing: '.12em' }}>BATTING</div>
+            <div className="neon-bat" style={{ flex: 1, textAlign: 'center', padding: '7px 10px', borderRadius: 14, background: 'rgba(37,99,235,0.08)' }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>{match.battingTeam.name}</div>
+              <div style={{ fontSize: 9, color: '#047857', fontWeight: 800, letterSpacing: '.12em' }}>BATTING</div>
             </div>
             <div style={{ width: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900, color: 'rgba(100,116,139,0.4)', fontStyle: 'italic' }}>VS</div>
-            <div style={{ flex: 1, textAlign: 'center', padding: '7px 10px', borderRadius: 14, background: 'rgba(15,23,42,0.5)', border: '1px solid rgba(51,65,85,.3)' }}>
+            <div style={{ flex: 1, textAlign: 'center', padding: '7px 10px', borderRadius: 14, background: '#f0f7ff', border: '1px solid #cfe0f5' }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#64748b' }}>{match.bowlingTeam.name}</div>
               <div style={{ fontSize: 9, color: '#475569', fontWeight: 800, letterSpacing: '.12em' }}>BOWLING</div>
             </div>
@@ -876,17 +876,17 @@ const LivePhase: React.FC<{
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
-                <span style={{ fontSize: 50, fontWeight: 900, color: '#fff', lineHeight: 1, letterSpacing: '-0.04em' }}>{match.totalRuns}</span>
-                <span style={{ fontSize: 24, fontWeight: 900, color: 'rgba(16,185,129,.7)' }}>/{match.totalWickets}</span>
+                <span style={{ fontSize: 50, fontWeight: 900, color: '#0f172a', lineHeight: 1, letterSpacing: '-0.04em' }}>{match.totalRuns}</span>
+                <span style={{ fontSize: 24, fontWeight: 900, color: 'rgba(37,99,235,.7)' }}>/{match.totalWickets}</span>
               </div>
               {match.innings === 2 && match.target !== null && (
-                <div style={{ fontSize: 11, color: '#fbbf24', fontWeight: 700, marginTop: 3 }}>
+                <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700, marginTop: 3 }}>
                   Target {match.target} · Need {Math.max(0, match.target - match.totalRuns)} more
                 </div>
               )}
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              {[{ l: 'Extras', v: '0', c: '#34d399', bg: 'rgba(16,185,129,.08)', bc: 'rgba(16,185,129,.2)' },
+              {[{ l: 'Extras', v: '0', c: '#047857', bg: 'rgba(16,185,129,.08)', bc: 'rgba(37,99,235,.2)' },
                 { l: match.innings === 2 ? 'Target' : 'Inn 1', v: match.innings === 2 ? String(match.target) : '--', c: '#fbbf24', bg: 'rgba(245,158,11,.08)', bc: 'rgba(245,158,11,.2)' },
               ].map(b => (
                 <div key={b.l} style={{ borderRadius: 12, padding: '8px 10px', background: b.bg, border: `1px solid ${b.bc}`, textAlign: 'center', minWidth: 50 }}>
@@ -900,28 +900,28 @@ const LivePhase: React.FC<{
       </div>
 
       {/* NOTICE BOARD */}
-      <div className="cst2-card" style={{ padding: '12px 14px', background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.15)' }}>
-        <div style={{ fontSize: 9, fontWeight: 900, color: '#059669', letterSpacing: '.15em', textTransform: 'uppercase', marginBottom: 6 }}>📢 Notice Board</div>
+      <div className="cst2-card" style={{ padding: '12px 14px', background: 'rgba(37,99,235,0.05)', border: '1px solid #cfe0f5' }}>
+        <div style={{ fontSize: 9, fontWeight: 900, color: '#047857', letterSpacing: '.15em', textTransform: 'uppercase', marginBottom: 6 }}>📢 Notice Board</div>
         {batsman && bowler ? (
-          <p style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 600, lineHeight: 1.6, margin: 0 }}>
-            <a href={batsman.profileUrl || '#'} target="_blank" rel="noreferrer" style={{ color: '#34d399', fontWeight: 800, textDecoration: 'none' }}>{batsman.name}</a>
+          <p style={{ fontSize: 13, color: '#334155', fontWeight: 600, lineHeight: 1.6, margin: 0 }}>
+            <a href={batsman.profileUrl || '#'} target="_blank" rel="noreferrer" style={{ color: '#047857', fontWeight: 800, textDecoration: 'none' }}>{batsman.name}</a>
             {' '}এবং{' '}
             <a href={bowler.profileUrl || '#'} target="_blank" rel="noreferrer" style={{ color: '#2563eb', fontWeight: 800, textDecoration: 'none' }}>{bowler.name}</a>
             {', আপনারা বাকি '}
-            <span style={{ color: '#fbbf24', fontWeight: 900 }}>{needed}টি</span>
+            <span style={{ color: '#b45309', fontWeight: 900 }}>{needed}টি</span>
             {' বলের পোস্ট সাবমিট করুন।'}
           </p>
         ) : (
-          <p style={{ fontSize: 13, color: '#ef4444', fontWeight: 700, margin: 0 }}>⚠️ All batsmen are out — Innings over!</p>
+          <p style={{ fontSize: 13, color: '#dc2626', fontWeight: 700, margin: 0 }}>⚠️ All batsmen are out — Innings over!</p>
         )}
       </div>
 
       {/* PLAYER CARDS */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {[
-          { label: 'Batsman', player: batsman, accent: 'rgba(16,185,129,.1)', border: 'rgba(16,185,129,.22)', tc: '#34d399',
+          { label: 'Batsman', player: batsman, accent: 'rgba(16,185,129,.1)', border: 'rgba(16,185,129,.22)', tc: '#047857',
             sub: batsman ? (() => { const s = match.batsmanStats.find(b => b.player.name === batsman.name); return s ? `${s.runs}(${s.balls}) · ${s.fours}×4 ${s.sixes}×6` : ''; })() : '' },
-          { label: 'Bowler', player: bowler, accent: 'rgba(99,102,241,.08)', border: 'rgba(99,102,241,.2)', tc: '#2563eb',
+          { label: 'Bowler', player: bowler, accent: 'rgba(37,99,235,.08)', border: 'rgba(37,99,235,.2)', tc: '#2563eb',
             sub: curBowlerStat ? `${curBowlerStat.wickets}W-${curBowlerStat.runsConceded}R` : '' },
         ].map(({ label, player, accent, border, tc, sub }) => (
           <div key={label} style={{ background: accent, border: `1px solid ${border}`, borderRadius: 14, padding: '10px 12px' }}>
@@ -929,7 +929,7 @@ const LivePhase: React.FC<{
             {player ? (
               <>
                 <a href={player.profileUrl || '#'} target="_blank" rel="noreferrer"
-                  style={{ fontSize: 13, fontWeight: 800, color: '#fff', display: 'block', textDecoration: 'none', marginBottom: 2 }}>{player.name}</a>
+                  style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', display: 'block', textDecoration: 'none', marginBottom: 2 }}>{player.name}</a>
                 <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{sub}</div>
               </>
             ) : <div style={{ fontSize: 12, color: '#334155' }}>—</div>}
@@ -953,19 +953,19 @@ const LivePhase: React.FC<{
           {/* Header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div>
-              <div style={{ fontSize: 9, fontWeight: 900, color: '#d97706', letterSpacing: '.15em', textTransform: 'uppercase' }}>🎛️ Host Post — Over {currentOverNum}</div>
+              <div style={{ fontSize: 9, fontWeight: 900, color: '#b45309', letterSpacing: '.15em', textTransform: 'uppercase' }}>🎛️ Host Post — Over {currentOverNum}</div>
               <div style={{ fontSize: 11, color: '#475569', fontWeight: 600, marginTop: 3 }}>Enter batting & bowling digits together · {needed} ball{needed !== 1 ? 's' : ''} left this over</div>
             </div>
             <div style={{ background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: 10, padding: '5px 10px', textAlign: 'center' }}>
               <div style={{ fontSize: 9, color: '#78350f', fontWeight: 800, letterSpacing: '.08em' }}>BALLS LEFT</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#fbbf24', lineHeight: 1 }}>{needed}</div>
+              <div style={{ fontSize: 20, fontWeight: 900, color: '#b45309', lineHeight: 1 }}>{needed}</div>
             </div>
           </div>
 
           {/* Allowed digits reminder */}
           <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
             {['1','2','3','4','6'].map(d => (
-              <div key={d} style={{ flex: 1, height: 30, borderRadius: 8, background: 'rgba(51,65,85,0.4)', border: '1px solid rgba(71,85,105,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 900, color: '#94a3b8' }}>{d}</div>
+              <div key={d} style={{ flex: 1, height: 30, borderRadius: 8, background: '#f0f7ff', border: '1px solid #cfe0f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 900, color: '#64748b' }}>{d}</div>
             ))}
           </div>
 
@@ -975,10 +975,10 @@ const LivePhase: React.FC<{
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                 <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#34d399', flexShrink: 0 }} />
-                <span style={{ fontSize: 10, fontWeight: 900, color: '#34d399', letterSpacing: '.1em', textTransform: 'uppercase' }}>🏏 Batting</span>
+                <span style={{ fontSize: 10, fontWeight: 900, color: '#047857', letterSpacing: '.1em', textTransform: 'uppercase' }}>🏏 Batting</span>
               </div>
               <div style={{ fontSize: 11, color: '#475569', fontWeight: 600, marginBottom: 6 }}>
-                <a href={batsman.profileUrl || '#'} target="_blank" rel="noreferrer" style={{ color: '#34d399', textDecoration: 'none', fontWeight: 800 }}>{batsman.name}</a>
+                <a href={batsman.profileUrl || '#'} target="_blank" rel="noreferrer" style={{ color: '#047857', textDecoration: 'none', fontWeight: 800 }}>{batsman.name}</a>
               </div>
               <input
                 className={`cst2-inp${inputErr.includes('atting') ? ' err' : ''}`}
@@ -986,7 +986,7 @@ const LivePhase: React.FC<{
                 maxLength={needed}
                 placeholder={Array(needed).fill('·').join('')}
                 onChange={e => { setBatInput(sanitize(e.target.value).slice(0, needed)); setInputErr(''); }}
-                style={{ fontSize: 22, letterSpacing: '.35em', textAlign: 'center', padding: '12px 8px', borderColor: batInput.length === needed ? 'rgba(16,185,129,0.5)' : undefined }}
+                style={{ fontSize: 22, letterSpacing: '.35em', textAlign: 'center', padding: '12px 8px', borderColor: batInput.length === needed ? 'rgba(37,99,235,0.5)' : undefined }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
                 <span style={{ fontSize: 9, color: '#334155', fontWeight: 700 }}>digits entered</span>
@@ -1009,7 +1009,7 @@ const LivePhase: React.FC<{
                 maxLength={needed}
                 placeholder={Array(needed).fill('·').join('')}
                 onChange={e => { setBowlInput(sanitize(e.target.value).slice(0, needed)); setInputErr(''); }}
-                style={{ fontSize: 22, letterSpacing: '.35em', textAlign: 'center', padding: '12px 8px', borderColor: bowlInput.length === needed ? 'rgba(99,102,241,0.5)' : undefined }}
+                style={{ fontSize: 22, letterSpacing: '.35em', textAlign: 'center', padding: '12px 8px', borderColor: bowlInput.length === needed ? 'rgba(37,99,235,0.5)' : undefined }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
                 <span style={{ fontSize: 9, color: '#334155', fontWeight: 700 }}>digits entered</span>
@@ -1021,15 +1021,15 @@ const LivePhase: React.FC<{
           {/* Preview row — show digits as colour-coded balls */}
           {(batInput.length > 0 || bowlInput.length > 0) && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-              {[{ val: batInput, color: '#34d399', bg: 'rgba(16,185,129,0.08)', bc: 'rgba(16,185,129,0.2)' },
-                { val: bowlInput, color: '#2563eb', bg: 'rgba(99,102,241,0.08)', bc: 'rgba(99,102,241,0.2)' }].map(({ val, color, bg, bc }, si) => (
+              {[{ val: batInput, color: '#047857', bg: 'rgba(16,185,129,0.08)', bc: 'rgba(16,185,129,0.2)' },
+                { val: bowlInput, color: '#2563eb', bg: 'rgba(37,99,235,0.08)', bc: 'rgba(37,99,235,0.2)' }].map(({ val, color, bg, bc }, si) => (
                 <div key={si} style={{ background: bg, border: `1px solid ${bc}`, borderRadius: 10, padding: '6px 10px' }}>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                     {val.split('').map((d, i) => (
-                      <div key={i} style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(0,0,0,0.3)', border: `1px solid ${color}33`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 900, color }}>{d}</div>
+                      <div key={i} style={{ width: 28, height: 28, borderRadius: 6, background: '#f0f7ff', border: `1px solid ${color}33`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 900, color }}>{d}</div>
                     ))}
                     {Array(Math.max(0, needed - val.length)).fill(null).map((_, i) => (
-                      <div key={'e'+i} style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(0,0,0,0.15)', border: '1.5px dashed rgba(51,65,85,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#334155' }}>·</div>
+                      <div key={'e'+i} style={{ width: 28, height: 28, borderRadius: 6, background: '#ffffff', border: '1.5px dashed #cfe0f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#334155' }}>·</div>
                     ))}
                   </div>
                 </div>
@@ -1047,7 +1047,7 @@ const LivePhase: React.FC<{
             className="cst2-btn"
             onClick={handleBothSubmit}
             disabled={processing || batInput.length !== needed || bowlInput.length !== needed}
-            style={{ width: '100%', padding: 14, fontSize: 14, borderRadius: 14, background: batInput.length === needed && bowlInput.length === needed ? 'linear-gradient(135deg,#f59e0b,#d97706)' : 'rgba(51,65,85,0.5)', boxShadow: batInput.length === needed && bowlInput.length === needed ? '0 4px 20px rgba(245,158,11,0.3)' : 'none', transition: 'all 0.3s' }}
+            style={{ width: '100%', padding: 14, fontSize: 14, borderRadius: 14, background: batInput.length === needed && bowlInput.length === needed ? 'linear-gradient(135deg,#2563eb,#1e3a8a)' : '#64748b', boxShadow: batInput.length === needed && bowlInput.length === needed ? '0 4px 20px rgba(37,99,235,0.3)' : 'none', transition: 'all 0.3s' }}
           >
             {processing ? (
               <><div className="cst2-spin" style={{ width: 16, height: 16, border: '2px solid rgba(37, 99, 235,.3)', borderTopColor: '#fff', borderRadius: '50%' }} /> Posting & Processing...</>
@@ -1071,8 +1071,8 @@ const LivePhase: React.FC<{
                 <td><a href={s.player.profileUrl || '#'} target="_blank" rel="noreferrer" style={{ color: s.status === 'batting' ? '#34d399' : s.status === 'out' ? '#475569' : '#64748b', fontWeight: 700, textDecoration: 'none' }}>{s.player.name}</a></td>
                 <td style={{ fontWeight: 800, color: s.status === 'batting' ? '#fff' : undefined }}>{s.runs}</td>
                 <td>{s.balls}</td>
-                <td style={{ color: '#fbbf24' }}>{s.fours}</td>
-                <td style={{ color: '#f59e0b' }}>{s.sixes}</td>
+                <td style={{ color: '#b45309' }}>{s.fours}</td>
+                <td style={{ color: '#b45309' }}>{s.sixes}</td>
                 <td style={{ fontSize: 10, fontWeight: 700, color: s.status === 'batting' ? '#34d399' : s.status === 'out' ? '#ef4444' : '#334155' }}>
                   {s.status === 'batting' ? '🏏' : s.status === 'out' ? 'out' : '—'}
                 </td>
@@ -1100,14 +1100,14 @@ const LivePhase: React.FC<{
       <div className="cst2-card" style={{ padding: '14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <div style={{ fontSize: 9, fontWeight: 900, color: '#334155', letterSpacing: '.15em', textTransform: 'uppercase' }}>💬 Match Forum Thread</div>
-          <button onClick={() => loadPosts(true)} style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', fontSize: 10, fontWeight: 800, cursor: 'pointer', padding: '4px 8px', borderRadius: 6 }}>
+          <button onClick={() => loadPosts(true)} style={{ background: 'rgba(37,99,235,0.1)', border: '1px solid #cfe0f5', color: '#047857', fontSize: 10, fontWeight: 800, cursor: 'pointer', padding: '4px 8px', borderRadius: 6 }}>
             🔄 Refresh
           </button>
         </div>
 
         {/* Visibility hint */}
         <div style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 10, padding: '8px 12px', marginBottom: 12 }}>
-          <div style={{ fontSize: 10, color: '#d97706', fontWeight: 700 }}>
+          <div style={{ fontSize: 10, color: '#b45309', fontWeight: 700 }}>
             {isHost
               ? '👁️ As host, you can see all hidden digit posts. Others see [Hidden] labels until you process the over.'
               : '🔒 Digit posts are hidden until the match creator processes the over and reveals them.'}
@@ -1118,7 +1118,7 @@ const LivePhase: React.FC<{
         <div style={{ maxHeight: 400, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0 }}>
           {loadingPosts ? (
             <div style={{ textAlign: 'center', padding: 20 }}>
-              <div className="cst2-spin" style={{ width: 20, height: 20, border: '2px solid rgba(16,185,129,.2)', borderTopColor: '#10b981', borderRadius: '50%', margin: '0 auto' }} />
+              <div className="cst2-spin" style={{ width: 20, height: 20, border: '2px solid rgba(37,99,235,.2)', borderTopColor: '#2563eb', borderRadius: '50%', margin: '0 auto' }} />
             </div>
           ) : forumPosts.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#334155', fontSize: 12, fontStyle: 'italic' }}>No posts yet. Be the first to post!</div>
@@ -1132,14 +1132,14 @@ const LivePhase: React.FC<{
 
         {/* Text post input */}
         {currentUserObj && (
-          <div style={{ marginTop: 12, borderTop: '1px solid rgba(51,65,85,0.4)', paddingTop: 12 }}>
+          <div style={{ marginTop: 12, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
             <div style={{ fontSize: 9, fontWeight: 800, color: '#334155', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 8 }}>Post a Message</div>
             <textarea
               value={textPost}
               onChange={e => setTextPost(e.target.value)}
               placeholder="Write a message in the match thread..."
               rows={2}
-              style={{ width: '100%', background: 'rgba(15,23,42,0.6)', border: '1px solid rgba(51,65,85,0.6)', borderRadius: 10, padding: '8px 12px', color: '#f8fafc', fontSize: 13, resize: 'vertical', outline: 'none', boxSizing: 'border-box', marginBottom: 8 }}
+              style={{ width: '100%', background: '#ffffff', border: '1px solid #cfe0f5', borderRadius: 10, padding: '8px 12px', color: '#0f172a', fontSize: 13, resize: 'vertical', outline: 'none', boxSizing: 'border-box', marginBottom: 8 }}
             />
             <button className="cst2-btn" onClick={handleTextPost} disabled={posting || !textPost.trim()} style={{ padding: '8px 16px', fontSize: 12, borderRadius: 10 }}>
               {posting ? 'Posting...' : '💬 Post Message'}
@@ -1178,17 +1178,17 @@ const InningsBreak: React.FC<{ match: CricketMatchState; onStartInn2: () => void
   return (
     <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="cst2-card" style={{ padding: 20, textAlign: 'center', background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
-        <div style={{ fontSize: 10, fontWeight: 800, color: '#34d399', letterSpacing: '.15em', textTransform: 'uppercase', marginBottom: 6 }}>🏏 1st Innings Complete</div>
-        <div style={{ fontSize: 48, fontWeight: 900, color: '#fff', letterSpacing: '-0.04em' }}>{match.inn1Runs}<span style={{ fontSize: 24, color: 'rgba(16,185,129,.7)' }}>/{match.inn1Wickets}</span></div>
+        <div style={{ fontSize: 10, fontWeight: 800, color: '#047857', letterSpacing: '.15em', textTransform: 'uppercase', marginBottom: 6 }}>🏏 1st Innings Complete</div>
+        <div style={{ fontSize: 48, fontWeight: 900, color: '#0f172a', letterSpacing: '-0.04em' }}>{match.inn1Runs}<span style={{ fontSize: 24, color: 'rgba(37,99,235,.7)' }}>/{match.inn1Wickets}</span></div>
         <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{match.battingTeam.name} · {match.completedOvers} overs</div>
       </div>
       <div className="cst2-card" style={{ padding: 20, textAlign: 'center' }}>
-        <div style={{ fontSize: 10, fontWeight: 800, color: '#f59e0b', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 10 }}>2nd Innings শুরু হতে বাকি...</div>
-        <div style={{ fontSize: 46, fontWeight: 900, color: '#fbbf24', letterSpacing: '-0.02em', fontFamily: 'monospace' }}>
+        <div style={{ fontSize: 10, fontWeight: 800, color: '#b45309', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 10 }}>2nd Innings শুরু হতে বাকি...</div>
+        <div style={{ fontSize: 46, fontWeight: 900, color: '#b45309', letterSpacing: '-0.02em', fontFamily: 'monospace' }}>
           {m < 10 ? '0' : ''}{m}:{s < 10 ? '0' : ''}{s}
         </div>
         <div style={{ fontSize: 11, color: '#475569', marginTop: 8, fontWeight: 600 }}>
-          Target: <span style={{ color: '#fbbf24', fontWeight: 900 }}>{match.target}</span> · {match.bowlingTeam.name} ব্যাটিং করবে
+          Target: <span style={{ color: '#b45309', fontWeight: 900 }}>{match.target}</span> · {match.bowlingTeam.name} ব্যাটিং করবে
         </div>
       </div>
       <button className="cst2-btn cst2-btn-slate" onClick={onStartInn2} style={{ padding: 13, fontSize: 13, borderRadius: 14 }}>Skip Break →</button>
@@ -1213,19 +1213,19 @@ const CompletePhase: React.FC<{ match: CricketMatchState; winner: string; onBack
     <div style={{ padding: '16px 14px 32px', display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="cst2-card" style={{ padding: '20px 24px', textAlign: 'center', background: 'linear-gradient(135deg,rgba(16,185,129,0.12),rgba(6,78,59,0.22))', border: '1px solid rgba(16,185,129,0.35)' }}>
         <div style={{ fontSize: 34, marginBottom: 6 }}>🏆</div>
-        <div style={{ fontSize: 10, fontWeight: 800, color: '#34d399', letterSpacing: '.15em', textTransform: 'uppercase', marginBottom: 6 }}>Match Result</div>
-        <div style={{ fontSize: 17, fontWeight: 900, color: '#fff', lineHeight: 1.4 }}>{winner}</div>
+        <div style={{ fontSize: 10, fontWeight: 800, color: '#047857', letterSpacing: '.15em', textTransform: 'uppercase', marginBottom: 6 }}>Match Result</div>
+        <div style={{ fontSize: 17, fontWeight: 900, color: '#0f172a', lineHeight: 1.4 }}>{winner}</div>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         {[
           { l: '1st Innings', team: inn1BatTeamName, runs: match.inn1Runs, wkts: match.inn1Wickets, overs: match.maxOvers },
           { l: '2nd Innings', team: inn2BatTeamName, runs: match.totalRuns, wkts: match.totalWickets, overs: match.completedOvers },
         ].map((inn, i) => (
-          <div key={i} style={{ flex: 1, background: 'rgba(15,23,42,0.8)', border: '1px solid rgba(51,65,85,0.4)', borderRadius: 16, padding: '12px 14px', textAlign: 'center' }}>
+          <div key={i} style={{ flex: 1, background: '#ffffff', border: '1px solid #cfe0f5', borderRadius: 16, padding: '12px 14px', textAlign: 'center' }}>
             <div style={{ fontSize: 9, fontWeight: 800, color: '#475569', letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 4 }}>{inn.l}</div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>{inn.team}</div>
-            <div style={{ fontSize: 28, fontWeight: 900, color: '#fff', letterSpacing: '-0.02em' }}>
-              {inn.runs}<span style={{ fontSize: 16, color: 'rgba(16,185,129,.7)' }}>/{inn.wkts}</span>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 6 }}>{inn.team}</div>
+            <div style={{ fontSize: 28, fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em' }}>
+              {inn.runs}<span style={{ fontSize: 16, color: 'rgba(37,99,235,.7)' }}>/{inn.wkts}</span>
             </div>
             <div style={{ fontSize: 10, color: '#334155', fontWeight: 700, marginTop: 3 }}>{inn.overs} overs</div>
           </div>
@@ -1375,12 +1375,12 @@ const CricketSystemTesting: React.FC = () => {
       <style>{CSS}</style>
 
       {/* Sticky Header */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 100, background: 'rgba(2,6,23,0.92)', backdropFilter: 'blur(20px)', borderBottom: '1px solid rgba(30,41,59,0.6)', padding: '11px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 100, background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #cfe0f5', padding: '11px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {phase !== 'list' && (
             <button className="cst2-btn cst2-btn-slate" onClick={goToList} style={{ padding: '6px 12px', fontSize: 11, borderRadius: 10, boxShadow: 'none' }}>←</button>
           )}
-          <span style={{ fontSize: 14, fontWeight: 900, color: '#fff' }}>🏏 {phaseTitle[phase]}</span>
+          <span style={{ fontSize: 14, fontWeight: 900, color: '#0f172a' }}>🏏 {phaseTitle[phase]}</span>
           {phase === 'live' && <span style={{ fontSize: 9, fontWeight: 800, background: 'rgba(239,68,68,0.15)', color: '#dc2626', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 99, padding: '2px 8px' }}>LIVE</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1388,7 +1388,7 @@ const CricketSystemTesting: React.FC = () => {
             <span style={{ fontSize: 10, color: '#334155', fontWeight: 700, fontFamily: 'monospace' }}>Thread #{threadId}</span>
           )}
           {isHost && (
-            <span style={{ fontSize: 9, fontWeight: 800, background: 'rgba(245,158,11,0.12)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.3)', borderRadius: 99, padding: '2px 8px' }}>HOST</span>
+            <span style={{ fontSize: 9, fontWeight: 800, background: 'rgba(245,158,11,0.12)', color: '#b45309', border: '1px solid rgba(245,158,11,0.3)', borderRadius: 99, padding: '2px 8px' }}>HOST</span>
           )}
         </div>
       </div>
@@ -1411,8 +1411,8 @@ const CricketSystemTesting: React.FC = () => {
       {phase === 'complete' && match && <CompletePhase match={match} winner={winner} onBack={goToList} />}
 
       {saving && (
-        <div style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: 'rgba(15,23,42,0.95)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: 12, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 10, zIndex: 999, fontSize: 13, color: '#34d399', fontWeight: 700 }}>
-          <div className="cst2-spin" style={{ width: 14, height: 14, border: '2px solid rgba(16,185,129,.3)', borderTopColor: '#10b981', borderRadius: '50%' }} />
+        <div style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: '#ffffff', border: '1px solid #cfe0f5', borderRadius: 12, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 10, zIndex: 999, fontSize: 13, color: '#047857', fontWeight: 700 }}>
+          <div className="cst2-spin" style={{ width: 14, height: 14, border: '2px solid rgba(37,99,235,.3)', borderTopColor: '#2563eb', borderRadius: '50%' }} />
           Creating match forum thread...
         </div>
       )}

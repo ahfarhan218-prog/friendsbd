@@ -29,7 +29,7 @@ const APLeaderboard: React.FC = () => {
 
   const getAPBadge = (ap: number) => {
      if (ap >= 1000) return { label: 'Oracle', bg: 'bg-gradient-to-r from-amber-400 via-yellow-500 to-orange-600', icon: '⚡', text: 'text-amber-900', border: 'border-yellow-300' };
-     if (ap >= 500) return { label: 'Community Legend', bg: 'bg-gradient-to-r from-indigo-500 to-blue-600', icon: '👑', text: 'text-slate-900', border: 'border-blue-400' };
+     if (ap >= 500) return { label: 'Community Legend', bg: 'bg-gradient-to-r from-blue-500 to-blue-700', icon: '👑', text: 'text-slate-900', border: 'border-blue-400' };
      if (ap >= 200) return { label: 'Helpful Expert', bg: 'bg-gradient-to-r from-emerald-400 to-teal-500', icon: '🌟', text: 'text-slate-900', border: 'border-emerald-300' };
      if (ap >= 50) return { label: 'Rising Star', bg: 'bg-gradient-to-r from-blue-400 to-cyan-500', icon: '✨', text: 'text-slate-900', border: 'border-blue-300' };
      return null;
@@ -44,9 +44,9 @@ const APLeaderboard: React.FC = () => {
   const remainingUsers = users.slice(3);
 
   return (
-    <div className="min-h-screen bg-slate-50 overflow-x-hidden font-sans pb-24">
+    <div className="min-h-screen bg-[#f0f7ff] overflow-x-hidden font-sans pb-24">
       {/* Header */}
-      <header className="relative bg-gradient-to-br from-indigo-600 via-blue-600 to-blue-800 text-white p-4 sm:p-6 pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg overflow-hidden">
+      <header className="relative bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg overflow-hidden">
         {/* Abstract Background Shapes */}
         <div className="absolute top-[-50px] right-[-50px] w-48 h-48 bg-white opacity-10 rounded-full blur-2xl"></div>
         <div className="absolute bottom-[-20px] left-[-20px] w-40 h-40 bg-blue-300 opacity-20 rounded-full blur-xl"></div>
@@ -58,7 +58,7 @@ const APLeaderboard: React.FC = () => {
             </button>
             <div>
               <h2 className="text-2xl sm:text-3xl font-black tracking-tight drop-shadow-md">AP Board ⚡</h2>
-              <p className="text-xs sm:text-sm font-medium opacity-80 mt-0.5">Top community contributors</p>
+              <p className="text-xs sm:text-sm font-medium opacity-90 mt-0.5">Top community contributors</p>
             </div>
           </div>
         </div>
@@ -67,13 +67,13 @@ const APLeaderboard: React.FC = () => {
       <div className="px-4 -mt-10 sm:-mt-12 flex flex-col gap-6 max-w-4xl mx-auto relative z-20">
         
         {/* Toggle Categories */}
-        <div className="flex bg-blue-300 p-1.5 rounded-2xl backdrop-blur-xl shadow-lg border border-white/40 mx-auto w-full sm:w-auto">
+        <div className="flex bg-white p-1.5 rounded-2xl backdrop-blur-xl shadow-lg border border-[#cfe0f5] mx-auto w-full sm:w-auto">
           {(['daily', 'weekly', 'total'] as const).map(m => (
             <button 
               key={m}
               onClick={() => setMode(m)}
               className={`flex-1 sm:flex-none px-4 sm:px-8 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all duration-300 ${
-                mode === m ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md transform scale-[1.02]' : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
+                mode === m ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-md transform scale-[1.02]' : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
               }`}
             >
               {m}
@@ -82,7 +82,7 @@ const APLeaderboard: React.FC = () => {
         </div>
 
         {/* Top 3 Podium */}
-        <div className="bg-white rounded-[2rem] sm:rounded-[3rem] pt-12 pb-6 px-4 sm:px-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 flex flex-col items-center relative mt-4">
+        <div className="bg-white rounded-[2rem] sm:rounded-[3rem] pt-12 pb-6 px-4 sm:px-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-[#cfe0f5] flex flex-col items-center relative mt-4">
            {/* Decorative Crown */}
            <div className="absolute -top-6 text-5xl drop-shadow-lg animate-bounce">👑</div>
            
@@ -124,7 +124,7 @@ const APLeaderboard: React.FC = () => {
                           <div className="absolute inset-0 bg-white opacity-10 bg-[linear-gradient(45deg,transparent_25%,rgba(37, 99, 235,0.2)_50%,transparent_75%)] bg-[length:10px_10px]"></div>
                           <p className="text-[10px] sm:text-xs font-black uppercase text-slate-900/80 drop-shadow-sm tracking-widest z-10">{config.rank}</p>
                           <p className="text-xs sm:text-sm font-bold text-center truncate w-full px-1 drop-shadow-md z-10 mt-1">{displayUser.name.split(' ')[0]}</p>
-                          <div className="mt-auto mb-3 sm:mb-4 bg-black/20 px-3 py-1 rounded-full z-10 backdrop-blur-sm border border-[#cfe0f5]">
+                          <div className="mt-auto mb-3 sm:mb-4 bg-[#1e3a8a]/80 px-3 py-1 rounded-full z-10 backdrop-blur-sm border border-[#cfe0f5]">
                             <p className="text-xs sm:text-sm font-black drop-shadow-sm">{getScore(displayUser)}</p>
                           </div>
                         </div>
@@ -136,9 +136,9 @@ const APLeaderboard: React.FC = () => {
         </div>
 
         {/* List Rankings */}
-        <div className="bg-white rounded-[2rem] sm:rounded-[2.5rem] p-3 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100">
-           <div className="flex items-center gap-2 px-4 mb-5 text-indigo-700 font-bold uppercase text-xs sm:text-sm tracking-widest bg-indigo-50/50 py-3 rounded-2xl border border-indigo-100/50">
-              <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+        <div className="bg-white rounded-[2rem] sm:rounded-[2.5rem] p-3 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-[#cfe0f5]">
+           <div className="flex items-center gap-2 px-4 mb-5 text-blue-700 font-bold uppercase text-xs sm:text-sm tracking-widest bg-blue-50 py-3 rounded-2xl border border-[#cfe0f5]">
+              <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
               Community Rankings
            </div>
            
@@ -158,14 +158,14 @@ const APLeaderboard: React.FC = () => {
                  exit={{ opacity: 0, scale: 0.9 }}
                  transition={{ duration: 0.2, delay: index * 0.03 }}
                  key={`${rank.id}-${mode}`} 
-                 className={`group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-2xl sm:rounded-3xl transition-all duration-300 hover:shadow-md ${isMe ? 'bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/50 shadow-sm scale-[1.01] z-10' : 'bg-slate-50/50 hover:bg-white border border-slate-100'}`}
+                 className={`group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-2xl sm:rounded-3xl transition-all duration-300 hover:shadow-md ${isMe ? 'bg-gradient-to-r from-blue-50 to-blue-100 border border-[#cfe0f5] shadow-sm scale-[1.01] z-10' : 'bg-[#f0f7ff]/60 hover:bg-white border border-[#cfe0f5]'}`}
                >
-                  <div className={`w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center font-black text-slate-500 text-sm sm:text-base bg-white shadow-sm border border-slate-100 group-hover:scale-110 transition-transform ${isMe ? 'text-blue-600 border-blue-200 bg-blue-50' : ''}`}>
+                  <div className={`w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center font-black text-slate-500 text-sm sm:text-base bg-white shadow-sm border border-[#cfe0f5] group-hover:scale-110 transition-transform ${isMe ? 'text-blue-600 border-blue-200 bg-blue-50' : ''}`}>
                     #{actualRank}
                   </div>
                   
                   <div className="relative shrink-0">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-200 overflow-hidden border-2 border-white shadow-sm group-hover:border-blue-200 transition-colors">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-100 overflow-hidden border-2 border-white shadow-sm group-hover:border-blue-200 transition-colors">
                        <img src={rank.avatar} alt={rank.name} className="w-full h-full object-cover" />
                     </div>
                     {isMe && <div className="absolute -bottom-1 -right-1 bg-green-500 w-4 h-4 rounded-full border-2 border-white"></div>}
@@ -179,7 +179,7 @@ const APLeaderboard: React.FC = () => {
                     </div>
                     
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <div className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs font-bold flex items-center gap-1 w-fit">
+                      <div className="bg-blue-50 text-slate-600 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs font-bold flex items-center gap-1 w-fit">
                         <span className="text-amber-500">⚡</span> {getScore(rank)} AP
                       </div>
                       
@@ -191,7 +191,7 @@ const APLeaderboard: React.FC = () => {
                     </div>
                   </div>
                   
-                  <div className="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-slate-400 group-hover:text-blue-500 group-hover:bg-blue-50 transition-colors">
+                  <div className="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-blue-50 text-slate-500 group-hover:text-blue-600 group-hover:bg-blue-50 transition-colors">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
                   </div>
                </motion.div>

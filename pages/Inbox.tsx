@@ -507,11 +507,11 @@ const InboxInner: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 relative flex flex-col font-inter overflow-x-hidden" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235,0.15) 0%, transparent 70%), linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #1d4ed8 100%)' }}>
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] text-slate-900 relative flex flex-col font-inter overflow-x-hidden">
       
       {/* Background ambient glows */}
       <div className="absolute top-[-10%] left-[-10%] w-full max-w-sm h-96 bg-blue-600/30 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-full max-w-sm h-96 bg-indigo-600/20 blur-[100px] rounded-full pointer-events-none" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-full max-w-sm h-96 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none" />
 
       {/* 1. Header Banner */}
       <header className="bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-20 rounded-b-[3.5rem] shadow-2xl relative shrink-0 z-20">
@@ -527,7 +527,7 @@ const InboxInner: React.FC = () => {
               </svg>
             </button>
             <div>
-              <h2 className="text-2xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400 flex flex-wrap items-center gap-2">
+              <h2 className="text-2xl font-black tracking-tighter text-[#1e3a8a] flex flex-wrap items-center gap-2">
                 Inbox Hub
               </h2>
               <p className="text-sm text-blue-700 font-black uppercase tracking-widest mt-0.5">
@@ -548,7 +548,7 @@ const InboxInner: React.FC = () => {
           <button
             onClick={() => { setActiveTab('pms'); setActiveChat(null); }}
             className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all ${
-              activeTab === 'pms' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
+              activeTab === 'pms' ? 'bg-blue-600 text-white shadow-lg border border-blue-600 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
             }`}
           >
             💬 PMs
@@ -557,7 +557,7 @@ const InboxInner: React.FC = () => {
           <button
             onClick={() => { setActiveTab('letters'); setActiveLetter(null); }}
             className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all relative ${
-              activeTab === 'letters' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
+              activeTab === 'letters' ? 'bg-blue-600 text-white shadow-lg border border-blue-600 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
             }`}
           >
             📬 Letters
@@ -569,7 +569,7 @@ const InboxInner: React.FC = () => {
           <button
             onClick={() => setActiveTab('requests')}
             className={`flex-1 py-3 text-sm font-black uppercase tracking-widest rounded-2xl transition-all relative ${
-              activeTab === 'requests' ? 'bg-blue-600/30 text-slate-900 shadow-lg border border-blue-500/30 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
+              activeTab === 'requests' ? 'bg-blue-600 text-white shadow-lg border border-blue-600 scale-[1.02]' : 'text-blue-700 hover:bg-blue-500/10'
             }`}
           >
             👥 Invites
@@ -800,7 +800,7 @@ const InboxInner: React.FC = () => {
                 ) : (
                   <div className="text-center py-12 bg-[#f0f7ff]/40 rounded-2.5xl p-4 sm:p-6 border border-dashed border-blue-500/20">
                     <span className="text-5xl block mb-3">✨</span>
-                    <p className="text-sm font-black text-slate-400 uppercase tracking-widest">Inbox clean! No invites.</p>
+                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Inbox clean! No invites.</p>
                   </div>
                 )}
               </AnimatePresence>
@@ -846,7 +846,7 @@ const InboxInner: React.FC = () => {
 
               {/* Content body */}
               <div className="space-y-4 text-left">
-                <h3 className="text-base font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-white tracking-tight leading-snug">
+                <h3 className="text-base font-black text-[#1e3a8a] tracking-tight leading-snug">
                   {activeLetter.title}
                 </h3>
                 
@@ -856,7 +856,7 @@ const InboxInner: React.FC = () => {
                 
                 {/* Reward Claim Card */}
                 {(activeLetter.pointsReward || activeLetter.coinsReward) && (
-                  <div className="p-4 rounded-2xl bg-gradient-to-tr from-[#ffffff] to-blue-900/30 border border-blue-500/30 flex items-center justify-between shadow-[0_0_20px_rgba(37, 99, 235,0.1)]">
+                  <div className="p-4 rounded-2xl bg-gradient-to-tr from-white to-blue-50 border border-blue-500/30 flex items-center justify-between shadow-[0_0_20px_rgba(37, 99, 235,0.1)]">
                     <div>
                       <p className="text-xs sm:text-sm font-black uppercase text-blue-600 tracking-widest mb-1">Enclosed Gifts</p>
                       <div className="flex flex-wrap gap-2">
@@ -874,7 +874,7 @@ const InboxInner: React.FC = () => {
                       disabled={activeLetter.isClaimed}
                       className={`text-xs sm:text-sm font-black uppercase tracking-widest px-4 py-2.5 rounded-xl text-white transition-all shadow-[0_0_15px_rgba(37, 99, 235,0.3)] ${
                         activeLetter.isClaimed 
-                          ? 'bg-blue-900/50 shadow-none cursor-default text-blue-700/50 border border-blue-500/20' 
+                          ? 'bg-slate-100 shadow-none cursor-default text-slate-500 border border-[#cfe0f5]' 
                           : 'bg-emerald-500 hover:bg-emerald-400 hover:scale-105 active:scale-95'
                       }`}
                     >
@@ -959,10 +959,10 @@ const InboxInner: React.FC = () => {
                   <div key={`${msg.id}-${index}`} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[75%] px-4 py-3 rounded-[1.75rem] text-sm shadow-lg relative leading-relaxed backdrop-blur-sm ${
                       msg.isMe
-                        ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-br-sm border border-blue-400/30'
+                        ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-br-sm border border-blue-400/30'
                         : 'bg-white/80 text-slate-900 rounded-bl-sm border border-blue-500/20'
                     }`}>
-                      <p className={`font-black text-sm mb-0.5 block select-none uppercase tracking-wider ${msg.isMe ? 'text-blue-700' : 'text-blue-600'}`}>
+                      <p className={`font-black text-sm mb-0.5 block select-none uppercase tracking-wider ${msg.isMe ? 'text-blue-100' : 'text-blue-600'}`}>
                         {msg.sender}
                       </p>
                       <p className="font-bold text-[13px] leading-snug">{msg.displayText || msg.text}</p>
@@ -973,7 +973,7 @@ const InboxInner: React.FC = () => {
                         </span>
                         {msg.isMe && (
                           <span className={`text-[8.5px] font-black uppercase tracking-wider flex flex-wrap items-center gap-0.5 leading-none ${
-                            msg.isRead ? 'text-emerald-600' : 'text-blue-700'
+                            msg.isRead ? 'text-emerald-300' : 'text-blue-100'
                           }`}>
                             {msg.isRead ? (
                               <>
@@ -1054,10 +1054,10 @@ const InboxInner: React.FC = () => {
               className="bg-[#f0f7ff] w-full h-[70vh] rounded-t-[3rem] shadow-[0_-10px_40px_rgba(37, 99, 235,0.15)] flex flex-col border-t border-blue-500/30 relative"
             >
               {/* Ambient glow */}
-              <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/20 blur-[80px] rounded-full pointer-events-none" />
+              <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 blur-[80px] rounded-full pointer-events-none" />
 
               <header className="bg-[#f0f7ff]/80 backdrop-blur-md text-slate-900 p-5 flex items-center justify-between shrink-0 border-b border-blue-500/20 relative z-10">
-                <h3 className="font-black text-sm uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-indigo-300">New Private Message</h3>
+                <h3 className="font-black text-sm uppercase tracking-widest text-[#1e3a8a]">New Private Message</h3>
                 <button 
                   onClick={() => setIsComposing(false)}
                   className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-700 hover:text-slate-900 text-sm font-black hover:bg-blue-500/20 transition-all border border-blue-500/20"

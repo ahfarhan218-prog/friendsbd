@@ -55,8 +55,8 @@ const GenieCave: React.FC = () => {
               <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-400 drop-shadow-[0_0_10px_rgba(37, 99, 235,0.3)]">Genie Cave</h2>
-             <p className="text-sm font-black uppercase tracking-widest text-slate-400">Magic Cave Game</p>
+             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-[#1e3a8a]">Genie Cave</h2>
+             <p className="text-sm font-black uppercase tracking-widest text-slate-500">Magic Cave Game</p>
            </div>
            <div className="p-3 bg-blue-50 text-blue-700 rounded-2xl border border-[#cfe0f5] shadow-lg">
               <span className="text-sm font-black">🧞‍♂️</span>
@@ -80,22 +80,22 @@ const GenieCave: React.FC = () => {
                <div className="relative z-10 text-6xl leading-[6rem] drop-shadow-[0_0_20px_rgba(37, 99, 235,0.6)]">🧞‍♂️</div>
             </div>
             <h2 className="text-xl font-black text-slate-900 tracking-tighter italic mb-3 drop-shadow-[0_0_10px_rgba(37, 99, 235,0.5)]">AWAKENED GENIE</h2>
-            <p className="text-sm text-slate-400 font-medium leading-relaxed px-4">
+            <p className="text-sm text-slate-500 font-medium leading-relaxed px-4">
               The genie is awake and judging your points.<br/>
               Collect enough magic points and he will open the cave with <strong className="text-blue-700">maximum drama</strong>.
             </p>
          </div>
 
          {/* QUEST CARD */}
-         <div className="bg-gradient-to-br from-[#ffffff] to-[#1e3a8a] p-4 sm:p-8 rounded-[3rem] shadow-2xl border border-white/5 relative overflow-hidden">
+         <div className="bg-white p-4 sm:p-8 rounded-[3rem] shadow-2xl border border-[#cfe0f5] relative overflow-hidden">
             <div className="absolute -top-10 -right-10 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
             
-            <h3 className="text-xs sm:text-sm font-black uppercase tracking-[0.2em] text-center text-slate-400 mb-6 relative z-10">Current Quest</h3>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-[0.2em] text-center text-slate-500 mb-6 relative z-10">Current Quest</h3>
             
             <div className="flex flex-wrap gap-4 mb-6 relative z-10">
                <div className="flex-1 bg-blue-50 border border-[#cfe0f5] rounded-2xl p-4 flex flex-col items-center gap-1 shadow-inner">
                   <span className="text-sm font-black text-slate-500 tracking-widest uppercase">Current</span>
-                  <span className="text-3xl font-black text-cyan-600 drop-shadow-[0_0_10px_rgba(34,211,238,0.4)]">{magicPoints}</span>
+                  <span className="text-3xl font-black text-cyan-700 drop-shadow-[0_0_10px_rgba(34,211,238,0.4)]">{magicPoints}</span>
                </div>
                <div className="flex-1 bg-blue-50 border border-[#cfe0f5] rounded-2xl p-4 flex flex-col items-center gap-1 shadow-inner">
                   <span className="text-sm font-black text-slate-500 tracking-widest uppercase">Required</span>
@@ -103,10 +103,10 @@ const GenieCave: React.FC = () => {
                </div>
             </div>
 
-            <div className="bg-black/30 rounded-2xl p-5 border border-[#cfe0f5] relative z-10">
+            <div className="bg-blue-50 rounded-2xl p-5 border border-[#cfe0f5] relative z-10">
                <div className="flex justify-between items-center mb-3">
-                  <span className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Magic Progress</span>
-                  <span className="text-sm font-black text-cyan-600">{Math.floor(progress)}%</span>
+                  <span className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest">Magic Progress</span>
+                  <span className="text-sm font-black text-cyan-700">{Math.floor(progress)}%</span>
                </div>
                
                <div className="h-3 bg-blue-50 rounded-full overflow-hidden mb-4 shadow-inner border border-[#cfe0f5]">
@@ -120,8 +120,8 @@ const GenieCave: React.FC = () => {
                   </motion.div>
                </div>
                
-               <div className="text-center text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">
-                 {caveOpened ? <span className="text-amber-600 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">✨ Cave Opened! ✨</span> : 'Need More Magic Points'}
+               <div className="text-center text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">
+                 {caveOpened ? <span className="text-amber-700 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">✨ Cave Opened! ✨</span> : 'Need More Magic Points'}
                </div>
             </div>
          </div>
@@ -129,7 +129,7 @@ const GenieCave: React.FC = () => {
          {/* ACTION BUTTONS */}
          {!caveOpened && (
            <motion.button 
-             className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-black py-5 rounded-3xl shadow-[0_0_20px_rgba(219,39,119,0.3)] uppercase tracking-[0.2em] text-sm hover:shadow-[0_0_30px_rgba(219,39,119,0.5)] disabled:opacity-50 transition-all border border-blue-400/50"
+             className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-black py-5 rounded-3xl shadow-[0_0_20px_rgba(37,99,235,0.3)] uppercase tracking-[0.2em] text-sm hover:shadow-[0_0_30px_rgba(37,99,235,0.5)] disabled:opacity-50 transition-all border border-blue-400/50"
              whileHover={{ scale: 1.02 }}
              whileTap={{ scale: 0.98 }}
              onClick={simulateEarn}
@@ -162,7 +162,7 @@ const GenieCave: React.FC = () => {
                    🌪️
                  </motion.div>
                  <h2 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-400 drop-shadow-[0_0_15px_rgba(251,191,36,0.5)] mb-3">UNLEASHING THE MAGIC!</h2>
-                 <p className="text-slate-600 text-sm font-bold tracking-widest uppercase">The Genie is opening the cave...</p>
+                 <p className="text-slate-300 text-sm font-bold tracking-widest uppercase">The Genie is opening the cave...</p>
                </motion.div>
              </motion.div>
            )}
@@ -176,7 +176,7 @@ const GenieCave: React.FC = () => {
              >
                <div className="absolute inset-0 bg-blue-100 w-full h-full animate-pulse pointer-events-none"></div>
                <div className="text-6xl mb-4 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.6)]">💎</div>
-               <h2 className="text-2xl font-black text-slate-900 italic tracking-tighter mb-2 drop-shadow-md">THE CAVE IS OPEN!</h2>
+               <h2 className="text-2xl font-black text-white italic tracking-tighter mb-2 drop-shadow-md">THE CAVE IS OPEN!</h2>
                <p className="text-emerald-100 text-sm font-medium mb-6">You have proved your worth to the Awakened Genie.</p>
                <motion.button 
                  className="bg-white text-teal-800 font-black py-4 px-4 sm:px-8 rounded-2xl shadow-xl uppercase tracking-widest text-sm hover:bg-emerald-50 transition-colors"

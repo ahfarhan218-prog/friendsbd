@@ -205,7 +205,7 @@ const ForumHome: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
       {/* Glow orbs */}
-      <div className="absolute top-0 left-10 w-full max-w-sm h-96 bg-indigo-600/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-0 left-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-40 right-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-[600px] h-[600px] bg-blue-900/3 rounded-full blur-[160px] pointer-events-none" />
 
@@ -215,7 +215,7 @@ const ForumHome: React.FC = () => {
           <div className="flex flex-wrap items-center gap-4">
             <button
               onClick={() => navigate('/apps')}
-              className="p-2.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-400 hover:text-slate-900 transition-all active:scale-95"
+              className="p-2.5 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl text-slate-500 hover:text-slate-900 transition-all active:scale-95"
             >
               <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -231,7 +231,7 @@ const ForumHome: React.FC = () => {
           </div>
           <button
             onClick={() => navigate('/forum/create')}
-            className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-indigo-600/25 transition-all active:scale-[0.97] flex flex-wrap items-center gap-1.5"
+            className="px-4 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-xs sm:text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-blue-600/25 transition-all active:scale-[0.97] flex flex-wrap items-center gap-1.5"
           >
             <span className="text-sm leading-none">+</span> New Topic
           </button>
@@ -278,14 +278,14 @@ const ForumHome: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             onClick={() => navigate(`/forum/thread/${stats.lastPostThreadId}`)}
-            className="bg-indigo-600/8 border border-indigo-500/20 rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 cursor-pointer hover:border-indigo-500/40 transition-all group"
+            className="bg-blue-600/5 border border-blue-500/20 rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 cursor-pointer hover:border-blue-500/40 transition-all group"
           >
             <span className="text-blue-600 text-base shrink-0">🕒</span>
             <div className="min-w-0 flex-1">
-              <span className="text-sm font-black text-indigo-500 uppercase tracking-widest">Last Activity</span>
+              <span className="text-sm font-black text-blue-600 uppercase tracking-widest">Last Activity</span>
               <p className="text-sm font-bold text-blue-700 group-hover:text-blue-700 truncate transition-colors">{stats.lastPost}</p>
             </div>
-            <svg className="w-4 h-4 text-indigo-500 group-hover:text-blue-700 group-hover:translate-x-1 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 text-blue-600 group-hover:text-blue-700 group-hover:translate-x-1 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
             </svg>
           </motion.div>
@@ -295,13 +295,13 @@ const ForumHome: React.FC = () => {
         <section className="space-y-4">
           <div className="flex items-center justify-between px-1">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest">Forum Categories</h2>
-              <span className="px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/20 text-blue-600 text-sm font-black rounded-lg">{categories.length}</span>
+              <h2 className="text-sm font-black text-slate-500 uppercase tracking-widest">Forum Categories</h2>
+              <span className="px-2 py-0.5 bg-blue-500/10 border border-blue-500/20 text-blue-600 text-sm font-black rounded-lg">{categories.length}</span>
             </div>
             {isAdmin && (
               <button
                 onClick={() => setIsAddCatModalOpen(true)}
-                className="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/30 text-blue-600 text-sm font-black uppercase tracking-widest rounded-xl transition-all"
+                className="px-3 py-1.5 bg-blue-600/10 hover:bg-blue-600/20 border border-blue-500/30 text-blue-600 text-sm font-black uppercase tracking-widest rounded-xl transition-all"
               >
                 + Add Category
               </button>
@@ -346,12 +346,12 @@ const ForumHome: React.FC = () => {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <h3 className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors truncate">{cat.name}</h3>
                             {cat.isHidden && (
-                              <span className="px-1.5 py-0.5 text-[7px] font-black uppercase bg-slate-100 border border-[#cfe0f5] rounded text-slate-400">Hidden</span>
+                              <span className="px-1.5 py-0.5 text-[7px] font-black uppercase bg-slate-100 border border-[#cfe0f5] rounded text-slate-500">Hidden</span>
                             )}
                           </div>
-                          <p className="text-xs sm:text-sm text-slate-400 mt-1 truncate">{cat.description}</p>
+                          <p className="text-xs sm:text-sm text-slate-500 mt-1 truncate">{cat.description}</p>
                           <div className="flex flex-wrap items-center gap-2 mt-2">
-                            <span className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 text-sm font-black uppercase bg-indigo-500/10 text-blue-600 border border-indigo-500/20 rounded-lg">
+                            <span className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 text-sm font-black uppercase bg-blue-500/10 text-blue-600 border border-blue-500/20 rounded-lg">
                               🎯 {topicsCount} topics
                             </span>
                           </div>
@@ -382,7 +382,7 @@ const ForumHome: React.FC = () => {
         {/* SEARCH SECTION */}
         <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-xl">
           <div className="flex items-center justify-between border-b border-[#cfe0f5]/50 pb-4 mb-5">
-            <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-black text-slate-500 uppercase tracking-widest flex flex-wrap items-center gap-2">
               🔍 Global Search
             </h3>
             {isSearching && (
@@ -397,7 +397,7 @@ const ForumHome: React.FC = () => {
 
           <form onSubmit={handleSearch} className="space-y-3">
             <div className="flex flex-col sm:flex-row gap-2">
-              <div className="flex flex-wrap-1 bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3 focus-within:border-indigo-500/60 transition-colors">
+              <div className="flex flex-wrap-1 bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3 focus-within:border-blue-500/60 transition-colors">
                 <span className="text-slate-500 text-sm shrink-0">🔍</span>
                 <input
                   type="text"
@@ -419,7 +419,7 @@ const ForumHome: React.FC = () => {
                 <button
                   type="submit"
                   disabled={searchingDb || !searchText.trim()}
-                  className="px-5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black text-xs sm:text-sm uppercase tracking-widest rounded-2xl transition-all shadow-lg active:scale-95 shrink-0"
+                  className="px-5 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-xs sm:text-sm uppercase tracking-widest rounded-2xl transition-all shadow-lg active:scale-95 shrink-0"
                 >
                   {searchingDb ? '...' : 'Search'}
                 </button>
@@ -437,7 +437,7 @@ const ForumHome: React.FC = () => {
               >
                 {searchingDb ? (
                   <div className="flex justify-center py-8">
-                    <div className="w-6 h-6 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+                    <div className="w-6 h-6 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
                   </div>
                 ) : sortedSearchResults.length === 0 ? (
                   <div className="py-10 text-center text-slate-500 text-sm font-bold">No results found for "{searchText}"</div>
@@ -450,9 +450,9 @@ const ForumHome: React.FC = () => {
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         onClick={() => navigate(`/forum/thread/${t.id}`)}
-                        className="bg-[#f0f7ff] border border-[#cfe0f5] p-4 rounded-2xl flex flex-wrap items-center gap-3 cursor-pointer hover:border-indigo-500/30 transition-all group"
+                        className="bg-[#f0f7ff] border border-[#cfe0f5] p-4 rounded-2xl flex flex-wrap items-center gap-3 cursor-pointer hover:border-blue-500/30 transition-all group"
                       >
-                        <span className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-blue-600 flex items-center justify-center text-sm shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 flex items-center justify-center text-sm shrink-0">
                           {t.isPinned ? '📌' : t.isLocked ? '🔒' : '💬'}
                         </span>
                         <div className="min-w-0 flex-1">
@@ -477,7 +477,7 @@ const ForumHome: React.FC = () => {
         <section className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
           <button
             onClick={() => navigate('/forum/create')}
-            className="bg-gradient-to-br from-indigo-600/20 to-blue-600/10 border border-indigo-500/20 hover:border-indigo-500/40 p-5 rounded-3xl text-left transition-all group"
+            className="bg-gradient-to-br from-blue-600/10 to-blue-500/5 border border-blue-500/20 hover:border-blue-500/40 p-5 rounded-3xl text-left transition-all group"
           >
             <span className="text-2xl block mb-2">✍️</span>
             <h4 className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors">Create Topic</h4>
@@ -513,41 +513,41 @@ const ForumHome: React.FC = () => {
             >
               <div>
                 <h3 className="text-base font-black text-slate-900 flex flex-wrap items-center gap-2">📁 Create New Category</h3>
-                <p className="text-xs sm:text-sm text-slate-400 uppercase tracking-widest mt-1">Admin only</p>
+                <p className="text-xs sm:text-sm text-slate-500 uppercase tracking-widest mt-1">Admin only</p>
               </div>
 
               <form onSubmit={handleAddCategory} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Category Name</label>
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-1">Category Name</label>
                   <input
                     type="text" required maxLength={30} disabled={isSubmittingCat}
                     value={newCatName} onChange={e => setNewCatName(e.target.value)}
                     placeholder="Enter category name..."
-                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3 w-full text-sm font-semibold transition-colors"
+                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl p-3 w-full text-sm font-semibold transition-colors"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Description</label>
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-1">Description</label>
                   <input
                     type="text" required maxLength={100} disabled={isSubmittingCat}
                     value={newCatDesc} onChange={e => setNewCatDesc(e.target.value)}
                     placeholder="Short description..."
-                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-indigo-500 rounded-2xl p-3 w-full text-sm font-semibold transition-colors"
+                    className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl p-3 w-full text-sm font-semibold transition-colors"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Icon Emoji</label>
+                    <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-1">Icon Emoji</label>
                     <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 gap-1 bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-2">
                       {EMOJI_OPTIONS.map(em => (
                         <button key={em} type="button" onClick={() => setNewCatIcon(em)}
-                          className={`w-full aspect-square rounded-xl flex items-center justify-center text-base transition-all ${newCatIcon === em ? 'bg-indigo-500/30 ring-1 ring-indigo-500' : 'hover:bg-slate-100'}`}
+                          className={`w-full aspect-square rounded-xl flex items-center justify-center text-base transition-all ${newCatIcon === em ? 'bg-blue-500/30 ring-1 ring-blue-500' : 'hover:bg-slate-100'}`}
                         >{em}</button>
                       ))}
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Color Theme</label>
+                    <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-1">Color Theme</label>
                     <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-1">
                       {Object.entries(colorMap).map(([color, gradient]) => (
                         <button key={color} type="button" onClick={() => setNewCatColor(color)}
@@ -572,10 +572,10 @@ const ForumHome: React.FC = () => {
 
                 <div className="flex flex-wrap gap-3 pt-1">
                   <button type="button" disabled={isSubmittingCat} onClick={() => setIsAddCatModalOpen(false)}
-                    className="w-1/3 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-400 hover:text-slate-900 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all"
+                    className="w-1/3 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-500 hover:text-slate-900 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all"
                   >Cancel</button>
                   <button type="submit" disabled={isSubmittingCat || !newCatName.trim() || !newCatDesc.trim()}
-                    className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.98]"
+                    className="flex-1 py-3 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.98]"
                   >
                     {isSubmittingCat ? 'Creating...' : 'Create Category'}
                   </button>

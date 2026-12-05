@@ -22,8 +22,8 @@ const BlogViewer: React.FC = () => {
 
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
   if (!post) return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
-      <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto text-center py-20 text-slate-900/60">
+    <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
+      <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto text-center py-20 text-slate-600">
         <p className="text-5xl mb-4">📝</p>
         <p className="font-bold">Post not found</p>
         <button onClick={() => navigate('/blog')} className="pf-btn pf-btn-primary mt-4">Back to Blog</button>
@@ -33,7 +33,7 @@ const BlogViewer: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto">
         <button onClick={() => navigate('/blog')} className="pf-btn pf-btn-ghost mb-4">← Back to Blog</button>
 
@@ -42,11 +42,11 @@ const BlogViewer: React.FC = () => {
             <img src={post.authorAvatar} className="w-12 h-12 rounded-full object-cover border-2 border-blue-500/30" alt="" />
             <div>
               <p className="text-sm font-bold text-slate-900">{post.authorName}</p>
-              <p className="text-xs sm:text-sm text-slate-900/60">{new Date(post.publishedAt).toLocaleDateString()} · {post.views || 0} views</p>
+              <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt).toLocaleDateString()} · {post.views || 0} views</p>
             </div>
           </div>
 
-          <h1 className="text-3xl font-black text-slate-900 mb-4">{post.title}</h1>
+          <h1 className="text-3xl font-black text-[#1e3a8a] mb-4">{post.title}</h1>
 
           {post.tags?.length > 0 && (
             <div className="flex flex-wrap gap-2 mb-4">
@@ -56,7 +56,7 @@ const BlogViewer: React.FC = () => {
             </div>
           )}
 
-          <div className="prose prose-invert max-w-none text-sm text-slate-900/70 leading-relaxed whitespace-pre-wrap">
+          <div className="max-w-none text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
             {post.content}
           </div>
 
@@ -73,12 +73,12 @@ const BlogViewer: React.FC = () => {
 };
 
 const pfStyles = `
-  .pf-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
+  .pf-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; transition:all .3s; }
   .pf-card:hover { border-color:rgba(37, 99, 235,0.15); }
   .pf-btn { padding:8px 20px; border-radius:12px; font-weight:700; font-size:0.75rem; border:none; cursor:pointer; transition:all .3s; }
   .pf-btn-primary { background:linear-gradient(135deg,#2563eb,#2563eb); color:#fff; }
   .pf-btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 25px rgba(37, 99, 235,0.3); }
-  .pf-btn-ghost { background:rgba(37, 99, 235,0.05); color:#93c5fd; border:1px solid rgba(37, 99, 235,0.2); }
+  .pf-btn-ghost { background:#eff6ff; color:#2563eb; border:1px solid #93c5fd; }
 `;
 
 export default BlogViewer;
