@@ -47,6 +47,55 @@ export function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+// ── Fail-open 401 handling (round-2 session fix, 2026-12-06) ──────────────
+// PR #59 made validateSession() fail OPEN on transient /auth/me failures,
+// but apiFetch() — the wrapper every page uses — still treated ANY 401
+// from ANY endpoint as a dead session: it deleted the token + session and
+// hard-navigated to /login. That is the exact bounce seen live three times
+// (login OK, Home fully loaded, then a spontaneous jump to /login#/login
+// within ~3s, no clicks): a single endpoint's 401 destroyed a valid
+// session. A 401 now only ends the session after ONE authoritative check:
+// GET /auth/me must also fail with 401/403/404. If /auth/me is 200 the
+// token is alive and the 401 was endpoint-specific — keep the session and
+// let the caller handle the error (pollers swallow it). A network / 429 /
+// 5xx answer from /auth/me also keeps the session (fail open).
+type TokenVerdict = 'alive' | 'dead' | 'unknown';
+let tokenCheckInFlight: Promise<TokenVerdict> | null = null;
+let lastTokenVerdict: TokenVerdict | null = null;
+let lastTokenVerdictAt = 0;
+
+async function checkTokenWithMe(): Promise<TokenVerdict> {
+  const now = Date.now();
+  // Home mount fires ~6 apiFetch calls in the first second, so one bad
+  // token would otherwise trigger one /auth/me check per call. Coalesce
+  // concurrent checks into a single in-flight request and reuse a fresh
+  // verdict for 10s.
+  if (lastTokenVerdict !== null && now - lastTokenVerdictAt < 10_000) {
+    return lastTokenVerdict;
+  }
+  if (!tokenCheckInFlight) {
+    tokenCheckInFlight = (async (): Promise<TokenVerdict> => {
+      try {
+        const token = localStorage.getItem('auth_token');
+        const res = await fetch(`${API_BASE}/auth/me`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.status === 200) return 'alive';
+        if (res.status === 401 || res.status === 403 || res.status === 404) return 'dead';
+        return 'unknown';
+      } catch {
+        return 'unknown';
+      } finally {
+        tokenCheckInFlight = null;
+      }
+    })();
+  }
+  const verdict = await tokenCheckInFlight;
+  lastTokenVerdict = verdict;
+  lastTokenVerdictAt = Date.now();
+  return verdict;
+}
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   let res: Response;
   // FIX-21: GETs get a deadline (default 8s). A hung request (cold Render
@@ -71,11 +120,21 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     if (timer) clearTimeout(timer);
   }
   if (res.status === 401) {
-    // Token expired — clear session and redirect to login
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('user_session');
-    if (window.location.pathname !== '/login') {
-      window.location.href = '/login';
+    // A 401 from ONE endpoint no longer nukes the session on its own:
+    // verify the token once via /auth/me first. Only a 'dead' verdict
+    // (401/403/404 there too) clears the session and redirects; 'alive'
+    // or 'unknown' (transient) keeps the token and throws for the caller.
+    // Diagnostic breadcrumb: the next live repro will show in the console
+    // WHICH endpoint 401'd and whether the token was alive — that is how
+    // the underlying trigger gets identified.
+    const verdict = await checkTokenWithMe();
+    console.warn(`[apiFetch] 401 on ${path} — /auth/me verdict: ${verdict} (${verdict === 'dead' ? 'logging out' : 'keeping session'}).`);
+    if (verdict === 'dead') {
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('user_session');
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
     }
     throw new Error('Session expired. Please log in again.');
   }
