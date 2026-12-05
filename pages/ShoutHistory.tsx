@@ -539,7 +539,7 @@ const ShoutHistory: React.FC = () => {
                   key={e}
                   onClick={() => !isLockdown && setShoutText(prev => prev + e)}
                   disabled={isLockdown}
-                  className="w-8 h-8 rounded-xl bg-[#eff6ff] hover:bg-[#dbeafe] flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
+                  className="w-8 h-8 min-w-8 aspect-square shrink-0 rounded-xl bg-[#eff6ff] hover:bg-[#dbeafe] flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
                 >
                   {e}
                 </button>
@@ -589,7 +589,8 @@ const ShoutHistory: React.FC = () => {
                 >
                   <span>{f.icon}</span>
                   <span>{f.label}</span>
-                  <span className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${filter === f.id ? 'bg-white/25 text-white' : 'bg-[#eff6ff] text-[#2563eb]'}`}>
+                  {' '}
+                  <span className={`text-[11px] font-black ml-1 px-2 py-0.5 rounded-full tabular-nums ${filter === f.id ? 'bg-white/25 text-white' : 'bg-[#eff6ff] text-[#2563eb]'}`}>
                     {f.count}
                   </span>
                 </button>
