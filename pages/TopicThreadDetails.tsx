@@ -5,7 +5,7 @@ import RpGiveRewardModal from '../components/RpGiveRewardModal';
 import RpWinnersSection from '../components/RpWinnersSection';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
-import { forumService } from '../services/forumService';
+import { forumService, forumApiErrorMessage } from '../services/forumService';
 import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
@@ -389,9 +389,11 @@ const TopicThreadDetails: React.FC = () => {
 
     setSending(true);
     try {
-      await forumService.createPost(threadId, currentUser, replyContent, currentUser.ap || 0, currentUser.totalAp || 0);
+      const created = await forumService.createPost(threadId, currentUser, replyContent, currentUser.ap || 0, currentUser.totalAp || 0);
       setReplyContent('');
-      triggerToast({ id: 'reply-ok-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '💬 Reply posted! +5 AP', timestamp: Date.now(), isRead: false } as any);
+      // Only claim "+5 AP" when the server actually awarded it — at the
+      // 20-posts/day cap (or if the award failed) apAwarded is false.
+      triggerToast({ id: 'reply-ok-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: created?.apAwarded ? '💬 Reply posted! +5 AP' : '💬 Reply posted!', timestamp: Date.now(), isRead: false } as any);
       
       mongoService.addActivity({
         id: 'act_' + Date.now(),
@@ -419,7 +421,10 @@ const TopicThreadDetails: React.FC = () => {
       await loadData(true);
       setTimeout(() => replyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
     } catch (err) {
-      triggerToast({ id: 'reply-fail', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '❌ Failed to post reply.', timestamp: Date.now(), isRead: false } as any);
+      // Show the real reason (rate limit, word filter, network) when the
+      // server provides one, instead of the generic message.
+      const reason = forumApiErrorMessage(err);
+      triggerToast({ id: 'reply-fail', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: reason ? `❌ Failed to post reply. ${reason}` : '❌ Failed to post reply.', timestamp: Date.now(), isRead: false } as any);
     } finally {
       setSending(false);
     }

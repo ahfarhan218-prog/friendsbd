@@ -27,6 +27,26 @@ const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
   return res.json();
 };
 
+// Pull the server's own error message out of an apiFetch failure, so the
+// UI can show the real reason ("Too many posts. Please wait a minute.",
+// "Your post contains a prohibited word ...") instead of a generic
+// "Failed to post reply." apiFetch throws:
+//   "Forum API /forum/posts failed [429]: {\"error\":\"...\"}"
+export function forumApiErrorMessage(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const jsonStart = msg.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(msg.slice(jsonStart));
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error.trim();
+    } catch (_) { /* not JSON — fall through */ }
+  }
+  if (/failed to fetch|networkerror|network request failed|load failed/i.test(msg)) {
+    return 'Network error. Please check your connection and try again.';
+  }
+  return msg;
+}
+
 export const forumService = {
   // --- CATEGORIES ---
   fetchCategories: async (): Promise<ForumCategory[]> => {
@@ -310,9 +330,12 @@ export const forumService = {
     }
   },
 
-  createPost: async (threadId: string, author: User, content: string, currentAp: number, currentTotalAp: number): Promise<ForumPost> => {
+  // The server reports whether the +5 AP was actually awarded
+  // (apAwarded=false at the 20-posts/day cap, or if the award failed).
+  // The caller must only claim "+5 AP" when apAwarded is true.
+  createPost: async (threadId: string, author: User, content: string, currentAp: number, currentTotalAp: number): Promise<ForumPost & { apAwarded?: boolean }> => {
     try {
-      const newPost = await apiFetch<ForumPost>('/forum/posts', {
+      const newPost = await apiFetch<ForumPost & { apAwarded?: boolean }>('/forum/posts', {
         method: 'POST',
         body: JSON.stringify({ threadId, author, content, currentAp, currentTotalAp })
       });

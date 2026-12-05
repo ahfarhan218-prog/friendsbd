@@ -78,6 +78,66 @@ function allowAction(userId, action, maxPerMinute) {
 // Start of the rolling 24 h window, for daily AP caps.
 function dayAgo() { return Date.now() - 24 * 60 * 60 * 1000; }
 
+// ── Best-effort post-save side effects ───────────────────────────────
+// A reply/thread that is already persisted must NEVER become a 500
+// because a counter update afterwards failed. Legacy rows can store a
+// counter (replyCount, ap, balance_ap, ...) as a STRING, and MongoDB's
+// $inc throws "Cannot apply $inc to a value of non-numeric type" on
+// those rows — the post was saved, so the client showed "Failed to post
+// reply" for a reply that was already visible (false error). These
+// helpers log, self-heal the stored value once, and never throw, so the
+// client always gets a 2xx with the saved content.
+async function safeIncReplyCount(threadId, delta, extraSet = {}) {
+  try {
+    await ForumThread.findOneAndUpdate(
+      { id: threadId },
+      { $inc: { replyCount: delta }, $set: { lastActivity: Date.now(), ...extraSet } }
+    );
+  } catch (err) {
+    console.error('[forum] replyCount $inc failed for thread', threadId, err.message);
+    try {
+      // Self-heal: recompute from the real (non-deleted) post count.
+      const count = await ForumPost.countDocuments({ threadId, is_deleted: { $ne: true } });
+      await ForumThread.findOneAndUpdate(
+        { id: threadId },
+        { $set: { replyCount: Math.max(count, 0), lastActivity: Date.now(), ...extraSet } }
+      );
+    } catch (repairErr) {
+      console.error('[forum] replyCount repair failed for thread', threadId, repairErr.message);
+    }
+  }
+}
+
+// Awards `amount` AP. Returns true only when the AP was actually awarded.
+async function safeAwardAp(userId, amount, claimId) {
+  try {
+    await User.findOneAndUpdate(
+      { id: userId },
+      { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } }
+    );
+    return true;
+  } catch (err) {
+    console.error('[forum] AP award $inc failed for user', userId, err.message);
+    try {
+      // Self-heal legacy string AP fields, then retry the award once.
+      const u = await User.findOne({ id: userId }).lean();
+      const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+      await User.findOneAndUpdate({ id: userId }, { $set: {
+        ap: num(u?.ap), balance_ap: num(u?.balance_ap),
+        weeklyAp: num(u?.weeklyAp), totalAp: num(u?.totalAp),
+      } });
+      await User.findOneAndUpdate(
+        { id: userId },
+        { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } }
+      );
+      return true;
+    } catch (repairErr) {
+      console.error('[forum] AP award repair failed for user', userId, repairErr.message);
+      return false;
+    }
+  }
+}
+
 const DEFAULT_CATEGORIES = [
   { id: '1', name: 'General Forum',      description: 'Discuss anything and everything here',            slug: 'general-forum',       icon: '🌍', color: 'indigo', subCategories: [], order: 1 },
   { id: '2', name: 'Site Official',      description: 'Official FriendsBD news, updates & announcements', slug: 'site-official',       icon: '📢', color: 'blue',   subCategories: [], order: 2 },
@@ -290,13 +350,21 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
 
     // H-4: the +15 AP is capped at 5 threads per rolling 24 h — beyond
     // that the thread is still created, but no AP is awarded.
-    const threadsToday = await ForumThread.countDocuments({ authorId: req.user.id, createdAt: { $gte: dayAgo() } });
-    const apUpdate = threadsToday < 5
-      ? { $inc: { ap: 15, balance_ap: 15, weeklyAp: 15, totalAp: 15 }, $set: { lastClaimId: `thread_${safeThread.id}` } }
-      : { $set: { lastClaimId: `thread_${safeThread.id}` } };
-    await User.findOneAndUpdate({ id: req.user.id }, apUpdate);
+    // Best-effort (see safeAwardAp): a failed award must never turn this
+    // saved thread into a 500.
+    let apAwarded = false;
+    try {
+      const threadsToday = await ForumThread.countDocuments({ authorId: req.user.id, createdAt: { $gte: dayAgo() } });
+      if (threadsToday < 5) {
+        apAwarded = await safeAwardAp(req.user.id, 15, `thread_${safeThread.id}`);
+      } else {
+        await User.findOneAndUpdate({ id: req.user.id }, { $set: { lastClaimId: `thread_${safeThread.id}` } });
+      }
+    } catch (err) {
+      console.error('[forum] AP cap check failed for user', req.user.id, err.message);
+    }
 
-    res.json({ success: true, threadId: safeThread.id });
+    res.json({ success: true, threadId: safeThread.id, apAwarded });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -513,20 +581,25 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
 
     await ForumPost.findOneAndUpdate({ id: newPost.id }, { $set: newPost }, { upsert: true, new: true });
 
-    await ForumThread.findOneAndUpdate(
-      { id: threadId },
-      { $inc: { replyCount: 1 }, $set: { lastActivity: Date.now(), lastPostAuthor: newPost.authorName } }
-    );
+    // Best-effort (see safeIncReplyCount): a failed counter update must
+    // never turn this saved post into a 500.
+    await safeIncReplyCount(threadId, 1, { lastPostAuthor: newPost.authorName });
 
     // H-4: the +5 AP is capped at 20 posts per rolling 24 h — beyond
     // that the post is still created, but no AP is awarded.
-    const postsToday = await ForumPost.countDocuments({ authorId: req.user.id, timestamp: { $gte: dayAgo() } });
-    const postApUpdate = postsToday < 20
-      ? { $inc: { ap: 5, balance_ap: 5, weeklyAp: 5, totalAp: 5 }, $set: { lastClaimId: `post_${newPost.id}` } }
-      : { $set: { lastClaimId: `post_${newPost.id}` } };
-    await User.findOneAndUpdate({ id: req.user.id }, postApUpdate);
+    let apAwarded = false;
+    try {
+      const postsToday = await ForumPost.countDocuments({ authorId: req.user.id, timestamp: { $gte: dayAgo() } });
+      if (postsToday < 20) {
+        apAwarded = await safeAwardAp(req.user.id, 5, `post_${newPost.id}`);
+      } else {
+        await User.findOneAndUpdate({ id: req.user.id }, { $set: { lastClaimId: `post_${newPost.id}` } });
+      }
+    } catch (err) {
+      console.error('[forum] AP cap check failed for user', req.user.id, err.message);
+    }
 
-    res.json(newPost);
+    res.json({ ...newPost, apAwarded });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -613,7 +686,9 @@ router.delete('/posts/:postId', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'Only the post author, an admin, or a moderator with reply-delete power can delete this post.' });
     }
     await ForumPost.findOneAndUpdate({ id: req.params.postId }, { $set: { is_deleted: true } });
-    await ForumThread.findOneAndUpdate({ id: post.threadId }, { $inc: { replyCount: -1 } });
+    // Best-effort (see safeIncReplyCount): the post is already deleted;
+    // a failed counter update must not turn the delete into a 500.
+    await safeIncReplyCount(post.threadId, -1);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
