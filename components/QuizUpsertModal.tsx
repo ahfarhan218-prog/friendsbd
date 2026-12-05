@@ -20,6 +20,18 @@ export interface Quiz {
   creatorName: string;
   creatorAvatar: string;
   timestamp: number;
+  // ── RP Reward System (optional — older quizzes lack these) ─────────────
+  category?: 'general' | 'sports' | 'entertainment' | 'other';
+  difficulty?: 'easy' | 'normal' | 'hard';
+  rpPool?: number;
+  rpPoolSpent?: number;
+  forumThreadId?: string;
+  forumLink?: string;
+  isDaily?: boolean;
+  startsAt?: number;
+  endsAt?: number;
+  averageRating?: number;
+  ratingCount?: number;
 }
 
 interface QuizUpsertModalProps {

@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
+import { rpService, RpApproval } from '../services/rpService';
+import RpApprovalCard from '../components/RpApprovalCard';
 import { triggerToast } from '../components/NotificationToast';
 
 // Workstream C: local auth-header helper (same Bearer token as
@@ -12,33 +14,25 @@ const authHeaders = (): Record<string, string> => {
   return headers;
 };
 
-interface RewardRequest {
-  id: string;
-  target_user_id: string;
-  target_username: string;
-  requested_by_id: string;
-  requested_by_username: string;
-  transaction_type: 'ADD' | 'MINUS';
-  plusses_amount: number;
-  rp_amount: number;
-  reason: string;
-  quiz_id: string;
-  quiz_title: string;
-  quiz_link: string;
-  status: 'Pending' | 'Approved' | 'Rejected';
-  approved_by_id: string | null;
-  approved_by_username: string | null;
-  created_at: any;
-  actioned_at: any;
-}
+const STATUS_FILTERS = ['Pending', 'Approved', 'Rejected', 'Revoked'] as const;
 
+/**
+ * Executive Approval Dashboard — redesigned RP approvals queue.
+ * Cards: avatar + name, RP gradient badge, position medal, reason,
+ * clickable forum link, requested-by, date, anti-cheat flag warning,
+ * dispute badge. Approve / Reject + note, "Approve all" per quiz group,
+ * status filter chips, Revoke on Approved items. Admin only.
+ * Data: GET /api/reward-approvals?status= (new RP contract; the old
+ * plusses-based rows are read defensively by RpApprovalCard).
+ */
 const ExecutiveApprovalDashboard: React.FC = () => {
   const navigate = useNavigate();
 
-  const [requests, setRequests] = useState<RewardRequest[]>([]);
+  const [requests, setRequests] = useState<RpApproval[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('Pending');
   const [actioningId, setActioningId] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<any>(null);
   // H-8 (defense in depth): the role is verified server-side via /auth/me,
   // not taken from the localStorage session (which anyone can fabricate).
   const [serverRole, setServerRole] = useState<string | null>(null);
@@ -47,9 +41,7 @@ const ExecutiveApprovalDashboard: React.FC = () => {
   useEffect(() => {
     try {
       const sess = localStorage.getItem('user_session');
-      if (sess) {
-        setCurrentUser(JSON.parse(sess));
-      }
+      if (sess) setCurrentUser(JSON.parse(sess));
     } catch (e) {
       console.error(e);
     }
@@ -59,131 +51,105 @@ const ExecutiveApprovalDashboard: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Fetch pending requests and poll for updates (admin-only endpoint:
+  const fetchRequests = useCallback(async () => {
+    try {
+      const list = await rpService.getApprovals({ status: statusFilter });
+      list.sort((a, b) => {
+        const ta = typeof a.created_at === 'number' ? a.created_at : new Date(String(a.created_at || 0)).getTime();
+        const tb = typeof b.created_at === 'number' ? b.created_at : new Date(String(b.created_at || 0)).getTime();
+        return tb - ta;
+      });
+      setRequests(list);
+    } catch (err) {
+      console.error('Failed to load approvals:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter]);
+
+  // Fetch requests and poll for updates (admin-only endpoint:
   // the Bearer token is required — the old code fetched with no auth).
   useEffect(() => {
-    const fetchRequests = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/reward-approvals?status=Pending`, { headers: authHeaders() });
-        if (!res.ok) throw new Error(`Failed to fetch approvals: ${res.status}`);
-        const list: RewardRequest[] = await res.json();
-        list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-        setRequests(list);
-      } catch (err) {
-        console.error('Failed to load approvals:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
+    setLoading(true);
     fetchRequests();
     const interval = setInterval(fetchRequests, 8000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchRequests]);
 
   // Verify authorization — server-confirmed role only (localStorage role
   // is not trusted). The credit endpoint itself requires role === 'admin';
   // a senior_staff user can view but their approval will fail honestly
   // at the credit step instead of silently pretending to succeed.
   const isAuthorized = serverRole === 'admin' || serverRole === 'senior_staff';
+  const isAdmin = serverRole === 'admin';
 
-  // Approve (Phase 1): ONE authenticated call. The server credits the
-  // target user atomically (plusses + RP, non-negative guard) and flips
-  // the request to Approved in the same decision. This replaces both the
-  // old unauthenticated PATCH and workstream C's two-step approve
-  // (fetch-then-admin-update absolute set, which raced and could only
-  // set values, not delta-credit). The response is checked and shown.
-  const handleApprove = async (req: RewardRequest) => {
+  const toast = (message: string) => triggerToast({
+    id: 'rp-approval-' + Date.now(), senderId: 'system', senderName: 'System',
+    senderAvatar: 'https://i.pravatar.cc/100?img=12', type: 'SYSTEM',
+    message, timestamp: Date.now(), isRead: false,
+  } as any);
+
+  const handleDecide = async (req: RpApproval, status: 'Approved' | 'Rejected', note?: string) => {
+    // Approver ≠ requester: the server enforces this; the client hides
+    // the buttons for your own requests too.
+    if (currentUser?.id && req.requested_by_id === currentUser.id) {
+      toast('You cannot approve your own request.');
+      return;
+    }
     setActioningId(req.id);
     try {
-      const res = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
-        method: 'PATCH',
-        headers: authHeaders(),
-        body: JSON.stringify({ status: 'Approved' })
-      });
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error || `Approval failed: ${res.status}`);
-      }
-      const data = await res.json();
-
-      // Only now — server confirmed — remove from the list and toast.
-      setRequests(prev => prev.filter(r => r.id !== req.id));
-
-      const credited = data.credited
-        ? ` New balances: ${data.credited.plusses} plusses / ${data.credited.reputation_points} RP.`
-        : '';
-      triggerToast({
-        id: 'approve-ok-' + Date.now(),
-        senderId: 'system',
-        senderName: 'System',
-        senderAvatar: 'https://i.pravatar.cc/100?img=12',
-        type: 'SYSTEM',
-        message: `Approved! @${req.target_username} credited ${req.transaction_type === 'MINUS' ? '−' : '+'}${req.plusses_amount} plusses / ${req.transaction_type === 'MINUS' ? '−' : '+'}${req.rp_amount} RP.${credited}`,
-        timestamp: Date.now(),
-        isRead: false
-      } as any);
-
+      await rpService.decideApproval(req.id, status, note);
+      // Approved items stay visible under the Approved filter (with
+      // Revoke); Pending ones leave this list.
+      setRequests(prev => statusFilter === 'Pending'
+        ? prev.filter(r => r.id !== req.id)
+        : prev.map(r => r.id === req.id ? { ...r, status } : r));
+      toast(status === 'Approved'
+        ? `Approved! @${req.target_username || req.target_user_id} credited +${req.rp_amount} RP.`
+        : `Request for @${req.target_username || req.target_user_id} rejected.`);
     } catch (err: any) {
-      console.error('Approval failed:', err);
-      triggerToast({
-        id: 'approve-fail-' + Date.now(),
-        senderId: 'system',
-        senderName: 'System',
-        senderAvatar: 'https://i.pravatar.cc/100?img=12',
-        type: 'SYSTEM',
-        message: `Approval failed: ${err?.message || 'check the console'}. No balances were changed.`,
-        timestamp: Date.now(),
-        isRead: false
-      } as any);
+      toast(`Decision failed: ${err?.message || 'check the console'}. No balances were changed.`);
     } finally {
       setActioningId(null);
     }
   };
 
-  const handleReject = async (req: RewardRequest) => {
+  const handleRevoke = async (req: RpApproval, reason: string) => {
     setActioningId(req.id);
     try {
-      const res = await fetch(`${API_BASE}/reward-approvals/${req.id}`, {
-        method: 'PATCH',
-        headers: authHeaders(),
-        body: JSON.stringify({ status: 'Rejected' })
-      });
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error || `Rejection failed (${res.status}).`);
-      }
-
-      // Remove from local list
-      setRequests(prev => prev.filter(r => r.id !== req.id));
-
-      triggerToast({
-        id: 'reject-ok-' + Date.now(),
-        senderId: 'system',
-        senderName: 'System',
-        senderAvatar: 'https://i.pravatar.cc/100?img=12',
-        type: 'SYSTEM',
-        message: `Request for @${req.target_username} rejected.`,
-        timestamp: Date.now(),
-        isRead: false
-      } as any);
-
+      await rpService.revokeApproval(req.id, reason);
+      setRequests(prev => statusFilter === 'Approved'
+        ? prev.map(r => r.id === req.id ? { ...r, status: 'Revoked' as const } : r)
+        : prev.filter(r => r.id !== req.id));
+      toast(`Revoked +${req.rp_amount} RP from @${req.target_username || req.target_user_id}.`);
     } catch (err: any) {
-      console.error('Rejection failed:', err);
-      triggerToast({
-        id: 'reject-fail-' + Date.now(),
-        senderId: 'system',
-        senderName: 'System',
-        senderAvatar: 'https://i.pravatar.cc/100?img=12',
-        type: 'SYSTEM',
-        message: `Rejection failed: ${err?.message || 'check the console'}.`,
-        timestamp: Date.now(),
-        isRead: false
-      } as any);
+      toast(`Revoke failed: ${err?.message || 'check the console'}.`);
     } finally {
       setActioningId(null);
     }
   };
+
+  const handleApproveAll = async (quizId: string) => {
+    setActioningId(`all-${quizId}`);
+    try {
+      const res = await rpService.approveAllForQuiz(quizId);
+      const count = res?.approved?.length ?? res?.count ?? requests.filter(r => r.quiz_id === quizId && r.status === 'Pending').length;
+      setRequests(prev => prev.filter(r => !(r.quiz_id === quizId && r.status === 'Pending')));
+      toast(`Approved all ${count} pending reward(s) for this quiz.`);
+    } catch (err: any) {
+      toast(`Approve-all failed: ${err?.message || 'check the console'}.`);
+    } finally {
+      setActioningId(null);
+    }
+  };
+
+  // Group pending items by quiz for the "Approve all" summary.
+  const pendingByQuiz = requests.reduce<Record<string, RpApproval[]>>((acc, r) => {
+    if (r.status !== 'Pending') return acc;
+    const key = r.quiz_id || 'no-quiz';
+    (acc[key] = acc[key] || []).push(r);
+    return acc;
+  }, {});
 
   if (!isAuthorized && !loading) {
     return (
@@ -223,99 +189,95 @@ const ExecutiveApprovalDashboard: React.FC = () => {
             </button>
             <div>
               <h1 className="text-xl font-black text-slate-900 tracking-tight">Executive Approval Dashboard</h1>
-              <p className="text-sm text-slate-400 mt-1">Review pending point modifications and execute atomic approvals.</p>
+              <p className="text-sm text-slate-400 mt-1">Review RP reward requests — approve, reject, or revoke. RP is credited server-side on approval.</p>
             </div>
           </div>
         </div>
       </header>
 
       {/* Main Review Section */}
-      <main className="p-4 sm:p-6 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto mt-6">
+      <main className="p-4 sm:p-6 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto mt-6 space-y-4">
+        {/* Status filter chips */}
+        <div className="flex gap-1.5 flex-wrap">
+          {STATUS_FILTERS.map(f => (
+            <button
+              key={f}
+              onClick={() => setStatusFilter(f)}
+              className={`px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+                statusFilter === f
+                  ? 'bg-[#2563eb] text-white shadow'
+                  : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+          <button
+            onClick={fetchRequests}
+            className="px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-widest bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50 transition-all"
+          >
+            ↻ Refresh
+          </button>
+        </div>
+
+        {/* Approve-all summary for pending quizzes */}
+        {statusFilter === 'Pending' && Object.keys(pendingByQuiz).length > 0 && (
+          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 space-y-2">
+            <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Approve all by quiz</p>
+            {Object.entries(pendingByQuiz).map(([quizId, items]) => (
+              <div key={quizId} className="flex flex-wrap items-center gap-3">
+                <p className="text-sm font-bold text-slate-700 flex-1 min-w-0 truncate">
+                  {items[0]?.quiz_title || 'Quiz'} — {items.length} pending · {items.reduce((s, i) => s + (i.rp_amount || 0), 0)} RP total
+                </p>
+                <button
+                  disabled={actioningId === `all-${quizId}`}
+                  onClick={() => handleApproveAll(quizId)}
+                  className="px-4 py-2.5 min-h-[44px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-black rounded-xl transition-all disabled:opacity-50"
+                >
+                  Approve all ({items.length})
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 space-y-3">
             <div className="w-8 h-8 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
-            <span className="text-sm text-slate-500 font-bold">Streaming Pending approvals...</span>
+            <span className="text-sm text-slate-500 font-bold">Loading {statusFilter.toLowerCase()} approvals…</span>
           </div>
         ) : requests.length === 0 ? (
           <div className="py-20 bg-white/40 border border-[#cfe0f5]/50 rounded-[2.5rem] text-center space-y-2 max-w-md mx-auto">
             <span className="text-3xl block">📋</span>
             <h3 className="text-sm font-black text-slate-900">All Caught Up!</h3>
-            <p className="text-sm text-slate-400">There are no pending point modification requests to action.</p>
+            <p className="text-sm text-slate-400">There are no {statusFilter.toLowerCase()} reward requests to action.</p>
           </div>
         ) : (
           <div className="space-y-4">
-            {requests.map(req => (
-              <div
-                key={req.id}
-                className="bg-white border border-[#cfe0f5] p-5 rounded-[2rem] flex flex-col md:flex-row md:items-center justify-between gap-5 relative overflow-hidden transition-all duration-300 hover:border-[#cfe0f5]"
-              >
-                {/* Loader overlay for single actioning document */}
-                {actioningId === req.id && (
-                  <div className="absolute inset-0 bg-[#f0f7ff]/70 backdrop-blur-[1.5px] z-10 flex items-center justify-center">
-                    <div className="w-6 h-6 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
-                  </div>
-                )}
-
-                {/* Left block - type signature & core metrics */}
-                <div className="space-y-3 text-left">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {req.transaction_type === 'ADD' ? (
-                      <span className="px-2.5 py-0.5 text-sm font-black uppercase tracking-wider bg-green-500/10 text-green-600 border border-green-500/20 rounded-md">
-                        + ADD REQUEST
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-0.5 text-sm font-black uppercase tracking-wider bg-rose-500/10 text-rose-600 border border-rose-500/20 rounded-md">
-                        - DEDUCTION REQUEST
-                      </span>
-                    )}
-                    <span className="text-xs sm:text-sm font-mono text-slate-500">ID: {req.id.substring(0, 8).toUpperCase()}</span>
-                  </div>
-
-                  <div>
-                    <h4 className="text-sm font-black text-slate-900">
-                      Target User: <span className="text-blue-600">@{req.target_username}</span>
-                    </h4>
-                    <p className="text-sm text-slate-400 mt-1 max-w-xl">
-                      Audit Reason: <span className="italic">"{req.reason}"</span>
+            {requests.map(req => {
+              const ownRequest = currentUser?.id && req.requested_by_id === currentUser.id;
+              return (
+                <div key={req.id} className="relative">
+                  {actioningId === req.id && (
+                    <div className="absolute inset-0 bg-[#f0f7ff]/70 backdrop-blur-[1.5px] z-10 flex items-center justify-center rounded-[1.5rem]">
+                      <div className="w-6 h-6 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+                    </div>
+                  )}
+                  {ownRequest && req.status === 'Pending' && (
+                    <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-2">
+                      ℹ️ You filed this request — another admin must approve it (approver ≠ requester).
                     </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm font-bold text-slate-400">
-                    <span>Initiated by: @{req.requested_by_username}</span>
-                    <span className="text-slate-600">•</span>
-                    <span>🎯 Quiz: <a href={req.quiz_link} className="text-blue-600 hover:underline">{req.quiz_title}</a></span>
-                  </div>
+                  )}
+                  <RpApprovalCard
+                    approval={req}
+                    busy={actioningId === req.id}
+                    onDecide={ownRequest ? undefined : handleDecide}
+                    onRevoke={isAdmin && req.status === 'Approved' ? handleRevoke : undefined}
+                    onApproveAll={isAdmin ? handleApproveAll : undefined}
+                  />
                 </div>
-
-                {/* Right block - adjustment values & action buttons */}
-                <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-4 min-w-[200px] border-t md:border-t-0 border-[#cfe0f5]/50 pt-4 md:pt-0">
-                  <div className="text-left md:text-right space-y-1">
-                    <span className="text-sm font-extrabold text-slate-500 uppercase block tracking-wider">Requested Delta</span>
-                    <h4 className={`text-sm font-black font-mono ${
-                      req.transaction_type === 'ADD' ? 'text-green-600' : 'text-rose-600'
-                    }`}>
-                      {req.transaction_type === 'ADD' ? '+' : '-'}{req.plusses_amount} Plusses / {req.transaction_type === 'ADD' ? '+' : '-'}{req.rp_amount} RP
-                    </h4>
-                  </div>
-
-                  {/* Actions buttons */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => handleReject(req)}
-                      className="px-4 py-2 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/20 rounded-xl text-sm font-bold transition-all"
-                    >
-                      Reject
-                    </button>
-                    <button
-                      onClick={() => handleApprove(req)}
-                      className="px-4 py-2 bg-green-500 hover:bg-green-400 text-white rounded-xl text-sm font-bold shadow-lg shadow-green-500/10 transition-all"
-                    >
-                      Approve
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>
@@ -324,4 +286,3 @@ const ExecutiveApprovalDashboard: React.FC = () => {
 };
 
 export default ExecutiveApprovalDashboard;
-

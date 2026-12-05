@@ -16,6 +16,9 @@ const clanSchema = new mongoose.Schema({
   }],
   level: { type: Number, default: 1 },
   xp: { type: Number, default: 0 },
+  // ── Forum Quiz RP Reward System (2026-12-06): clan battle results ──
+  rpTotal: { type: Number, default: 0 },
+  trophies: { type: [String], default: [] },
   isOpen: { type: Boolean, default: true },
   createdAt: { type: Number, default: () => Date.now() }
 }, { _id: false });

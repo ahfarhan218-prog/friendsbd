@@ -192,6 +192,7 @@ app.use('/api/groups',         require('./routes/groups'));
 app.use('/api/albums',         require('./routes/albums'));
 app.use('/api/stories',        require('./routes/stories'));
 app.use('/api/reward-approvals', require('./routes/rewardApprovals'));
+app.use('/api/rp',                require('./routes/rp'));
 app.use('/api/rewards',          require('./routes/rewards'));
 app.use('/api/admin-logs',       require('./routes/adminLogs'));
 app.use('/api/elite',            require('./routes/elite'));

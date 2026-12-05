@@ -7,6 +7,9 @@ import { triggerToast } from '../components/NotificationToast';
 import ModernQuizCard from '../components/ModernQuizCard';
 import QuizUpsertModal, { Quiz, Question } from '../components/QuizUpsertModal';
 import { apTransactionService } from '../services/apTransactionService';
+import { rpService } from '../services/rpService';
+import RpGiveRewardModal from '../components/RpGiveRewardModal';
+import RpWinnersSection from '../components/RpWinnersSection';
 
 const ModernQuizDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -37,6 +40,29 @@ const ModernQuizDashboard: React.FC = () => {
   const [selectedAnswers, setSelectedAnswers] = useState<number[]>([]);
   const [quizFinished, setQuizFinished] = useState(false);
   const [isSubmittingScore, setIsSubmittingScore] = useState(false);
+
+  // ── RP Reward System ───────────────────────────────────────────────────
+  const [dailyQuiz, setDailyQuiz] = useState<any | null>(null);
+  const [rewardQuiz, setRewardQuiz] = useState<Quiz | null>(null);
+  // 1-second tick for the live-room countdowns.
+  const [nowMs, setNowMs] = useState(Date.now());
+  // Host star rating after playing (1–5, POST /quizzes/:id/rate).
+  const [myRating, setMyRating] = useState(0);
+  const [ratingSent, setRatingSent] = useState(false);
+
+  // Load the session user: the old code never called setCurrentUser, so
+  // isStaff was always false and staff buttons never rendered.
+  useEffect(() => {
+    try {
+      const sess = localStorage.getItem('user_session');
+      if (sess) setCurrentUser(JSON.parse(sess));
+    } catch (e) { console.error(e); }
+  }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   // FIX-01: the old effect used a module-level-style `activeRef` that the
   // cleanup set to false and nothing ever set back to true — so the effect
@@ -80,6 +106,11 @@ const ModernQuizDashboard: React.FC = () => {
         });
         setQuizzes(list);
 
+        // RP: today's daily quiz — best-effort, never blocks the deck.
+        rpService.getDailyQuiz()
+          .then((d: any) => { if (!cancelled) setDailyQuiz(d?.quiz || d || null); })
+          .catch(() => { if (!cancelled) setDailyQuiz(null); });
+
         if (subsRes && subsRes.ok) {
           const subsData = await subsRes.json();
           if (Array.isArray(subsData)) {
@@ -117,6 +148,40 @@ const ModernQuizDashboard: React.FC = () => {
   }, [currentUser?.id, reloadKey]);
 
   const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
+
+  // RP: the quiz host (creator) + admin/mod may give rewards.
+  const canGiveRewardFor = (quiz: Quiz) =>
+    isStaff || (currentUser?.id && quiz.creatorId === currentUser.id);
+
+  // RP: live-room countdown — "Starts in 04:12" / "Ends in 12:30" / "Ended".
+  const liveCountdown = (quiz: Quiz): string | null => {
+    if (quiz.type !== 'live') return null;
+    const start = typeof quiz.startsAt === 'number' ? quiz.startsAt : null;
+    const end = typeof quiz.endsAt === 'number' ? quiz.endsAt : null;
+    const fmt = (ms: number) => {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    };
+    if (start && nowMs < start) return `Starts in ${fmt(start - nowMs)}`;
+    if (end && nowMs < end) return `Ends in ${fmt(end - nowMs)}`;
+    if (end && nowMs >= end) return 'Ended';
+    return null;
+  };
+
+  // RP: host star rating after playing.
+  const submitRating = async (stars: number) => {
+    if (!activePlayingQuiz?.id || ratingSent) return;
+    setMyRating(stars);
+    try {
+      await rpService.rateQuiz(activePlayingQuiz.id, stars);
+      setRatingSent(true);
+    } catch (e) {
+      console.warn('Rating failed:', e);
+    }
+  };
 
   const handleTogglePin = async (quiz: Quiz) => {
     if (!quiz.id) return;
@@ -274,6 +339,8 @@ const ModernQuizDashboard: React.FC = () => {
     setSelectedAnswers([]);
     setQuizFinished(false);
     setIsSubmittingScore(false);
+    setMyRating(0);
+    setRatingSent(false);
   };
 
   // Answers are recorded as chosen option indexes and scored SERVER-SIDE:
@@ -402,6 +469,9 @@ const ModernQuizDashboard: React.FC = () => {
     return sum + (matchedQuiz?.rewardAp || 50);
   }, 0);
   const liveArenaCount = quizzes.filter(q => q.type === 'live' && !q.isClosed).length;
+  // RP: live rooms with a schedule (countdown strip above the deck).
+  const liveRooms = quizzes.filter(q => q.type === 'live' && !q.isClosed && (q.startsAt || q.endsAt));
+  const dailyQuizInDeck = dailyQuiz?.id ? quizzes.find(q => q.id === dailyQuiz.id) : null;
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-24 relative overflow-x-hidden">
@@ -516,6 +586,50 @@ const ModernQuizDashboard: React.FC = () => {
       </section>
 
       <main className="p-4 sm:p-6 max-w-full max-w-7xl mx-auto px-4 sm:px-6 mx-auto">
+        {/* ── RP: Daily quiz + live rooms ─────────────────────────────── */}
+        {dailyQuiz && (
+          <div className="mb-6 bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] rounded-[2rem] p-5 text-white flex flex-wrap items-center gap-4 shadow-lg">
+            <span className="text-3xl">📅</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-black uppercase tracking-widest text-blue-200">Daily Quiz — today&apos;s challenge</p>
+              <h3 className="text-base font-black truncate">{dailyQuiz.title || 'Daily Quiz'}</h3>
+              <p className="text-sm text-blue-100">Fixed prize — play today, streak grows every day you play.</p>
+            </div>
+            <button
+              onClick={() => { const q = dailyQuizInDeck || dailyQuiz; if (q?.questions) startPlayingQuiz(q as Quiz); else navigate('/quiz'); }}
+              className="px-5 py-3 min-h-[44px] bg-white text-[#1e3a8a] text-sm font-black rounded-2xl shadow transition-all"
+            >
+              ▶ Play Daily Quiz
+            </button>
+          </div>
+        )}
+        {liveRooms.length > 0 && (
+          <div className="mb-6 space-y-3">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest px-1">⚡ Live Rooms — countdown</h3>
+            {liveRooms.map(room => {
+              const cd = liveCountdown(room);
+              const joinable = !room.endsAt || nowMs < room.endsAt;
+              const notStarted = room.startsAt ? nowMs < room.startsAt : false;
+              return (
+                <div key={room.id} className="bg-white border border-rose-200 rounded-2xl p-4 flex flex-wrap items-center gap-3">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-black text-slate-900 truncate">{room.title}</p>
+                    <p className="text-xs text-slate-500 font-bold">{cd || 'Live now'} · Prize pool {room.rpPool || 220} RP</p>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 text-sm font-black font-mono shrink-0">{cd || 'LIVE'}</span>
+                  <button
+                    disabled={!joinable || notStarted}
+                    onClick={() => startPlayingQuiz(room)}
+                    className="px-5 py-2.5 min-h-[44px] bg-rose-600 hover:bg-rose-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-black rounded-xl transition-all"
+                  >
+                    {notStarted ? 'Not started yet' : joinable ? 'Join Live Room' : 'Room ended'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {/* FIX-01: a failed/timed-out load shows a real error + retry instead
             of endless skeletons; an empty deck shows a clear "no quiz yet"
             state instead of a blank grid. */}
@@ -580,6 +694,8 @@ const ModernQuizDashboard: React.FC = () => {
                   onTogglePin={handleTogglePin}
                   onToggleStatus={handleToggleStatus}
                   onDelete={handleDeleteQuiz}
+                  onGiveReward={setRewardQuiz}
+                  canGiveReward={canGiveRewardFor(quiz)}
                 />
               ))}
             </AnimatePresence>
@@ -732,6 +848,41 @@ const ModernQuizDashboard: React.FC = () => {
                       </span>
                     )}
                   </div>
+
+                  {/* RP: rate the host (1–5 stars) after playing */}
+                  <div className="max-w-md mx-auto">
+                    <p className="text-sm font-black text-slate-900 mb-2">⭐ Rate the host</p>
+                    <div className="flex items-center justify-center gap-1">
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <button
+                          key={star}
+                          onClick={() => submitRating(star)}
+                          disabled={ratingSent}
+                          className="w-11 h-11 min-w-11 aspect-square text-2xl transition-all hover:scale-110 disabled:opacity-60"
+                          aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                        >
+                          {star <= myRating ? '⭐' : '☆'}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {ratingSent ? 'Thanks for rating!' : activePlayingQuiz.averageRating ? `Average: ${Number(activePlayingQuiz.averageRating).toFixed(1)} ★ (${activePlayingQuiz.ratingCount || 0} ratings)` : 'Tap a star to rate this quiz host.'}
+                    </p>
+                  </div>
+
+                  {/* RP: winners for this quiz */}
+                  <div className="max-w-md mx-auto text-left">
+                    <RpWinnersSection quizId={activePlayingQuiz.id || ''} quizTitle={activePlayingQuiz.title} />
+                  </div>
+
+                  {canGiveRewardFor(activePlayingQuiz) && (
+                    <button
+                      onClick={() => setRewardQuiz(activePlayingQuiz)}
+                      className="w-full max-w-md mx-auto bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white font-bold py-3.5 rounded-2xl shadow-lg text-sm transition-all"
+                    >
+                      🎁 Give Reward for this quiz
+                    </button>
+                  )}
                   <div className="flex flex-col gap-2 pt-4">
                     <button
                       onClick={() => setActivePlayingQuiz(null)}
@@ -771,6 +922,16 @@ const ModernQuizDashboard: React.FC = () => {
         currentUser={currentUser}
         defaultType={defaultModalType}
       />
+
+      {/* RP: Give Reward modal */}
+      {rewardQuiz && currentUser && (
+        <RpGiveRewardModal
+          quiz={rewardQuiz as any}
+          currentUser={currentUser}
+          onClose={() => setRewardQuiz(null)}
+          onSubmitted={() => setReloadKey(k => k + 1)}
+        />
+      )}
     </div>
   );
 };

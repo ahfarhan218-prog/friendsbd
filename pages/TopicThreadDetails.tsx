@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
+import { rpService } from '../services/rpService';
+import RpGiveRewardModal from '../components/RpGiveRewardModal';
+import RpWinnersSection from '../components/RpWinnersSection';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService } from '../services/forumService';
@@ -333,6 +336,22 @@ const TopicThreadDetails: React.FC = () => {
     forumService.fetchRelatedThreads(threadId).then(setRelatedThreads).catch(() => {});
   }, [threadId]);
 
+  // ── RP Reward System: quiz linked to this thread ───────────────────────
+  const [linkedQuiz, setLinkedQuiz] = useState<any | null>(null);
+  const [showRewardModal, setShowRewardModal] = useState(false);
+
+  useEffect(() => {
+    if (!threadId) return;
+    let cancelled = false;
+    rpService.getQuizByThread(threadId)
+      .then(q => { if (!cancelled) setLinkedQuiz(q); })
+      .catch(() => { if (!cancelled) setLinkedQuiz(null); });
+    return () => { cancelled = true; };
+  }, [threadId]);
+
+  const canGiveRewardForThread =
+    isStaff || (currentUser?.id && linkedQuiz?.creatorId === currentUser.id);
+
   // Load users map from posts
   useEffect(() => {
     if (posts.length === 0) return;
@@ -605,6 +624,39 @@ const TopicThreadDetails: React.FC = () => {
           </div>
         )}
 
+        {/* RP: linked quiz card (only when a quiz is linked to this thread) */}
+        {linkedQuiz && (
+          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+            <div className="flex flex-wrap items-start gap-3">
+              <span className="text-2xl shrink-0">❓</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-black text-[#2563eb] uppercase tracking-widest">Linked Quiz</p>
+                <h3 className="text-base font-black text-slate-900 truncate">{linkedQuiz.title}</h3>
+                <p className="text-sm text-slate-500">
+                  🏆 Prize Pool: {linkedQuiz.rpPool ?? 220} RP — 🥇 1st {Math.min(Math.round(100 * (linkedQuiz.difficulty === 'easy' ? 1 : linkedQuiz.difficulty === 'hard' ? 2 : 1.5)), 200)}, 🥈 2nd {Math.min(Math.round(70 * (linkedQuiz.difficulty === 'easy' ? 1 : linkedQuiz.difficulty === 'hard' ? 2 : 1.5)), 200)}, 🥉 3rd {Math.min(Math.round(50 * (linkedQuiz.difficulty === 'easy' ? 1 : linkedQuiz.difficulty === 'hard' ? 2 : 1.5)), 200)} RP
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  onClick={() => navigate('/quiz')}
+                  className="px-4 py-2.5 min-h-[44px] bg-white border border-[#cfe0f5] text-[#2563eb] text-sm font-black rounded-xl hover:bg-[#f0f7ff] transition-all"
+                >
+                  ▶ Play Quiz
+                </button>
+                {canGiveRewardForThread && (
+                  <button
+                    onClick={() => setShowRewardModal(true)}
+                    className="px-4 py-2.5 min-h-[44px] bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white text-sm font-black rounded-xl shadow transition-all"
+                  >
+                    🎁 Give Reward
+                  </button>
+                )}
+              </div>
+            </div>
+            <RpWinnersSection quizId={linkedQuiz.id} quizTitle={linkedQuiz.title} />
+          </div>
+        )}
+
         {/* POSTS */}
         {/* POSTS */}
         <div className="space-y-4">
@@ -804,6 +856,15 @@ const TopicThreadDetails: React.FC = () => {
           onDeleteThread={handleDeleteThread}
           onQuote={() => mainPost && handleQuote(mainPost)}
           onClose={() => setShowOptions(false)}
+        />
+      )}
+
+      {/* RP: Give Reward modal for the linked quiz */}
+      {showRewardModal && linkedQuiz && currentUser && (
+        <RpGiveRewardModal
+          quiz={{ ...linkedQuiz, forumLink: linkedQuiz.forumLink || `#/forum/thread/${threadId}` }}
+          currentUser={currentUser}
+          onClose={() => setShowRewardModal(false)}
         />
       )}
     </div>

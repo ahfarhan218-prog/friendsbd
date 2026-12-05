@@ -11,6 +11,7 @@ import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
 import { useLoadTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
+import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
@@ -53,6 +54,20 @@ const Home: React.FC = () => {
   const [shoutType, setShoutType] = useState<'normal' | 'quiz'>('normal');
   const shoutsRef = useRef<ShoutEntry[]>([]);
   shoutsRef.current = shouts;
+
+  // ── RP Reward System: Hall of Fame, Monthly Champion, Reward Feed ──────
+  // All best-effort: a failed RP load must never break Home.
+  const [hallOfFame, setHallOfFame] = useState<RpLeaderboardEntry[]>([]);
+  const [monthlyChampion, setMonthlyChampion] = useState<any | null>(null);
+  const [rpFeed, setRpFeed] = useState<RpFeedItem[]>([]);
+  const [rpSeason, setRpSeason] = useState<any | null>(null);
+
+  useEffect(() => {
+    rpService.getHallOfFame().then(setHallOfFame).catch(() => {});
+    rpService.getMonthlyChampion().then(setMonthlyChampion).catch(() => {});
+    rpService.getRpFeed(5).then(setRpFeed).catch(() => {});
+    rpService.getCurrentSeason().then(setRpSeason).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -557,6 +572,79 @@ const Home: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {/* ── RP: Hall of Fame + Monthly Champion + Reward Feed ──────── */}
+        {(hallOfFame.length > 0 || monthlyChampion || rpFeed.length > 0) && (
+          <div className="w-full space-y-3">
+            {hallOfFame.length > 0 && (
+              <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-sm shadow-blue-200/40">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🏆 Hall of Fame</h3>
+                  <button onClick={() => navigate('/ranks')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">Ranks →</button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {hallOfFame.slice(0, 3).map((h, i) => (
+                    <button key={h.userId} onClick={() => navigate(`/profile/${h.userId}`)}
+                      className="p-3 text-center bg-[#f0f7ff] border border-[#cfe0f5] hover:border-blue-300 rounded-xl min-w-0">
+                      <span className="text-xl block">{i === 0 ? '👑' : positionMedal(i + 1)}</span>
+                      <Avatar src={h.avatar} name={h.username} className="w-10 h-10 rounded-full mx-auto border border-blue-200 my-1.5 object-cover" />
+                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate">{h.username}</p>
+                      <p className="text-xs font-bold text-blue-700">{h.rp || 0} RP</p>
+                    </button>
+                  ))}
+                </div>
+                {rpSeason && (
+                  <p className="text-xs text-slate-500 font-bold mt-3 text-center">
+                    🗓️ {rpSeason.name || 'Current Season'}{rpSeason.endsAt ? ` · ends ${new Date(rpSeason.endsAt).toLocaleDateString()}` : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {monthlyChampion && (
+              <div className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] rounded-2xl p-4 text-white flex flex-wrap items-center gap-3 shadow-sm">
+                <span className="text-3xl">🌟</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-black uppercase tracking-widest text-blue-200">Winner Spotlight — Champion of the Month</p>
+                  <p className="text-base font-black truncate">
+                    {monthlyChampion.username || monthlyChampion.name} — {monthlyChampion.rp || monthlyChampion.totalRp || 0} RP this month
+                  </p>
+                  <p className="text-xs text-blue-100">Top RP earner this month earns the Champion badge.</p>
+                </div>
+                <button
+                  onClick={() => navigate(`/profile/${monthlyChampion.userId || monthlyChampion.username}`)}
+                  className="px-4 py-2.5 min-h-[44px] bg-white text-[#1e3a8a] text-sm font-black rounded-xl shrink-0"
+                >
+                  View profile
+                </button>
+              </div>
+            )}
+
+            {rpFeed.length > 0 && (
+              <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-sm shadow-blue-200/40">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🎉 Recent Rewards</h3>
+                  <button onClick={() => navigate('/ranks')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">All →</button>
+                </div>
+                <div className="space-y-2">
+                  {rpFeed.map((f, i) => (
+                    <div key={f.id || i} className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-base shrink-0">{positionMedal(f.position)}</span>
+                      <p className="text-sm text-slate-600 leading-normal truncate flex-1 min-w-0">
+                        <span className="font-black text-slate-900">{f.username}</span>{' '}
+                        {positionLabel(f.position)} hoyeche {f.quiz_title ? `“${f.quiz_title}” quiz e` : 'a quiz e'} —{' '}
+                        <span className="font-black text-blue-700">+{f.rp_amount} RP</span>
+                      </p>
+                      {f.quiz_link && (
+                        <a href={f.quiz_link} className="text-blue-600 text-sm font-black shrink-0">View →</a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
           className={`bg-white border border-blue-100 rounded-2xl sm:rounded-[2rem] overflow-hidden transition-colors shadow-sm shadow-blue-200/40 ${editingShout ? 'border-amber-300' : 'focus-within:border-blue-400'} w-full`}>
