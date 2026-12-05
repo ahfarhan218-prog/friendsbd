@@ -78,7 +78,7 @@ const ConferenceList: React.FC = () => {
       <header className="relative z-10 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-20 rounded-b-[3rem] flex items-center justify-between shadow-2xl">
          <div className="flex flex-wrap items-center gap-4">
             <button onClick={() => navigate('/apps')} className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-xl active:scale-90 hover:bg-blue-100 transition-colors">
-               <svg className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
+               <svg width="24" height="24" className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
             </button>
             <div>
                <h2 className="text-2xl font-black italic tracking-tighter text-[#1e3a8a]">Conference Hub</h2>
@@ -87,7 +87,7 @@ const ConferenceList: React.FC = () => {
          </div>
          <button 
            onClick={() => setShowCreate(true)}
-           className="w-12 h-12 bg-blue-600/20 hover:bg-blue-600/30 rounded-2xl flex items-center justify-center text-xl backdrop-blur-md border border-blue-500/30 transition-all text-blue-700"
+           className="w-12 h-12 min-w-12 aspect-square shrink-0 bg-blue-600/20 hover:bg-blue-600/30 rounded-2xl flex items-center justify-center text-xl backdrop-blur-md border border-blue-500/30 transition-all text-blue-700"
          >
            ➕
          </button>

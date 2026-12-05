@@ -42,6 +42,16 @@ img, video, canvas, svg {
   max-width: 100%;
   height: auto;
 }
+/* An SVG with no size of its own renders at the browser's 300x150
+   default until the Tailwind Play CDN generates its w-*/h-* classes —
+   on a slow connection that flash is a giant icon covering the screen
+   (seen live on Shouts + profile pages). Cap any SVG that carries
+   neither a width attribute nor a w-* class to icon size; sized SVGs
+   and FriendsBDLogo (width attribute) are untouched. */
+svg:not([width]):not([class*="w-"]) {
+  width: 1.25rem;
+  height: 1.25rem;
+}
 
 /* ─── 4. FORM ELEMENTS ─── */
 input, textarea, select, button {
