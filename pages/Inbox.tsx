@@ -84,7 +84,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             aria-label="Back to chats"
             className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
           >
-            <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+            <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -114,7 +114,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           aria-label="Voice call"
           className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
         >
-          <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+          <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
           </svg>
         </button>
@@ -123,7 +123,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           aria-label="Video call"
           className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
         >
-          <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+          <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
           </svg>
         </button>
@@ -200,7 +200,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             aria-label="Attach a file"
             className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-slate-500 flex items-center justify-center active:scale-95 transition-all"
           >
-            <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+            <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.586-6.586a4 4 0 10-5.656-5.656l-6.586 6.586a6 6 0 108.486 8.486L20.5 13" />
             </svg>
           </button>
@@ -223,7 +223,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             {isSending ? (
               <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             ) : (
-              <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
               </svg>
             )}
@@ -249,7 +249,7 @@ const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose, on
           aria-label="Back to letters"
           className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
         >
-          <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+          <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
           </svg>
         </button>
@@ -813,7 +813,7 @@ const InboxInner: React.FC = () => {
               aria-label="Back to Home"
               className="w-11 h-11 shrink-0 rounded-full bg-blue-50 border border-[#cfe0f5] text-blue-700 flex items-center justify-center hover:bg-blue-100 active:scale-95 transition-all"
             >
-              <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
             </button>
@@ -831,7 +831,7 @@ const InboxInner: React.FC = () => {
               aria-label="New message"
               className="w-11 h-11 shrink-0 rounded-full bg-blue-600 text-white flex items-center justify-center shadow hover:bg-blue-500 active:scale-95 transition-all"
             >
-              <svg className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
+              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
             </button>
@@ -840,7 +840,7 @@ const InboxInner: React.FC = () => {
           {/* Search */}
           <div className="shrink-0 px-3 pb-2">
             <div className="flex items-center gap-2 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full px-3.5 h-11 focus-within:border-blue-400 focus-within:bg-white transition-all">
-              <svg className="w-5 h-5 shrink-0 fill-none stroke-current text-slate-400" viewBox="0 0 24 24">
+              <svg width="20" height="20" className="w-5 h-5 shrink-0 fill-none stroke-current text-slate-400" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
