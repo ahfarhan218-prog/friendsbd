@@ -91,12 +91,22 @@ router.post('/convert', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Insufficient balance' });
     }
 
-    await WalletTransaction.create({
+    // findOneAndUpdate upsert — WalletTransaction.create() (which calls
+    // save() internally) does not work with this model's {_id: false}
+    // schema, so the convert threw a 500 AFTER the balance had already
+    // moved, with no history row. Same proven pattern as Activity
+    // (PR #48) and Shout.
+    const txnDoc = {
       id: `convert_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId: req.user.id, type: 'purchase', method: 'system',
       amount: wholeAmount, currency: fromCurrency, status: 'completed',
       note: `Converted ${wholeAmount} ${fromCurrency} to ${converted} ${toCurrency}`
-    });
+    };
+    await WalletTransaction.findOneAndUpdate(
+      { id: txnDoc.id },
+      { $set: txnDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     res.json({ success: true, message: `Converted ${wholeAmount} ${fromCurrency} to ${converted} ${toCurrency}` });
   } catch (err) { res.status(500).json({ error: err.message }); }

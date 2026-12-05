@@ -65,7 +65,12 @@ async function logAdminAction({ byId, byName, action, targetId, targetType, deta
 // appeal decisions, deposit decisions). Never throws.
 async function notifyUser(userId, message, link) {
   try {
-    await Notification.create({
+    // findOneAndUpdate upsert — Notification.create() (which calls
+    // save() internally) does not work with this model's {_id: false}
+    // schema, so SYSTEM notifications for strikes/bans/appeals and
+    // deposit decisions were silently never saved. Same proven pattern
+    // as Activity (PR #48) and Shout.
+    const notifDoc = {
       id: `sys_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId,
       senderId: 'system',
@@ -76,7 +81,12 @@ async function notifyUser(userId, message, link) {
       timestamp: Date.now(),
       isRead: false,
       link: link || undefined,
-    });
+    };
+    await Notification.findOneAndUpdate(
+      { id: notifDoc.id },
+      { $set: notifDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
   } catch (err) {
     console.warn('Admin notify failed (non-fatal):', err.message);
   }

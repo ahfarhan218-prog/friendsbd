@@ -51,13 +51,22 @@ router.post('/', authenticateTokenAllowBanned, async (req, res) => {
     if (pending) {
       return res.status(409).json({ error: 'You already have a pending appeal.', appeal: pending });
     }
-    const appeal = await Appeal.create({
+    // findOneAndUpdate upsert — Appeal.create() (which calls save()
+    // internally) does not work with this model's {_id: false} schema,
+    // so every appeal POST threw a 500 and the appeal was never saved.
+    // Same proven pattern as Activity (PR #48) and Shout.
+    const appealDoc = {
       id: `apl_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId: req.user.id,
       username: user.username || user.name || '',
       reason: reason.trim(),
       status: 'pending',
-    });
+    };
+    const appeal = await Appeal.findOneAndUpdate(
+      { id: appealDoc.id },
+      { $set: appealDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, appeal });
   } catch (err) {
     res.status(500).json({ error: err.message });

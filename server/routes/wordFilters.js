@@ -30,12 +30,21 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
     const existing = await WordFilter.findOne({ word: word.trim().toLowerCase() }).lean();
     if (existing) return res.status(409).json({ error: 'That word is already in the filter.', filter: existing });
     const admin = req.adminUser;
-    const filter = await WordFilter.create({
+    // findOneAndUpdate upsert — WordFilter.create() (which calls save()
+    // internally) does not work with this model's {_id: false} schema,
+    // so every add threw a 500 and the filter was never saved. Same
+    // proven pattern as Activity (PR #48) and Shout.
+    const filterDoc = {
       id: `wf_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       word: word.trim().toLowerCase(),
       action: action || 'block',
       createdBy: req.user.id,
-    });
+    };
+    const filter = await WordFilter.findOneAndUpdate(
+      { id: filterDoc.id },
+      { $set: filterDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     await logAdminAction({
       byId: req.user.id, byName: admin?.name || admin?.username || 'Admin',
       action: 'Word Filter Added', targetId: filter.id, targetType: 'word-filter',

@@ -47,7 +47,11 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: "transaction_type must be 'ADD' or 'MINUS'." });
     }
     const requester = await User.findOne({ id: req.user.id }).lean();
-    const approval = await RewardApproval.create({
+    // findOneAndUpdate upsert — RewardApproval.create() (which calls
+    // save() internally) does not work with this model's {_id: false}
+    // schema, so every request threw a 500 and was lost. Same proven
+    // pattern as Activity (PR #48) and Shout.
+    const approvalDoc = {
       id: `apr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
       requested_by_id: req.user.id,
       requested_by_username: requester?.name || requester?.username || '',
@@ -65,7 +69,12 @@ router.post('/', authenticateToken, async (req, res) => {
       approved_by_username: null,
       created_at: Date.now(),
       actioned_at: null,
-    });
+    };
+    const approval = await RewardApproval.findOneAndUpdate(
+      { id: approvalDoc.id },
+      { $set: approvalDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, approval });
   } catch (err) {
     res.status(500).json({ error: err.message });

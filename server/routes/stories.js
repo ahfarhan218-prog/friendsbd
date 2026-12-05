@@ -214,9 +214,13 @@ router.post('/:id/react', authenticateToken, async (req, res) => {
     story.reactions.push({ emoji, userId, userName, userAvatar, timestamp: Date.now() });
     await story.save();
 
-    // Create Notification for the story owner
+    // Create Notification for the story owner. findOneAndUpdate upsert —
+    // Notification.create() (which calls save() internally) does not
+    // work with this model's {_id: false} schema, so the reaction was
+    // saved but the request then threw a 500 and the owner got no
+    // notification. Same proven pattern as Activity (PR #48) and Shout.
     if (story.userId !== userId) {
-      await Notification.create({
+      const notifDoc = {
         id: `notif_${Date.now()}_${Math.random().toString(36).substring(2,8)}`,
         userId: story.userId,
         senderId: userId,
@@ -226,7 +230,12 @@ router.post('/:id/react', authenticateToken, async (req, res) => {
         message: `reacted ${emoji} to your story.`,
         timestamp: Date.now(),
         link: '/stories'
-      });
+      };
+      await Notification.findOneAndUpdate(
+        { id: notifDoc.id },
+        { $set: notifDoc },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
     }
 
     res.json({ success: true, story });
