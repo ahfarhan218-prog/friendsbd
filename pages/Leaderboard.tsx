@@ -2,7 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { mongoService, API_BASE } from '../services/mongoService';
+import { rpService, RpLeaderboardEntry } from '../services/rpService';
 import Avatar from '../components/Avatar';
+
+const RP_CATEGORIES = [
+  { key: '', label: 'All', icon: '🏆' },
+  { key: 'general', label: 'General Knowledge', icon: '📚' },
+  { key: 'sports', label: 'Sports', icon: '⚽' },
+  { key: 'entertainment', label: 'Entertainment', icon: '🎬' },
+];
 
 const TABS = [
   { key: 'alltime', label: 'All Time', icon: '🏆' },
@@ -15,6 +23,13 @@ const Leaderboard: React.FC = () => {
   const [period, setPeriod] = useState<'alltime' | 'daily' | 'weekly'>('alltime');
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // ── RP Leaderboard ───────────────────────────────────────────────────────
+  const [board, setBoard] = useState<'points' | 'rp'>('points');
+  const [rpCategory, setRpCategory] = useState('');
+  const [rpSeason, setRpSeason] = useState<'current' | 'all'>('current');
+  const [rpEntries, setRpEntries] = useState<RpLeaderboardEntry[]>([]);
+  const [rpLoading, setRpLoading] = useState(false);
+  const [currentSeason, setCurrentSeason] = useState<any | null>(null);
   const currentUserId = (() => {
     try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; }
     catch { return null; }
@@ -31,6 +46,19 @@ const Leaderboard: React.FC = () => {
   };
 
   useEffect(() => { fetchLeaderboard(period); }, [period]);
+
+  // RP board: fetch on board/category/season change; season label best-effort.
+  useEffect(() => {
+    if (board !== 'rp') return;
+    let cancelled = false;
+    setRpLoading(true);
+    rpService.getRpLeaderboard({ category: rpCategory || undefined, season: rpSeason, limit: 50 })
+      .then(list => { if (!cancelled) setRpEntries(list); })
+      .catch(() => { if (!cancelled) setRpEntries([]); })
+      .finally(() => { if (!cancelled) setRpLoading(false); });
+    rpService.getCurrentSeason().then(s => { if (!cancelled) setCurrentSeason(s); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [board, rpCategory, rpSeason]);
 
   const podium = users.slice(0, 3);
   const others = users.slice(3);
@@ -73,7 +101,187 @@ const Leaderboard: React.FC = () => {
       </header>
 
       <div className="px-4 -mt-16 flex flex-col gap-6 mb-24 max-w-4xl mx-auto">
+        {/* Board switch: Points vs RP */}
+        <div className="lb-card p-1.5 flex gap-1">
+          {([
+            { key: 'points', label: 'Points Board', icon: '⭐' },
+            { key: 'rp', label: 'RP Leaderboard', icon: '🏆' },
+          ] as const).map(b => (
+            <button
+              key={b.key}
+              onClick={() => setBoard(b.key)}
+              className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-black uppercase tracking-wider transition-all ${
+                board === b.key
+                  ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105'
+                  : 'text-slate-500 hover:text-slate-900/80 hover:bg-blue-50'
+              }`}
+            >
+              <span>{b.icon}</span>
+              <span className="hidden sm:inline">{b.label}</span>
+              <span className="sm:hidden">{b.key === 'rp' ? 'RP' : 'Points'}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* ── RP Leaderboard ─────────────────────────────────────────── */}
+        {board === 'rp' && (
+          <>
+            {currentSeason && (
+              <div className="lb-card p-4 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-black text-slate-900">🗓️ {currentSeason.name || 'Current Season'}</p>
+                <p className="text-xs text-slate-500 font-bold">
+                  {currentSeason.endsAt ? `Ends ${new Date(currentSeason.endsAt).toLocaleDateString()}` : 'Season in progress'}
+                  {' · '}Season Champion earns a permanent title
+                </p>
+              </div>
+            )}
+            <div className="lb-card p-1.5 flex gap-1 overflow-x-auto">
+              {RP_CATEGORIES.map(c => (
+                <button
+                  key={c.key || 'all'}
+                  onClick={() => setRpCategory(c.key)}
+                  className={`flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+                    rpCategory === c.key
+                      ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40'
+                      : 'text-slate-500 hover:text-slate-900/80 hover:bg-blue-50'
+                  }`}
+                >
+                  <span>{c.icon}</span>
+                  <span>{c.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="lb-card p-1.5 flex gap-1">
+              {([
+                { key: 'current', label: 'This Season' },
+                { key: 'all', label: 'All Time' },
+              ] as const).map(s => (
+                <button
+                  key={s.key}
+                  onClick={() => setRpSeason(s.key)}
+                  className={`flex-1 py-3 px-4 rounded-xl text-sm font-black uppercase tracking-wider transition-all ${
+                    rpSeason === s.key
+                      ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40'
+                      : 'text-slate-500 hover:text-slate-900/80 hover:bg-blue-50'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            {rpLoading ? (
+              <div className="flex items-center justify-center py-20">
+                <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+              </div>
+            ) : rpEntries.length === 0 ? (
+              <div className="lb-card p-8 text-center">
+                <span className="text-3xl block mb-2">🏆</span>
+                <p className="text-sm font-black text-slate-900">No RP earned yet</p>
+                <p className="text-xs text-slate-500 mt-1">Win forum quizzes to climb the RP board.</p>
+              </div>
+            ) : (
+              <>
+                {/* RP podium */}
+                <div className="lb-card p-4 sm:p-6 flex flex-col items-center">
+                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-4xl mb-3">🏆</motion.div>
+                  <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">Top RP Holders</p>
+                  <div className="flex items-end justify-center gap-3 sm:gap-6 w-full min-h-[200px]">
+                    {rpEntries[1] && (
+                      <div className="flex flex-col items-center flex-1 max-w-[120px]">
+                        <div className="relative mb-2">
+                          <Avatar src={rpEntries[1].avatar} name={rpEntries[1].username} className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-blue-400/30 object-cover shadow-lg" />
+                          <span className="absolute -top-2 -right-2 text-xl">🥈</span>
+                        </div>
+                        <div className="w-full bg-gradient-to-t from-blue-700/40 to-blue-500/20 rounded-t-3xl h-20 sm:h-24 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/20">
+                          <p className="text-xs font-black uppercase text-blue-700">#{rpEntries[1].rank ?? 2}</p>
+                          <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{rpEntries[1].username}</p>
+                          <p className="text-xs font-medium text-blue-700">{rpEntries[1].rp || 0} RP</p>
+                        </div>
+                      </div>
+                    )}
+                    {rpEntries[0] && (
+                      <div className="flex flex-col items-center flex-1 max-w-[140px]" style={{ animation: 'float 4s ease-in-out infinite' }}>
+                        <div className="relative mb-2">
+                          <Avatar src={rpEntries[0].avatar} name={rpEntries[0].username} className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-amber-400/50 object-cover shadow-xl shadow-amber-900/30" />
+                          <span className="absolute -top-3 -right-2 text-2xl">👑</span>
+                        </div>
+                        <div className="w-full bg-gradient-to-t from-blue-600 to-blue-400/30 rounded-t-3xl h-28 sm:h-32 flex flex-col items-center justify-center p-2 text-center border-t border-blue-400/30 shadow-lg shadow-blue-900/20">
+                          <p className="text-xs font-black uppercase text-amber-700">#{rpEntries[0].rank ?? 1}</p>
+                          <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1">{rpEntries[0].username}</p>
+                          <p className="text-xs sm:text-sm font-bold text-amber-700">{rpEntries[0].rp || 0} RP</p>
+                        </div>
+                      </div>
+                    )}
+                    {rpEntries[2] && (
+                      <div className="flex flex-col items-center flex-1 max-w-[120px]">
+                        <div className="relative mb-2">
+                          <Avatar src={rpEntries[2].avatar} name={rpEntries[2].username} className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-blue-400/20 object-cover shadow-lg" />
+                          <span className="absolute -top-2 -right-2 text-xl">🥉</span>
+                        </div>
+                        <div className="w-full bg-gradient-to-t from-blue-800/40 to-blue-600/20 rounded-t-3xl h-16 sm:h-20 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/10">
+                          <p className="text-xs font-black uppercase text-blue-600">#{rpEntries[2].rank ?? 3}</p>
+                          <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{rpEntries[2].username}</p>
+                          <p className="text-xs font-medium text-blue-700">{rpEntries[2].rp || 0} RP</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* RP rankings list */}
+                <div className="lb-card p-4">
+                  <div className="flex items-center gap-2 px-3 mb-3 text-blue-600 font-black uppercase text-xs tracking-widest">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                    RP Rankings ({rpEntries.length})
+                  </div>
+                  <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
+                    {rpEntries.map((entry, index) => {
+                      const displayRank = typeof entry.rank === 'number' ? entry.rank : index + 1;
+                      const isSelf = entry.userId === currentUserId;
+                      return (
+                        <motion.div
+                          initial={{ opacity: 0, x: -10 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          key={entry.userId}
+                          onClick={() => navigate(`/profile/${entry.userId}`)}
+                          className={`flex items-center gap-3 p-3 rounded-2xl transition-all cursor-pointer ${
+                            isSelf
+                              ? 'bg-blue-500/10 border border-blue-500/30 shadow-md'
+                              : 'bg-white/50 border border-transparent hover:bg-white hover:border-[#cfe0f5]'
+                          }`}
+                        >
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
+                            displayRank <= 10 ? 'bg-blue-500/20 text-blue-600' : 'bg-[#cfe0f5]/50 text-slate-500'
+                          }`}>
+                            {displayRank}
+                          </div>
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <Avatar src={entry.avatar} name={entry.username} className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0" />
+                            <div className="min-w-0">
+                              <h4 className="font-bold text-sm text-slate-900 truncate">
+                                {entry.username} {isSelf && <span className="text-blue-600 text-xs">(You)</span>}
+                              </h4>
+                              <p className="text-xs text-slate-500 font-medium truncate">
+                                {(entry.titles || []).join(' · ') || 'No title yet'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-sm font-black text-blue-700">{(entry.rp || 0).toLocaleString()} RP</p>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
         {/* Time Period Tabs */}
+        {board === 'points' && (
         <div className="lb-card p-1.5 flex gap-1">
           {TABS.map(tab => (
             <button
@@ -90,8 +298,9 @@ const Leaderboard: React.FC = () => {
             </button>
           ))}
         </div>
+        )}
 
-        {loading ? (
+        {board === 'points' && (loading ? (
           <div className="flex items-center justify-center py-20">
             <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
           </div>
@@ -205,7 +414,7 @@ const Leaderboard: React.FC = () => {
               </div>
             </div>
           </>
-        )}
+        ))}
       </div>
     </div>
   );

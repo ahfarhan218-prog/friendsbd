@@ -1,0 +1,385 @@
+/**
+ * rpService.ts — typed API client for the Forum Quiz RP Reward System.
+ *
+ * All RP credit happens SERVER-SIDE. This client only files requests and
+ * reads results — it never writes points/RP itself. Auth via the shared
+ * getAuthHeaders() from mongoService (Bearer token from localStorage).
+ *
+ * Contract (backend worker implements exactly this):
+ *  RP presets: 1st→100, 2nd→70, 3rd→50, 4th→30, 5th→20, 6th+→10 RP.
+ *  Difficulty multiplier: easy ×1, normal ×1.5, hard ×2. Max grant 200 RP.
+ */
+
+import { API_BASE, getAuthHeaders } from './mongoService';
+
+// ── Types ───────────────────────────────────────────────────────────────────
+
+export type RpDifficulty = 'easy' | 'normal' | 'hard';
+export type RpCategory = 'general' | 'sports' | 'entertainment' | 'other';
+export type RpApprovalStatus = 'Pending' | 'Approved' | 'Rejected' | 'Revoked';
+
+export interface RpApproval {
+  id: string;
+  target_user_id: string;
+  target_username?: string;
+  target_avatar?: string;
+  requested_by_id?: string;
+  requested_by_username?: string;
+  quiz_id?: string;
+  quiz_title?: string;
+  quiz_link?: string;
+  position: number;
+  rp_amount: number;
+  reason: string;
+  status: RpApprovalStatus;
+  note?: string;
+  flagged?: boolean;
+  flagReason?: string;
+  disputed?: boolean;
+  disputeReason?: string;
+  appealed?: boolean;
+  created_at?: number | string;
+  actioned_at?: number | string;
+  approved_by_username?: string;
+  // Legacy fields from the old plusses-based approvals (defensive reads).
+  plusses_amount?: number;
+  transaction_type?: 'ADD' | 'MINUS';
+}
+
+export interface RpRewardRow {
+  id: string;
+  target_user_id?: string;
+  target_username?: string;
+  requested_by_username?: string;
+  approved_by_username?: string;
+  quiz_id?: string;
+  quiz_title?: string;
+  quiz_link?: string;
+  position: number;
+  rp_amount: number;
+  reason: string;
+  status: RpApprovalStatus;
+  created_at?: number | string;
+  actioned_at?: number | string;
+  disputed?: boolean;
+  appealed?: boolean;
+}
+
+export interface RpProfile {
+  userId: string;
+  username?: string;
+  avatar?: string;
+  totalRp: number;
+  seasonRp: number;
+  streak: number;
+  wins: number;
+  titles: string[];
+  cosmetics?: string[];
+  byCategory?: Record<string, number>;
+  rewards?: RpRewardRow[];
+}
+
+export interface RpLeaderboardEntry {
+  rank: number;
+  userId: string;
+  username: string;
+  avatar?: string;
+  rp: number;
+  titles?: string[];
+}
+
+export interface QuizParticipant {
+  userId: string;
+  username: string;
+  avatar?: string;
+  score: number;
+  timestamp?: number;
+  flagged?: boolean;
+  flagReason?: string;
+  durationMs?: number;
+}
+
+export interface QuizWinner {
+  userId: string;
+  username: string;
+  avatar?: string;
+  position: number;
+  rp_amount: number;
+  reason?: string;
+  quiz_id?: string;
+  quiz_title?: string;
+  created_at?: number | string;
+  actioned_at?: number | string;
+}
+
+export interface RpSeason {
+  id: string;
+  name: string;
+  startsAt?: number | string;
+  endsAt?: number | string;
+  current?: boolean;
+}
+
+export interface RpCosmetic {
+  id: string;
+  name: string;
+  kind: 'frame' | 'badge' | 'title' | string;
+  priceRp: number;
+  description?: string;
+  preview?: string;
+}
+
+export interface RpFeedItem {
+  id?: string;
+  username: string;
+  avatar?: string;
+  userId?: string;
+  position: number;
+  rp_amount: number;
+  quiz_title?: string;
+  quiz_link?: string;
+  created_at?: number | string;
+}
+
+export interface RpChallenge {
+  id: string;
+  fromUserId?: string;
+  fromUsername?: string;
+  friendId?: string;
+  friendUsername?: string;
+  quizId?: string;
+  quizTitle?: string;
+  message?: string;
+  status?: 'pending' | 'accepted' | 'declined' | 'completed' | string;
+  created_at?: number | string;
+}
+
+export interface RpQuizMeta {
+  id?: string;
+  category?: RpCategory;
+  difficulty?: RpDifficulty;
+  rpPool?: number;
+  rpPoolSpent?: number;
+  forumThreadId?: string;
+  forumLink?: string;
+  isDaily?: boolean;
+  startsAt?: number | string;
+  endsAt?: number | string;
+}
+
+// ── RP math (client-side DISPLAY ONLY — the server computes the real grant) ──
+
+export const RP_POSITION_PRESETS: Record<number, number> = {
+  1: 100, 2: 70, 3: 50, 4: 30, 5: 20,
+};
+
+export const RP_DIFFICULTY_MULTIPLIER: Record<RpDifficulty, number> = {
+  easy: 1, normal: 1.5, hard: 2,
+};
+
+export const RP_MAX_SINGLE_GRANT = 200;
+
+export function positionMedal(position: number): string {
+  if (position === 1) return '🥇';
+  if (position === 2) return '🥈';
+  if (position === 3) return '🥉';
+  return '🏅';
+}
+
+export function positionLabel(position: number): string {
+  if (position === 1) return '1st';
+  if (position === 2) return '2nd';
+  if (position === 3) return '3rd';
+  return `${position}th`;
+}
+
+/** Display-only preview of the RP a position earns at a difficulty. */
+export function computeRp(position: number, difficulty: RpDifficulty = 'normal'): number {
+  const base = RP_POSITION_PRESETS[position] ?? 10;
+  const mult = RP_DIFFICULTY_MULTIPLIER[difficulty] ?? 1;
+  return Math.min(Math.round(base * mult), RP_MAX_SINGLE_GRANT);
+}
+
+export function prizeBreakdown(pool: number, difficulty: RpDifficulty = 'normal'): { position: number; rp: number }[] {
+  return [1, 2, 3].map(position => ({ position, rp: computeRp(position, difficulty) }));
+}
+
+// ── HTTP helpers (same pattern as mongoService: auth headers, 401 logout) ──
+
+async function rpFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: getAuthHeaders(),
+    ...options,
+  });
+  if (!res.ok) {
+    let msg = `Request failed (${res.status})`;
+    try {
+      const body: any = await res.json();
+      msg = body?.error || body?.message || msg;
+    } catch { /* keep default */ }
+    const err: any = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+const get = <T>(path: string) => rpFetch<T>(path, { method: 'GET' });
+const post = <T>(path: string, body: any) =>
+  rpFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });
+const patch = <T>(path: string, body: any) =>
+  rpFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+
+function asArray<T>(data: any): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (Array.isArray(data?.items)) return data.items as T[];
+  if (Array.isArray(data?.data)) return data.data as T[];
+  if (Array.isArray(data?.approvals)) return data.approvals as T[];
+  if (Array.isArray(data?.rewards)) return data.rewards as T[];
+  if (Array.isArray(data?.leaderboard)) return data.leaderboard as T[];
+  if (Array.isArray(data?.participants)) return data.participants as T[];
+  if (Array.isArray(data?.winners)) return data.winners as T[];
+  if (Array.isArray(data?.feed)) return data.feed as T[];
+  if (Array.isArray(data?.champions)) return data.champions as T[];
+  if (Array.isArray(data?.seasons)) return data.seasons as T[];
+  if (Array.isArray(data?.cosmetics)) return data.cosmetics as T[];
+  if (Array.isArray(data?.challenges)) return data.challenges as T[];
+  if (Array.isArray(data?.quizzes)) return data.quizzes as T[];
+  return [];
+}
+
+// ── Reward approvals ────────────────────────────────────────────────────────
+
+export const rpService = {
+  /** File a single reward request (server computes RP, dedupes, pool-checks). */
+  createRewardApproval: (body: {
+    target_user_id: string;
+    quiz_id: string;
+    quiz_title?: string;
+    quiz_link?: string;
+    position: number;
+    reason: string;
+  }) => post<RpApproval>('/reward-approvals', body),
+
+  /** Bulk grant: 1st/2nd/3rd in one submit. */
+  createBulkRewardApprovals: (body: {
+    quiz_id: string;
+    grants: { target_user_id: string; position: number; reason?: string }[];
+  }) => post<{ created: RpApproval[]; skipped: { userId: string; reason: string }[] }>(
+    '/reward-approvals/bulk', body),
+
+  /** Admin queue. */
+  getApprovals: (params: { status?: string; quizId?: string; groupId?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set('status', params.status);
+    if (params.quizId) q.set('quizId', params.quizId);
+    if (params.groupId) q.set('groupId', params.groupId);
+    const qs = q.toString();
+    return get<any>(`/reward-approvals${qs ? `?${qs}` : ''}`).then(asArray<RpApproval>);
+  },
+
+  /** My own requests (staff/host). */
+  getMyApprovals: () => get<any>('/reward-approvals/mine').then(asArray<RpApproval>),
+
+  decideApproval: (id: string, status: 'Approved' | 'Rejected', note?: string) =>
+    patch<RpApproval>(`/reward-approvals/${encodeURIComponent(id)}`, { status, note }),
+
+  approveAllForQuiz: (quizId: string) =>
+    patch<any>(`/reward-approvals/quiz/${encodeURIComponent(quizId)}/approve-all`, {}),
+
+  revokeApproval: (id: string, reason: string) =>
+    post<RpApproval>(`/reward-approvals/${encodeURIComponent(id)}/revoke`, { reason }),
+
+  disputeApproval: (id: string, reason: string) =>
+    post<RpApproval>(`/reward-approvals/${encodeURIComponent(id)}/dispute`, { reason }),
+
+  appealApproval: (id: string, reason: string, quiz_id?: string) =>
+    post<RpApproval>(`/reward-approvals/${encodeURIComponent(id)}/appeal`, { reason, quiz_id }),
+
+  // ── Quizzes ──────────────────────────────────────────────────────────────
+
+  closeQuiz: (quizId: string) =>
+    post<{ groupId?: string; placements?: any[]; participation?: number }>(
+      `/quizzes/${encodeURIComponent(quizId)}/close`, {}),
+
+  getQuizParticipants: (quizId: string) =>
+    get<any>(`/quizzes/${encodeURIComponent(quizId)}/participants`).then(asArray<QuizParticipant>),
+
+  getQuizWinners: (quizId: string) =>
+    get<any>(`/quizzes/${encodeURIComponent(quizId)}/winners`).then(asArray<QuizWinner>),
+
+  getDailyQuiz: () => get<any>('/quizzes/daily/today'),
+
+  /** Linked-quiz lookup for a forum thread (client-side match fallback:
+   *  GET /quizzes?forumThreadId= is not in the contract, so fetch the
+   *  quiz list and match forumThreadId locally). */
+  getQuizByThread: async (threadId: string) => {
+    try {
+      const list = await get<any>(`/quizzes?forumThreadId=${encodeURIComponent(threadId)}`);
+      const arr = asArray<any>(list);
+      if (arr.length > 0) return arr[0];
+    } catch { /* query param may not exist — fall through */ }
+    try {
+      const all = await get<any>('/quizzes');
+      const arr = asArray<any>(all);
+      return arr.find((q: any) => q.forumThreadId === threadId || q.forumLink?.includes(threadId)) || null;
+    } catch {
+      return null;
+    }
+  },
+
+  rateQuiz: (quizId: string, stars: number) =>
+    post<any>(`/quizzes/${encodeURIComponent(quizId)}/rate`, { stars }),
+
+  // ── RP profile / leaderboard / seasons ────────────────────────────────────
+
+  getRpLeaderboard: (params: { category?: string; season?: string; limit?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (params.category) q.set('category', params.category);
+    if (params.season) q.set('season', params.season);
+    if (params.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return get<any>(`/rp/leaderboard${qs ? `?${qs}` : ''}`).then(asArray<RpLeaderboardEntry>);
+  },
+
+  getHallOfFame: () => get<any>('/rp/hall-of-fame').then(asArray<RpLeaderboardEntry>),
+
+  getMonthlyChampion: () => get<any>('/rp/monthly-champion'),
+
+  getSeasons: () => get<any>('/rp/seasons').then(asArray<RpSeason>),
+
+  getCurrentSeason: () => get<RpSeason>('/rp/seasons/current'),
+
+  getChampions: () => get<any>('/rp/champions').then(asArray<any>),
+
+  getRpProfile: (userId: string) =>
+    get<RpProfile>(`/rp/profile/${encodeURIComponent(userId)}`),
+
+  /** Public approved-reward list for a profile — use this in the Profile
+   *  Rewards tab (the old /extras/reward-approvals route does not exist). */
+  getRpProfileRewards: (userId: string) =>
+    get<any>(`/rp/profile/${encodeURIComponent(userId)}/rewards`).then(asArray<RpRewardRow>),
+
+  getRpFeed: (limit?: number) =>
+    get<any>(`/rp/feed${limit ? `?limit=${limit}` : ''}`).then(asArray<RpFeedItem>),
+
+  getRpTitles: () => get<any>('/rp/titles').then(asArray<any>),
+
+  // ── Cosmetics ─────────────────────────────────────────────────────────────
+
+  getCosmetics: () => get<any>('/rp/cosmetics').then(asArray<RpCosmetic>),
+
+  buyCosmetic: (itemId: string) => post<any>('/rp/cosmetics/buy', { itemId }),
+
+  // ── Host / challenges ─────────────────────────────────────────────────────
+
+  getHostDashboard: () => get<any>('/rp/host/dashboard'),
+
+  createChallenge: (body: { friendId: string; quizId: string; message?: string }) =>
+    post<RpChallenge>('/rp/challenges', body),
+
+  getMyChallenges: () => get<any>('/rp/challenges/mine').then(asArray<RpChallenge>),
+};
+
+export default rpService;

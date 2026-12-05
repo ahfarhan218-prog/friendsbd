@@ -3,12 +3,57 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
+import { rpService, RpChallenge } from '../services/rpService';
 import { triggerToast } from '../components/NotificationToast';
 
 const Challenges: React.FC = () => {
   const navigate = useNavigate();
   const [tasks, setTasks] = useState<any[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
+
+  // ── RP: Friend challenge ───────────────────────────────────────────────
+  const [friends, setFriends] = useState<any[]>([]);
+  const [quizzes, setQuizzes] = useState<any[]>([]);
+  const [myChallenges, setMyChallenges] = useState<RpChallenge[]>([]);
+  const [challengeFriend, setChallengeFriend] = useState('');
+  const [challengeQuiz, setChallengeQuiz] = useState('');
+  const [challengeMsg, setChallengeMsg] = useState('');
+  const [sendingChallenge, setSendingChallenge] = useState(false);
+  const [challengeDone, setChallengeDone] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    mongoService.getUsers().then(list => setFriends(list.filter(u => u.id !== userId))).catch(() => {});
+    fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders() })
+      .then(r => r.ok ? r.json() : [])
+      .then(d => setQuizzes(Array.isArray(d) ? d : []))
+      .catch(() => {});
+    rpService.getMyChallenges().then(setMyChallenges).catch(() => {});
+  }, [userId]);
+
+  const sendChallenge = async () => {
+    if (!challengeFriend || !challengeQuiz) return;
+    setSendingChallenge(true);
+    setChallengeDone(null);
+    try {
+      await rpService.createChallenge({ friendId: challengeFriend, quizId: challengeQuiz, message: challengeMsg.trim() || undefined });
+      const friend = friends.find(f => f.id === challengeFriend);
+      setChallengeDone(`⚔️ Challenge sent to @${friend?.username || challengeFriend}! Play together — both of you earn bonus RP.`);
+      setChallengeFriend('');
+      setChallengeQuiz('');
+      setChallengeMsg('');
+      rpService.getMyChallenges().then(setMyChallenges).catch(() => {});
+    } catch (err: any) {
+      triggerToast({
+        id: 'challenge-fail-' + Date.now(), senderId: 'system', senderName: 'Challenges',
+        senderAvatar: '', type: 'SYSTEM',
+        message: `Challenge failed: ${err?.message || 'try again'}.`,
+        timestamp: Date.now(), isRead: false,
+      });
+    } finally {
+      setSendingChallenge(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -92,6 +137,68 @@ const Challenges: React.FC = () => {
       </header>
 
       <div className="px-5 -mt-12 space-y-4 pb-24">
+        {/* ── RP: Challenge a friend to a quiz ─────────────────────── */}
+        <div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-3">
+          <h3 className="font-black text-slate-800 text-sm">⚔️ Challenge a Friend to a Quiz</h3>
+          <p className="text-xs text-slate-500 font-medium">Pick a friend and a quiz — play together and both of you earn bonus RP.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select
+              value={challengeFriend}
+              onChange={e => setChallengeFriend(e.target.value)}
+              className="w-full min-h-[44px] bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-[#2563eb]"
+            >
+              <option value="">— Choose a friend —</option>
+              {friends.map(f => (
+                <option key={f.id} value={f.id}>@{f.username || f.name}</option>
+              ))}
+            </select>
+            <select
+              value={challengeQuiz}
+              onChange={e => setChallengeQuiz(e.target.value)}
+              className="w-full min-h-[44px] bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-[#2563eb]"
+            >
+              <option value="">— Choose a quiz —</option>
+              {quizzes.map(q => (
+                <option key={q.id} value={q.id}>{q.title}</option>
+              ))}
+            </select>
+          </div>
+          <input
+            value={challengeMsg}
+            onChange={e => setChallengeMsg(e.target.value)}
+            placeholder="Message (optional) — e.g. Beat my score!"
+            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#2563eb]"
+          />
+          <button
+            onClick={sendChallenge}
+            disabled={!challengeFriend || !challengeQuiz || sendingChallenge}
+            className="w-full py-3 min-h-[44px] rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-lg transition-all disabled:opacity-50"
+          >
+            {sendingChallenge ? 'Sending…' : '⚔️ Send Challenge'}
+          </button>
+          {challengeDone && <p className="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">{challengeDone}</p>}
+        </div>
+
+        {myChallenges.length > 0 && (
+          <div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-2">
+            <h3 className="font-black text-slate-800 text-sm">My Challenges</h3>
+            {myChallenges.map(c => (
+              <div key={c.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                <span className="text-lg">⚔️</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-slate-900 truncate">
+                    vs @{c.friendUsername || c.fromUsername || 'friend'} — {c.quizTitle || 'Quiz'}
+                  </p>
+                  {c.message && <p className="text-xs text-slate-500 truncate">“{c.message}”</p>}
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-black uppercase bg-blue-500/10 text-blue-700 border border-blue-500/20 shrink-0">
+                  {c.status || 'pending'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {tasks.map((task) => (
           <motion.div 
             key={task.id} 

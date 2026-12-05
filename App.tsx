@@ -52,6 +52,9 @@ import DailyMissions from './pages/DailyMissions';
 import APLeaderboard from './pages/APLeaderboard';
 import CommunityMembers from './pages/CommunityMembers';
 import ModernQuizDashboard from './pages/ModernQuizDashboard';
+import RpHostDashboard from './pages/RpHostDashboard';
+import RpChampions from './pages/RpChampions';
+import RpCosmetics from './pages/RpCosmetics';
 import GenieCave from './pages/GenieCave';
 import MonsterCatcher from './pages/MonsterCatcher';
 
@@ -481,6 +484,10 @@ const AppContent: React.FC = () => {
           <Route path="/tournament"        element={protect(<TournamentDashboard />)} />
           <Route path="/quiz"              element={protect(<Quiz />)} />
           <Route path="/quiz/new"          element={protect(<AddNewQuizForm />)} />
+          {/* RP Reward System */}
+          <Route path="/rp/host"           element={protect(<RpHostDashboard />)} />
+          <Route path="/rp/champions"      element={protect(<RpChampions />)} />
+          <Route path="/rp/cosmetics"      element={protect(<RpCosmetics />)} />
           <Route path="/reward-form"       element={protect(<UniversalRewardForm />)} />
           <Route path="/admin/approvals"   element={protectAdmin(<ExecutiveApprovalDashboard />)} />
           <Route path="/admin/stats"       element={protectAdmin(<SiteStatsDashboard />)} />

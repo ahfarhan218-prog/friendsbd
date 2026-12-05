@@ -78,6 +78,21 @@ const Clan: React.FC = () => {
                   <span>👥 {c.members?.length || 0} members</span>
                   <span>👑 {c.leaderName}</span>
                 </div>
+                {/* RP: clan RP total + trophies — rendered only when the clan object has them. */}
+                {(typeof c.rpTotal === 'number' || typeof c.totalRp === 'number' || Array.isArray(c.trophies)) && (
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                    {(typeof c.rpTotal === 'number' || typeof c.totalRp === 'number') && (
+                      <span className="px-3 py-1.5 rounded-xl text-sm font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">
+                        🏆 {c.rpTotal ?? c.totalRp} RP
+                      </span>
+                    )}
+                    {Array.isArray(c.trophies) && c.trophies.map((t: any, i: number) => (
+                      <span key={i} className="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500/10 text-amber-700 border border-amber-500/20">
+                        🏆 {typeof t === 'string' ? t : (t.name || t.title || 'Trophy')}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {session && (
                   isMember(c)
                     ? <button onClick={() => handleLeave(c.id)} className="pf-btn pf-btn-ghost w-full">Leave Clan</button>

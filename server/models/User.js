@@ -22,6 +22,25 @@ const userSchema = new mongoose.Schema({
   balance_ap: { type: Number, default: 0 },
   balance_taka: { type: Number, default: 0 },
   reputation_points: { type: Number, default: 0 },
+  // ── Forum Quiz RP Reward System (2026-12-06) ──────────────────────
+  // reputation_points stays the all-time RP balance. The fields below
+  // track seasons, categories, streaks and cosmetics for the RP system.
+  rpSeason: { type: Number, default: 0 }, // RP earned in the current quarter season
+  rpByCategory: {
+    general: { type: Number, default: 0 },
+    sports: { type: Number, default: 0 },
+    entertainment: { type: Number, default: 0 },
+    other: { type: Number, default: 0 },
+  },
+  rpTitles: { type: [String], default: [] }, // earned titles, incl. 'Season Champion'
+  rpStreak: { type: Number, default: 0 }, // consecutive placement-win streak
+  rpWins: { type: Number, default: 0 }, // placement wins (bonusType null approvals)
+  rpCosmetics: {
+    frame: { type: String, default: 'none' },
+    badgeColor: { type: String, default: '' },
+    title: { type: String, default: '' },
+  },
+  rpLastWinAt: Number,
   lastApReset: Number,
   isOnline: { type: Boolean, default: false },
   isPremium: { type: Boolean, default: false },

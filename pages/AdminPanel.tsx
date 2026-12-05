@@ -68,6 +68,8 @@ import { formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
 import { fetchWithTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
+import RpApprovalCard from '../components/RpApprovalCard';
+import { rpService } from '../services/rpService';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -395,7 +397,7 @@ const AdminPanel: React.FC = () => {
   const [premiumError, setPremiumError] = useState<string | null>(null);
   const [premiumDays, setPremiumDays] = useState('30');
   const [rewardApprovals, setRewardApprovals] = useState<any[]>([]);
-  const [rewardFilter, setRewardFilter] = useState<'Pending' | 'Approved' | 'Rejected'>('Pending');
+  const [rewardFilter, setRewardFilter] = useState<'Pending' | 'Approved' | 'Rejected' | 'Revoked'>('Pending');
   const [rewardsLoaded, setRewardsLoaded] = useState(false);
   const [adjustUserId, setAdjustUserId] = useState('');
   const [adjustField, setAdjustField] = useState<string>('points');
@@ -1085,11 +1087,11 @@ const AdminPanel: React.FC = () => {
     });
   };
 
-  const handleDecideReward = async (approval: any, status: 'Approved' | 'Rejected') => {
+  const handleDecideReward = async (approval: any, status: 'Approved' | 'Rejected', note?: string) => {
     await withBusy(`reward-${approval.id}`, async () => {
       try {
         const res = await adminApi<{ success: boolean; approval: any; credited: { plusses: number; reputation_points: number } | null }>(`/reward-approvals/${approval.id}`, {
-          method: 'PATCH', body: JSON.stringify({ status }),
+          method: 'PATCH', body: JSON.stringify({ status, note }),
         });
         setRewardApprovals(prev => prev.map(a => a.id === approval.id ? res.approval : a));
         toast(status === 'Approved'
@@ -1097,6 +1099,18 @@ const AdminPanel: React.FC = () => {
           : 'Reward rejected.');
         loadAdminLogs();
       } catch (e) { fail('Reward decision failed', e); }
+    });
+  };
+
+  // RP: revoke an Approved reward (reason required, audit-logged server-side).
+  const handleRevokeReward = async (approval: any, reason: string) => {
+    await withBusy(`reward-${approval.id}`, async () => {
+      try {
+        await rpService.revokeApproval(approval.id, reason);
+        setRewardApprovals(prev => prev.map(a => a.id === approval.id ? { ...a, status: 'Revoked' } : a));
+        toast('↩️ Reward revoked.');
+        loadAdminLogs();
+      } catch (e) { fail('Reward revoke failed', e); }
     });
   };
 
@@ -1697,24 +1711,19 @@ const AdminPanel: React.FC = () => {
                     🎁 Reward Approvals (inline)
                   </SectionTitle>
                   <div className="flex gap-1.5 flex-wrap mb-3">
-                    {(['Pending', 'Approved', 'Rejected'] as const).map(f => (
+                    {(['Pending', 'Approved', 'Rejected', 'Revoked'] as const).map(f => (
                       <button key={f} onClick={() => { setRewardFilter(f); loadRewardApprovals(f).catch(e => fail('Could not load reward approvals', e)); }} className={chipCls(rewardFilter === f)}>{f}</button>
                     ))}
                   </div>
-                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                  <div className="space-y-3 max-h-96 overflow-y-auto">
                     {rewardApprovals.map((a: any) => (
-                      <div key={a.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-slate-900">{a.title || a.reason || 'Reward request'}</p>
-                          <p className="text-xs text-slate-500 font-medium">For {a.targetName || a.targetId || a.username} · by {a.requestedByName || a.requestedBy || '—'} · {fmtDateTime(a.createdAt || a.timestamp)} · <b>{a.status}</b></p>
-                        </div>
-                        {a.status === 'Pending' && (
-                          <div className="flex gap-1.5 shrink-0">
-                            <button disabled={busy === `reward-${a.id}`} onClick={() => handleDecideReward(a, 'Approved')} className={btnGood}>✅ Approve &amp; credit</button>
-                            <button disabled={busy === `reward-${a.id}`} onClick={() => handleDecideReward(a, 'Rejected')} className={btnDanger}>Reject</button>
-                          </div>
-                        )}
-                      </div>
+                      <RpApprovalCard
+                        key={a.id}
+                        approval={a}
+                        busy={busy === `reward-${a.id}`}
+                        onDecide={handleDecideReward}
+                        onRevoke={isAdmin && a.status === 'Approved' ? handleRevokeReward : undefined}
+                      />
                     ))}
                     {rewardApprovals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
                   </div>

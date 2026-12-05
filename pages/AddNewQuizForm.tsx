@@ -16,6 +16,53 @@ const AddNewQuizForm: React.FC = () => {
   const [isPinned, setIsPinned] = useState(false);
   const [quizType, setQuizType] = useState<'Standard' | 'Live'>('Standard');
 
+  // ── RP Reward System fields ────────────────────────────────────────────
+  const [category, setCategory] = useState<'general' | 'sports' | 'entertainment' | 'other'>('general');
+  const [difficulty, setDifficulty] = useState<'easy' | 'normal' | 'hard'>('normal');
+  const [rpPool, setRpPool] = useState(220);
+  const [forumThreadLink, setForumThreadLink] = useState('');
+  const [isDaily, setIsDaily] = useState(false);
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [templateName, setTemplateName] = useState('Standard 100/70/50');
+  const [newTemplateName, setNewTemplateName] = useState('');
+
+  const RP_TEMPLATES_KEY = 'rp_reward_templates';
+  const BUILTIN_TEMPLATES: Record<string, { category: string; difficulty: string; rpPool: number }> = {
+    'Standard 100/70/50': { category: 'general', difficulty: 'normal', rpPool: 220 },
+    'Easy warm-up': { category: 'general', difficulty: 'easy', rpPool: 180 },
+    'Hard championship': { category: 'general', difficulty: 'hard', rpPool: 400 },
+  };
+  const loadTemplates = (): Record<string, { category: string; difficulty: string; rpPool: number }> => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RP_TEMPLATES_KEY) || '{}');
+      return { ...BUILTIN_TEMPLATES, ...saved };
+    } catch { return BUILTIN_TEMPLATES; }
+  };
+  const [templates, setTemplates] = useState(loadTemplates);
+
+  const applyTemplate = (name: string) => {
+    const t = templates[name];
+    if (!t) return;
+    setTemplateName(name);
+    setCategory(t.category as any);
+    setDifficulty(t.difficulty as any);
+    setRpPool(t.rpPool);
+  };
+
+  const saveCurrentAsTemplate = () => {
+    const name = newTemplateName.trim();
+    if (name.length < 3) return;
+    const next = { ...templates, [name]: { category, difficulty, rpPool } };
+    try { localStorage.setItem(RP_TEMPLATES_KEY, JSON.stringify(next)); } catch {}
+    setTemplates(next);
+    setTemplateName(name);
+    setNewTemplateName('');
+  };
+
+  const difficultyMult = difficulty === 'easy' ? 1 : difficulty === 'normal' ? 1.5 : 2;
+  const rpFor = (pos: number) => Math.min(Math.round((pos === 1 ? 100 : pos === 2 ? 70 : 50) * difficultyMult), 200);
+
   // UI Flow States
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -107,6 +154,16 @@ const AddNewQuizForm: React.FC = () => {
         creatorId: activeUid,
         creatorName: host.trim(),
         creatorAvatar: currentUserAvatar || 'https://picsum.photos/seed/quiz/200',
+        // ── RP Reward System ──
+        category,
+        difficulty,
+        rpPool: Math.max(0, Math.min(5000, rpPool || 0)),
+        rpPoolSpent: 0,
+        forumThreadId: forumThreadLink.trim() ? forumThreadLink.trim().split('/').filter(Boolean).pop() : undefined,
+        forumLink: forumThreadLink.trim() || undefined,
+        isDaily,
+        startsAt: startsAt ? new Date(startsAt).getTime() : undefined,
+        endsAt: endsAt ? new Date(endsAt).getTime() : undefined,
         questions: [
           {
             q: `Sample Question for ${title.trim()}`,
@@ -288,6 +345,130 @@ const AddNewQuizForm: React.FC = () => {
               rows={3}
               className="bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full transition-all duration-200 text-sm resize-none"
             />
+          </div>
+
+          {/* ── RP Reward System ── */}
+          <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-4 space-y-4">
+            <p className="text-xs sm:text-sm font-black text-[#1e3a8a] uppercase tracking-widest">🏆 RP Reward Settings</p>
+
+            <div className="space-y-1">
+              <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Reward Template</label>
+              <select
+                disabled={isSubmitting}
+                value={templateName}
+                onChange={e => applyTemplate(e.target.value)}
+                className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm cursor-pointer"
+              >
+                {Object.keys(templates).map(t => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+              <div className="flex gap-2 pt-1">
+                <input
+                  type="text"
+                  value={newTemplateName}
+                  onChange={e => setNewTemplateName(e.target.value)}
+                  placeholder="Save current as template…"
+                  className="flex-1 min-w-0 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#2563eb]"
+                />
+                <button
+                  type="button"
+                  onClick={saveCurrentAsTemplate}
+                  disabled={newTemplateName.trim().length < 3}
+                  className="px-4 py-2.5 bg-white border border-[#cfe0f5] text-[#2563eb] text-sm font-black rounded-xl hover:bg-blue-50 disabled:opacity-50 shrink-0"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Category</label>
+                <select
+                  disabled={isSubmitting}
+                  value={category}
+                  onChange={e => setCategory(e.target.value as any)}
+                  className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm cursor-pointer"
+                >
+                  <option value="general">📚 General Knowledge</option>
+                  <option value="sports">⚽ Sports</option>
+                  <option value="entertainment">🎬 Entertainment</option>
+                  <option value="other">✨ Other</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Difficulty</label>
+                <select
+                  disabled={isSubmitting}
+                  value={difficulty}
+                  onChange={e => setDifficulty(e.target.value as any)}
+                  className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm cursor-pointer"
+                >
+                  <option value="easy">😊 Easy (×1)</option>
+                  <option value="normal">🙂 Normal (×1.5)</option>
+                  <option value="hard">🔥 Hard (×2)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">RP Pool (budget, 0–5000)</label>
+              <input
+                type="number"
+                min={0}
+                max={5000}
+                disabled={isSubmitting}
+                value={rpPool}
+                onChange={e => setRpPool(Number(e.target.value))}
+                className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm"
+              />
+              <p className="text-xs text-slate-500 px-2">
+                Prize preview: 🥇 1st {rpFor(1)} · 🥈 2nd {rpFor(2)} · 🥉 3rd {rpFor(3)} RP — no grant can exceed the pool.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Forum Thread Link</label>
+              <input
+                type="text"
+                disabled={isSubmitting}
+                value={forumThreadLink}
+                onChange={e => setForumThreadLink(e.target.value)}
+                placeholder="#/forum/thread/… or full URL"
+                className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 px-2 cursor-pointer">
+              <input type="checkbox" checked={isDaily} onChange={e => setIsDaily(e.target.checked)} disabled={isSubmitting} className="w-5 h-5 accent-[#2563eb]" />
+              <span className="text-sm font-bold text-slate-700">📅 Daily quiz (today&apos;s fixed-prize quiz)</span>
+            </label>
+
+            {quizType === 'Live' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Starts At</label>
+                  <input
+                    type="datetime-local"
+                    disabled={isSubmitting}
+                    value={startsAt}
+                    onChange={e => setStartsAt(e.target.value)}
+                    className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest px-2">Ends At</label>
+                  <input
+                    type="datetime-local"
+                    disabled={isSubmitting}
+                    value={endsAt}
+                    onChange={e => setEndsAt(e.target.value)}
+                    className="bg-white border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] rounded-2xl p-3.5 w-full text-sm"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Status Selection with glowing accent */}

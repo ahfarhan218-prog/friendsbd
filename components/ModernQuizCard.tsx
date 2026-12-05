@@ -11,6 +11,10 @@ interface ModernQuizCardProps {
   onTogglePin: (quiz: Quiz) => Promise<void>;
   onToggleStatus: (quiz: Quiz) => Promise<void>;
   onDelete: (quiz: Quiz) => Promise<void>;
+  /** RP Reward System: open the Give Reward modal for this quiz. */
+  onGiveReward?: (quiz: Quiz) => void;
+  /** True when the viewer may give rewards (quiz host, admin, mod). */
+  canGiveReward?: boolean;
 }
 
 function timeAgo(ts: number) {
@@ -29,10 +33,23 @@ const ModernQuizCard: React.FC<ModernQuizCardProps> = ({
   onEdit,
   onTogglePin,
   onToggleStatus,
-  onDelete
+  onDelete,
+  onGiveReward,
+  canGiveReward
 }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+
+  // RP Reward System: prize pool display (defaults when the quiz predates RP fields).
+  const rpPool = typeof quiz.rpPool === 'number' ? quiz.rpPool : 220;
+  const rpSpent = typeof quiz.rpPoolSpent === 'number' ? quiz.rpPoolSpent : 0;
+  const rpLeft = Math.max(rpPool - rpSpent, 0);
+  const difficulty = quiz.difficulty || 'normal';
+  const rpFor = (pos: number) => {
+    const base = pos === 1 ? 100 : pos === 2 ? 70 : 50;
+    const mult = difficulty === 'easy' ? 1 : difficulty === 'normal' ? 1.5 : 2;
+    return Math.min(Math.round(base * mult), 200);
+  };
 
   const handleAction = async (actionFn: () => Promise<void>) => {
     setIsUpdating(true);
@@ -163,6 +180,18 @@ const ModernQuizCard: React.FC<ModernQuizCardProps> = ({
         <p className="text-sm text-slate-400 line-clamp-2 leading-relaxed">
           {quiz.description || 'Test your knowledge and claim free AP points.'}
         </p>
+
+        {/* RP prize pool — shown on every quiz card */}
+        <div className="mt-3 px-3 py-2 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl">
+          <p className="text-xs font-black text-[#1e3a8a]">
+            🏆 Prize Pool: {rpPool} RP <span className="font-bold text-slate-500">({rpLeft} left)</span>
+          </p>
+          <p className="text-xs text-slate-500 font-medium mt-0.5">
+            🥇 1st {rpFor(1)} · 🥈 2nd {rpFor(2)} · 🥉 3rd {rpFor(3)} RP
+            {quiz.category ? ` · ${quiz.category === 'general' ? 'General Knowledge' : quiz.category[0].toUpperCase() + quiz.category.slice(1)}` : ''}
+            {quiz.isDaily ? ' · 📅 Daily' : ''}
+          </p>
+        </div>
       </div>
 
       {/* ── CARD FOOTER ── */}
@@ -213,16 +242,26 @@ const ModernQuizCard: React.FC<ModernQuizCardProps> = ({
               Locked
             </button>
           ) : (
-            <button
-              onClick={() => onPlay(quiz)}
-              className={`px-4 py-2 text-sm font-black rounded-xl border transition-all ${
-                isCompleted
-                  ? 'bg-slate-100/40 text-slate-400 hover:text-white border-[#cfe0f5] hover:bg-indigo-600 hover:border-indigo-500'
-                  : 'bg-indigo-600 hover:bg-indigo-500 text-white border-transparent shadow-md hover:shadow-indigo-600/15'
-              }`}
-            >
-              {isCompleted ? 'Retry Quiz' : `Play Quiz (+${quiz.rewardAp || 50} AP)`}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {canGiveReward && onGiveReward && (
+                <button
+                  onClick={() => onGiveReward(quiz)}
+                  className="px-4 py-2 min-h-[44px] text-sm font-black rounded-xl border transition-all bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white shadow-md hover:shadow-blue-600/25"
+                >
+                  🎁 Give Reward
+                </button>
+              )}
+              <button
+                onClick={() => onPlay(quiz)}
+                className={`px-4 py-2 min-h-[44px] text-sm font-black rounded-xl border transition-all ${
+                  isCompleted
+                    ? 'bg-slate-100/40 text-slate-400 hover:text-white border-[#cfe0f5] hover:bg-indigo-600 hover:border-indigo-500'
+                    : 'bg-indigo-600 hover:bg-indigo-500 text-white border-transparent shadow-md hover:shadow-indigo-600/15'
+                }`}
+              >
+                {isCompleted ? 'Retry Quiz' : `Play Quiz (+${quiz.rewardAp || 50} AP)`}
+              </button>
+            </div>
           )}
         </div>
       </div>
