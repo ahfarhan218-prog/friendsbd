@@ -237,30 +237,40 @@ router.post('/login', async (req, res) => {
 
 // GET /api/auth/me - Get current user from token
 router.get('/me', async (req, res) => {
-  try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    if (!token) {
-      return res.status(401).json({ error: 'No token provided' });
-    }
-    const jwt = require('jsonwebtoken');
-    const { JWT_SECRET } = require('../middleware/auth');
-    const decoded = jwt.verify(token, JWT_SECRET);
-    const user = await User.findOne({ id: decoded.id }).lean();
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    // H-2: /me honours the same revocation/ban checks as authenticateToken
-    // (but not the mustChangePassword gate — the client needs this endpoint
-    // to learn the flag).
-    if (user.isBanned) return res.status(403).json({ error: 'This account has been banned.' });
-    if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
-      return res.status(401).json({ error: 'Session revoked. Please log in again.', code: 'SESSION_REVOKED' });
-    }
-    const safeUser = sanitizeUser(user);
-    safeUser.mustChangePassword = !!user.mustChangePassword;
-    res.json(safeUser);
-  } catch (err) {
-    res.status(401).json({ error: 'Invalid or expired token' });
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (!token) {
+    return res.status(401).json({ error: 'No token provided' });
   }
+  const jwt = require('jsonwebtoken');
+  const { JWT_SECRET } = require('../middleware/auth');
+  // A bad/expired token is a 401 — but a DB failure is a 500, NOT a 401:
+  // the old catch-all returned 401 for every error, so a transient DB
+  // hiccup looked like a dead token and the client (validateSession)
+  // deleted the token and logged the user out ~10s after login.
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+  let user;
+  try {
+    user = await User.findOne({ id: decoded.id }).lean();
+  } catch (dbErr) {
+    return res.status(500).json({ error: 'Authentication check failed. Please try again.' });
+  }
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  // H-2: /me honours the same revocation/ban checks as authenticateToken
+  // (but not the mustChangePassword gate — the client needs this endpoint
+  // to learn the flag).
+  if (user.isBanned) return res.status(403).json({ error: 'This account has been banned.' });
+  if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    return res.status(401).json({ error: 'Session revoked. Please log in again.', code: 'SESSION_REVOKED' });
+  }
+  const safeUser = sanitizeUser(user);
+  safeUser.mustChangePassword = !!user.mustChangePassword;
+  res.json(safeUser);
 });
 
 // POST /api/auth/check-username
