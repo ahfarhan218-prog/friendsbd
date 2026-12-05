@@ -21,7 +21,14 @@ router.post('/', authenticateToken, async (req, res) => {
     const owner = await User.findOne({ id: ownerId }).lean();
     if (!owner) return res.status(404).json({ error: 'User not found.' });
     const ownerName = owner.name || owner.username || '';
-    const group = new Group({
+    // findOneAndUpdate upsert — Group.create()/save() on a NEW document
+    // does not work with this model's {_id: false} schema (Mongoose
+    // throws "document must have an _id before saving"), so every group
+    // create threw a 500 and was lost. Same proven pattern as Activity
+    // (PR #48) and the PR #51 upserts. (save() on a FETCHED group in
+    // join below is fine — the stored doc already carries a
+    // server-assigned _id.)
+    const groupDoc = {
       id: `grp_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       name: name.slice(0, 100),
       description: typeof description === 'string' ? description.slice(0, 1000) : '',
@@ -29,8 +36,12 @@ router.post('/', authenticateToken, async (req, res) => {
       ownerId, ownerName,
       members: [{ userId: ownerId, name: ownerName, role: 'owner', joinedAt: Date.now() }],
       isPublic: isPublic !== false, createdAt: Date.now()
-    });
-    await group.save();
+    };
+    const group = await Group.findOneAndUpdate(
+      { id: groupDoc.id },
+      { $set: groupDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, group });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -53,7 +53,12 @@ router.post('/', authenticateToken, async (req, res) => {
     if (!currencyField) return res.status(400).json({ error: 'Invalid currency.' });
     const seller = await User.findOne({ id: sellerId }).lean();
     if (!seller) return res.status(404).json({ error: 'User not found.' });
-    const item = new MarketplaceItem({
+    // findOneAndUpdate upsert — MarketplaceItem.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every listing create threw a 500 and was lost. Same proven
+    // pattern as Activity (PR #48) and the PR #51 upserts.
+    const itemDoc = {
       id: `mkt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       sellerId,
       sellerName: seller.name || seller.username || '',
@@ -64,8 +69,12 @@ router.post('/', authenticateToken, async (req, res) => {
       type: typeof type === 'string' ? type.slice(0, 50) : 'item',
       status: 'active',
       createdAt: Date.now()
-    });
-    await item.save();
+    };
+    const item = await MarketplaceItem.findOneAndUpdate(
+      { id: itemDoc.id },
+      { $set: itemDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, item });
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -36,15 +36,26 @@ router.post('/', authenticateToken, async (req, res) => {
     const cleanPhotos = Array.isArray(photos)
       ? photos.filter(p => p && typeof p.url === 'string').slice(0, 200).map(p => ({ url: p.url.slice(0, 1000), caption: typeof p.caption === 'string' ? p.caption.slice(0, 500) : '' }))
       : [];
-    const album = new Album({
+    // findOneAndUpdate upsert — Album.create()/save() on a NEW document
+    // does not work with this model's {_id: false} schema (Mongoose
+    // throws "document must have an _id before saving"), so every album
+    // create threw a 500 and was lost. Same proven pattern as Activity
+    // (PR #48), Shout, and the PR #51 upserts. (save() on a FETCHED
+    // album below is fine — the stored doc already carries a server
+    // assigned _id.)
+    const albumDoc = {
       id: `alb_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId: req.user.id,
       title: title.slice(0, 200),
       description: typeof description === 'string' ? description.slice(0, 2000) : '',
       photos: cleanPhotos,
       coverUrl: cleanPhotos[0]?.url, createdAt: Date.now()
-    });
-    await album.save();
+    };
+    const album = await Album.findOneAndUpdate(
+      { id: albumDoc.id },
+      { $set: albumDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, album });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

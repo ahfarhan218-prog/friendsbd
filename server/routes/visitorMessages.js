@@ -36,7 +36,13 @@ router.post('/', authenticateToken, async (req, res) => {
     }
     const author = await User.findOne({ id: req.user.id }).lean();
     if (!author) return res.status(404).json({ error: 'User not found.' });
-    const msg = new VisitorMessage({
+    // findOneAndUpdate upsert — VisitorMessage.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every profile visitor message threw a 500 and was lost (and the
+    // socket emit below never ran). Same proven pattern as Activity
+    // (PR #48) and the PR #51 upserts.
+    const msgDoc = {
       id: `vm_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       profileUserId,
       authorId: req.user.id,
@@ -44,8 +50,12 @@ router.post('/', authenticateToken, async (req, res) => {
       authorAvatar: author.avatar || '',
       message: message.slice(0, 2000),
       createdAt: Date.now()
-    });
-    await msg.save();
+    };
+    const msg = await VisitorMessage.findOneAndUpdate(
+      { id: msgDoc.id },
+      { $set: msgDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToUser(profileUserId, 'visitor:message', msg);
     }

@@ -21,12 +21,22 @@ router.post('/deposit', authenticateToken, async (req, res) => {
     if (!amount || amount < 10) return res.status(400).json({ error: 'Minimum deposit 10 taka' });
     if (amount > 50000) return res.status(400).json({ error: 'Maximum deposit 50,000 taka' });
 
-    const txn = new WalletTransaction({
+    // findOneAndUpdate upsert — WalletTransaction.create()/save() on a
+    // NEW document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every deposit request threw a 500 and was never even created as
+    // `pending` for an admin to approve. Same proven pattern as the
+    // convert-history upsert in this file (PR #51).
+    const txnDoc = {
       id: `txn_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`,
       userId: req.user.id, type: 'deposit', method, amount,
       currency: 'taka', status: 'pending', reference: reference || ''
-    });
-    await txn.save();
+    };
+    const txn = await WalletTransaction.findOneAndUpdate(
+      { id: txnDoc.id },
+      { $set: txnDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     // B3 (updated Phase 1): the deposit stays `pending` here. It is
     // credited ONLY by an admin decision (PATCH /wallet/deposits/:id

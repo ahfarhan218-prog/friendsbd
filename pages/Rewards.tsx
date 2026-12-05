@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User } from '../types';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Rewards: React.FC = () => {
   const navigate = useNavigate();
@@ -16,36 +16,56 @@ const Rewards: React.FC = () => {
       const userData = JSON.parse(saved);
       setUser(userData);
       const savedRewards = localStorage.getItem(`rewards_${userData.id}`);
-      if (savedRewards) setClaimedRewards(JSON.parse(savedRewards));
+      const localClaimed: string[] = savedRewards ? JSON.parse(savedRewards) : [];
+      const serverClaimed: string[] = Array.isArray(userData.claimedRewards) ? userData.claimedRewards : [];
+      setClaimedRewards(Array.from(new Set([...localClaimed, ...serverClaimed])));
+      // Daily bonus already claimed today (server-side lastCheckIn)?
+      if (userData.lastCheckIn) {
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+        const last = new Date(userData.lastCheckIn).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+        if (today === last) setCheckedIn(true);
+      }
     }
   }, []);
 
-  const syncPoints = async (newPoints: number) => {
+  // Sync local state + session cache FROM a server response — never from
+  // local arithmetic. (The old code PATCHed /users/:id with { points }
+  // and no auth header; `points` is not in that route's self-update
+  // allow-list, so the deduction was silently dropped and reverted on
+  // reload while the item stayed OWNED in localStorage only.)
+  const syncSession = (points: number, claimed?: string[]) => {
     if (!user) return;
-    const updatedUser = { ...user, points: newPoints };
+    const updatedUser = { ...user, points, ...(claimed ? { claimedRewards: claimed } : {}) };
     setUser(updatedUser);
     localStorage.setItem('user_session', JSON.stringify(updatedUser));
-    try {
-      await fetch(`${API_BASE}/users/${user.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ points: newPoints })
-      });
-    } catch {}
   };
 
-  const handleCheckIn = () => {
+  const handleCheckIn = async () => {
     if (checkedIn || !user) return;
-    syncPoints(user.points + 20);
-    setCheckedIn(true);
+    try {
+      const res = await fetch(`${API_BASE}/rewards/check-in`, { method: 'POST', headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok) { alert(data.error || 'Check-in failed.'); return; }
+      syncSession(data.points);
+      setCheckedIn(true);
+    } catch { alert('Check-in failed. Please try again.'); }
   };
 
-  const handleRedeem = (id: string, cost: number) => {
+  const handleRedeem = async (id: string, cost: number) => {
     if (!user || user.points < cost || claimedRewards.includes(id)) return;
-    syncPoints(user.points - cost);
-    const newClaimed = [...claimedRewards, id];
-    setClaimedRewards(newClaimed);
-    localStorage.setItem(`rewards_${user.id}`, JSON.stringify(newClaimed));
+    try {
+      const res = await fetch(`${API_BASE}/rewards/redeem`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ itemId: id }),
+      });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok) { alert(data.error || 'Redeem failed.'); return; }
+      const newClaimed = [...claimedRewards, id];
+      setClaimedRewards(newClaimed);
+      localStorage.setItem(`rewards_${user.id}`, JSON.stringify(newClaimed));
+      syncSession(data.points, newClaimed);
+    } catch { alert('Redeem failed. Please try again.'); }
   };
 
   const earnTasks = [

@@ -7,6 +7,8 @@ export interface User {
   level: number;
   mutualFriends?: number;
   points: number;
+  claimedRewards?: string[]; // Rewards Hub items redeemed via POST /api/rewards/redeem
+  lastCheckIn?: number; // epoch ms of the last daily-bonus check-in (Asia/Dhaka day)
   silverPoints: number;
   isOnline: boolean;
   isPremium?: boolean;

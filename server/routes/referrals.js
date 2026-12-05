@@ -35,14 +35,24 @@ router.post('/claim', authenticateToken, async (req, res) => {
     const existing = await Referral.findOne({ referredId: req.user.id });
     if (existing) return res.status(409).json({ error: 'Referral already claimed' });
 
-    const ref = new Referral({
+    // findOneAndUpdate upsert — Referral.create()/save() on a NEW
+    // document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // every referral claim threw a 500 BEFORE the reward credits below
+    // could run — referrer and claimant both got nothing. Same proven
+    // pattern as Activity (PR #48) and the PR #51 upserts.
+    const refDoc = {
       id: `ref_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       referrerId: referrer.id,
       referredId: req.user.id,
       referredName: req.user.name || 'New User',
       status: 'verified'
-    });
-    await ref.save();
+    };
+    const ref = await Referral.findOneAndUpdate(
+      { id: refDoc.id },
+      { $set: refDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     // Reward both users
     await User.findOneAndUpdate({ id: referrer.id }, { $inc: { points: 200, goldenCoins: 10, silverPoints: 50 } });

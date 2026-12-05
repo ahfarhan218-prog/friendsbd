@@ -102,9 +102,17 @@ const Stories: React.FC = () => {
     }
 
     try {
+      // FormData must NOT carry the JSON Content-Type from
+      // getAuthHeaders(): an explicit `Content-Type: application/json`
+      // stops the browser from setting the multipart boundary, multer
+      // never parses the fields, and the server 400s ("Media file or
+      // text content is required") — so every story post failed with no
+      // visible error beyond the alert. Send Authorization only and let
+      // the browser set the multipart Content-Type itself.
+      const { Authorization } = getAuthHeaders();
       const res = await fetch(`${API_BASE}/stories`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: Authorization ? { Authorization } : {},
         body: formData
       });
       if (res.ok) {

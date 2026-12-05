@@ -31,7 +31,14 @@ router.post('/', authenticateToken, async (req, res) => {
     const leaderName = await callerName(leaderId);
     const existing = await Clan.findOne({ $or: [{ name }, { tag: String(tag).toUpperCase() }] });
     if (existing) return res.status(409).json({ error: 'Clan name or tag already taken.' });
-    const clan = new Clan({
+    // findOneAndUpdate upsert — Clan.create()/save() on a NEW document
+    // does not work with this model's {_id: false} schema (Mongoose
+    // throws "document must have an _id before saving"), so every clan
+    // create threw a 500 and was lost. Same proven pattern as Activity
+    // (PR #48) and the PR #51 upserts. (save() on a FETCHED clan in
+    // join/leave/kick below is fine — the stored doc already carries a
+    // server-assigned _id.)
+    const clanDoc = {
       id: `clan_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       name: String(name).slice(0, 100),
       tag: String(tag).toUpperCase().slice(0, 20),
@@ -40,8 +47,12 @@ router.post('/', authenticateToken, async (req, res) => {
       leaderId, leaderName,
       members: [{ userId: leaderId, name: leaderName, role: 'leader', joinedAt: Date.now() }],
       level: 1, xp: 0, createdAt: Date.now()
-    });
-    await clan.save();
+    };
+    const clan = await Clan.findOneAndUpdate(
+      { id: clanDoc.id },
+      { $set: clanDoc },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     res.json({ success: true, clan });
   } catch (err) {
     res.status(500).json({ error: err.message });
