@@ -414,7 +414,7 @@ const ShoutHistory: React.FC = () => {
                 aria-label="Back to home"
                 className="p-2.5 bg-[#eff6ff] hover:bg-[#dbeafe] border border-[#cfe0f5] rounded-full active:scale-90 transition-all shrink-0"
               >
-                <svg className="w-5 h-5 text-[#1e3a8a]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg width="20" height="20" className="w-5 h-5 text-[#1e3a8a]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                 </svg>
               </button>
@@ -550,7 +550,7 @@ const ShoutHistory: React.FC = () => {
               disabled={!shoutText.trim() || isLockdown}
               className="flex items-center gap-2 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black text-sm uppercase tracking-wider px-5 py-2.5 rounded-2xl shadow-lg shadow-blue-900/30 active:scale-95 transition-all shrink-0"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg width="16" height="16" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
               </svg>
               {editingShout ? 'Update' : 'Shout'}
@@ -562,7 +562,7 @@ const ShoutHistory: React.FC = () => {
         <div className="sticky top-0 z-40 bg-[#f0f7ff]/85 backdrop-blur-xl py-2 -mx-1 px-1">
           <div className="bg-white border border-[#cfe0f5] rounded-3xl shadow-sm p-2 space-y-2">
             <div className="flex items-center gap-2 px-3 py-1.5">
-              <svg className="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg width="16" height="16" className="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
@@ -581,7 +581,7 @@ const ShoutHistory: React.FC = () => {
                 <button
                   key={f.id}
                   onClick={() => setFilter(f.id)}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
                     filter === f.id
                       ? 'bg-[#2563eb] text-white shadow-md shadow-blue-600/25'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-[#eff6ff]'
@@ -589,7 +589,7 @@ const ShoutHistory: React.FC = () => {
                 >
                   <span>{f.icon}</span>
                   <span>{f.label}</span>
-                  <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full tabular-nums ${filter === f.id ? 'bg-white/25 text-white' : 'bg-[#eff6ff] text-[#2563eb]'}`}>
+                  <span className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${filter === f.id ? 'bg-white/25 text-white' : 'bg-[#eff6ff] text-[#2563eb]'}`}>
                     {f.count}
                   </span>
                 </button>
