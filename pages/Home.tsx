@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoutEntry, SiteNotification, User } from '../types';
+import { ShoutEntry, ShoutReply, SiteNotification, User } from '../types';
 import ShoutCard from '../components/ShoutCard';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
@@ -15,6 +15,10 @@ import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel
 import HomeQuizCard from '../components/HomeQuizCard';
 import TopReactedShoutCard from '../components/TopReactedShoutCard';
 import { getReactionEmoji } from '../utils/shoutReactions';
+import {
+  mergePendingReplies, prunePendingReplies, PendingReplies,
+  buildOptimisticReply, appendReply, removeReply,
+} from '../utils/shoutFeedSync';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 import {
@@ -64,6 +68,10 @@ const Home: React.FC = () => {
   const [shoutType, setShoutType] = useState<'normal' | 'quiz'>('normal');
   const shoutsRef = useRef<ShoutEntry[]>([]);
   shoutsRef.current = shouts;
+  // Pending replies (2026-12-06 live fix): same poll-clobber as
+  // ShoutHistory — an in-flight reply vanished at the next 3s poll
+  // and only reappeared after a refresh. See utils/shoutFeedSync.
+  const pendingRepliesRef = useRef<PendingReplies>({});
 
   // ── 47 site features: banner, featured member, birthdays, memories ────
   const [siteBanner, setSiteBanner] = useState<SiteBanner | null>(null);
@@ -144,13 +152,17 @@ const Home: React.FC = () => {
     fetchOnlineIds();
     const onlineIdsTimer = setInterval(fetchOnlineIds, 5000);
     const unsubShouts = mongoService.listenShouts(s => {
-      setShouts(s);
+      const merged = mergePendingReplies(s, pendingRepliesRef.current);
+      pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);
+      setShouts(merged);
       setShoutsLoaded(true);
     });
     const socket = getSocket();
     if (socket) {
       socket.on('shout:updated', (s: ShoutEntry) => {
-        setShouts(prev => { const i = prev.findIndex(x => x.id === s.id); if (i >= 0) { const c = [...prev]; c[i] = s; return c; } return [s, ...prev]; });
+        const merged = mergePendingReplies([s], pendingRepliesRef.current)[0];
+        pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, [s]);
+        setShouts(prev => { const i = prev.findIndex(x => x.id === s.id); if (i >= 0) { const c = [...prev]; c[i] = merged; return c; } return [merged, ...prev]; });
       });
       socket.on('shout:deleted', (id: string) => {
         setShouts(prev => prev.filter(x => x.id !== id));
@@ -442,14 +454,54 @@ const Home: React.FC = () => {
       : s));
   };
 
-  const handleReply = (id: string, content: string, quote?: string) => {
+  // Reply (2026-12-06 live fix): same poll-clobber as ShoutHistory —
+  // the optimistic reply vanished at the next 3s poll while its POST
+  // was still in flight and only reappeared after a refresh. The reply
+  // is now tracked as pending and merged back into every poll/socket
+  // update until the server echoes it; a failed save rolls it back
+  // with the real reason. The server sends the REPLY notification and
+  // handles @mentions in replies now — the client-side sends that lived
+  // here were removed (they duplicated the server's).
+  const handleReply = async (id: string, content: string, quote?: string) => {
     if (isLockdown || !activeUser) return;
-    const shout = shouts.find(s => s.id === id);
-    if (shout) {
-      // The server sends the REPLY notification and handles @mentions in
-      // replies now — the client-side sends that lived here were removed
-      // (they duplicated the server's).
-      pushShoutUpdate({ ...shout, replies: [...(shout.replies||[]), { id: Math.random().toString(), userId: activeUser.id, userName: activeUser.name, userAvatar: activeUser.avatar, content, timestamp: Date.now(), quote }] });
+    const shout = shoutsRef.current.find(s => s.id === id);
+    if (!shout) return;
+    const reply: ShoutReply = buildOptimisticReply(activeUser, content, quote);
+    pendingRepliesRef.current = {
+      ...pendingRepliesRef.current,
+      [id]: [...(pendingRepliesRef.current[id] || []), reply],
+    };
+    const updated = { ...shout, replies: [...(shout.replies || []), reply] };
+    setShouts(prev => appendReply(prev, id, reply));
+    try {
+      const res = await fetch(`${API_BASE}/shouts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify(JSON.parse(JSON.stringify(updated))),
+      });
+      if (!res.ok) {
+        let msg = '';
+        try { msg = (await res.json())?.error || ''; } catch (_) {}
+        throw new Error(msg || `Reply failed (${res.status})`);
+      }
+      // Server echo (poll or shout:updated socket) prunes the pending entry.
+    } catch (e: any) {
+      pendingRepliesRef.current = {
+        ...pendingRepliesRef.current,
+        [id]: (pendingRepliesRef.current[id] || []).filter(r => r.id !== reply.id),
+      };
+      setShouts(prev => removeReply(prev, id, reply.id));
+      const msg = String(e?.message || '');
+      triggerToast({
+        id: 'reply-fail-' + Date.now(),
+        senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM',
+        message: msg.includes('blocked-word')
+          ? '🚫 Your reply was blocked by the word filter.'
+          : msg.includes('Only the shout author')
+            ? '🚫 You cannot reply to this shout.'
+            : '❌ Reply failed — please try again.',
+        timestamp: Date.now(), isRead: false,
+      });
     }
   };
 
