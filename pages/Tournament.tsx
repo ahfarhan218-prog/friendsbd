@@ -223,7 +223,7 @@ const Tournament: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-transparent pb-4 sm:pb-32 overflow-x-hidden">
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-6 pb-12 sm:pt-12 sm:pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-6 pb-16 sm:pt-12 sm:pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-blue-600/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-blue-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
         
@@ -241,7 +241,7 @@ const Tournament: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-6 flex flex-col gap-6 mb-6 sm:mb-24 relative z-10 max-w-lg mx-auto">
         {/* Promo Card */}
         <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-[3rem] p-4 sm:p-8 shadow-[0_0_30px_rgba(37, 99, 235,0.3)] text-center relative overflow-hidden border border-blue-500/30">
            <div className="absolute top-4 right-1/2 translate-x-1/2 flex flex-wrap items-center gap-2 bg-red-600/80 backdrop-blur-md px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-widest border border-red-400/50 shadow-[0_0_15px_rgba(220,38,38,0.5)]">

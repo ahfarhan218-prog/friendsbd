@@ -662,7 +662,7 @@ const Home: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-3 sm:px-4 -mt-14 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
+      <div className="px-3 sm:px-4 -mt-6 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
         {/* Site banner (admin-set) */}
         {siteBanner && (
           <div className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white rounded-2xl px-4 py-3 flex items-center gap-3 shadow-sm">

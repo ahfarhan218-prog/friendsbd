@@ -160,7 +160,7 @@ const Friends: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-20 overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[3rem] shadow-lg shadow-blue-900/30">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[3rem] shadow-lg shadow-blue-900/30">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-24 h-24 bg-blue-600/10 rounded-full blur-3xl" />
@@ -172,7 +172,7 @@ const Friends: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24">
+      <div className="px-4 -mt-6 flex flex-col gap-6 mb-6 sm:mb-24">
         {/* Stats */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-lg relative overflow-hidden">
           <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-500/5 rounded-full" />

@@ -136,7 +136,7 @@ const Challenges: React.FC = () => {
         <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center text-xl">🔥</div>
       </header>
 
-      <div className="px-5 -mt-12 space-y-4 pb-12 sm:pb-24">
+      <div className="px-5 -mt-6 space-y-4 pb-12 sm:pb-24">
         {/* ── RP: Challenge a friend to a quiz ─────────────────────── */}
         <div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-3">
           <h3 className="font-black text-slate-800 text-sm">⚔️ Challenge a Friend to a Quiz</h3>

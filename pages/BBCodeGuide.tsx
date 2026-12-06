@@ -30,7 +30,7 @@ const BBCodeGuide: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-10 space-y-3 sm:space-y-6">
+      <div className="px-5 -mt-6 space-y-3 sm:space-y-6">
         <div className="bg-white rounded-[2.5rem] shadow-xl border border-[#cfe0f5] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left">

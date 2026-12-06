@@ -67,7 +67,7 @@ const Duels: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-10 space-y-3">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-3">
         {loading ? (
           <div className="bg-white rounded-2xl border border-[#cfe0f5] p-12 text-center">
             <div className="w-8 h-8 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />

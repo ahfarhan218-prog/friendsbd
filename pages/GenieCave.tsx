@@ -46,7 +46,7 @@ const GenieCave: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
       {/* HEADER SECTION */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 sm:pt-12 pb-14 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 sm:pt-12 pb-16 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-blue-500/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-blue-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
         
@@ -64,7 +64,7 @@ const GenieCave: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-16 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
          {/* GENIE STATUS */}
          <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-[#cfe0f5] text-center relative overflow-hidden">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-blue-500/20 text-blue-700 border border-blue-500/30 px-3 sm:px-6 py-1 rounded-full text-xs sm:text-sm font-black tracking-widest uppercase backdrop-blur-sm shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">

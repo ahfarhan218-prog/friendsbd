@@ -134,7 +134,7 @@ const Rewards: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24">
+      <div className="px-4 -mt-6 flex flex-col gap-6 mb-6 sm:mb-24">
         {/* VIP day pass + economy links (47 site features) */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-lg">
           <div className="flex items-center justify-between mb-3">

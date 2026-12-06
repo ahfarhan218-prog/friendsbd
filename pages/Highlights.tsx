@@ -252,7 +252,7 @@ const Highlights: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent flex flex-col pb-4 sm:pb-24 font-inter text-[#e2e8f0] overflow-x-hidden">
       {/* Dark Theme Modern Header */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pb-12 sm:pb-20 shrink-0 overflow-hidden">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pb-16 sm:pb-20 shrink-0 overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-blue-600/10 rounded-full blur-3xl" />
         <div className="absolute bottom-0 left-0 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl" />
         
@@ -272,7 +272,7 @@ const Highlights: React.FC = () => {
       </header>
 
       {/* Floating Category Navigation */}
-      <div className="px-5 -mt-10 relative z-20">
+      <div className="px-5 -mt-6 relative z-20">
         <div className="bg-white/90 backdrop-blur-md rounded-[2.5rem] p-2 shadow-2xl border border-[#cfe0f5] flex flex-wrap overflow-x-auto no-scrollbar gap-1">
           {[
             { id: 'shouter', label: '📢 Shouter' },

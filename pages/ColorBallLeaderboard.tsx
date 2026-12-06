@@ -67,7 +67,7 @@ const ColorBallLeaderboard: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24 max-w-4xl mx-auto">
+      <div className="px-4 -mt-6 flex flex-col gap-6 mb-6 sm:mb-24 max-w-4xl mx-auto">
         <div className="lb-card p-1.5 flex gap-1">
           {TABS.map(tab => (
             <button

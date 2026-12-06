@@ -99,7 +99,7 @@ const SilverCoinGame: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
       {/* HEADER SECTION */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 pb-12 sm:pt-12 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 pb-16 sm:pt-12 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-cyan-500/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-blue-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
         
@@ -165,7 +165,7 @@ const SilverCoinGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-8 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
          {/* RECENT WINNERS */}
          <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-[#cfe0f5] space-y-3 sm:space-y-6">
             <h4 className="text-sm font-black text-slate-900 uppercase tracking-tighter italic mb-2">Recent Silver Hunters</h4>

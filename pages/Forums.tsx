@@ -55,7 +55,7 @@ const Forums: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-12 space-y-4 pb-24">
+      <div className="px-5 -mt-6 space-y-4 pb-24">
         <div className="bg-white p-4 rounded-2xl flex flex-wrap items-center gap-3 border border-[#cfe0f5] focus-within:border-blue-500/30 transition-colors">
           <span className="text-slate-900/60">🔍</span>
           <input placeholder="Search topics..." className="w-full bg-transparent border-none text-sm font-bold outline-none text-slate-900/80 placeholder-slate-400/20" />

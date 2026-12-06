@@ -74,7 +74,7 @@ const GiftShop: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-10 space-y-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-4">
         {sentMsg && (
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm font-bold text-emerald-700">{sentMsg}</div>
         )}
