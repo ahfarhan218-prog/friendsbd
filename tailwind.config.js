@@ -4,8 +4,19 @@ module.exports = {
     "./index.html",
     "./App.tsx",
     "./index.tsx",
+    "./*.{js,ts,jsx,tsx}",
     "./components/**/*.{js,ts,jsx,tsx}",
     "./pages/**/*.{js,ts,jsx,tsx}",
+    "./services/**/*.{js,ts,jsx,tsx}",
+    "./utils/**/*.{js,ts,jsx,tsx}",
+  ],
+  // PageWrapper builds `max-w-${maxWidth}` at runtime (maxWidth: '7xl' |
+  // '5xl' | 'full'), so those classes never appear literally in source.
+  // Safelist them so the compiled CSS always includes them.
+  safelist: [
+    'max-w-7xl',
+    'max-w-5xl',
+    'max-w-full',
   ],
   theme: {
     extend: {

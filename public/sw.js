@@ -1,4 +1,4 @@
-const CACHE = 'friends-bd-v2';
+const CACHE = 'friends-bd-v3';
 const STATIC_ASSETS = ['/', '/login', '/signup', '/welcome'];
 
 self.addEventListener('install', (e) => {
@@ -20,14 +20,56 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).catch(() => new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'Content-Type': 'application/json' } })));
     return;
   }
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const fetchPromise = fetch(e.request).then((res) => {
-        if (res.ok) { caches.open(CACHE).then((c) => c.put(e.request, res.clone())); }
+  // Cross-origin requests (fonts, CDNs) pass through untouched.
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Navigations (HTML documents, incl. '/'): NETWORK-FIRST so a deploy is
+  // never served as a stale cached page. The old cache-first handler served
+  // pre-deploy index.html whose hashed JS bundle Vercel had already pruned
+  // (old bundle URLs return the SPA fallback HTML instead of JS), breaking
+  // the first visit after every deploy. The cache is only the offline fallback.
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
         return res;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // Vite emits hashed, immutable assets under /assets/ (one hash per deploy):
+  // cache-first is safe here because the URL itself changes on every deploy.
+  if (url.pathname.startsWith('/assets/')) {
+    e.respondWith(
+      caches.match(e.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(e.request).then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, copy));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // All other same-origin GETs (unhashed CSS, manifest, images, sw.js):
+  // network-first with cache fallback, so unversioned files never go stale.
+  e.respondWith(
+    fetch(e.request).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+      }
+      return res;
+    }).catch(() => caches.match(e.request))
   );
 });
 
