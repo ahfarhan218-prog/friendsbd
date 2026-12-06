@@ -13,6 +13,8 @@ import { useLoadTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 import HomeQuizCard from '../components/HomeQuizCard';
+import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
+import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
@@ -30,6 +32,7 @@ const formatOnlineTime = (seconds?: number): string => {
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const [shoutText, setShoutText] = useState('');
+  const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   // FIX-21: the feed used to show "No shouts yet" before the first poll
   // returned — a false empty state on a slow connection. Track the first
@@ -288,6 +291,8 @@ const Home: React.FC = () => {
       
       setReplyingTo(null);
     }
+    // Record smiley usage for Trending (fire-and-forget).
+    void recordUsage(extractSmileyCodes(shoutText));
     setShoutText('');
   };
 
@@ -691,11 +696,22 @@ const Home: React.FC = () => {
             <textarea ref={textareaRef} value={shoutText} onChange={e => setShoutText(e.target.value)} disabled={isLockdown}
               placeholder={isLockdown ? '🔒 Posting is locked' : "What's on your mind?"} rows={3}
               className="w-full bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 outline-none resize-none font-medium leading-normal" />
+            <SmileySuggest beforeCaret={shoutText} onPick={(code) => setShoutText(prev => prev + `:${code}: `)} />
           </div>
+
+          {showSmileyPicker && (
+            <div className="px-3 pb-2">
+              <SmileyPicker onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
+            </div>
+          )}
 
           <div className="flex flex-col gap-2.5 px-3 pb-3 border-t border-blue-100 pt-2.5">
             <div className="flex items-center justify-between gap-2 w-full">
               <div className="flex gap-1 overflow-x-auto py-0.5 no-scrollbar flex-1 max-w-[70%] sm:max-w-none">
+                <button onClick={() => !isLockdown && setShowSmileyPicker(v => !v)} disabled={isLockdown} title="Smiley picker"
+                  className={`w-11 h-11 min-w-11 aspect-square shrink-0 rounded-lg flex items-center justify-center text-lg active:scale-90 transition-all ${showSmileyPicker ? 'bg-blue-600 text-white' : 'bg-blue-50 hover:bg-blue-100'}`}>
+                  😊
+                </button>
                 {QUICK_EMOJIS.map(e => (
                   <button key={e} onClick={() => !isLockdown && setShoutText(prev => prev + e)} disabled={isLockdown}
                     className="w-11 h-11 min-w-11 aspect-square shrink-0 rounded-lg bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all">

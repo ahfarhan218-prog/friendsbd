@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { mongoService } from '../services/mongoService';
+import { getSmileyByCode, useSmileys } from '../services/smileyService';
+import { SmileyImage } from './SmileyText';
 
 interface BBCodeParserProps {
   rawText: string;
@@ -558,34 +560,71 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     return token;
   };
 
+  // Smiley :code: tokens — expanded to images wherever text renders
+  // (shouts, forum posts, comments). Unknown/deleted codes fall back to
+  // plain :code: text. useSmileys() subscribes so user-uploaded smileys
+  // render once they load; the key forces a fresh lookup then.
+  const { version: smileyVersion } = useSmileys();
+  const SMILEY_RE = /:([a-z0-9]{2,10}):/;
+
+  const expandSmileys = (text: string, nextKey: () => number): React.ReactNode[] => {
+    const out: React.ReactNode[] = [];
+    const parts = text.split(/(:[a-z0-9]{2,10}:)/g);
+    for (const part of parts) {
+      const m = part.match(/^:([a-z0-9]{2,10}):$/);
+      if (!m) {
+        if (part) out.push(part);
+        continue;
+      }
+      const item = getSmileyByCode(m[1]);
+      if (!item) {
+        out.push(part);
+        continue;
+      }
+      out.push(<SmileyImage key={nextKey()} item={item} size={20} />);
+    }
+    return out;
+  };
+
   const renderRecursive = (text: string): React.ReactNode[] => {
     if (!text) return [];
 
     const nodes: React.ReactNode[] = [];
     let remaining = text;
-    let index = 0;
+    let keyCounter = 0;
+    const nextKey = () => keyCounter++;
 
     while (remaining.length > 0) {
-      const match = remaining.match(TAG_REGEX);
-      if (!match) {
-        nodes.push(remaining);
+      const tagMatch = remaining.match(TAG_REGEX);
+      const smileyMatch = remaining.match(SMILEY_RE);
+      const tagIdx = tagMatch ? tagMatch.index ?? 0 : Infinity;
+      const smileyIdx = smileyMatch ? smileyMatch.index ?? 0 : Infinity;
+      if (tagIdx === Infinity && smileyIdx === Infinity) {
+        nodes.push(...expandSmileys(remaining, nextKey));
         break;
       }
 
-      const matchIdx = match.index || 0;
-      if (matchIdx > 0) {
-        nodes.push(remaining.substring(0, matchIdx));
+      if (smileyIdx < tagIdx) {
+        if (smileyIdx > 0) nodes.push(...expandSmileys(remaining.substring(0, smileyIdx), nextKey));
+        const item = getSmileyByCode(smileyMatch![1]);
+        if (item) nodes.push(<SmileyImage key={nextKey()} item={item} size={20} />);
+        else nodes.push(smileyMatch![0]);
+        remaining = remaining.substring(smileyIdx + smileyMatch![0].length);
+      } else {
+        if (tagIdx > 0) nodes.push(...expandSmileys(remaining.substring(0, tagIdx), nextKey));
+        nodes.push(parseMatch(tagMatch![0], nextKey()));
+        remaining = remaining.substring(tagIdx + tagMatch![0].length);
       }
-
-      const matchedToken = match[0];
-      nodes.push(parseMatch(matchedToken, index++));
-      remaining = remaining.substring(matchIdx + matchedToken.length);
     }
 
     return nodes;
   };
 
-  return <div className="whitespace-pre-wrap leading-relaxed select-text break-words">{renderRecursive(rawText)}</div>;
+  return (
+    <div key={smileyVersion} className="whitespace-pre-wrap leading-relaxed select-text break-words">
+      {renderRecursive(rawText)}
+    </div>
+  );
 };
 
 export default BBCodeParser;

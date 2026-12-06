@@ -93,6 +93,7 @@ const Apps: React.FC = () => {
     'forum',
     'timeline',
     'shouts',
+    'smiley',
     'ranks',
     'ap-leaderboard',
     'rewards',
