@@ -12,6 +12,7 @@ import { getSocket } from '../services/socketService';
 import { useLoadTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
+import HomeQuizCard from '../components/HomeQuizCard';
 
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
@@ -709,6 +710,9 @@ const Home: React.FC = () => {
             </div>
           </div>
         </motion.div>
+
+        {/* Live Quiz card — live-now / next scheduled / daily quiz (hides itself when none). */}
+        <HomeQuizCard userId={activeUser?.id} />
 
         <div className="w-full">
           <div className="flex items-center gap-1.5 mb-2.5 px-1">

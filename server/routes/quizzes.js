@@ -3,12 +3,14 @@ const router = express.Router();
 const Quiz = require('../models/Quiz');
 const QuizSubmission = require('../models/QuizSubmission');
 const QuizRating = require('../models/QuizRating');
+const QuizReminder = require('../models/QuizReminder');
 const RewardApproval = require('../models/RewardApproval');
 const Clan = require('../models/Clan');
 const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
+const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
 const { createBonusApproval, committedRpForQuiz } = require('../utils/approveReward');
 
 // Security (C-2/M-5): quiz management is admin-or-moderator only (DB role,
@@ -47,11 +49,25 @@ function validateQuestions(questions) {
   const out = [];
   for (const q of questions) {
     if (!q || typeof q.q !== 'string' || !q.q.trim()) return null;
+    // Written questions (kind 'written') are answered by typing: they need
+    // an answerText and/or keywords, and carry a per-question time limit.
+    // A missing kind means 'mcq' (every quiz created before this feature).
+    const kind = q.kind === 'written' ? 'written' : 'mcq';
+    if (kind === 'written') {
+      const answerText = typeof q.answerText === 'string' ? q.answerText.trim().slice(0, 500) : '';
+      const keywords = Array.isArray(q.keywords)
+        ? q.keywords.filter(k => typeof k === 'string' && k.trim()).slice(0, 10).map(k => k.trim().slice(0, 100))
+        : [];
+      if (!answerText && keywords.length === 0) return null;
+      const tl = [15, 30, 60].includes(Number(q.timeLimit)) ? Number(q.timeLimit) : 30;
+      out.push({ kind, q: q.q.slice(0, 1000), options: [], correct: -1, answerText, keywords, timeLimit: tl });
+      continue;
+    }
     if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return null;
     if (!q.options.every(o => typeof o === 'string' && o.length <= 500)) return null;
     const correct = Number(q.correct);
     if (!Number.isInteger(correct) || correct < 0 || correct >= q.options.length) return null;
-    out.push({ q: q.q.slice(0, 1000), options: q.options.map(o => o.slice(0, 500)), correct });
+    out.push({ kind: 'mcq', q: q.q.slice(0, 1000), options: q.options.map(o => o.slice(0, 500)), correct, timeLimit: 30 });
   }
   return out;
 }
@@ -105,13 +121,89 @@ function pickQuizFields(source) {
   return out;
 }
 
-// Strip correct answers for non-staff callers.
-function stripAnswers(quiz) {
+// One question as a player may see it: text, kind, time limit, and (MCQ)
+// options — never the correct index, the written answerText, or keywords.
+function publicQuestion(q) {
+  if (!q) return null;
+  return {
+    q: q.q,
+    options: Array.isArray(q.options) ? q.options : [],
+    kind: q.kind || 'mcq',
+    timeLimit: q.timeLimit || 30,
+  };
+}
+
+// Strip correct answers for non-staff callers (staff see the full quiz,
+// including written answerText/keywords, so they can edit it).
+function stripAnswers(quiz, staff = false) {
+  if (staff) return quiz;
   const q = { ...quiz };
   if (Array.isArray(q.questions)) {
-    q.questions = q.questions.map(({ q: text, options }) => ({ q: text, options }));
+    q.questions = q.questions.map(publicQuestion);
   }
   return q;
+}
+
+// Grant the perfect-score AP exactly once (guarded by apGranted on the
+// submission). Returns the grant result; { alreadyGranted: true } when a
+// previous call already paid it out.
+async function grantPerfectAp(userId, quiz, submissionId) {
+  const rewardAp = Math.min(Math.max(Number(quiz.rewardAp) || 0, 0), 500);
+  if (rewardAp <= 0) return { rewardAp: 0, newBalanceAp: null, newTotalAp: null };
+  const claimed = await QuizSubmission.findOneAndUpdate(
+    { id: submissionId, apGranted: { $ne: true } },
+    { $set: { apGranted: true } },
+    { new: true }
+  ).lean();
+  if (!claimed) return { rewardAp: 0, newBalanceAp: null, newTotalAp: null, alreadyGranted: true };
+  const updated = await User.findOneAndUpdate(
+    { id: userId },
+    { $inc: { ap: rewardAp, balance_ap: rewardAp, totalAp: rewardAp, weeklyAp: rewardAp } },
+    { new: true }
+  ).lean();
+  return { rewardAp, newBalanceAp: updated ? updated.ap : null, newTotalAp: updated ? updated.totalAp : null };
+}
+
+// Emit the live leaderboard (top 10 scores, usernames only — never answer
+// text) to everyone in the quiz room. Best-effort: never throws.
+async function emitLiveLeaderboard(quizId) {
+  try {
+    const em = global.__socketEmitter;
+    if (!em || typeof em.emitToRoom !== 'function') return;
+    const subs = await QuizSubmission.find({ quizId }).sort({ score: -1, timestamp: 1 }).limit(10).lean();
+    const users = await User.find(
+      { id: { $in: subs.map(s => s.userId) } },
+      { id: 1, username: 1, name: 1 }
+    ).lean();
+    const byId = new Map(users.map(u => [u.id, u]));
+    em.emitToRoom(`quiz:${quizId}`, 'quiz:leaderboard', {
+      quizId,
+      leaders: subs.map((s, i) => ({
+        rank: i + 1,
+        userId: s.userId,
+        username: byId.get(s.userId)?.username || byId.get(s.userId)?.name || '',
+        score: s.score || 0,
+      })),
+    });
+  } catch { /* best-effort */ }
+}
+
+// Emit the currently open live question to the quiz room (public shape).
+function emitLiveQuestion(quiz, questionIndex) {
+  try {
+    const em = global.__socketEmitter;
+    if (!em || typeof em.emitToRoom !== 'function') return;
+    const q = (quiz.questions || [])[questionIndex];
+    if (!q) return;
+    const deadlineMs = (q.kind || 'mcq') === 'written' ? Date.now() + (q.timeLimit || 30) * 1000 : null;
+    em.emitToRoom(`quiz:${quiz.id}`, 'quiz:question', {
+      quizId: quiz.id,
+      questionIndex,
+      question: publicQuestion(q),
+      deadlineMs,
+      totalQuestions: (quiz.questions || []).length,
+    });
+  } catch { /* best-effort */ }
 }
 
 // GET all quizzes (correct answers stripped for players)
@@ -119,7 +211,7 @@ router.get('/', optionalAuth, async (req, res) => {
   try {
     const staff = await isStaff(req.user && req.user.id);
     const quizzes = await Quiz.find({}).lean();
-    res.json(staff ? quizzes : quizzes.map(stripAnswers));
+    res.json(quizzes.map(q => stripAnswers(q, staff)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -150,7 +242,7 @@ router.get('/daily/today', optionalAuth, async (req, res) => {
     const quiz = await Quiz.findOne({ isDaily: true }).sort({ timestamp: -1 }).lean();
     if (!quiz) return res.status(404).json({ quiz: null, error: 'No daily quiz today.' });
     const staff = await isStaff(req.user && req.user.id);
-    const out = staff ? quiz : stripAnswers(quiz);
+    const out = stripAnswers(quiz, staff);
     res.json({ quiz: { ...out, ...(await quizRatingStats(quiz.id)) } });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -162,7 +254,342 @@ router.get('/live/upcoming', optionalAuth, async (req, res) => {
   try {
     const staff = await isStaff(req.user && req.user.id);
     const quizzes = await Quiz.find({ type: 'live', startsAt: { $gt: Date.now() } }).sort({ startsAt: 1 }).lean();
-    res.json(staff ? quizzes : quizzes.map(stripAnswers));
+    res.json(quizzes.map(q => stripAnswers(q, staff)));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET the Home quiz card data: live-now + upcoming + today's daily quiz,
+// each with a REAL player count (QuizSubmission rows). No fake entries:
+// an empty result is empty arrays/null, and the Home card hides itself.
+// NOTE: defined BEFORE GET /:quizId so 'live-now' is not read as a quiz id.
+router.get('/live-now', optionalAuth, async (req, res) => {
+  try {
+    const now = Date.now();
+    const staff = await isStaff(req.user && req.user.id);
+    const [started, upcoming, daily] = await Promise.all([
+      Quiz.find({
+        type: 'live', isClosed: { $ne: true },
+        $or: [{ startedAt: { $lte: now } }, { startsAt: { $lte: now } }],
+      }).sort({ startsAt: 1 }).lean(),
+      Quiz.find({ type: 'live', isClosed: { $ne: true }, startsAt: { $gt: now } }).sort({ startsAt: 1 }).lean(),
+      Quiz.findOne({ isDaily: true }).sort({ timestamp: -1 }).lean(),
+    ]);
+    const live = started.filter(q => !(q.endsAt && q.endsAt <= now));
+    const ids = [...new Set([...live, ...upcoming].map(q => q.id))];
+    const counts = ids.length
+      ? await QuizSubmission.aggregate([
+          { $match: { quizId: { $in: ids } } },
+          { $group: { _id: '$quizId', n: { $sum: 1 } } },
+        ])
+      : [];
+    const byId = new Map(counts.map(c => [c._id, c.n]));
+    const withCount = (q) => ({ ...stripAnswers(q, staff), playerCount: byId.get(q.id) || 0 });
+    res.json({
+      live: live.map(withCount),
+      upcoming: upcoming.map(withCount),
+      daily: daily ? withCount(daily) : null,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── "Notify Me" bell for scheduled live quizzes ───────────────────────────
+// GET /:quizId/remind — has the caller opted in? POST — opt in (idempotent).
+// DELETE — opt out. Reminders are stored per (user, quiz); the watcher
+// notifies bell users 5 minutes before the start.
+router.get('/:quizId/remind', authenticateToken, async (req, res) => {
+  try {
+    const r = await QuizReminder.findOne({ userId: req.user.id, quizId: req.params.quizId }).lean();
+    res.json({ reminded: !!r });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/:quizId/remind', authenticateToken, async (req, res) => {
+  try {
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (quiz.type !== 'live') return res.status(400).json({ error: 'Reminders are for live quizzes.' });
+    if (quiz.isClosed) return res.status(400).json({ error: 'Quiz is closed.' });
+    const id = `${req.user.id}_${req.params.quizId}`;
+    await QuizReminder.findOneAndUpdate(
+      { id },
+      { $setOnInsert: { id, userId: req.user.id, quizId: req.params.quizId, createdAt: Date.now() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    res.json({ reminded: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/:quizId/remind', authenticateToken, async (req, res) => {
+  try {
+    await QuizReminder.deleteOne({ userId: req.user.id, quizId: req.params.quizId });
+    res.json({ reminded: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST start a live room NOW — host/admin/mod. Opens question 0, starts
+// the window (startsAt = now even when it was scheduled later), and runs
+// the GAME_ALERT fan-out + socket toast immediately.
+router.post('/:quizId/start', authenticateToken, async (req, res) => {
+  try {
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (quiz.type !== 'live') return res.status(400).json({ error: 'Only live quizzes have a room to start.' });
+    if (quiz.isClosed) return res.status(400).json({ error: 'Quiz is closed — reopen it first.' });
+    if (!(await canManageQuiz(req.user.id, quiz))) {
+      return res.status(403).json({ error: 'Only the quiz host, a moderator or an admin can start this quiz.' });
+    }
+    const now = Date.now();
+    const updated = await Quiz.findOneAndUpdate(
+      { id: quiz.id },
+      { $set: { startedAt: now, startsAt: now, currentQuestion: 0, startNotified: true, isClosed: false } },
+      { new: true }
+    ).lean();
+    await notifyQuizStart(updated).catch(() => {});
+    emitLiveQuestion(updated, 0);
+    res.json({ success: true, quiz: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST advance the live room — host/admin/mod. Body { questionIndex? }:
+// without it, advance one step (skip). Past the last question the room
+// ends (currentQuestion = questions.length, 'quiz:room-ended' emitted);
+// closing + RP placements still go through POST /:quizId/close.
+router.post('/:quizId/next', authenticateToken, async (req, res) => {
+  try {
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (quiz.type !== 'live') return res.status(400).json({ error: 'Only live quizzes have a room.' });
+    if (!(await canManageQuiz(req.user.id, quiz))) {
+      return res.status(403).json({ error: 'Only the quiz host, a moderator or an admin can advance this quiz.' });
+    }
+    const total = (quiz.questions || []).length;
+    const target = req.body && Number.isInteger(req.body.questionIndex)
+      ? req.body.questionIndex
+      : (quiz.currentQuestion ?? -1) + 1;
+    if (!Number.isInteger(target) || target < 0 || target > total) {
+      return res.status(400).json({ error: 'questionIndex out of range.' });
+    }
+    const updated = await Quiz.findOneAndUpdate(
+      { id: quiz.id },
+      { $set: { currentQuestion: target } },
+      { new: true }
+    ).lean();
+    if (target >= total) {
+      const em = global.__socketEmitter;
+      if (em && typeof em.emitToRoom === 'function') {
+        em.emitToRoom(`quiz:${quiz.id}`, 'quiz:room-ended', { quizId: quiz.id });
+      }
+    } else {
+      emitLiveQuestion(updated, target);
+    }
+    res.json({ success: true, currentQuestion: target, totalQuestions: total });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST answer the currently open live question — one answer per question
+// per user, graded server-side immediately. Body:
+// { questionIndex, optionIndex?, text?, ms? } — ms is the time the player
+// took on this question (written answers under 2000ms are flagged, not
+// rejected). The leaderboard is emitted to the room after every answer.
+router.post('/:quizId/live-answer', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (quiz.type !== 'live') return res.status(400).json({ error: 'Live answers are for live quizzes.' });
+    if (quiz.isClosed) return res.status(400).json({ error: 'Quiz is closed.' });
+    const now = Date.now();
+    if (quiz.startsAt && now < quiz.startsAt) return res.status(409).json({ error: 'Live quiz has not started yet.' });
+    if (quiz.endsAt && now > quiz.endsAt) return res.status(409).json({ error: 'Live quiz has ended.' });
+    const questionIndex = Number(req.body && req.body.questionIndex);
+    if (!Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= (quiz.questions || []).length) {
+      return res.status(400).json({ error: 'questionIndex out of range.' });
+    }
+    if ((quiz.currentQuestion ?? -1) !== questionIndex) {
+      return res.status(409).json({ error: 'That question is not open right now.' });
+    }
+    const q = quiz.questions[questionIndex];
+    const kind = q.kind || 'mcq';
+    const optionIndex = typeof req.body.optionIndex === 'number' ? req.body.optionIndex : undefined;
+    const text = typeof req.body.text === 'string' ? req.body.text.slice(0, 1000) : undefined;
+    const ms = Number(req.body.ms);
+    const answerMs = Number.isFinite(ms) && ms >= 0 ? Math.floor(ms) : undefined;
+    if (kind === 'mcq' && optionIndex === undefined) {
+      return res.status(400).json({ error: 'optionIndex is required for this question.' });
+    }
+    // A blank written answer (timer ran out) counts as wrong, not a 400.
+    const correct = kind === 'written'
+      ? gradeWrittenAnswer(text, q.answerText, q.keywords)
+      : Number(optionIndex) === q.correct;
+    // A typed answer in under 2s is implausible (same 2000ms rule as
+    // rp.isSuspiciousDuration) — flagged for the host, never auto-rejected.
+    const flagged = kind === 'written' && answerMs !== undefined && answerMs < 2000;
+    const record = { questionIndex, optionIndex, text, correct, flagged, ms: answerMs };
+    const id = `${userId}_${quiz.id}`;
+    // One answer per question per user. The guarded $push below only
+    // inserts when no answer for this question exists yet — but an upsert
+    // against an EXISTING doc whose filter does not match tries to INSERT
+    // and dies with a duplicate-key 11000, so the two cases are split:
+    // existing doc → plain update (no upsert); new doc → upsert.
+    const existingSub = await QuizSubmission.findOne({ id }).lean();
+    if (existingSub && (existingSub.answers || []).some(a => a.questionIndex === questionIndex)) {
+      return res.status(400).json({ error: 'Already answered this question.' });
+    }
+    if (existingSub) {
+      const pushed = await QuizSubmission.updateOne(
+        { id, 'answers.questionIndex': { $ne: questionIndex } },
+        { $push: { answers: record } }
+      );
+      if (pushed.modifiedCount === 0) {
+        return res.status(400).json({ error: 'Already answered this question.' });
+      }
+    } else {
+      // Guarded upsert: the $ne filter also applies when a racer created
+      // the doc between the findOne above and this call — then the filter
+      // does not match and the insert dies with 11000, which is a
+      // duplicate answer (400), not a server error.
+      try {
+        await QuizSubmission.findOneAndUpdate(
+          { id, 'answers.questionIndex': { $ne: questionIndex } },
+          {
+            $setOnInsert: {
+              id, userId, quizId: quiz.id, quizTitle: quiz.title,
+              score: 0, total: (quiz.questions || []).length, timestamp: Date.now(),
+            },
+            $push: { answers: record },
+          },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+      } catch (e) {
+        if (e && e.code === 11000) {
+          return res.status(400).json({ error: 'Already answered this question.' });
+        }
+        throw e;
+      }
+    }
+    const sub = await QuizSubmission.findOne({ id }).lean();
+    const answers = sub.answers || [];
+    const score = answers.reduce((s, a) => s + (a.correct ? 1 : 0), 0);
+    const total = (quiz.questions || []).length;
+    const completed = answers.length >= total && total > 0;
+    const durationMs = answers.reduce((s, a) => s + (Number(a.ms) || 0), 0);
+    const flaggedTotal = rp.isSuspiciousDuration(durationMs, total) || answers.some(a => a.flagged);
+    await QuizSubmission.findOneAndUpdate(
+      { id },
+      { $set: { score, completed, durationMs, flagged: flaggedTotal } }
+    );
+    let grant = { rewardAp: 0, newBalanceAp: null, newTotalAp: null };
+    const perfect = completed && score === total;
+    if (perfect) grant = await grantPerfectAp(userId, quiz, id);
+    await emitLiveLeaderboard(quiz.id);
+    res.json({
+      success: true, questionIndex, correct, score, total, completed, perfect,
+      rewardAp: grant.rewardAp, newBalanceAp: grant.newBalanceAp, newTotalAp: grant.newTotalAp,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET live answers for the host — staff/host only. Written answer text is
+// visible here (and only here) so the host can review + manually mark.
+router.get('/:quizId/live-answers', authenticateToken, async (req, res) => {
+  try {
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (!(await canManageQuiz(req.user.id, quiz))) {
+      return res.status(403).json({ error: 'Only the quiz host, a moderator or an admin can see live answers.' });
+    }
+    const subs = await QuizSubmission.find({ quizId: quiz.id }).lean();
+    const users = await User.find(
+      { id: { $in: subs.map(s => s.userId) } },
+      { id: 1, username: 1, name: 1, avatar: 1 }
+    ).lean();
+    const byId = new Map(users.map(u => [u.id, u]));
+    const rows = [];
+    for (const s of subs) {
+      const u = byId.get(s.userId) || {};
+      for (const a of s.answers || []) {
+        rows.push({
+          userId: s.userId,
+          username: u.username || u.name || '',
+          avatar: u.avatar || '',
+          questionIndex: a.questionIndex,
+          optionIndex: a.optionIndex,
+          text: a.text,
+          correct: !!a.correct,
+          flagged: !!a.flagged,
+          ms: a.ms ?? null,
+          timestamp: s.timestamp,
+        });
+      }
+    }
+    rows.sort((a, b) => (a.questionIndex - b.questionIndex) || ((b.timestamp || 0) - (a.timestamp || 0)));
+    res.json(rows.slice(0, 200));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST manually mark a written answer — host/admin/mod. Flips the stored
+// correctness, recomputes the score, and grants the perfect-score AP if
+// the mark completes a perfect run (once — apGranted guard; never
+// clawed back if a later mark un-perfects it).
+router.post('/:quizId/mark', authenticateToken, async (req, res) => {
+  try {
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (!(await canManageQuiz(req.user.id, quiz))) {
+      return res.status(403).json({ error: 'Only the quiz host, a moderator or an admin can mark answers.' });
+    }
+    const targetUserId = req.body && req.body.userId;
+    const questionIndex = Number(req.body && req.body.questionIndex);
+    const correct = req.body && req.body.correct === true;
+    if (typeof targetUserId !== 'string' || !targetUserId) {
+      return res.status(400).json({ error: 'userId is required.' });
+    }
+    if (!Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= (quiz.questions || []).length) {
+      return res.status(400).json({ error: 'questionIndex out of range.' });
+    }
+    const id = `${targetUserId}_${quiz.id}`;
+    const sub = await QuizSubmission.findOne({ id }).lean();
+    if (!sub) return res.status(404).json({ error: 'No submission from that user.' });
+    const answers = (sub.answers || []).map(a =>
+      a.questionIndex === questionIndex ? { ...a, correct } : a
+    );
+    if (!answers.some(a => a.questionIndex === questionIndex)) {
+      return res.status(404).json({ error: 'That user has not answered this question.' });
+    }
+    const score = answers.reduce((s, a) => s + (a.correct ? 1 : 0), 0);
+    const total = (quiz.questions || []).length;
+    const completed = answers.length >= total && total > 0;
+    await QuizSubmission.findOneAndUpdate({ id }, { $set: { answers, score, completed } });
+    let grant = { rewardAp: 0, newBalanceAp: null, newTotalAp: null };
+    const perfect = completed && score === total;
+    if (perfect) grant = await grantPerfectAp(targetUserId, quiz, id);
+    const marker = await User.findOne({ id: req.user.id }).lean();
+    await logAdminAction({
+      byId: req.user.id, byName: marker?.name || marker?.username || '',
+      action: `Quiz answer marked ${correct ? 'correct' : 'incorrect'}`,
+      targetId: quiz.id, targetType: 'quiz',
+      details: `${targetUserId} Q${questionIndex + 1} in "${quiz.title}" — score now ${score}/${total}`,
+    }).catch(() => {});
+    await emitLiveLeaderboard(quiz.id);
+    res.json({ success: true, score, total, perfect, rewardAp: grant.rewardAp });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -174,7 +601,7 @@ router.get('/:quizId', optionalAuth, async (req, res) => {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
     const staff = await isStaff(req.user && req.user.id);
-    const out = staff ? quiz : stripAnswers(quiz);
+    const out = stripAnswers(quiz, staff);
     res.json({ ...out, ...(await quizRatingStats(quiz.id)) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -298,23 +725,63 @@ router.post('/submissions', authenticateToken, async (req, res) => {
     if (answers.length !== (quiz.questions || []).length) {
       return res.status(400).json({ error: 'Answer every question.' });
     }
-    // Server-side scoring: compare each submitted index to the stored
-    // correct index. A client-supplied score is ignored entirely.
-    let score = 0;
+    // Server-side scoring — a client-supplied score is ignored entirely.
+    // Each answer is either a legacy MCQ option index (number) or an
+    // object { optionIndex?, text?, ms? }. Written answers are graded
+    // here (exact/keyword match, utils/liveQuiz.js); the client never
+    // receives the correct written answer, so it cannot be faked.
+    const records = [];
     for (let i = 0; i < quiz.questions.length; i++) {
-      if (Number(answers[i]) === quiz.questions[i].correct) score += 1;
+      const q = quiz.questions[i];
+      const kind = q.kind || 'mcq';
+      const a = answers[i];
+      if (a === null || a === undefined) {
+        return res.status(400).json({ error: 'Answer every question.' });
+      }
+      let optionIndex;
+      let text;
+      let ms;
+      if (typeof a === 'number') {
+        optionIndex = a;
+      } else if (typeof a === 'object') {
+        optionIndex = typeof a.optionIndex === 'number' ? a.optionIndex : undefined;
+        text = typeof a.text === 'string' ? a.text.slice(0, 1000) : undefined;
+        const m = Number(a.ms);
+        ms = Number.isFinite(m) && m >= 0 ? Math.floor(m) : undefined;
+      } else {
+        return res.status(400).json({ error: 'Invalid answer format.' });
+      }
+      if (kind === 'mcq' && optionIndex === undefined) {
+        return res.status(400).json({ error: `Question ${i + 1} needs an option.` });
+      }
+      // A blank written answer (e.g. the per-question timer ran out) is a
+      // wrong answer, not a 400 — the question was still answered.
+      const correct = kind === 'written'
+        ? gradeWrittenAnswer(text, q.answerText, q.keywords)
+        : Number(optionIndex) === q.correct;
+      // Written answers typed in under 2s are flagged (same 2000ms rule
+      // as rp.isSuspiciousDuration) — flagged, never auto-rejected.
+      const flagged = kind === 'written' && ms !== undefined && ms < 2000;
+      records.push({ questionIndex: i, optionIndex, text, correct, flagged, ms });
     }
+    let score = 0;
+    for (const r of records) if (r.correct) score += 1;
     const total = quiz.questions.length;
     const perfect = score === total && total > 0;
     const id = `${userId}_${quizId}`;
     const existing = await QuizSubmission.findOne({ id }).lean();
     if (existing) return res.status(400).json({ error: 'Already submitted' });
 
-    const submission = { id, userId, quizId, quizTitle: quiz.title, score, total, timestamp: Date.now() };
+    const submission = {
+      id, userId, quizId, quizTitle: quiz.title, score, total,
+      answers: records, completed: true, apGranted: false, timestamp: Date.now(),
+    };
     // Duration + anti-cheat flag: under 2000ms per question is impossible.
     const dur = Number(durationMs) || (Number(startedAt) ? Date.now() - Number(startedAt) : null);
-    if (dur !== null && Number.isFinite(dur) && dur >= 0) submission.durationMs = Math.floor(dur);
-    submission.flagged = rp.isSuspiciousDuration(submission.durationMs, total);
+    const summedMs = records.reduce((s, r) => s + (Number(r.ms) || 0), 0);
+    if (summedMs > 0) submission.durationMs = summedMs;
+    else if (dur !== null && Number.isFinite(dur) && dur >= 0) submission.durationMs = Math.floor(dur);
+    submission.flagged = rp.isSuspiciousDuration(submission.durationMs, total) || records.some(r => r.flagged);
     try {
       await QuizSubmission.create(submission);
     } catch (dupErr) {
@@ -324,23 +791,16 @@ router.post('/submissions', authenticateToken, async (req, res) => {
       throw dupErr;
     }
 
-    // Perfect score: grant the quiz reward atomically (server-side only).
+    // Perfect score: grant the quiz reward atomically (server-side only),
+    // exactly once (apGranted guard — a later manual mark cannot re-pay).
     let rewardAp = 0;
     let newBalanceAp = null;
     let newTotalAp = null;
     if (perfect) {
-      rewardAp = Math.min(Math.max(Number(quiz.rewardAp) || 0, 0), 500);
-      if (rewardAp > 0) {
-        // FIX-06: return the new canonical balances so the client can
-        // sync its session copy absolutely — the old client added
-        // rewardAp to a possibly-stale local base, which drifted.
-        const updated = await User.findOneAndUpdate(
-          { id: userId },
-          { $inc: { ap: rewardAp, balance_ap: rewardAp, totalAp: rewardAp, weeklyAp: rewardAp } },
-          { new: true }
-        ).lean();
-        if (updated) { newBalanceAp = updated.ap; newTotalAp = updated.totalAp; }
-      }
+      const grant = await grantPerfectAp(userId, quiz, id);
+      rewardAp = grant.rewardAp;
+      newBalanceAp = grant.newBalanceAp;
+      newTotalAp = grant.newTotalAp;
     }
     res.json({ ...submission, perfect, rewardAp, newBalanceAp, newTotalAp });
   } catch (err) {

@@ -16,6 +16,7 @@ const NOTIF_TYPES = [
   { key: 'notifMessages', label: 'Messages', desc: 'New chat messages', icon: '✉️' },
   { key: 'notifShouts', label: 'Shouts', desc: 'New shouts from people you follow', icon: '📣' },
   { key: 'notifRewards', label: 'Rewards & levels', desc: 'Coins, rewards and level-ups', icon: '🏆' },
+  { key: 'notifGames', label: 'Quiz & games', desc: 'Live quiz starts and game alerts', icon: '🎮' },
   { key: 'notifSystem', label: 'System notices', desc: 'Announcements from FriendsBD admins', icon: '📢' },
 ] as const;
 
@@ -65,6 +66,7 @@ const Settings: React.FC = () => {
     notifMessages: true,
     notifShouts: true,
     notifRewards: true,
+    notifGames: true,
     notifSystem: true,
   });
 

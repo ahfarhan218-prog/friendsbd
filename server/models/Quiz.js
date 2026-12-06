@@ -19,10 +19,25 @@ const quizSchema = new mongoose.Schema({
   clanBattle: { type: mongoose.Schema.Types.Mixed, default: null }, // { clanAId, clanBId }
   isPinned: { type: Boolean, default: false },
   isClosed: { type: Boolean, default: false },
+  // ── Live Quiz: written questions + live-room state ────────────────────
+  // currentQuestion: index of the open live question (-1 = room not started).
+  // startedAt: when the host actually started the room. startNotified /
+  // reminderSent: watcher dedupe flags for the GAME_ALERT fan-out.
+  currentQuestion: { type: Number, default: -1 },
+  startedAt: Number,
+  startNotified: { type: Boolean, default: false },
+  reminderSent: { type: Boolean, default: false },
   questions: [{
+    // kind 'mcq' (default) keeps the old shape; 'written' questions are
+    // answered by typing. answerText/keywords are NEVER sent to players
+    // (stripAnswers in routes/quizzes.js) — only staff see them.
+    kind: { type: String, enum: ['mcq', 'written'], default: 'mcq' },
     q: String,
     options: [String],
-    correct: Number
+    correct: Number,
+    answerText: String,
+    keywords: [String],
+    timeLimit: { type: Number, default: 30 }, // seconds per written question (15/30/60)
   }],
   creatorId: String,
   creatorName: String,

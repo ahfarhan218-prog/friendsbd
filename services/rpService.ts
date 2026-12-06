@@ -230,6 +230,7 @@ const post = <T>(path: string, body: any) =>
   rpFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });
 const patch = <T>(path: string, body: any) =>
   rpFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+const del = <T>(path: string) => rpFetch<T>(path, { method: 'DELETE' });
 
 function asArray<T>(data: any): T[] {
   if (Array.isArray(data)) return data as T[];
@@ -331,6 +332,36 @@ export const rpService = {
 
   rateQuiz: (quizId: string, stars: number) =>
     post<any>(`/quizzes/${encodeURIComponent(quizId)}/rate`, { stars }),
+
+  // ── Live Quiz (written questions + live rooms) ────────────────────────────
+
+  /** Home card data: live-now + upcoming + today's daily quiz (real counts). */
+  getLiveNow: () => get<any>('/quizzes/live-now'),
+
+  /** Host: start a live room now (opens question 0 + notifies everyone). */
+  startQuiz: (quizId: string) =>
+    post<any>(`/quizzes/${encodeURIComponent(quizId)}/start`, {}),
+
+  /** Host: advance the live room (skip/next). Omit index to advance one step. */
+  nextQuizQuestion: (quizId: string, questionIndex?: number) =>
+    post<any>(`/quizzes/${encodeURIComponent(quizId)}/next`, { questionIndex }),
+
+  /** Answer the currently open live question (graded server-side). */
+  submitLiveAnswer: (quizId: string, body: { questionIndex: number; optionIndex?: number; text?: string; ms?: number }) =>
+    post<any>(`/quizzes/${encodeURIComponent(quizId)}/live-answer`, body),
+
+  /** Host: live answers as they come in (written text visible to host only). */
+  getLiveAnswers: (quizId: string) =>
+    get<any>(`/quizzes/${encodeURIComponent(quizId)}/live-answers`).then(asArray<any>),
+
+  /** Host: manually mark a written answer correct / incorrect. */
+  markLiveAnswer: (quizId: string, body: { userId: string; questionIndex: number; correct: boolean }) =>
+    post<any>(`/quizzes/${encodeURIComponent(quizId)}/mark`, body),
+
+  /** "Notify Me" bell for a scheduled live quiz. */
+  getReminder: (quizId: string) => get<any>(`/quizzes/${encodeURIComponent(quizId)}/remind`),
+  setReminder: (quizId: string) => post<any>(`/quizzes/${encodeURIComponent(quizId)}/remind`, {}),
+  clearReminder: (quizId: string) => del<any>(`/quizzes/${encodeURIComponent(quizId)}/remind`),
 
   // ── RP profile / leaderboard / seasons ────────────────────────────────────
 
