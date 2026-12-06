@@ -294,11 +294,18 @@ const ModernQuizDashboard: React.FC = () => {
   const handleTogglePin = async (quiz: Quiz) => {
     if (!quiz.id) return;
     try {
-      await fetch(`${API_BASE}/quizzes/${quiz.id}`, {
+      const res = await fetch(`${API_BASE}/quizzes/${quiz.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isPinned: !quiz.isPinned })
       });
+      // Only trust the server: a failed PATCH must not flip local state
+      // (same silent-failure class as the close bug — see handleToggleStatus).
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const b: any = await res.json(); msg = b?.error || msg; } catch { /* keep default */ }
+        throw new Error(msg);
+      }
       setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, isPinned: !q.isPinned } : q));
       triggerToast({
         id: 'pin-ok-' + Date.now(),
@@ -310,20 +317,33 @@ const ModernQuizDashboard: React.FC = () => {
         timestamp: Date.now(),
         isRead: false
       } as any);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      toastSystem(`Could not ${quiz.isPinned ? 'unpin' : 'pin'} "${quiz.title}": ${e?.message || 'request failed'} — try again.`);
     }
   };
 
   const handleToggleStatus = async (quiz: Quiz) => {
     if (!quiz.id) return;
+    const nextClosedState = !quiz.isClosed;
     try {
-      const nextClosedState = !quiz.isClosed;
-      await fetch(`${API_BASE}/quizzes/${quiz.id}`, {
+      const res = await fetch(`${API_BASE}/quizzes/${quiz.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isClosed: nextClosedState })
       });
+      // BUG (live test 2026-12-06): the old code flipped local state and
+      // toasted success WITHOUT checking res.ok — a failed PATCH showed
+      // "Closed" + Active Modules 2→1 locally, then the 10s poll refetched
+      // the server truth (still Open) and the close "didn't stick" until
+      // a second close's PATCH happened to succeed. Only flip local state
+      // (and toast success) after the server confirms the write; on
+      // failure say so and leave the deck exactly as it was.
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const b: any = await res.json(); msg = b?.error || msg; } catch { /* keep default */ }
+        throw new Error(msg);
+      }
       setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, isClosed: nextClosedState } : q));
       triggerToast({
         id: 'status-ok-' + Date.now(),
@@ -335,8 +355,9 @@ const ModernQuizDashboard: React.FC = () => {
         timestamp: Date.now(),
         isRead: false
       } as any);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      toastSystem(`Could not ${nextClosedState ? 'close' : 'reopen'} "${quiz.title}": ${e?.message || 'request failed'}. It is still ${quiz.isClosed ? 'closed' : 'open'} — try again.`);
     }
   };
 
@@ -344,7 +365,13 @@ const ModernQuizDashboard: React.FC = () => {
     if (!quiz.id) return;
     if (!window.confirm(`Are you sure you want to delete "${quiz.title}"?`)) return;
     try {
-      await fetch(`${API_BASE}/quizzes/${quiz.id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      const res = await fetch(`${API_BASE}/quizzes/${quiz.id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      // Only trust the server: don't drop the card locally when the DELETE failed.
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const b: any = await res.json(); msg = b?.error || msg; } catch { /* keep default */ }
+        throw new Error(msg);
+      }
       setQuizzes(prev => prev.filter(q => q.id !== quiz.id));
       
       if (quiz.authorId) {
@@ -366,20 +393,31 @@ const ModernQuizDashboard: React.FC = () => {
         timestamp: Date.now(),
         isRead: false
       } as any);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      toastSystem(`Could not delete "${quiz.title}": ${e?.message || 'request failed'} — try again.`);
     }
   };
 
+  // Throws on a non-OK response so the upsert modal shows the real server
+  // error instead of closing as if the quiz was saved (same silent-failure
+  // class as the close bug — the old code never checked res.ok).
   const handleSaveQuiz = async (payload: Omit<Quiz, 'id'> & { id?: string }) => {
+    const checkOk = async (res: Response) => {
+      if (res.ok) return;
+      let msg = `Quiz save failed (HTTP ${res.status})`;
+      try { const b: any = await res.json(); msg = b?.error || msg; } catch { /* keep default */ }
+      throw new Error(msg);
+    };
     try {
       if (payload.id) {
         const { id, ...rest } = payload;
-        await fetch(`${API_BASE}/quizzes/${id}`, {
+        const res = await fetch(`${API_BASE}/quizzes/${id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(rest)
         });
+        await checkOk(res);
         triggerToast({
           id: 'upsert-ok-' + Date.now(),
           senderId: 'system',
@@ -392,11 +430,12 @@ const ModernQuizDashboard: React.FC = () => {
         } as any);
       } else {
         const newQuiz = { ...payload, id: `quiz_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`, timestamp: Date.now() };
-        await fetch(`${API_BASE}/quizzes`, {
+        const res = await fetch(`${API_BASE}/quizzes`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(newQuiz)
         });
+        await checkOk(res);
         triggerToast({
           id: 'upsert-add-' + Date.now(),
           senderId: 'system',
@@ -408,9 +447,9 @@ const ModernQuizDashboard: React.FC = () => {
           isRead: false
         } as any);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      throw new Error('Could not save quiz parameters.');
+      throw new Error(err?.message || 'Could not save quiz parameters.');
     }
   };
 
@@ -503,6 +542,9 @@ const ModernQuizDashboard: React.FC = () => {
   const recordAnswer = async (answer: { optionIndex?: number; text?: string }) => {
     const quiz = activePlayingQuiz;
     if (!quiz) return;
+    // An answer is already in flight (live POST or final submit) — ignore
+    // extra taps instead of double-submitting.
+    if (isSubmittingScore) return;
     const step = currentQuestionStep;
     const q = quiz.questions[step];
     if (!q) return;
@@ -546,8 +588,15 @@ const ModernQuizDashboard: React.FC = () => {
       setCurrentQuestionStep(step + 1);
       setQuestionStartedAt(Date.now());
     } else {
-      setQuizFinished(true);
-      submitAnswers(quiz, answers);
+      // BUG (live test 2026-12-06): the old code set quizFinished FIRST
+      // and submitted after, so the results panel rendered immediately
+      // with the initial quizScore of 0 — "Final Score 0/2… You got 2
+      // answers wrong" while "Submitting…" spun — then corrected to 2/2.
+      // Wait for the server-scored result before showing results at all;
+      // on failure stay on the question screen with a toast, never a
+      // false 0/N.
+      const ok = await submitAnswers(quiz, answers);
+      if (ok) setQuizFinished(true);
     }
   };
 
@@ -576,14 +625,13 @@ const ModernQuizDashboard: React.FC = () => {
   };
 
   const submitAnswers = async (quiz: Quiz, answers: { optionIndex?: number; text?: string; ms?: number }[]) => {
-    if (!currentUser?.id || !quiz.id) return;
+    if (!currentUser?.id || !quiz.id) return false;
     setIsSubmittingScore(true);
     try {
       if (completions[quiz.id]) {
         setQuizScore(completions[quiz.id].score || 0);
         toastSystem('Reward already claimed for this quiz.');
-        setIsSubmittingScore(false);
-        return;
+        return true;
       }
 
       const subRes = await fetch(`${API_BASE}/quizzes/submissions`, {
@@ -619,8 +667,11 @@ const ModernQuizDashboard: React.FC = () => {
         ...prev,
         [quiz.id!]: { score: result.score || 0, timestamp: Date.now() }
       }));
-    } catch (err) {
+      return true;
+    } catch (err: any) {
       console.error('Quiz submission failed:', err);
+      toastSystem(err?.message || 'Could not submit your answers — please try again.');
+      return false;
     } finally {
       setIsSubmittingScore(false);
     }
@@ -1165,6 +1216,7 @@ const ModernQuizDashboard: React.FC = () => {
                         <button
                           key={oIdx}
                           onClick={() => selectAnswer(oIdx)}
+                          disabled={isSubmittingScore}
                           className="w-full text-left p-4 bg-[#f0f7ff] hover:bg-white border border-[#cfe0f5] hover:border-blue-500/50 rounded-2xl text-sm font-bold text-slate-700 hover:text-slate-900 transition-all flex justify-between items-center group shadow-sm"
                         >
                           <span>{opt}</span>

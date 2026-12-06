@@ -20,6 +20,8 @@ interface RpApprovalCardProps {
   busy?: boolean;
   /** Approve / Reject with an optional note. */
   onDecide?: (approval: any, status: 'Approved' | 'Rejected', note?: string) => void;
+  /** When set (and onDecide is absent), Approve/Reject render disabled with this reason. */
+  decideDisabledReason?: string;
   /** Revoke an Approved item (admin, reason required). */
   onRevoke?: (approval: any, reason: string) => void;
   /** "Approve all" for this approval's quiz group. */
@@ -34,7 +36,7 @@ interface RpApprovalCardProps {
  * Shared by the Executive Approval Dashboard and the Admin Panel inline list.
  */
 const RpApprovalCard: React.FC<RpApprovalCardProps> = ({
-  approval: a, busy, onDecide, onRevoke, onApproveAll,
+  approval: a, busy, onDecide, onRevoke, onApproveAll, decideDisabledReason,
 }) => {
   const [note, setNote] = useState('');
   const [showNote, setShowNote] = useState(false);
@@ -109,9 +111,9 @@ const RpApprovalCard: React.FC<RpApprovalCardProps> = ({
         </span>
       </div>
 
-      {status === 'Pending' && onDecide && (
+      {status === 'Pending' && (onDecide || decideDisabledReason) && (
         <div className="mt-4 pt-3 border-t border-[#cfe0f5]/60">
-          {showNote ? (
+          {onDecide && showNote ? (
             <input
               value={note}
               onChange={e => setNote(e.target.value)}
@@ -121,26 +123,30 @@ const RpApprovalCard: React.FC<RpApprovalCardProps> = ({
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <button
-              disabled={busy}
-              onClick={() => onDecide(a, 'Approved', note.trim() || undefined)}
+              disabled={busy || !onDecide}
+              title={!onDecide ? decideDisabledReason : undefined}
+              onClick={() => onDecide?.(a, 'Approved', note.trim() || undefined)}
               className="flex-1 min-h-[44px] px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black rounded-xl shadow-sm transition-all disabled:opacity-50"
             >
               ✅ Approve
             </button>
             <button
-              disabled={busy}
-              onClick={() => onDecide(a, 'Rejected', note.trim() || undefined)}
+              disabled={busy || !onDecide}
+              title={!onDecide ? decideDisabledReason : undefined}
+              onClick={() => onDecide?.(a, 'Rejected', note.trim() || undefined)}
               className="flex-1 min-h-[44px] px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-sm font-black rounded-xl shadow-sm transition-all disabled:opacity-50"
             >
               ✖️ Reject
             </button>
-            <button
-              onClick={() => setShowNote(v => !v)}
-              className="px-4 py-2.5 min-h-[44px] bg-white border border-[#cfe0f5] text-slate-600 text-sm font-bold rounded-xl hover:bg-[#f0f7ff] transition-all"
-            >
-              📝 Note
-            </button>
-            {quizId && onApproveAll && (
+            {onDecide && (
+              <button
+                onClick={() => setShowNote(v => !v)}
+                className="px-4 py-2.5 min-h-[44px] bg-white border border-[#cfe0f5] text-slate-600 text-sm font-bold rounded-xl hover:bg-[#f0f7ff] transition-all"
+              >
+                📝 Note
+              </button>
+            )}
+            {quizId && onApproveAll && onDecide && (
               <button
                 disabled={busy}
                 onClick={() => onApproveAll(quizId)}
@@ -150,6 +156,9 @@ const RpApprovalCard: React.FC<RpApprovalCardProps> = ({
               </button>
             )}
           </div>
+          {!onDecide && decideDisabledReason && (
+            <p className="mt-2 text-xs font-bold text-amber-700">{decideDisabledReason}</p>
+          )}
         </div>
       )}
 

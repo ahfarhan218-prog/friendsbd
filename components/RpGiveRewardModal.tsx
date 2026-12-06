@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   rpService, QuizParticipant, RpDifficulty, computeRp, positionMedal, positionLabel,
 } from '../services/rpService';
+import { planBulkGrants } from '../services/bulkGrants';
 import { triggerToast } from './NotificationToast';
 
 export interface GiveRewardQuiz {
@@ -117,17 +118,42 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
   };
 
   const handleBulkSubmit = async () => {
-    const grants = bulkRows
-      .filter(r => r.userId && r.userId !== currentUser?.id)
-      .map(r => ({ target_user_id: r.userId, position: r.position, reason: r.reason.trim() || `${positionLabel(r.position)} place in ${quiz.title}` }));
-    if (grants.length === 0) { setError('Pick at least one participant for the bulk grant.'); return; }
+    const rows = bulkRows.map(r => ({
+      userId: r.userId,
+      position: r.position,
+      reason: r.reason.trim() || `${positionLabel(r.position)} place in ${quiz.title}`,
+    }));
+    const plan = planBulkGrants(rows, currentUser?.id);
+    if (plan.grants.length === 0) {
+      // BUG (live test 2026-12-06): the only participant was the host
+      // himself, so the self-filter emptied the grant list and the old
+      // code showed only a generic "Pick at least one participant" line
+      // — no toast, no reason. Self-reward stays BLOCKED; surface the
+      // real reason instead of silence.
+      const msg = plan.selfRows.length > 0
+        ? `You can't reward yourself — the only participant picked (${plan.selfRows.map(r => participants.find(p => p.userId === r.userId)?.username || r.userId).join(', ')}) is you. Rewards can only go to other players.`
+        : 'Pick at least one participant for the bulk grant.';
+      setError(msg);
+      toast(msg);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const res = await rpService.createBulkRewardApprovals({ quiz_id: quiz.id, grants });
+      const res = await rpService.createBulkRewardApprovals({ quiz_id: quiz.id, grants: plan.grants });
       const skipped = res.skipped?.length || 0;
-      setDone(`✅ Bulk filed: ${res.created?.length ?? grants.length} reward request(s) created${skipped ? `, ${skipped} skipped (${res.skipped.map(s => s.reason).join('; ')})` : ''}.`);
-      toast(`Bulk reward filed for ${grants.length} winner(s).`, 'REWARD');
+      const createdCount = res.created?.length ?? 0;
+      if (createdCount === 0) {
+        // Everything the server was asked to file was refused (self,
+        // duplicate, pool) — that is a failure, not a "✅ Bulk filed".
+        const reasons = (res.skipped || []).map(s => s.reason).filter(Boolean).join('; ') || 'No rewards could be filed.';
+        const msg = `Bulk reward filed nothing: ${reasons}`;
+        setError(msg);
+        toast(msg);
+        return;
+      }
+      setDone(`✅ Bulk filed: ${createdCount} reward request(s) created${skipped ? `, ${skipped} skipped (${res.skipped.map(s => s.reason).join('; ')})` : ''}.`);
+      toast(`Bulk reward filed for ${createdCount} winner(s).`, 'REWARD');
       onSubmitted?.();
     } catch (err: any) {
       setError(err?.status === 409
@@ -138,7 +164,12 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
     }
   };
 
-  const bulkTotal = bulkRows.reduce((sum, r) => sum + (r.userId ? computeRp(r.position, difficulty) : 0), 0);
+  // Self rows can never be granted (self-reward is blocked) — don't count
+  // their RP in the bulk total, or the total promises a grant that will
+  // never be filed.
+  const bulkTotal = bulkRows
+    .filter(r => r.userId && r.userId !== currentUser?.id)
+    .reduce((sum, r) => sum + computeRp(r.position, difficulty), 0);
 
   return (
     <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-[#0f2040]/70 backdrop-blur-md overflow-y-auto" onClick={onClose}>
@@ -282,6 +313,9 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
                       placeholder="Reason…"
                       className="w-full bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#2563eb]"
                     />
+                    {row.userId && row.userId === currentUser?.id && (
+                      <p className="text-xs font-bold text-rose-600">⚠️ You can&apos;t reward yourself — this row will be skipped.</p>
+                    )}
                   </div>
                 ))}
                 <p className="text-sm font-bold text-slate-700 text-right">Bulk total: <span className="text-[#1e3a8a]">{bulkTotal} RP</span> (pool left: {poolLeft} RP)</p>
