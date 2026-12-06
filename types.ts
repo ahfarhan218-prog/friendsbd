@@ -108,6 +108,7 @@ export interface CastleState {
 export enum AppRoute {
   TOURNAMENT = 'tournament',
   RANKS = 'ranks',
+  MOST_LOVED = 'most-loved',
   REWARDS = 'rewards',
   CONFERENCE = 'conference',
   NOTIFICATIONS = 'notifications',
