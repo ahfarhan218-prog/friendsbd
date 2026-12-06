@@ -409,6 +409,11 @@ export const mongoService = {
     try {
       await post('/shouts', s);
     } catch (err: any) {
+      // Blocked by the word filter — the server stored nothing. Re-throw
+      // ONLY this error so composers can roll back the optimistic shout
+      // instead of claiming it is live; every other failure stays
+      // swallowed (fire-and-forget, as before).
+      if (String(err?.message || '').includes('blocked-word')) throw err;
       console.error('[addShout] Failed to save shout:', err?.message || err);
     }
   },

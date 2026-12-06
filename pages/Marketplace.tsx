@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { marketplaceApi, sfErr } from '../services/siteFeatures';
+import { triggerToast } from '../components/NotificationToast';
+
+const toastMsg = (message: string) => triggerToast({ id: 'mp-' + Date.now(), senderId: 'system', senderName: 'Marketplace', senderAvatar: '', type: 'SYSTEM', message, timestamp: Date.now(), isRead: false } as any);
 
 const Marketplace: React.FC = () => {
   const [items, setItems] = useState<any[]>([]);
@@ -47,6 +51,29 @@ const Marketplace: React.FC = () => {
 
   const handleCancel = async (itemId: string) => {
     try { await fetch(`${API_BASE}/marketplace/${itemId}`, { method: 'DELETE', headers: getAuthHeaders() }); loadItems(); } catch (e) { console.warn(e); }
+  };
+
+  // ── 47 site features: boost your own listing (30 golden / 24h) ──
+  const [boostBusy, setBoostBusy] = useState<string | null>(null);
+  const [boostedUntil, setBoostedUntil] = useState<Record<string, number>>({});
+
+  const handleBoost = async (itemId: string) => {
+    setBoostBusy(itemId);
+    try {
+      const res = await marketplaceApi.boost(itemId, 24);
+      const until = res?.boostUntil ? new Date(res.boostUntil).getTime() : Date.now() + 24 * 3600 * 1000;
+      setBoostedUntil(prev => ({ ...prev, [itemId]: until }));
+      toastMsg('🚀 Listing boosted for 24 hours!');
+    } catch (e: any) {
+      toastMsg(sfErr(e));
+    } finally {
+      setBoostBusy(null);
+    }
+  };
+
+  const isBoosted = (item: any) => {
+    const until = boostedUntil[item.id] || (item.boostUntil ? new Date(item.boostUntil).getTime() : 0);
+    return until > Date.now();
   };
 
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
@@ -113,6 +140,9 @@ const Marketplace: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-black text-blue-600">{item.price} {item.currency === 'goldenCoins' ? '🪙' : item.currency === 'silverPoints' ? '🔘' : '⚡'}</span>
                   <div className="flex flex-wrap gap-2">
+                    {isBoosted(item) && (
+                      <span className="pf-btn text-sm bg-amber-100 text-amber-700 border border-amber-200">🚀 Boosted</span>
+                    )}
                     {/* AUDIT-E (2026-12-05): every button used to read
                         "Cancel" — because the viewer (admin) was the seller
                         of the listed items, so the own-listing branch ran
@@ -126,7 +156,12 @@ const Marketplace: React.FC = () => {
                     {item.status && item.status !== 'active' ? (
                       <button disabled className="pf-btn text-sm opacity-50 cursor-not-allowed">Sold</button>
                     ) : item.sellerId === session?.id ? (
-                      <button onClick={() => handleCancel(item.id)} className="pf-btn pf-btn-ghost text-sm">Remove Listing</button>
+                      <>
+                        {!isBoosted(item) && (
+                          <button onClick={() => handleBoost(item.id)} disabled={boostBusy === item.id} className="pf-btn text-sm bg-amber-500 text-white disabled:opacity-50" title="Boost for 24h — 30 golden">🚀 Boost · 30🪙</button>
+                        )}
+                        <button onClick={() => handleCancel(item.id)} className="pf-btn pf-btn-ghost text-sm">Remove Listing</button>
+                      </>
                     ) : (
                       <button onClick={() => handleBuy(item.id)} className="pf-btn pf-btn-primary text-sm">Buy</button>
                     )}

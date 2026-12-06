@@ -124,7 +124,15 @@ const Apps: React.FC = () => {
     'calendar',
     'groups',
     'gallery',
-    'stories'
+    'stories',
+    // 47 site features — new pages
+    'saved',
+    'rooms',
+    'memories',
+    'gifts',
+    'spin',
+    'scheduled',
+    'duels'
     // FIX-04: 'live-tv' removed 2026-12-04 — hidden until working streams
     // are secured (172/181 dead). Route /live-tv still exists for direct
     // access with the 9 verified channels.

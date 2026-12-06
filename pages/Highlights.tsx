@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { User, ShoutEntry } from '../types';
 import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, mongoService } from '../services/mongoService';
+import { photoTagsApi, sfErr } from '../services/siteFeatures';
 
 interface HighlightPhoto {
   id: string;
@@ -30,6 +31,47 @@ const Highlights: React.FC = () => {
   const [newCaption, setNewCaption] = useState('');
   const [newPhotoUrl, setNewPhotoUrl] = useState('');
   const [selectedPhoto, setSelectedPhoto] = useState<HighlightPhoto | null>(null);
+  // ── 47 site features: tag a member in the open photo ──
+  const [tagUsername, setTagUsername] = useState('');
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagMsg, setTagMsg] = useState('');
+  const [photoTags, setPhotoTags] = useState<{ userId: string; username: string; name: string; avatar: string }[]>([]);
+  // Viewer for tag-remove permission (owner, tagged user, or admin).
+  const viewer: any = (() => { try { return JSON.parse(localStorage.getItem('user_session') || '{}'); } catch { return {}; } })();
+
+  // Load the tags on the open photo (GET /photos/:id/tags).
+  useEffect(() => {
+    if (!selectedPhoto) { setPhotoTags([]); return; }
+    photoTagsApi.list(selectedPhoto.id).then(setPhotoTags).catch(() => setPhotoTags([]));
+  }, [selectedPhoto?.id]);
+
+  const handleUntagPhoto = async (userId: string) => {
+    if (!selectedPhoto) return;
+    try {
+      await photoTagsApi.untag(selectedPhoto.id, userId);
+      setPhotoTags(prev => prev.filter(t => t.userId !== userId));
+    } catch (e: any) {
+      setTagMsg(sfErr(e));
+    }
+  };
+
+  const handleTagPhoto = async () => {
+    if (!selectedPhoto || !tagUsername.trim()) return;
+    const target = users.find(u => u.username?.toLowerCase() === tagUsername.trim().toLowerCase() || u.name?.toLowerCase() === tagUsername.trim().toLowerCase());
+    if (!target) { setTagMsg('No member found with that username.'); return; }
+    setTagBusy(true);
+    setTagMsg('');
+    try {
+      await photoTagsApi.tag(selectedPhoto.id, String(target.id));
+      setTagMsg(`🏷️ @${target.username} tagged in this photo!`);
+      setTagUsername('');
+      photoTagsApi.list(selectedPhoto.id).then(setPhotoTags).catch(() => {});
+    } catch (e: any) {
+      setTagMsg(sfErr(e));
+    } finally {
+      setTagBusy(false);
+    }
+  };
   
   const [wavedUsers, setWavedUsers] = useState<Record<string, boolean>>({});
 
@@ -552,9 +594,42 @@ const Highlights: React.FC = () => {
                   </button>
                 </div>
 
-                <p className="text-sm font-bold text-slate-600 leading-relaxed mb-6">
+                <p className="text-sm font-bold text-slate-600 leading-relaxed mb-4">
                   {selectedPhoto.caption}
                 </p>
+
+                {/* Tag a member in this photo (47 site features) */}
+                <div className="mb-4">
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      value={tagUsername}
+                      onChange={e => { setTagUsername(e.target.value); setTagMsg(''); }}
+                      placeholder="Tag a member by username…"
+                      className="flex-1 min-w-[160px] bg-[#f0f7ff] p-3 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 placeholder-slate-500 border border-[#cfe0f5] outline-none"
+                    />
+                    <button onClick={handleTagPhoto} disabled={tagBusy || !tagUsername.trim()}
+                      className="bg-[#2563eb] text-white text-sm font-black uppercase tracking-wider px-4 py-3 min-h-[44px] rounded-2xl transition-all disabled:opacity-50">
+                      {tagBusy ? '…' : '🏷️ Tag'}
+                    </button>
+                  </div>
+                  {tagMsg && <p className="text-xs font-bold text-blue-700 mt-2">{tagMsg}</p>}
+                  {photoTags.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {photoTags.map(t => {
+                        const canRemove = viewer?.role === 'admin' || t.userId === viewer?.id || selectedPhoto.uploadedBy === viewer?.username || selectedPhoto.uploadedBy === viewer?.name;
+                        return (
+                          <span key={t.userId} className="inline-flex items-center gap-1 bg-[#dbeafe] text-[#1e3a8a] text-xs font-black px-2.5 py-1.5 rounded-full">
+                            @{t.username || t.name}
+                            {canRemove && (
+                              <button onClick={() => handleUntagPhoto(t.userId)} title="Remove tag" className="w-5 h-5 min-w-5 min-h-5 flex items-center justify-center rounded-full bg-white/70 text-xs leading-none">✕</button>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-400 mt-1">The tagged member is notified — tagged photos show on their profile.</p>
+                </div>
 
                 <div className="border-t border-[#cfe0f5] pt-4 flex flex-wrap gap-2">
                   <input

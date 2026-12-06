@@ -10,6 +10,7 @@ import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import Avatar from '../components/Avatar';
+import { visitorsApi, blocksApi, duelsApi, sfErr } from '../services/siteFeatures';
 
 
 
@@ -90,6 +91,69 @@ const UserProfile: React.FC = () => {
 
   const [statusInput, setStatusInput] = useState('');
   const [visitorMessages, setVisitorMessages] = useState<any[]>([]);
+  // ── 47 site features: visit recording, mute/block, duel challenge ──
+  const [blockState, setBlockState] = useState<'mute' | 'block' | null>(null);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [duelGame, setDuelGame] = useState<'ludo' | 'cricket' | 'colorball'>('ludo');
+  const [duelBusy, setDuelBusy] = useState(false);
+  const [duelSent, setDuelSent] = useState(false);
+
+  // Record the visit once (server dedupes same viewer+day, never records
+  // ghost-mode viewers or self) and load this viewer's mute/block state.
+  useEffect(() => {
+    if (!profile?.id || !viewerSession?.id) return;
+    if (String(profile.id) !== String(viewerSession.id)) {
+      visitorsApi.record(String(profile.id)).catch(() => {});
+    }
+    blocksApi.mine()
+      .then(list => {
+        const found = (Array.isArray(list) ? list : []).find(b => String(b.targetUserId) === String(profile.id));
+        setBlockState(found ? found.kind : null);
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, viewerSession?.id]);
+
+  const toggleBlock = async (kind: 'mute' | 'block') => {
+    if (!profile?.id || blockBusy) return;
+    setBlockBusy(true);
+    try {
+      if (blockState === kind) {
+        await blocksApi.remove(String(profile.id));
+        setBlockState(null);
+        triggerToast({ id: 'unblock-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: kind === 'block' ? 'User unblocked.' : 'User unmuted.', timestamp: Date.now(), isRead: false });
+      } else {
+        await blocksApi.add(String(profile.id), kind);
+        setBlockState(kind);
+        triggerToast({ id: 'block-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: kind === 'block' ? 'User blocked — their shouts and DMs are hidden from you.' : 'User muted — their shouts are hidden from your feed.', timestamp: Date.now(), isRead: false });
+      }
+    } catch (e: any) {
+      triggerToast({ id: 'block-fail-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
+  const challengeDuel = async () => {
+    if (!profile?.id || duelBusy) return;
+    setDuelBusy(true);
+    try {
+      await duelsApi.challenge(String(profile.id), duelGame);
+      setDuelSent(true);
+      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: `⚔️ ${duelGame} duel challenge sent to ${profile.name}!`, timestamp: Date.now(), isRead: false });
+    } catch (e: any) {
+      triggerToast({ id: 'duel-fail-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
+    } finally {
+      setDuelBusy(false);
+    }
+  };
+
+  const isBirthdayToday = (() => {
+    if (!profile?.dateOfBirth) return false;
+    const d = new Date(profile.dateOfBirth);
+    const now = new Date();
+    return d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  })();
 
   useEffect(() => {
     if (!profile) return;
@@ -466,6 +530,18 @@ const UserProfile: React.FC = () => {
                 )}
               </div>
 
+              {/* Status / mood / music / birthday (47 site features) */}
+              {(profile.status || profile.mood || profile.musicStatus?.track) && (
+                <div className="mt-3 space-y-1 text-center">
+                  {profile.status && <p className="text-sm text-slate-700 font-medium">💭 {profile.status}</p>}
+                  {profile.mood && <p className="text-sm text-slate-500">Mood: <span className="font-bold text-slate-700">{profile.mood}</span></p>}
+                  {profile.musicStatus?.track && (
+                    <p className="text-sm text-slate-600">🎵 {profile.musicStatus.track}{profile.musicStatus.artist ? ` — ${profile.musicStatus.artist}` : ''}</p>
+                  )}
+                </div>
+              )}
+              {isBirthdayToday && <p className="text-sm font-black text-amber-700 text-center mt-2">🎂 Birthday today! 🎉</p>}
+
               {/* Follow / Message / Edit Buttons */}
               <div className="flex flex-wrap gap-2 mt-5">
                 {!isOwnProfile ? (
@@ -481,6 +557,30 @@ const UserProfile: React.FC = () => {
                         <><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg> Follow</>
                       )}
                     </button>
+                    {/* Duel challenge (47 site features) */}
+                    <div className="flex flex-wrap gap-2 w-full">
+                      <select value={duelGame} onChange={e => setDuelGame(e.target.value as any)} disabled={duelSent}
+                        className="pf-input !w-auto flex-1 min-w-[120px]" aria-label="Duel game">
+                        <option value="ludo">🎲 Ludo</option>
+                        <option value="cricket">🏏 Cricket</option>
+                        <option value="colorball">🎨 Color Ball</option>
+                      </select>
+                      <button onClick={challengeDuel} disabled={duelBusy || duelSent} className="pf-btn pf-btn-primary flex-1 min-w-[140px]">
+                        {duelBusy ? 'Sending…' : duelSent ? '⚔️ Challenge Sent' : '⚔️ Challenge to Duel'}
+                      </button>
+                      <button onClick={() => navigate('/duels')} className="pf-btn pf-btn-ghost">My Duels</button>
+                    </div>
+                    {/* Mute / Block (47 site features) */}
+                    <div className="flex flex-wrap gap-2 w-full">
+                      <button onClick={() => toggleBlock('mute')} disabled={blockBusy}
+                        className={`pf-btn flex-1 ${blockState === 'mute' ? 'pf-btn-primary' : 'pf-btn-ghost'}`}>
+                        {blockState === 'mute' ? '🔇 Muted — tap to unmute' : '🔇 Mute'}
+                      </button>
+                      <button onClick={() => toggleBlock('block')} disabled={blockBusy}
+                        className={`pf-btn flex-1 ${blockState === 'block' ? 'bg-rose-600 text-white' : 'pf-btn-ghost'}`}>
+                        {blockState === 'block' ? '🚫 Blocked — tap to unblock' : '🚫 Block'}
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <button onClick={() => navigate('/settings')} className="pf-btn pf-btn-primary w-full">

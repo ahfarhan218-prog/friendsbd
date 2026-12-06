@@ -1,0 +1,140 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { duelsApi, sfErr, Duel, sessionUser } from '../services/siteFeatures';
+import { triggerToast } from '../components/NotificationToast';
+
+const GAME_LABEL: Record<string, string> = { ludo: '🎲 Ludo', cricket: '🏏 Cricket', colorball: '🎨 Color Ball' };
+const STATUS_LABEL: Record<string, string> = {
+  pending: '⏳ Pending',
+  accepted: '✅ Accepted',
+  declined: '❌ Declined',
+  completed: '🏆 Completed',
+  disputed: '⚠️ Disputed — admin review',
+};
+
+const Duels: React.FC = () => {
+  const navigate = useNavigate();
+  const me = sessionUser();
+  const [duels, setDuels] = useState<Duel[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [winnerPick, setWinnerPick] = useState<Record<string, string>>({});
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await duelsApi.mine();
+      setDuels(Array.isArray(data) ? data : []);
+    } catch (e: any) {
+      setError(sfErr(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const act = async (id: string, fn: () => Promise<any>, msg: string) => {
+    setBusy(id);
+    try {
+      await fn();
+      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: msg, timestamp: Date.now(), isRead: false } as any);
+      load();
+    } catch (e: any) {
+      triggerToast({ id: 'duel-fail-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const isChallenger = (d: Duel) => String(d.challengerId) === String(me?.id);
+  const otherName = (d: Duel) => isChallenger(d) ? (d.opponentName || 'Opponent') : (d.challengerName || 'Challenger');
+  const otherId = (d: Duel) => isChallenger(d) ? d.opponentId : d.challengerId;
+
+  return (
+    <div className="min-h-screen bg-[#f0f7ff] pb-24 overflow-x-hidden">
+      <header className="bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 rounded-b-[2rem] shadow-lg shadow-blue-900/30">
+        <div className="max-w-5xl mx-auto flex items-center gap-3">
+          <button onClick={() => navigate(-1)} className="p-2.5 bg-white/15 rounded-xl hover:bg-white/25 active:scale-90 transition-all border border-white/20 shrink-0" aria-label="Back">
+            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+          </button>
+          <div>
+            <h1 className="text-xl font-black tracking-tight">⚔️ Game Duels</h1>
+            <p className="text-xs text-blue-100 font-medium">Challenge friends — winner gets +20 RP + 10 golden</p>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-10 space-y-3">
+        {loading ? (
+          <div className="bg-white rounded-2xl border border-[#cfe0f5] p-12 text-center">
+            <div className="w-8 h-8 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+            <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-3">Loading duels…</p>
+          </div>
+        ) : error ? (
+          <div className="bg-white rounded-2xl border border-red-200 p-6 text-center">
+            <p className="text-sm font-bold text-red-600">{error}</p>
+            <button onClick={load} className="mt-3 bg-[#2563eb] text-white font-bold text-sm px-6 py-2.5 min-h-[44px] rounded-xl">Retry</button>
+          </div>
+        ) : duels.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-[#cfe0f5] p-12 text-center">
+            <p className="text-4xl mb-3">⚔️</p>
+            <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No duels yet</p>
+            <p className="text-sm text-slate-500 mt-1">Challenge someone from their profile or inbox to start a duel.</p>
+            <button onClick={() => navigate('/members')} className="mt-4 bg-[#2563eb] text-white font-black text-sm px-6 py-3 min-h-[44px] rounded-xl">Find Members</button>
+          </div>
+        ) : (
+          duels.map(d => (
+            <div key={d.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-base font-black text-slate-900">{GAME_LABEL[d.game] || d.game} vs {otherName(d)}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {isChallenger(d) ? 'You challenged' : 'Challenged you'} · {d.createdAt ? new Date(d.createdAt).toLocaleDateString() : ''}
+                  </p>
+                </div>
+                <span className="text-xs font-black px-2.5 py-1 rounded-full bg-blue-50 border border-blue-100 text-blue-700">{STATUS_LABEL[d.status] || d.status}</span>
+              </div>
+
+              {d.status === 'pending' && !isChallenger(d) && (
+                <div className="flex gap-2 mt-3">
+                  <button onClick={() => act(d.id, () => duelsApi.accept(d.id), 'Duel accepted — good luck!')} disabled={busy === d.id}
+                    className="flex-1 bg-[#2563eb] text-white font-black text-sm py-2.5 min-h-[44px] rounded-xl disabled:opacity-50">Accept</button>
+                  <button onClick={() => act(d.id, () => duelsApi.decline(d.id), 'Duel declined.')} disabled={busy === d.id}
+                    className="flex-1 bg-white text-slate-600 font-black text-sm py-2.5 min-h-[44px] rounded-xl border border-[#cfe0f5] disabled:opacity-50">Decline</button>
+                </div>
+              )}
+
+              {d.status === 'accepted' && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-sm font-bold text-slate-700">Report the result — both players report; if you disagree it goes to admin review.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setWinnerPick(p => ({ ...p, [d.id]: String(me?.id) }))}
+                      className={`flex-1 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-black border ${winnerPick[d.id] === String(me?.id) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-[#cfe0f5]'}`}>I won</button>
+                    <button onClick={() => setWinnerPick(p => ({ ...p, [d.id]: String(otherId(d)) }))}
+                      className={`flex-1 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-black border ${winnerPick[d.id] === String(otherId(d)) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-[#cfe0f5]'}`}>{otherName(d)} won</button>
+                    <button onClick={() => winnerPick[d.id] && act(d.id, () => duelsApi.result(d.id, winnerPick[d.id]), 'Result reported.')} disabled={!winnerPick[d.id] || busy === d.id}
+                      className="px-5 py-2.5 min-h-[44px] bg-[#2563eb] text-white font-black text-sm rounded-xl disabled:opacity-50">Submit result</button>
+                  </div>
+                </div>
+              )}
+
+              {d.status === 'completed' && d.winnerId && (
+                <p className="text-sm font-bold text-emerald-700 mt-3">
+                  🏆 Winner: {String(d.winnerId) === String(me?.id) ? 'You! +20 RP + 10 golden' : otherName(d)}
+                </p>
+              )}
+              {d.status === 'disputed' && (
+                <p className="text-sm font-bold text-amber-700 mt-3">Both players reported different winners — an admin will decide.</p>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default Duels;

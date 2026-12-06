@@ -1,183 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { triggerToast } from '../components/NotificationToast';
-import { apTransactionService } from '../services/apTransactionService';
-import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { shopApi, sfErr, ShopItem, sessionUser } from '../services/siteFeatures';
 
-interface ShopItem {
-  name: string;
-  price: number;
-  icon: string;
-  desc: string;
-  category: string;
-}
-
-const CATEGORIES = [
-  { id: 'all', label: 'All Items', icon: '📦' },
-  { id: 'frames', label: 'Avatar Frames', icon: '🖼️' },
-  { id: 'badges', label: 'Badges', icon: '🎖️' },
-  { id: 'flairs', label: 'Flairs', icon: '✨' },
-  { id: 'themes', label: 'Profile Themes', icon: '🎨' },
-  { id: 'gifts', label: 'Gifts', icon: '🎁' },
-  { id: 'emotes', label: 'Emotes & Stickers', icon: '😎' },
-  { id: 'powerups', label: 'Power-ups', icon: '⚡' },
-  { id: 'chat', label: 'Chat Items', icon: '💬' },
-  { id: 'game', label: 'Game Items', icon: '🎮' },
-  { id: 'special', label: 'Special', icon: '💎' },
-];
-
-const ALL_ITEMS: ShopItem[] = [
-  { name: 'Fire Frame', price: 500, icon: '🔥', desc: 'Blazing red-orange avatar border', category: 'frames' },
-  { name: 'Ice Frame', price: 500, icon: '❄️', desc: 'Frozen blue crystal border', category: 'frames' },
-  { name: 'Gold Frame', price: 800, icon: '🪙', desc: 'Luxurious golden border', category: 'frames' },
-  { name: 'Neon Frame', price: 600, icon: '💡', desc: 'Glowing neon green border', category: 'frames' },
-  { name: 'Royal Frame', price: 1000, icon: '👑', desc: 'Purple & gold royal border', category: 'frames' },
-  { name: 'Rainbow Frame', price: 1200, icon: '🌈', desc: 'Colorful rainbow gradient border', category: 'frames' },
-  { name: 'Dark Frame', price: 400, icon: '🌑', desc: 'Sleek obsidian black border', category: 'frames' },
-  { name: 'Heart Frame', price: 600, icon: '❤️', desc: 'Pink heart-shaped border', category: 'frames' },
-  { name: 'Star Frame', price: 700, icon: '⭐', desc: 'Twinkling star-studded border', category: 'frames' },
-  { name: 'Skull Frame', price: 900, icon: '💀', desc: 'Edgy skull pattern border', category: 'frames' },
-  { name: 'Cyber Frame', price: 1100, icon: '🤖', desc: 'Futuristic cyberpunk border', category: 'frames' },
-  { name: 'Nature Frame', price: 500, icon: '🌿', desc: 'Leafy green nature border', category: 'frames' },
-  { name: 'Ocean Frame', price: 600, icon: '🌊', desc: 'Deep blue oceanic border', category: 'frames' },
-  { name: 'Sunset Frame', price: 700, icon: '🌅', desc: 'Warm sunset gradient border', category: 'frames' },
-  { name: 'Galaxy Frame', price: 1500, icon: '🌌', desc: 'Cosmic galaxy sparkling border', category: 'frames' },
-  { name: 'Diamond Badge', price: 1200, icon: '💎', desc: 'Shiny diamond achievement badge', category: 'badges' },
-  { name: 'Warrior Badge', price: 800, icon: '⚔️', desc: 'Brave warrior emblem', category: 'badges' },
-  { name: 'Wizard Badge', price: 800, icon: '🧙', desc: 'Mystical wizard badge', category: 'badges' },
-  { name: 'Phoenix Badge', price: 1500, icon: '🦅', desc: 'Risen from ashes phoenix badge', category: 'badges' },
-  { name: 'Lion Badge', price: 1000, icon: '🦁', desc: 'Courageous lion crest', category: 'badges' },
-  { name: 'Dragon Badge', price: 2000, icon: '🐉', desc: 'Legendary dragon emblem', category: 'badges' },
-  { name: 'Heart Badge', price: 400, icon: '💖', desc: 'Loving heart badge', category: 'badges' },
-  { name: 'Star Badge', price: 500, icon: '🌟', desc: 'Shining star achievement', category: 'badges' },
-  { name: 'Crown Badge', price: 1800, icon: '👑', desc: 'Royal crown of excellence', category: 'badges' },
-  { name: 'Shield Badge', price: 700, icon: '🛡️', desc: 'Protective shield emblem', category: 'badges' },
-  { name: 'Flame Badge', price: 600, icon: '🔥', desc: 'Burning flame of passion', category: 'badges' },
-  { name: 'Moon Badge', price: 900, icon: '🌙', desc: 'Mysterious crescent moon', category: 'badges' },
-  { name: 'Snowflake Badge', price: 500, icon: '❄️', desc: 'Unique snowflake design', category: 'badges' },
-  { name: 'Thunder Badge', price: 1100, icon: '⚡', desc: 'Electric thunderbolt badge', category: 'badges' },
-  { name: 'Infinity Badge', price: 2500, icon: '♾️', desc: 'Eternal infinity symbol', category: 'badges' },
-  { name: 'Superstar Flair', price: 800, icon: '⭐', desc: 'Glamorous superstar flair', category: 'flairs' },
-  { name: 'Angel Flair', price: 1000, icon: '👼', desc: 'Heavenly angel wings flair', category: 'flairs' },
-  { name: 'Devil Flair', price: 1000, icon: '😈', desc: 'Mischievous devil flair', category: 'flairs' },
-  { name: 'Ninja Flair', price: 700, icon: '🥷', desc: 'Stealthy ninja flair', category: 'flairs' },
-  { name: 'Pirate Flair', price: 700, icon: '🏴‍☠️', desc: 'Swashbuckling pirate flair', category: 'flairs' },
-  { name: 'Alien Flair', price: 900, icon: '👽', desc: 'Extraterrestrial alien flair', category: 'flairs' },
-  { name: 'Robot Flair', price: 800, icon: '🤖', desc: 'High-tech robot flair', category: 'flairs' },
-  { name: 'Ghost Flair', price: 600, icon: '👻', desc: 'Spooky ghost flair', category: 'flairs' },
-  { name: 'Unicorn Flair', price: 1200, icon: '🦄', desc: 'Magical unicorn flair', category: 'flairs' },
-  { name: 'Zombie Flair', price: 600, icon: '🧟', desc: 'Undead zombie flair', category: 'flairs' },
-  { name: 'Clown Flair', price: 500, icon: '🤡', desc: 'Funny clown flair', category: 'flairs' },
-  { name: 'Vampire Flair', price: 900, icon: '🧛', desc: 'Elegant vampire flair', category: 'flairs' },
-  { name: 'Mermaid Flair', price: 1100, icon: '🧜', desc: 'Enchanting mermaid flair', category: 'flairs' },
-  { name: 'Fairy Flair', price: 1000, icon: '🧚', desc: 'Delicate fairy flair', category: 'flairs' },
-  { name: 'Demon Flair', price: 1500, icon: '👺', desc: 'Fearsome demon flair', category: 'flairs' },
-  { name: 'Ocean Theme', price: 800, icon: '🌊', desc: 'Deep blue ocean background', category: 'themes' },
-  { name: 'Sunset Theme', price: 800, icon: '🌅', desc: 'Warm sunset profile', category: 'themes' },
-  { name: 'Night Sky Theme', price: 1000, icon: '🌃', desc: 'Starry night background', category: 'themes' },
-  { name: 'Forest Theme', price: 700, icon: '🌲', desc: 'Lush green forest', category: 'themes' },
-  { name: 'Cyberpunk Theme', price: 1200, icon: '🌆', desc: 'Neon cityscape background', category: 'themes' },
-  { name: 'Space Theme', price: 1500, icon: '🚀', desc: 'Outer space cosmic theme', category: 'themes' },
-  { name: 'Underwater Theme', price: 900, icon: '🐠', desc: 'Coral reef underwater', category: 'themes' },
-  { name: 'Lava Theme', price: 1000, icon: '🌋', desc: 'Volcanic lava glow theme', category: 'themes' },
-  { name: 'Snow Theme', price: 700, icon: '⛄', desc: 'Winter wonderland theme', category: 'themes' },
-  { name: 'Cherry Blossom Theme', price: 900, icon: '🌸', desc: 'Pink cherry blossom theme', category: 'themes' },
-  { name: 'Retro Theme', price: 600, icon: '📼', desc: 'Vintage retro wave', category: 'themes' },
-  { name: 'Minimal Theme', price: 400, icon: '◻️', desc: 'Clean minimalist design', category: 'themes' },
-  { name: 'Abstract Theme', price: 800, icon: '🎨', desc: 'Colorful abstract art', category: 'themes' },
-  { name: 'Steampunk Theme', price: 1100, icon: '⚙️', desc: 'Victorian steampunk style', category: 'themes' },
-  { name: 'Magic Theme', price: 1300, icon: '🔮', desc: 'Enchanted wizard theme', category: 'themes' },
-  { name: 'Red Rose', price: 150, icon: '🌹', desc: 'Classic red rose gift', category: 'gifts' },
-  { name: 'Chocolate Box', price: 200, icon: '🍫', desc: 'Deluxe chocolate assortment', category: 'gifts' },
-  { name: 'Teddy Bear', price: 300, icon: '🧸', desc: 'Cuddly teddy bear gift', category: 'gifts' },
-  { name: 'Birthday Cake', price: 400, icon: '🎂', desc: 'Celebratory birthday cake', category: 'gifts' },
-  { name: 'Party Popper', price: 100, icon: '🎉', desc: 'Fun party popper gift', category: 'gifts' },
-  { name: 'Gem Ring', price: 800, icon: '💍', desc: 'Sparkling gemstone ring', category: 'gifts' },
-  { name: 'Perfume Bottle', price: 600, icon: '🧴', desc: 'Elegant perfume gift', category: 'gifts' },
-  { name: 'Watch', price: 900, icon: '⌚', desc: 'Stylish wristwatch', category: 'gifts' },
-  { name: 'Headphones', price: 700, icon: '🎧', desc: 'Premium headphones', category: 'gifts' },
-  { name: 'Camera', price: 1200, icon: '📷', desc: 'High-quality camera', category: 'gifts' },
-  { name: 'Game Controller', price: 500, icon: '🎮', desc: 'Gaming controller gift', category: 'gifts' },
-  { name: 'Book Set', price: 350, icon: '📚', desc: 'Collection of books', category: 'gifts' },
-  { name: 'Sunglasses', price: 250, icon: '🕶️', desc: 'Cool sunglasses gift', category: 'gifts' },
-  { name: 'Cupcake Set', price: 180, icon: '🧁', desc: 'Assorted cupcakes', category: 'gifts' },
-  { name: 'Balloon Bouquet', price: 200, icon: '🎈', desc: 'Colorful balloon bunch', category: 'gifts' },
-  { name: 'Laughing Emote', price: 200, icon: '😂', desc: 'Rolling on floor laughing', category: 'emotes' },
-  { name: 'Heart Eyes Emote', price: 200, icon: '😍', desc: 'Heart-eyed admiration emote', category: 'emotes' },
-  { name: 'Cool Emote', price: 200, icon: '😎', desc: 'Cool sunglasses emote', category: 'emotes' },
-  { name: 'Crying Emote', price: 150, icon: '😢', desc: 'Tearful crying emote', category: 'emotes' },
-  { name: 'Angry Emote', price: 150, icon: '😡', desc: 'Furious angry emote', category: 'emotes' },
-  { name: 'Shy Emote', price: 200, icon: '😊', desc: 'Blushing shy emote', category: 'emotes' },
-  { name: 'Cat Sticker', price: 300, icon: '🐱', desc: 'Cute cat sticker pack', category: 'emotes' },
-  { name: 'Dog Sticker', price: 300, icon: '🐶', desc: 'Playful dog sticker pack', category: 'emotes' },
-  { name: 'Panda Sticker', price: 300, icon: '🐼', desc: 'Adorable panda stickers', category: 'emotes' },
-  { name: 'Fox Sticker', price: 300, icon: '🦊', desc: 'Clever fox sticker pack', category: 'emotes' },
-  { name: 'Alien Sticker', price: 350, icon: '👾', desc: 'Retro alien sticker pack', category: 'emotes' },
-  { name: 'Ghost Sticker', price: 250, icon: '👻', desc: 'Cute ghost sticker pack', category: 'emotes' },
-  { name: 'Skull Sticker', price: 250, icon: '💀', desc: 'Skull & crossbones sticker', category: 'emotes' },
-  { name: 'Rainbow Emote', price: 400, icon: '🌈', desc: 'Pride rainbow emote', category: 'emotes' },
-  { name: 'Star Sticker', price: 200, icon: '⭐', desc: 'Glittering star stickers', category: 'emotes' },
-  { name: 'XP Boost x2', price: 500, icon: '📈', desc: 'Double XP for 1 hour', category: 'powerups' },
-  { name: 'Coin Magnet', price: 400, icon: '🧲', desc: 'Attract coins automatically', category: 'powerups' },
-  { name: 'Speed Boost', price: 300, icon: '💨', desc: 'Move faster for 30 min', category: 'powerups' },
-  { name: 'Shield', price: 600, icon: '🛡️', desc: 'Protect from one penalty', category: 'powerups' },
-  { name: 'Extra Life', price: 800, icon: '❤️', desc: 'One extra life in games', category: 'powerups' },
-  { name: 'Time Freeze', price: 700, icon: '⏸️', desc: 'Pause timer for 10 sec', category: 'powerups' },
-  { name: 'Double Coins', price: 900, icon: '🪙', desc: 'Double coin earnings', category: 'powerups' },
-  { name: 'Lucky Clover', price: 350, icon: '🍀', desc: 'Increase luck by 25%', category: 'powerups' },
-  { name: 'Night Vision', price: 400, icon: '👁️', desc: 'See in the dark for 1h', category: 'powerups' },
-  { name: 'Invisibility', price: 1000, icon: '🫥', desc: 'Become invisible for 5 min', category: 'powerups' },
-  { name: 'Super Jump', price: 300, icon: '🦘', desc: 'Jump higher for 30 min', category: 'powerups' },
-  { name: 'Teleport', price: 1200, icon: '📡', desc: 'Teleport to any location', category: 'powerups' },
-  { name: 'Ghost Mode', price: 900, icon: '👻', desc: 'Walk through walls for 2m', category: 'powerups' },
-  { name: 'Mega Strength', price: 600, icon: '💪', desc: 'Strength boost for 30 min', category: 'powerups' },
-  { name: 'Wisdom Scroll', price: 700, icon: '📜', desc: 'Earn double AP for 1 hour', category: 'powerups' },
-  { name: 'Rainbow Text', price: 400, icon: '🌈', desc: 'Multi-color rainbow chat text', category: 'chat' },
-  { name: 'Glow Text', price: 300, icon: '💡', desc: 'Glowing neon chat text', category: 'chat' },
-  { name: 'Big Text', price: 200, icon: '🔠', desc: 'Extra large chat messages', category: 'chat' },
-  { name: 'Sparkle Effect', price: 500, icon: '✨', desc: 'Sparkling text animation', category: 'chat' },
-  { name: 'Bold Gold', price: 350, icon: '🪙', desc: 'Gold-colored bold text', category: 'chat' },
-  { name: 'Chat Frame', price: 600, icon: '🖼️', desc: 'Fancy border around chat', category: 'chat' },
-  { name: 'Typing Emote', price: 250, icon: '⌨️', desc: 'Custom typing indicator', category: 'chat' },
-  { name: 'Sound Alert', price: 300, icon: '🔔', desc: 'Custom message sound', category: 'chat' },
-  { name: 'Sticker Pack', price: 500, icon: '📋', desc: 'Exclusive chat stickers', category: 'chat' },
-  { name: 'GIF Access', price: 700, icon: '🎬', desc: 'Unlock GIF sharing in chat', category: 'chat' },
-  { name: 'Mega Emoji', price: 400, icon: '😱', desc: 'Send giant emoji in chat', category: 'chat' },
-  { name: 'Chat Bubble', price: 350, icon: '💭', desc: 'Custom chat bubble style', category: 'chat' },
-  { name: 'Mention Highlight', price: 200, icon: '🔦', desc: 'Highlight your mentions', category: 'chat' },
-  { name: 'Italic Style', price: 150, icon: '✒️', desc: 'Italic chat text style', category: 'chat' },
-  { name: 'Marquee Text', price: 450, icon: '📢', desc: 'Scrolling announcement text', category: 'chat' },
-  { name: 'Extra Color Ball', price: 300, icon: '🎨', desc: 'One extra color ball spawn', category: 'game' },
-  { name: 'Silver Magnet', price: 400, icon: '🧲', desc: 'Attract silver coins', category: 'game' },
-  { name: 'Gold Radar', price: 600, icon: '📡', desc: 'Detect golden coin spawns', category: 'game' },
-  { name: 'Lotto Ticket', price: 200, icon: '🎟️', desc: 'Free lotto entry ticket', category: 'game' },
-  { name: 'Castle Key', price: 500, icon: '🔑', desc: 'Open mystery castle door', category: 'game' },
-  { name: 'Monster Bait', price: 350, icon: '🪤', desc: 'Attract rare monsters', category: 'game' },
-  { name: 'Cricket Bat', price: 800, icon: '🏏', desc: 'Special cricket bat skin', category: 'game' },
-  { name: 'Dice Bonus', price: 250, icon: '🎲', desc: 'Bonus dice roll in ludo', category: 'game' },
-  { name: 'Farm Fertilizer', price: 200, icon: '🧪', desc: 'Grow crops faster', category: 'game' },
-  { name: 'Lucky Charm', price: 400, icon: '🍀', desc: 'Boost luck in all games', category: 'game' },
-  { name: 'Double Down', price: 700, icon: '2️⃣', desc: 'Double your game winnings', category: 'game' },
-  { name: 'Free Spin', price: 500, icon: '🎰', desc: 'Free slot machine spin', category: 'game' },
-  { name: 'Treasure Map', price: 600, icon: '🗺️', desc: 'Find hidden game rewards', category: 'game' },
-  { name: 'Mystery Box', price: 1000, icon: '🎁', desc: 'Random rare game item', category: 'game' },
-  { name: 'XP Potion', price: 450, icon: '🧪', desc: 'Instantly gain 100 XP', category: 'game' },
-  { name: 'VIP Pass (1 Week)', price: 2000, icon: '💳', desc: 'VIP status for 7 days', category: 'special' },
-  { name: 'Name Color Change', price: 800, icon: '🎨', desc: 'Custom username color', category: 'special' },
-  { name: 'Profile Music', price: 1200, icon: '🎵', desc: 'Add music to your profile', category: 'special' },
-  { name: 'Custom Title', price: 1000, icon: '🏷️', desc: 'Personal profile title', category: 'special' },
-  { name: 'Animated Avatar', price: 1500, icon: '🔄', desc: 'Animated profile picture', category: 'special' },
-  { name: 'Spotlight Week', price: 3000, icon: '🔦', desc: 'Featured profile for 1 week', category: 'special' },
-  { name: 'Dedicated Emoji', price: 2500, icon: '😤', desc: 'Custom emoji on server', category: 'special' },
-  { name: 'Priority Support', price: 1000, icon: '🎧', desc: 'Priority customer support', category: 'special' },
-  { name: 'Early Access Pass', price: 1800, icon: '🚪', desc: 'Early access to new features', category: 'special' },
-  { name: 'Beta Tester Badge', price: 1500, icon: '🧪', desc: 'Exclusive beta tester badge', category: 'special' },
-  { name: 'Mega Bundle', price: 5000, icon: '💎', desc: 'All frames + 5 badges + 3 flairs', category: 'special' },
-  { name: 'Rainbow Name', price: 1200, icon: '🌈', desc: 'Rainbow gradient username', category: 'special' },
-  { name: 'Custom Badge', price: 4000, icon: '🏅', desc: 'Design your own badge', category: 'special' },
-  { name: 'Lifetime Premium', price: 10000, icon: '👑', desc: 'Premium status forever', category: 'special' },
-  { name: 'Founder Pack', price: 8000, icon: '🚀', desc: 'All exclusive founder items', category: 'special' },
-];
+// Profile Shop — server-backed cosmetics catalog (GET /shop/catalog).
+// Buy deducts server-side (atomic, 409 when insufficient/already owned);
+// Activate applies the cosmetic (frame / badge color / name color /
+// theme / shout style). Nothing is granted or computed client-side.
+// The old page sold a hardcoded local list and deducted points with a
+// client PATCH (silently dropped by the server allow-list) — replaced.
+const KIND_META: Record<string, { label: string; icon: string }> = {
+  frame: { label: 'Avatar Frames', icon: '🖼️' },
+  badgeColor: { label: 'Badge Colors', icon: '🎖️' },
+  nameColor: { label: 'Name Colors', icon: '🎨' },
+  theme: { label: 'Profile Themes', icon: '🌈' },
+  shoutStyle: { label: 'Shout Styles', icon: '💬' },
+};
 
 const PLANS = [
   { pkg: 1, cost: 30, days: 2, label: 'Package 1', badge: 'Budget' },
@@ -187,13 +26,33 @@ const PLANS = [
 const Shop: React.FC = () => {
   const navigate = useNavigate();
   const [activeUser, setActiveUser] = useState<any>(null);
-  const [isBuying, setIsBuying] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<ShopItem[]>([]);
+  const [owned, setOwned] = useState<string[]>([]);
+  const [activeCosmetics, setActiveCosmetics] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [isSubscribing, setIsSubscribing] = useState<number | null>(null);
   const [revealUntil, setRevealUntil] = useState(0);
   const [plusses, setPlusses] = useState(0);
   const [now, setNow] = useState(Date.now());
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [cat, mine] = await Promise.all([shopApi.catalog(), shopApi.mine()]);
+      setCatalog(Array.isArray(cat) ? cat : []);
+      setOwned(Array.isArray((mine as any)?.owned) ? (mine as any).owned : []);
+      setActiveCosmetics((mine as any)?.activeCosmetics || {});
+    } catch (e: any) {
+      setError(sfErr(e));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     const saved = localStorage.getItem('user_session');
@@ -203,6 +62,7 @@ const Shop: React.FC = () => {
       setPlusses(u.plusses || 0);
       setRevealUntil(u.goldenRevealUntil || 0);
     }
+    load();
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
@@ -221,7 +81,7 @@ const Shop: React.FC = () => {
 
   const handleSubscribe = async (pkg: number) => {
     if (!activeUser?.id) {
-      triggerToast({ id:'sub-no-auth-'+Date.now(), senderId:'system', senderName:'System', senderAvatar:'', type:'SYSTEM', message:'Please log in to subscribe.', timestamp:Date.now(), isRead:false } as any);
+      triggerToast({ id: 'sub-no-auth-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: 'Please log in to subscribe.', timestamp: Date.now(), isRead: false } as any);
       return;
     }
     setIsSubscribing(pkg);
@@ -242,44 +102,47 @@ const Shop: React.FC = () => {
       window.dispatchEvent(new Event('storage'));
       refreshSession();
 
-      triggerToast({ id:'sub-success-'+Date.now(), senderId:'shop', senderName:'Gift Shop', senderAvatar:'https://i.pravatar.cc/100?img=12', type:'REWARD', message:data.message, timestamp:Date.now(), isRead:false } as any);
+      triggerToast({ id: 'sub-success-' + Date.now(), senderId: 'shop', senderName: 'Gift Shop', senderAvatar: 'https://i.pravatar.cc/100?img=12', type: 'REWARD', message: data.message, timestamp: Date.now(), isRead: false } as any);
     } catch (err: any) {
-      triggerToast({ id:'sub-fail-'+Date.now(), senderId:'system', senderName:'System', senderAvatar:'', type:'SYSTEM', message:err.message || 'Subscription failed.', timestamp:Date.now(), isRead:false } as any);
+      triggerToast({ id: 'sub-fail-' + Date.now(), senderId: 'system', senderName: 'Shop Manager', senderAvatar: '', type: 'SYSTEM', message: err.message || 'Subscription failed.', timestamp: Date.now(), isRead: false } as any);
     } finally { setIsSubscribing(null); }
   };
 
-  const filtered = ALL_ITEMS.filter(item => {
-    const matchCat = category === 'all' || item.category === category;
-    const matchSearch = !search || item.name.toLowerCase().includes(search.toLowerCase());
-    return matchCat && matchSearch;
-  });
-
   const handleBuy = async (item: ShopItem) => {
-    if (!activeUser?.id) {
-      triggerToast({ id:'shop-no-auth-'+Date.now(), senderId:'system', senderName:'System', senderAvatar:'', type:'SYSTEM', message:'Please log in to purchase items.', timestamp:Date.now(), isRead:false } as any);
-      return;
-    }
-    const userPoints = activeUser.points || 0;
-    if (userPoints < item.price) {
-      triggerToast({ id:'shop-insufficient-'+Date.now(), senderId:'system', senderName:'Shop Manager', senderAvatar:'', type:'SYSTEM', message:`Insufficient points! You need ${item.price - userPoints} more points.`, timestamp:Date.now(), isRead:false } as any);
-      return;
-    }
-    setIsBuying(item.name);
+    setBusyId(item.id);
     try {
-      const newPoints = userPoints - item.price;
-      await mongoService.updateUser(activeUser.id, { points: newPoints });
-      const { newBalance } = await apTransactionService.adjustUserAP(activeUser.id, 'USER_FUN_UTILIZED');
-      // FIX-06: newBalance is the canonical `ap` — sync both fields.
-      const updatedUser = { ...activeUser, points: newPoints, ap: newBalance, balance_ap: newBalance };
-      setActiveUser(updatedUser);
-      localStorage.setItem('user_session', JSON.stringify(updatedUser));
+      const res: any = await shopApi.buy(item.id);
+      setOwned(prev => [...prev, item.id]);
+      // Server returns the new balance — sync the session from it.
+      if (res && typeof res === 'object') {
+        const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+        if (typeof res.points === 'number') s.points = res.points;
+        if (typeof res.reputation_points === 'number') s.reputation_points = res.reputation_points;
+        if (typeof res.goldenCoins === 'number') s.goldenCoins = res.goldenCoins;
+        localStorage.setItem('user_session', JSON.stringify(s));
+        setActiveUser(s);
+        window.dispatchEvent(new Event('storage'));
+      }
+      triggerToast({ id: 'shop-success-' + Date.now(), senderId: 'shop', senderName: 'Profile Shop', senderAvatar: '', type: 'REWARD', message: `Purchased ${item.name}!`, timestamp: Date.now(), isRead: false } as any);
+    } catch (e: any) {
+      triggerToast({ id: 'shop-fail-' + Date.now(), senderId: 'system', senderName: 'Shop Manager', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally { setBusyId(null); }
+  };
+
+  const handleActivate = async (item: ShopItem) => {
+    setBusyId(item.id);
+    try {
+      await shopApi.activate(item.id);
+      setActiveCosmetics(prev => ({ ...prev, [item.kind]: item.id }));
+      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+      s.activeCosmetics = { ...(s.activeCosmetics || {}), [item.kind]: item.id };
+      localStorage.setItem('user_session', JSON.stringify(s));
+      setActiveUser(s);
       window.dispatchEvent(new Event('storage'));
-      triggerToast({ id:'shop-success-'+Date.now(), senderId:'shop', senderName:'Gift Shop', senderAvatar:'https://i.pravatar.cc/100?img=12', type:'REWARD', message:`Purchased ${item.name}! -${item.price} pts & +2.0 AP!`, timestamp:Date.now(), isRead:false } as any);
-      mongoService.addActivity({ id:'act_'+Date.now(), time:new Date().toLocaleTimeString([],{hour12:true,hour:'2-digit',minute:'2-digit'}), username:activeUser.username||activeUser.name, msg:`purchased ${item.name} from the shop`, timestamp:Date.now(), link:'/shop' });
-    } catch (err) {
-      console.error('Failed to buy item:', err);
-      triggerToast({ id:'shop-fail-'+Date.now(), senderId:'system', senderName:'Shop Manager', senderAvatar:'', type:'SYSTEM', message:'Transaction failed. Please try again.', timestamp:Date.now(), isRead:false } as any);
-    } finally { setIsBuying(null); }
+      triggerToast({ id: 'shop-act-' + Date.now(), senderId: 'shop', senderName: 'Profile Shop', senderAvatar: '', type: 'SYSTEM', message: `${item.name} activated!`, timestamp: Date.now(), isRead: false } as any);
+    } catch (e: any) {
+      triggerToast({ id: 'shop-act-fail-' + Date.now(), senderId: 'system', senderName: 'Shop Manager', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally { setBusyId(null); }
   };
 
   const formatDuration = (ms: number) => {
@@ -288,8 +151,18 @@ const Shop: React.FC = () => {
     const h = Math.floor((ms % 86400000) / 3600000);
     const m = Math.floor((ms % 3600000) / 60000);
     const s = Math.floor((ms % 60000) / 1000);
-    return `${d}d ${h.toString().padStart(2,'0')}h ${m.toString().padStart(2,'0')}m ${s.toString().padStart(2,'0')}s`;
+    return `${d}d ${h.toString().padStart(2, '0')}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`;
   };
+
+  const kinds = Array.from(new Set(catalog.map(i => i.kind)));
+  const filtered = catalog.filter(item => {
+    const matchCat = category === 'all' || item.kind === category;
+    const matchSearch = !search || item.name.toLowerCase().includes(search.toLowerCase());
+    return matchCat && matchSearch;
+  });
+  const isOwned = (item: ShopItem) => owned.includes(item.id);
+  const isActive = (item: ShopItem) => activeCosmetics[item.kind] === item.id;
+  const costLabel = (item: ShopItem) => item.costCurrency === 'reputation_points' ? `${item.cost} RP` : `${item.cost} pts`;
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 overflow-x-hidden">
@@ -297,7 +170,7 @@ const Shop: React.FC = () => {
         @keyframes shimmer { 0%{background-position:-200%} 100%{background-position:200%} }
         .shop-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; box-shadow:0 1px 3px rgba(30,58,138,0.06); transition:all .3s; }
         .shop-card:hover { border-color:#2563eb; transform:translateY(-2px); box-shadow:0 6px 16px rgba(37,99,235,0.12); }
-        .cat-pill { padding:8px 16px; border-radius:12px; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; white-space:nowrap; transition:all .3s; cursor:pointer; border:none; outline:none; }
+        .cat-pill { padding:8px 16px; border-radius:12px; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; white-space:nowrap; transition:all .3s; cursor:pointer; border:none; outline:none; min-height:44px; }
         .cat-pill-active { background:#2563eb; color:#fff; box-shadow:0 4px 15px rgba(37, 99, 235,0.3); }
         .cat-pill-inactive { background:rgba(37, 99, 235,0.05); color:#334155; }
         .cat-pill-inactive:hover { background:rgba(37, 99, 235,0.1); color:#1e3a8a; }
@@ -309,26 +182,27 @@ const Shop: React.FC = () => {
       <header className="sticky top-0 z-30 bg-[#f0f7ff]/90 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6">
         <div className="max-w-6xl mx-auto flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-4">
-            <button onClick={() => navigate(-1)} className="p-2.5 bg-blue-50 rounded-xl hover:bg-blue-100 active:scale-90 transition-all border border-[#cfe0f5]">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            <button onClick={() => navigate(-1)} className="p-2.5 bg-blue-50 rounded-xl hover:bg-blue-100 active:scale-90 transition-all border border-[#cfe0f5]" aria-label="Back">
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             </button>
             <div>
               <h1 className="text-lg font-black text-[#1e3a8a] tracking-tight flex items-center gap-2">
-                🎁 Gift Shop
-                <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">{ALL_ITEMS.length} items</span>
+                🛍️ Profile Shop
+                <span className="text-xs font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">{catalog.length} items</span>
               </h1>
-              <p className="text-xs text-slate-500 font-medium">Spend your points on exclusive items</p>
+              <p className="text-xs text-slate-500 font-medium">Frames, colors, themes & shout styles — buy once, activate anytime</p>
             </div>
           </div>
           <div className="bg-blue-50 border border-[#cfe0f5] px-4 py-2.5 rounded-2xl flex items-center gap-3">
             <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Balance</span>
-            <span className="text-base font-black text-amber-700">{activeUser?.points?.toLocaleString() || 0} pts</span>
+            <span className="text-base font-black text-amber-700">{(activeUser?.points ?? 0).toLocaleString()} pts</span>
+            <span className="text-base font-black text-blue-700">{(activeUser?.reputation_points ?? 0).toLocaleString()} RP</span>
           </div>
         </div>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-3 sm:space-y-6">
-        {/* GOLDEN COIN REVEAL SUBSCRIPTION */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
+        {/* GOLDEN COIN REVEAL SUBSCRIPTION (unchanged, server-backed) */}
         <div className="relative overflow-hidden rounded-[2rem] bg-white border border-amber-200 p-5 sm:p-7 shadow-sm">
           <div className="absolute -top-16 -right-16 w-48 h-48 bg-amber-100 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-blue-100 rounded-full blur-3xl pointer-events-none" />
@@ -380,7 +254,7 @@ const Shop: React.FC = () => {
                       </div>
                       <div className="text-2xl font-black text-amber-700">{plan.cost.toLocaleString()} <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Plusses</span></div>
                       <button onClick={() => handleSubscribe(plan.pkg)} disabled={isSubscribing !== null || !canAfford}
-                        className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-3 rounded-xl transition-all active:scale-95 shadow-md disabled:opacity-50 flex items-center justify-center gap-2">
+                        className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-3 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md disabled:opacity-50 flex items-center justify-center gap-2">
                         {isSubscribing === plan.pkg ? (
                           <div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
                         ) : (
@@ -403,16 +277,27 @@ const Shop: React.FC = () => {
             {search && <button onClick={() => setSearch('')} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 text-xs font-bold">✕</button>}
           </div>
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {CATEGORIES.map(c => (
-              <button key={c.id} onClick={() => setCategory(c.id)} className={`cat-pill ${category === c.id ? 'cat-pill-active' : 'cat-pill-inactive'}`}>
-                {c.icon} {c.label}
+            <button onClick={() => setCategory('all')} className={`cat-pill ${category === 'all' ? 'cat-pill-active' : 'cat-pill-inactive'}`}>📦 All Items</button>
+            {kinds.map(k => (
+              <button key={k} onClick={() => setCategory(k)} className={`cat-pill ${category === k ? 'cat-pill-active' : 'cat-pill-inactive'}`}>
+                {KIND_META[k]?.icon || '✨'} {KIND_META[k]?.label || k}
               </button>
             ))}
           </div>
         </div>
 
-        {/* ITEMS GRID */}
-        {filtered.length === 0 ? (
+        {/* CATALOG */}
+        {loading ? (
+          <div className="shop-card p-12 text-center">
+            <div className="w-8 h-8 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+            <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-3">Loading shop…</p>
+          </div>
+        ) : error ? (
+          <div className="shop-card p-6 text-center">
+            <p className="text-sm font-bold text-red-600">{error}</p>
+            <button onClick={load} className="mt-3 bg-[#2563eb] text-white font-bold text-sm px-6 py-2.5 min-h-[44px] rounded-xl">Retry</button>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="shop-card p-12 text-center">
             <div className="text-5xl mb-4 opacity-30">🔍</div>
             <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No items found</p>
@@ -420,24 +305,39 @@ const Shop: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
             {filtered.map(item => (
-              <div key={item.name} className="shop-card p-3.5 flex flex-col items-center text-center group">
+              <div key={item.id} className="shop-card p-3.5 flex flex-col items-center text-center group">
                 <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl mb-3 group-hover:scale-110 group-hover:border-blue-500/30 transition-all">
-                  {item.icon}
+                  {KIND_META[item.kind]?.icon || '✨'}
                 </div>
-                <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest mb-1">{item.category}</span>
+                <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest mb-1">{KIND_META[item.kind]?.label || item.kind}</span>
                 <h4 className="font-black text-sm text-slate-900 leading-tight mb-0.5">{item.name}</h4>
-                <p className="text-[10px] text-slate-500 font-medium leading-tight mb-3 line-clamp-2">{item.desc}</p>
-                <button onClick={() => handleBuy(item)} disabled={isBuying !== null}
-                  className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-2.5 rounded-xl transition-all active:scale-95 shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5 mt-auto">
-                  {isBuying === item.name ? (
-                    <div className="w-3 h-3 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
+                {item.preview && <p className="text-[11px] text-slate-500 font-medium leading-tight mb-2 line-clamp-2">{item.preview}</p>}
+                {isOwned(item) ? (
+                  isActive(item) ? (
+                    <span className="w-full bg-emerald-500/10 text-emerald-700 text-xs font-black py-2.5 rounded-xl mt-auto border border-emerald-200">✓ Active</span>
                   ) : (
-                    <>🪙 {item.price.toLocaleString()} pts</>
-                  )}
-                </button>
+                    <button onClick={() => handleActivate(item)} disabled={busyId === item.id}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md disabled:opacity-50 mt-auto">
+                      {busyId === item.id ? '…' : 'Activate'}
+                    </button>
+                  )
+                ) : (
+                  <button onClick={() => handleBuy(item)} disabled={busyId !== null}
+                    className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5 mt-auto">
+                    {busyId === item.id ? (
+                      <div className="w-3 h-3 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <>🪙 {costLabel(item)}</>
+                    )}
+                  </button>
+                )}
               </div>
             ))}
           </div>
+        )}
+
+        {owned.length > 0 && (
+          <p className="text-center text-sm text-slate-500 font-bold">You own {owned.length} item{owned.length === 1 ? '' : 's'} — activate them from here or your profile.</p>
         )}
       </div>
     </div>

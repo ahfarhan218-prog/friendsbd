@@ -1,7 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const Event = require('../models/Event');
+const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { deductBalance } = require('../utils/economy');
+
+// Tournament entry fee and ticket price default to 50 golden each
+// (contract defaults); per-event overrides live on the Event doc.
+const DEFAULT_ENTRY_FEE_GOLDEN = 50;
+const DEFAULT_TICKET_PRICE_GOLDEN = 50;
 
 // Security (C-2): event creation and registration are authenticated; the
 // creator/registrant is always the token holder.
@@ -53,6 +60,88 @@ router.post('/:id/register', authenticateToken, async (req, res) => {
     event.participants.push(userId);
     await event.save();
     res.json({ success: true, event });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── Site features: paid tournament entry + tickets ───────────────────
+
+// POST /api/events/:id/enter — pay the entry fee (default 50 golden),
+// join the entrants, and grow the prize pool by the fee.
+router.post('/:id/enter', authenticateToken, async (req, res) => {
+  try {
+    const event = await Event.findOne({ id: req.params.id }).lean();
+    if (!event) return res.status(404).json({ error: 'Event not found.' });
+    if ((event.participants || []).includes(req.user.id)) {
+      return res.status(409).json({ error: 'Already entered.' });
+    }
+    if (event.maxParticipants && (event.participants || []).length >= event.maxParticipants) {
+      return res.status(400).json({ error: 'Event full.' });
+    }
+    const fee = Number(event.entryFeeGolden ?? DEFAULT_ENTRY_FEE_GOLDEN);
+    const paid = await deductBalance(req.user.id, 'goldenCoins', fee, `Tournament entry: ${event.title}`);
+    if (!paid) {
+      return res.status(400).json({ error: `Not enough golden coins to enter (entry fee ${fee} golden).` });
+    }
+    const updated = await Event.findOneAndUpdate(
+      { id: event.id, participants: { $ne: req.user.id } },
+      { $addToSet: { participants: req.user.id }, $inc: { prizePool: fee } },
+      { new: true }
+    ).lean();
+    if (!updated) {
+      // Entered concurrently — refund.
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: fee } });
+      return res.status(409).json({ error: 'Already entered.' });
+    }
+    res.json({ success: true, event: updated, prizePool: updated.prizePool || 0, goldenCoins: paid.goldenCoins });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/events/:id/entrants — participant user cards.
+router.get('/:id/entrants', authenticateToken, async (req, res) => {
+  try {
+    const event = await Event.findOne({ id: req.params.id }).lean();
+    if (!event) return res.status(404).json({ error: 'Event not found.' });
+    const users = await User.find({ id: { $in: event.participants || [] } }).lean().select('id username name avatar level');
+    const byId = new Map(users.map(u => [u.id, u]));
+    res.json((event.participants || []).filter(id => byId.has(id)).map(id => byId.get(id)));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/events/:id/ticket — buy a ticket (default 50 golden).
+// 409 when the user already has one.
+router.post('/:id/ticket', authenticateToken, async (req, res) => {
+  try {
+    const event = await Event.findOne({ id: req.params.id }).lean();
+    if (!event) return res.status(404).json({ error: 'Event not found.' });
+    if ((event.tickets || []).some(t => t.userId === req.user.id)) {
+      return res.status(409).json({ error: 'You already have a ticket for this event.' });
+    }
+    const price = Number(event.ticketPriceGolden ?? DEFAULT_TICKET_PRICE_GOLDEN);
+    const paid = await deductBalance(req.user.id, 'goldenCoins', price, `Event ticket: ${event.title}`);
+    if (!paid) {
+      return res.status(400).json({ error: `Not enough golden coins for a ticket (${price} golden).` });
+    }
+    const ticket = { userId: req.user.id, at: Date.now() };
+    const updated = await Event.findOneAndUpdate(
+      { id: event.id, 'tickets.userId': { $ne: req.user.id } },
+      { $push: { tickets: ticket } },
+      { new: true }
+    ).lean();
+    if (!updated) {
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: price } });
+      return res.status(409).json({ error: 'You already have a ticket for this event.' });
+    }
+    res.json({ success: true, ticket, goldenCoins: paid.goldenCoins });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/events/:id/tickets/mine — the caller's ticket, if any.
+router.get('/:id/tickets/mine', authenticateToken, async (req, res) => {
+  try {
+    const event = await Event.findOne({ id: req.params.id }).lean();
+    if (!event) return res.status(404).json({ error: 'Event not found.' });
+    const ticket = (event.tickets || []).find(t => t.userId === req.user.id) || null;
+    res.json({ hasTicket: !!ticket, ticket });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

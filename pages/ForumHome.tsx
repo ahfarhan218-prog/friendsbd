@@ -6,6 +6,7 @@ import { forumService } from '../services/forumService';
 import { API_BASE } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
+import { followsApi, sfErr } from '../services/siteFeatures';
 
 const colorMap: Record<string, string> = {
   indigo: 'from-indigo-600 to-blue-600',
@@ -50,6 +51,34 @@ const ForumHome: React.FC = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [searchingDb, setSearchingDb] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  // ── 47 site features: follow forum categories ──
+  const [followedCats, setFollowedCats] = useState<Set<string>>(new Set());
+  const [followBusy, setFollowBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    followsApi.mine()
+      .then(list => setFollowedCats(new Set((Array.isArray(list) ? list : []).filter(f => f.kind === 'category').map(f => f.value))))
+      .catch(() => {});
+  }, []);
+
+  const toggleFollowCategory = async (e: React.MouseEvent, catId: string, catName: string) => {
+    e.stopPropagation();
+    setFollowBusy(catId);
+    try {
+      if (followedCats.has(catId)) {
+        await followsApi.unfollow('category', catId);
+        setFollowedCats(prev => { const next = new Set(prev); next.delete(catId); return next; });
+      } else {
+        await followsApi.follow('category', catId);
+        setFollowedCats(prev => new Set(prev).add(catId));
+        triggerToast({ id: 'follow-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: `🔔 Following "${catName}" — you'll be notified of new threads.`, timestamp: Date.now(), isRead: false } as any);
+      }
+    } catch (err: any) {
+      triggerToast({ id: 'follow-fail-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: sfErr(err), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setFollowBusy(null);
+    }
+  };
   const [stats, setStats] = useState<ForumStats>({
     weeklyTopPoster: 'Calculating...',
     lastPost: 'None',
@@ -354,6 +383,13 @@ const ForumHome: React.FC = () => {
                             <span className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 text-sm font-black uppercase bg-blue-500/10 text-blue-600 border border-blue-500/20 rounded-lg">
                               🎯 {topicsCount} topics
                             </span>
+                            <button
+                              onClick={(e) => toggleFollowCategory(e, cat.id, cat.name)}
+                              disabled={followBusy === cat.id}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 text-sm font-black uppercase rounded-lg border transition-all disabled:opacity-50 ${followedCats.has(cat.id) ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-50'}`}
+                            >
+                              {followedCats.has(cat.id) ? '🔔 Following' : '🔔 Follow'}
+                            </button>
                           </div>
                         </div>
                       </div>

@@ -10,6 +10,7 @@ import QuizUpsertModal, { Quiz, Question } from '../components/QuizUpsertModal';
 import LiveAnswersPanel from '../components/LiveAnswersPanel';
 import { apTransactionService } from '../services/apTransactionService';
 import { rpService } from '../services/rpService';
+import { quizApi, sfErr } from '../services/siteFeatures';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
 import RpWinnersSection from '../components/RpWinnersSection';
 
@@ -55,6 +56,38 @@ const ModernQuizDashboard: React.FC = () => {
   const [bellBusy, setBellBusy] = useState<string | null>(null);
   const [hostAnswersQuiz, setHostAnswersQuiz] = useState<Quiz | null>(null);
   const [roomBusy, setRoomBusy] = useState<string | null>(null);
+
+  // ── 47 site features: quiz lifelines (50 points each, once per quiz,
+  // server-enforced). fifty removes 2 wrong options; time banks +30s
+  // (this modal has no per-question countdown, so the time lifeline is
+  // recorded server-side and shown as banked). ──
+  const [hiddenOptions, setHiddenOptions] = useState<number[]>([]);
+  const [lifelineUsed, setLifelineUsed] = useState<'fifty' | 'time' | null>(null);
+  const [lifelineBusy, setLifelineBusy] = useState(false);
+  const [lifelineMsg, setLifelineMsg] = useState('');
+
+  const useLifeline = async (type: 'fifty' | 'time') => {
+    if (!activePlayingQuiz?.id || lifelineBusy || lifelineUsed) return;
+    setLifelineBusy(true);
+    setLifelineMsg('');
+    try {
+      const res = await quizApi.lifeline(String(activePlayingQuiz.id), type);
+      setLifelineUsed(type);
+      if (type === 'fifty') {
+        const removed: number[] = Array.isArray(res?.data) ? res.data
+          : Array.isArray(res?.data?.removed) ? res.data.removed
+          : Array.isArray(res?.removed) ? res.removed : [];
+        setHiddenOptions(removed.map(Number).filter(n => !Number.isNaN(n)));
+        setLifelineMsg('🪄 50/50 used — two wrong answers removed.');
+      } else {
+        setLifelineMsg('⏱️ +30s lifeline used and recorded.');
+      }
+    } catch (e: any) {
+      setLifelineMsg(sfErr(e));
+    } finally {
+      setLifelineBusy(false);
+    }
+  };
 
   // ── RP Reward System ───────────────────────────────────────────────────
   const [dailyQuiz, setDailyQuiz] = useState<any | null>(null);
@@ -424,6 +457,9 @@ const ModernQuizDashboard: React.FC = () => {
     setLiveAnswered(0);
     setQuestionStartedAt(Date.now());
     timeoutFiredRef.current = -1;
+    setHiddenOptions([]);
+    setLifelineUsed(null);
+    setLifelineMsg('');
   };
 
   // Sync the session AP copy from server-returned absolute balances
@@ -441,6 +477,11 @@ const ModernQuizDashboard: React.FC = () => {
       window.dispatchEvent(new Event('storage'));
     } catch { /* best-effort */ }
   };
+  // NOTE (merge): the branch's old selectAnswer (local accumulate +
+  // setHiddenOptions([])) is intentionally NOT kept here — main's
+  // selectAnswer below (via recordAnswer) handles live + standard
+  // quizzes, and it clears hiddenOptions on each pick, so the 50/50
+  // state still resets per question.
 
   const toastSystem = (message: string) => {
     triggerToast({
@@ -516,6 +557,9 @@ const ModernQuizDashboard: React.FC = () => {
   // from the submission response.
   const selectAnswer = (optionIndex: number) => {
     if (!activePlayingQuiz) return;
+    // 47 features: a picked answer clears any 50/50 hidden options, so
+    // the next question starts with all options visible again.
+    setHiddenOptions([]);
     recordAnswer({ optionIndex });
   };
 
@@ -1117,6 +1161,7 @@ const ModernQuizDashboard: React.FC = () => {
                   ) : (
                     <div className="space-y-3 pt-2">
                       {playingQ?.options.map((opt, oIdx) => (
+                        hiddenOptions.includes(oIdx) ? null : (
                         <button
                           key={oIdx}
                           onClick={() => selectAnswer(oIdx)}
@@ -1127,7 +1172,20 @@ const ModernQuizDashboard: React.FC = () => {
                             {String.fromCharCode(65 + oIdx)}
                           </span>
                         </button>
+                        )
                       ))}
+                      {/* Lifelines (47 site features) — 50 points each, once per quiz. */}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button onClick={() => useLifeline('fifty')} disabled={lifelineBusy || !!lifelineUsed}
+                          className="flex-1 min-h-[44px] px-3 rounded-2xl bg-purple-600 text-white text-xs font-black uppercase tracking-wider disabled:opacity-50">
+                          {lifelineUsed === 'fifty' ? '🪄 50/50 Used' : '🪄 50/50 · 50 pts'}
+                        </button>
+                        <button onClick={() => useLifeline('time')} disabled={lifelineBusy || !!lifelineUsed}
+                          className="flex-1 min-h-[44px] px-3 rounded-2xl bg-teal-600 text-white text-xs font-black uppercase tracking-wider disabled:opacity-50">
+                          {lifelineUsed === 'time' ? '⏱️ +30s Used' : '⏱️ +30s · 50 pts'}
+                        </button>
+                      </div>
+                      {lifelineMsg && <p className="text-xs font-bold text-blue-700">{lifelineMsg}</p>}
                     </div>
                   )}
                   {activePlayingQuiz.type === 'live' && liveLeaders.length > 0 && (

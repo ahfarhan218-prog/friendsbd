@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User } from '../types';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { shopApi, sfErr } from '../services/siteFeatures';
+import { triggerToast } from '../components/NotificationToast';
 
 const Rewards: React.FC = () => {
   const navigate = useNavigate();
@@ -9,6 +11,29 @@ const Rewards: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'earn' | 'redeem'>('earn');
   const [checkedIn, setCheckedIn] = useState(false);
   const [claimedRewards, setClaimedRewards] = useState<string[]>([]);
+  // ── 47 site features: VIP day pass (100 golden / 24h, server-charged) ──
+  const [vipBusy, setVipBusy] = useState(false);
+  const [vipUntil, setVipUntil] = useState<number | null>(null);
+
+  const vipActive = () => {
+    if (vipUntil) return vipUntil > Date.now();
+    const pu = (user as any)?.premiumUntil;
+    return pu ? new Date(pu).getTime() > Date.now() : false;
+  };
+
+  const handleVipPass = async () => {
+    setVipBusy(true);
+    try {
+      const res = await shopApi.vipDayPass();
+      const until = res?.premiumUntil ? new Date(res.premiumUntil).getTime() : Date.now() + 24 * 3600 * 1000;
+      setVipUntil(until);
+      triggerToast({ id: 'vip-' + Date.now(), senderId: 'system', senderName: 'Rewards', senderAvatar: '', type: 'SYSTEM', message: '👑 VIP day pass active for 24 hours!', timestamp: Date.now(), isRead: false } as any);
+    } catch (e: any) {
+      triggerToast({ id: 'vip-fail-' + Date.now(), senderId: 'system', senderName: 'Rewards', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setVipBusy(false);
+    }
+  };
 
   useEffect(() => {
     const saved = localStorage.getItem('user_session');
@@ -110,6 +135,26 @@ const Rewards: React.FC = () => {
       </header>
 
       <div className="px-4 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24">
+        {/* VIP day pass + economy links (47 site features) */}
+        <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-lg">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-lg font-black text-slate-900">👑 VIP Day Pass</h3>
+              <p className="text-sm text-slate-600">100 🪙 golden for 24 hours of Premium perks.</p>
+            </div>
+            <div className="w-12 h-12 bg-amber-500/10 rounded-2xl flex items-center justify-center text-2xl">👑</div>
+          </div>
+          <button onClick={handleVipPass} disabled={vipBusy || vipActive()}
+            className="w-full py-4 rounded-2xl font-black text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-amber-500/30 hover:opacity-90 active:scale-[0.98] disabled:opacity-60 transition-all">
+            {vipActive() ? `👑 VIP ACTIVE${vipUntil ? ' · until ' + new Date(vipUntil).toLocaleString() : ''}` : vipBusy ? 'Activating…' : 'Activate VIP · 100 🪙'}
+          </button>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button onClick={() => navigate('/shop')} className="flex-1 min-h-[44px] px-3 rounded-2xl bg-blue-600 text-white text-xs font-black uppercase tracking-wider">🛍️ Shop</button>
+            <button onClick={() => navigate('/spin')} className="flex-1 min-h-[44px] px-3 rounded-2xl bg-purple-600 text-white text-xs font-black uppercase tracking-wider">🎡 Lucky Spin</button>
+            <button onClick={() => navigate('/gifts')} className="flex-1 min-h-[44px] px-3 rounded-2xl bg-rose-600 text-white text-xs font-black uppercase tracking-wider">🎁 Gift Shop</button>
+          </div>
+        </div>
+
         {/* Daily Check-in */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-lg">
           <div className="flex items-center justify-between mb-6">

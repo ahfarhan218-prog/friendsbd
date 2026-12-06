@@ -145,10 +145,15 @@ const PERMISSION_KEYS = PERMISSION_GROUPS.flatMap(g => g.keys.map(k => k.key));
 
 // Pure check on a DB user record (never on a JWT claim): admins hold
 // every power; moderators hold only the keys ticked in their array.
+// Trial moderators (site-features): a moderator whose trialModeratorUntil
+// has passed is treated as a plain user HERE (403 immediately), and a
+// 5-min interval demotes them back to role 'user' (see
+// utils/trialModerator.js) — expiry never depends on the client.
 function hasPermission(user, key) {
   if (!user) return false;
   if (user.role === 'admin') return true;
   if (user.role !== 'moderator') return false;
+  if (user.trialModeratorUntil && Number(user.trialModeratorUntil) <= Date.now()) return false;
   return Array.isArray(user.permissions) && user.permissions.includes(key);
 }
 

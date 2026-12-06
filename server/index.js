@@ -220,6 +220,29 @@ app.use('/api/site-config',      require('./routes/siteConfig'));
 app.use('/api/word-filters',     require('./routes/wordFilters'));
 app.use('/api/appeals',          require('./routes/appeals'));
 app.use('/api/admin',            require('./routes/admin'));
+// ── Site features (2026-12-06) ──────────────────────────────────────
+app.use('/api/mod-queue',        require('./routes/modQueue'));
+app.use('/api/keyword-alerts',   require('./routes/keywordAlerts'));
+app.use('/api/scheduled',        require('./routes/scheduled'));
+app.use('/api/scheduled-shouts', require('./routes/scheduledShouts'));
+app.use('/api/verification',     require('./routes/verification'));
+app.use('/api/staff-stats',      require('./routes/staffStats'));
+app.use('/api/digest',           require('./routes/digest'));
+app.use('/api/welcome',          require('./routes/welcome'));
+app.use('/api/saved',            require('./routes/saved'));
+app.use('/api/suggestions',      require('./routes/suggestions'));
+app.use('/api/visitors',         require('./routes/visitors'));
+app.use('/api/blocks',           require('./routes/blocks'));
+app.use('/api/follows',          require('./routes/follows'));
+app.use('/api/memories',         require('./routes/memories'));
+app.use('/api/rooms',            require('./routes/rooms'));
+app.use('/api/2fa',              require('./routes/twoFactor'));
+app.use('/api/shop',             require('./routes/shop'));
+app.use('/api/gifts',            require('./routes/gifts'));
+app.use('/api/spin',             require('./routes/spin'));
+app.use('/api/username-change',  require('./routes/usernameChange'));
+app.use('/api/duels',            require('./routes/duels'));
+app.use('/api/featured',         require('./routes/featured'));
 
 // ── Health Check ────────────────────────────────────
 app.get('/api/health', (req, res) => {
@@ -632,6 +655,22 @@ if (require.main === module) {
     try { require('./utils/quizWatcher').startQuizWatcher(60000); }
     catch (e) { console.warn('Quiz watcher failed to start (non-fatal):', e.message); }
   }, 15000);
+
+  // ── Site features: shared 60s due-runner ─────────────────────
+  // ONE interval publishes due scheduled announcements (as Announcement
+  // + shout) and due user scheduled-shouts, and snapshots the weekly
+  // digest when the week rolls over (see server/utils/dueRunner.js).
+  // Long-lived servers only — Vercel serverless cannot run timers.
+  const { runDueTasks } = require('./utils/dueRunner');
+  setTimeout(() => runDueTasks().catch((e) => console.warn('Due-runner error:', e.message)), 15000);
+  setInterval(() => runDueTasks().catch((e) => console.warn('Due-runner error:', e.message)), 60000);
+
+  // ── Site features: trial-moderator demotion (5 min) ────────────────
+  // Demotes moderators whose trialModeratorUntil passed back to role
+  // user. Expiry is ALSO enforced synchronously in requirePermission, so
+  // an expired trial can never act even between interval runs.
+  const { demoteExpiredTrials } = require('./utils/trialModerator');
+  setInterval(() => demoteExpiredTrials().catch((e) => console.warn('Trial demotion error:', e.message)), 5 * 60 * 1000);
 
   // ── Start Server ────────────────────────────────────
   const PORT = process.env.PORT || 5000;

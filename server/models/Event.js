@@ -11,6 +11,14 @@ const eventSchema = new mongoose.Schema({
   maxParticipants: Number,
   participants: [String],
   status: { type: String, enum: ['upcoming', 'ongoing', 'completed'], default: 'upcoming' },
+  // ── Site features (2026-12-06): paid tournament entry + tickets.
+  entryFeeGolden: { type: Number, default: 50 },
+  ticketPriceGolden: { type: Number, default: 50 },
+  prizePool: { type: Number, default: 0 }, // golden; grows by entry fees
+  tickets: [{
+    userId: String,
+    at: Number,
+  }],
   createdBy: String,
   createdAt: { type: Number, default: () => Date.now() }
 });

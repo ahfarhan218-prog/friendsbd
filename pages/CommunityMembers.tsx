@@ -6,6 +6,8 @@ import { mongoService } from '../services/mongoService';
 import { isUserOnline, isBotUser, lastSeenLabel } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { connectSocket, getSocket } from '../services/socketService';
+import { suggestionsApi, blocksApi, sfErr, Suggestion, BlockEntry } from '../services/siteFeatures';
+import { triggerToast } from '../components/NotificationToast';
 
 // ── Members page — redesigned 2026-12-01 ────────────────────────────────────
 // A polished, standard member directory in the app's light-blue identity
@@ -106,9 +108,10 @@ const groupOnlineByCategory = (online: User[]): Record<OnlineCategory, User[]> =
 // ring, name, @username, status / role badges, Lv / XP / country, Message
 // button. The single member list renders these cards, grouped by
 // category, so each online member appears exactly once.
-const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activeUser: User | null; navigate: (to: string) => void }> = ({ u, isOnline, timeTick, activeUser, navigate }) => {
+const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activeUser: User | null; navigate: (to: string) => void; blockKind?: 'mute' | 'block' | null; onToggleBlock?: (userId: string, kind: 'mute' | 'block') => void }> = ({ u, isOnline, timeTick, activeUser, navigate, blockKind, onToggleBlock }) => {
   const bot = isBotUser(u);
   const seen = lastSeenLabel(u, timeTick);
+  const isSelf = u.id === activeUser?.id;
   return (
     <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.2 }}
       className="bg-white border border-[#dbeafe] rounded-3xl p-5 flex flex-col gap-4 shadow-sm shadow-blue-900/5 hover:shadow-xl hover:shadow-blue-900/10 hover:-translate-y-1 hover:border-[#93c5fd] transition-all duration-300">
@@ -170,6 +173,20 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
         className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-2.5 rounded-xl transition-all text-sm text-center shadow-md shadow-blue-600/25 active:scale-[0.98]">
         💬 Message
       </button>
+
+      {/* Mute / Block (47 site features) — not shown on your own card. */}
+      {!isSelf && onToggleBlock && (
+        <div className="flex gap-2">
+          <button onClick={() => onToggleBlock(u.id, 'mute')}
+            className={`flex-1 py-2 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-wider transition-all ${blockKind === 'mute' ? 'bg-slate-600 text-white' : 'bg-white text-slate-500 border border-[#cfe0f5] hover:bg-blue-50'}`}>
+            {blockKind === 'mute' ? '🔇 Muted' : '🔇 Mute'}
+          </button>
+          <button onClick={() => onToggleBlock(u.id, 'block')}
+            className={`flex-1 py-2 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-wider transition-all ${blockKind === 'block' ? 'bg-rose-600 text-white' : 'bg-white text-rose-600 border border-rose-200 hover:bg-rose-50'}`}>
+            {blockKind === 'block' ? '🚫 Blocked' : '🚫 Block'}
+          </button>
+        </div>
+      )}
     </motion.div>
   );
 };
@@ -197,6 +214,33 @@ const CommunityMembers: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [timeTick, setTimeTick] = useState(Date.now());
+  // ── 47 site features: friend suggestions + mute/block state ──
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [blocks, setBlocks] = useState<Record<string, 'mute' | 'block'>>({});
+
+  useEffect(() => {
+    suggestionsApi.friends().then(s => setSuggestions(Array.isArray(s) ? s : [])).catch(() => {});
+    blocksApi.mine().then(list => {
+      const map: Record<string, 'mute' | 'block'> = {};
+      (Array.isArray(list) ? list : []).forEach((b: BlockEntry) => { map[b.targetUserId] = b.kind; });
+      setBlocks(map);
+    }).catch(() => {});
+  }, []);
+
+  const toggleBlock = async (userId: string, kind: 'mute' | 'block') => {
+    try {
+      if (blocks[userId] === kind) {
+        await blocksApi.remove(userId);
+        setBlocks(prev => { const next = { ...prev }; delete next[userId]; return next; });
+      } else {
+        await blocksApi.add(userId, kind);
+        setBlocks(prev => ({ ...prev, [userId]: kind }));
+        triggerToast({ id: 'block-' + Date.now(), senderId: 'system', senderName: 'Members', senderAvatar: '', type: 'SYSTEM', message: kind === 'block' ? 'User blocked.' : 'User muted.', timestamp: Date.now(), isRead: false } as any);
+      }
+    } catch (e: any) {
+      triggerToast({ id: 'block-fail-' + Date.now(), senderId: 'system', senderName: 'Members', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    }
+  };
   // Live socket-connected user ids (server truth, GET /users/online +
   // 'user:online' events). Passed to the shared isUserOnline() rule so a
   // currently-connected user shows online even if their stored
@@ -440,6 +484,24 @@ const CommunityMembers: React.FC = () => {
           </div>
         </div>
 
+        {/* ── Friend suggestions (47 site features) ─────────────────────── */}
+        {suggestions.length > 0 && (
+          <section className="bg-white border border-[#dbeafe] rounded-3xl shadow-sm p-4 sm:p-5">
+            <h2 className="text-base font-extrabold text-slate-900">👥 People You May Know</h2>
+            <p className="text-sm text-slate-500 font-medium mt-0.5">Based on mutual friends, clans and games.</p>
+            <div className="flex gap-2.5 overflow-x-auto pb-1 mt-3 no-scrollbar">
+              {suggestions.map(s => (
+                <button key={s.userId} onClick={() => navigate(`/profile/${s.username}`)} className="w-28 p-3 text-center shrink-0 bg-[#f0f7ff] border border-[#dbeafe] hover:border-blue-300 rounded-2xl min-w-0">
+                  <img src={s.avatar || `https://picsum.photos/seed/${s.userId}/100`} alt="" className="w-11 h-11 rounded-full mx-auto border-2 border-blue-200 object-cover" />
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 truncate mt-1.5">{s.name || s.username}</p>
+                  <p className="text-[11px] text-slate-500 truncate">@{s.username}</p>
+                  <p className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2 py-0.5 mt-1.5 truncate">{s.reason}</p>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* ── Member list ──────────────────────────────────────────────── */}
         <section>
           <div className="flex items-center justify-between gap-3 px-1 mb-3">
@@ -479,7 +541,7 @@ const CommunityMembers: React.FC = () => {
                   <div key={cat.id} className="bg-white border border-[#dbeafe] rounded-3xl shadow-sm shadow-blue-900/5 p-4 sm:p-5">
                     <div className="mb-4"><GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} /></div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                      {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} />)}
+                      {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} blockKind={blocks[u.id] || null} onToggleBlock={toggleBlock} />)}
                     </div>
                   </div>
                 );

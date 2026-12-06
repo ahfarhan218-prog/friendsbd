@@ -9,7 +9,11 @@ const notificationSchema = new mongoose.Schema({
   // REPLY: shout & forum replies (previously mislabelled LIKE / MENTION / SYSTEM).
   // LEVEL_UP: self-notification when a user crosses into a new level.
   // MESSAGE was already sent by /messages/message-notification but missing here.
-  type: { type: String, enum: ['MENTION', 'LIKE', 'REWARD', 'FRIEND_REQ', 'SYSTEM', 'REACTION', 'GAME_ALERT', 'MESSAGE', 'REPLY', 'LEVEL_UP'] },
+  // Site-features notification types: FOLLOW (topic follow), KEYWORD_ALERT,
+  // LOGIN_ALERT, WELCOME, MASS (mass announcement), VERIFICATION, DUEL, GIFT,
+  // TAG (photo tag). Stored via findOneAndUpdate upsert (no validators run),
+  // but the enum is extended so direct .save() paths stay valid too.
+  type: { type: String, enum: ['MENTION', 'LIKE', 'REWARD', 'FRIEND_REQ', 'SYSTEM', 'REACTION', 'GAME_ALERT', 'MESSAGE', 'REPLY', 'LEVEL_UP', 'FOLLOW', 'KEYWORD_ALERT', 'LOGIN_ALERT', 'WELCOME', 'MASS', 'VERIFICATION', 'DUEL', 'GIFT', 'TAG'] },
   message: String,
   timestamp: { type: Number, index: true },
   isRead: { type: Boolean, default: false },

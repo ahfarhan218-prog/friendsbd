@@ -38,7 +38,15 @@ function staffQuery() {
 }
 
 function isPremiumActive(u, now = Date.now()) {
-  if (!u || u.isPremium !== true) return false;
+  if (!u) return false;
+  // VIP day pass (site-features): premiumUntil in the future grants
+  // premium on its own, even when isPremium is false.
+  const until = u.premiumUntil;
+  if (until !== undefined && until !== null && until !== 0) {
+    const n = typeof until === 'number' ? until : Number(until);
+    if (Number.isFinite(n) && n > now) return true;
+  }
+  if (u.isPremium !== true) return false;
   const exp = u.premiumExpiry;
   if (exp === undefined || exp === null || exp === 0) return true;
   const n = typeof exp === 'number' ? exp : Number(exp);
@@ -49,12 +57,17 @@ function isPremiumActive(u, now = Date.now()) {
 // Mongo query matching isPremiumActive() at `now` (epoch ms).
 function premiumQuery(now = Date.now()) {
   return {
-    isPremium: true,
     $or: [
-      { premiumExpiry: { $exists: false } },
-      { premiumExpiry: null },
-      { premiumExpiry: 0 },
-      { premiumExpiry: { $gt: now } },
+      { premiumUntil: { $gt: now } },
+      {
+        isPremium: true,
+        $or: [
+          { premiumExpiry: { $exists: false } },
+          { premiumExpiry: null },
+          { premiumExpiry: 0 },
+          { premiumExpiry: { $gt: now } },
+        ],
+      },
     ],
   };
 }

@@ -70,6 +70,7 @@ import { fetchWithTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 import RpApprovalCard from '../components/RpApprovalCard';
 import { rpService } from '../services/rpService';
+import SiteFeaturesAdminTabs, { SITE_FEATURE_ADMIN_TABS } from '../components/siteFeatures/AdminFeatureSections';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -93,6 +94,8 @@ const TABS = [
   { id: 'analytics',  label: 'Analytics',  icon: '📈' },
   { id: 'system',     label: 'System & Security', icon: '🔐' },
   { id: 'logs',       label: 'Logs',       icon: '📋' },
+  // 47 site features — staff tabs (components/siteFeatures/AdminFeatureSections.tsx).
+  ...SITE_FEATURE_ADMIN_TABS,
 ];
 
 // Power Checklist → panel tabs. A tab is visible when the staff member
@@ -112,6 +115,16 @@ const TAB_POWER: Record<string, string[]> = {
   analytics: ['analytics.view'],
   system: [],
   logs: [],
+  // 47 site features — server still enforces every action; this only hides UI.
+  modqueue: ['report.review'],
+  staffstats: [],
+  digest: [],
+  banner: [],
+  verification: ['report.review'],
+  joinapproval: [],
+  scheduled: ['announcement.post'],
+  mass: ['announcement.post'],
+  keywords: [],
 };
 
 function tabVisibleFor(user: any, tabId: string): boolean {
@@ -2221,6 +2234,15 @@ const AdminPanel: React.FC = () => {
               </motion.div>
             )}
 
+            {/* 47 site features — staff tabs (mod queue, staff stats,
+                digest, banner, verification, join approval, scheduled,
+                mass announce, keyword alerts). Each section loads its own
+                data on mount, so no lazy-load entry is needed here. */}
+            {['modqueue', 'staffstats', 'digest', 'banner', 'verification', 'joinapproval', 'scheduled', 'mass', 'keywords'].includes(activeTab) && (
+              <motion.div key={activeTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <SiteFeaturesAdminTabs tab={activeTab as any} />
+              </motion.div>
+            )}
           </AnimatePresence>
         </main>
       </div>

@@ -6,8 +6,12 @@ const User = require('../models/User');
 const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../mailService');
-const { generateToken, authenticateToken } = require('../middleware/auth');
+const { generateToken, authenticateToken, JWT_SECRET } = require('../middleware/auth');
+const { requireAdmin } = require('../middleware/admin');
+const { isPremiumActive } = require('../utils/membership');
+const { loadSiteConfig } = require('./siteConfig');
 
 const SALT_ROUNDS = 12;
 // M-3: minimum password length raised from 6 to 10 characters.
@@ -44,7 +48,7 @@ const getNextUserId = async () => {
   return meta.count;
 };
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes'];
 
 function sanitizeUser(user) {
   const safe = { ...user };
@@ -57,6 +61,69 @@ function sanitizeUser(user) {
 // C-1: every value that is about to be lower-cased / used in a query must
 // be a real string first. An object/array in the JSON body previously threw
 // a 500 (or worse, became a query operator); now it is a clean 400.
+// ── Login alert helpers (site-features) ─────────────────────────────
+// Device fingerprint = sha256(userAgent + ip). A fingerprint never seen
+// for this user triggers a LOGIN_ALERT notification + {newDevice:true}.
+function deviceNameFromUA(ua) {
+  const s = String(ua || '');
+  let browser = 'Browser';
+  if (/Edg\//.test(s)) browser = 'Edge';
+  else if (/OPR\//.test(s)) browser = 'Opera';
+  else if (/Chrome\//.test(s)) browser = 'Chrome';
+  else if (/Firefox\//.test(s)) browser = 'Firefox';
+  else if (/Safari\//.test(s)) browser = 'Safari';
+  let os = 'Unknown device';
+  if (/Android/.test(s)) os = 'Android';
+  else if (/iPad/.test(s)) os = 'iPad';
+  else if (/iPhone/.test(s)) os = 'iPhone';
+  else if (/Windows/.test(s)) os = 'Windows';
+  else if (/Mac OS/.test(s)) os = 'Mac';
+  else if (/Linux/.test(s)) os = 'Linux';
+  return `${browser} on ${os}`;
+}
+
+// ── Welcome automation (site-features) ───────────────────────────────
+// On successful register: a WELCOME notification + a DM Conversation
+// from System Admin with a short guide + an Activity entry.
+// Best-effort: a failure here must never fail registration.
+async function sendWelcomeAutomation(newUser) {
+  try {
+    const Notification = require('../models/Notification');
+    const Conversation = require('../models/Conversation');
+    const Message = require('../models/Message');
+    const Activity = require('../models/Activity');
+    const now = Date.now();
+    const notifId = `wel_${newUser.id}`;
+    await Notification.findOneAndUpdate(
+      { id: notifId },
+      { $set: { id: notifId, userId: newUser.id, senderId: 'system', senderName: 'System Admin', senderAvatar: 'https://picsum.photos/seed/admin/200', type: 'WELCOME', message: 'Welcome to FriendsBD! 🎉 Post a shout, join the forum, play a game and earn coins. Check the welcome guide to get started.', timestamp: now, isRead: false } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    const adminId = 'admin_user';
+    const convId = `pm_${[adminId, newUser.id].sort().join('_')}`;
+    const guideText = `Welcome to FriendsBD, ${newUser.name}! 🎉\n\nHere's how to get started:\n• Shouts — post short updates on the Home feed.\n• Forum — join discussions and follow topics you like.\n• Games — play Ludo, Cricket and Color Ball to earn coins.\n• Rewards — spend points in the Rewards shop and spin the lucky wheel.\n\nHave fun, and be kind to each other! — System Admin`;
+    await Conversation.findOneAndUpdate(
+      { id: convId },
+      { $setOnInsert: { id: convId, participantIds: [adminId, newUser.id], isGroup: false }, $set: { lastMessage: guideText.slice(0, 200), lastTimestamp: now, lastSenderId: adminId } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    const msgId = `M_welcome_${newUser.id}`;
+    await Message.findOneAndUpdate(
+      { convId, id: msgId },
+      { $set: { id: msgId, convId, senderId: adminId, senderName: 'System Admin', senderAvatar: 'https://picsum.photos/seed/admin/200', text: guideText, timestamp: now, isRead: false } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    const actId = `act_welcome_${newUser.id}`;
+    await Activity.findOneAndUpdate(
+      { id: actId },
+      { $set: { id: actId, time: new Date(now).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' }), username: newUser.username, msg: 'Joined FriendsBD 🎉', timestamp: now } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (e) {
+    console.warn('Welcome automation failed (non-fatal):', e.message);
+  }
+}
+
 function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0;
 }
@@ -116,6 +183,12 @@ router.post('/register', registerLimiter, async (req, res) => {
     const serialUserId = await getNextUserId();
     const now = Date.now();
 
+    // Join approval (site-features): when the flag is on, the account is
+    // created pending-approval and login returns 403 until an admin
+    // approves it (GET /api/auth/pending, POST /:id/approve).
+    const cfg = await loadSiteConfig().catch(() => null);
+    const joinApprovalRequired = !!cfg?.joinApprovalRequired;
+
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const verificationToken = crypto.randomBytes(32).toString('hex');
     // Verification tokens expire after 24 hours (see /verify-email expiry check).
@@ -147,7 +220,8 @@ router.post('/register', registerLimiter, async (req, res) => {
       currentLocation: 'Home Page',
       lastActiveTime: now,
       verificationToken,
-      verificationTokenExpiry
+      verificationTokenExpiry,
+      approvalStatus: joinApprovalRequired ? 'pending-approval' : 'approved'
     };
 
     await User.findOneAndUpdate(
@@ -155,6 +229,10 @@ router.post('/register', registerLimiter, async (req, res) => {
       { $set: newUser },
       { upsert: true, new: true }
     );
+
+    // Welcome automation: WELCOME notification + DM from System Admin +
+    // Activity entry (best-effort, never fails registration).
+    await sendWelcomeAutomation(newUser);
 
     sendVerificationEmail(email, verificationToken, fullName.trim());
 
@@ -200,10 +278,63 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email/username or password.' });
     }
 
+    // Join approval (site-features): a pending-approval account cannot
+    // log in until an admin approves it.
+    if (user.approvalStatus === 'pending-approval') {
+      return res.status(403).json({ error: 'pending-approval' });
+    }
+
+    // 2FA (site-features): with 2FA enabled, login returns a short-lived
+    // temp token instead of a full JWT. The frontend completes it via
+    // POST /api/2fa/challenge {tempToken, code}.
+    if (user.twoFactorEnabled) {
+      const tempToken = jwt.sign(
+        { id: user.id, purpose: '2fa', tv: user.tokenVersion ?? 0 },
+        JWT_SECRET,
+        { expiresIn: '5m' }
+      );
+      return res.json({ success: true, twoFactorRequired: true, tempToken });
+    }
+
     await User.findOneAndUpdate(
       { id: user.id },
       { $set: { isOnline: !user.ghostMode, lastActiveTime: Date.now() } }
     );
+
+    // Login alert (site-features): a never-before-seen device fingerprint
+    // triggers a LOGIN_ALERT notification + {newDevice:true} in the
+    // response. The fingerprint is sha256(userAgent + ip).
+    let newDevice = false;
+    try {
+      const fingerprint = crypto.createHash('sha256')
+        .update(`${req.headers['user-agent'] || ''}|${req.ip || ''}`)
+        .digest('hex');
+      const devices = user.devices || [];
+      const known = devices.some(d => d.fingerprint === fingerprint);
+      const deviceName = deviceNameFromUA(req.headers['user-agent']);
+      if (!known) {
+        newDevice = true;
+        await User.findOneAndUpdate(
+          { id: user.id },
+          { $push: { devices: { fingerprint, name: deviceName, lastSeen: Date.now() } } }
+        );
+        const Notification = require('../models/Notification');
+        const notifId = `login_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        const when = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
+        await Notification.findOneAndUpdate(
+          { id: notifId },
+          { $set: { id: notifId, userId: user.id, senderId: 'system', senderName: 'System Admin', type: 'LOGIN_ALERT', message: `New login from ${deviceName} — ${when}. Was this you?`, timestamp: Date.now(), isRead: false } },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+      } else {
+        await User.findOneAndUpdate(
+          { id: user.id, 'devices.fingerprint': fingerprint },
+          { $set: { 'devices.$.lastSeen': Date.now() } }
+        );
+      }
+    } catch (e) {
+      console.warn('Login alert failed (non-fatal):', e.message);
+    }
 
     // Phase 1: admin/mod logins are written to adminLogs (action
     // 'admin_login') so GET /api/admin/login-history can show them.
@@ -225,11 +356,14 @@ router.post('/login', async (req, res) => {
     const safeUser = sanitizeUser(user);
     safeUser.isOnline = !user.ghostMode;
     safeUser.lastActiveTime = Date.now();
+    // Effective premium: the ONE shared definition (utils/membership) —
+    // isPremium + premiumExpiry, or a live VIP day pass (premiumUntil).
+    safeUser.isPremium = isPremiumActive(user);
 
     // H-2: surface the flag so the client can force the user to the
     // password-change/reset flow. authenticateToken also enforces it
     // server-side on every other route.
-    res.json({ success: true, user: safeUser, token, mustChangePassword: !!user.mustChangePassword });
+    res.json({ success: true, user: safeUser, token, mustChangePassword: !!user.mustChangePassword, newDevice });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -270,7 +404,63 @@ router.get('/me', async (req, res) => {
   }
   const safeUser = sanitizeUser(user);
   safeUser.mustChangePassword = !!user.mustChangePassword;
+  // Effective premium (ONE shared definition — utils/membership).
+  safeUser.isPremium = isPremiumActive(user);
   res.json(safeUser);
+});
+
+// ── Join approval admin endpoints (site-features) ────────────────────
+// GET /api/auth/pending — users awaiting join approval.
+// POST /api/auth/:id/approve | /reject — approve (login allowed) or
+// reject (account stays, login stays blocked).
+router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const pending = await User.find({ approvalStatus: 'pending-approval' }).sort({ createdAt: -1 }).lean();
+    res.json(pending.map(u => sanitizeUser(u, true, false)));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const user = await User.findOneAndUpdate(
+      { id: req.params.id, approvalStatus: 'pending-approval' },
+      { $set: { approvalStatus: 'approved' } },
+      { new: true }
+    ).lean();
+    if (!user) return res.status(404).json({ error: 'Pending user not found.' });
+    const { notifyUser, logAdminAction } = require('../middleware/admin');
+    await notifyUser(user.id, 'Your FriendsBD account was approved — welcome! You can now log in. 🎉');
+    await logAdminAction({
+      byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+      action: 'Join Approved', targetId: user.id, targetType: 'user', details: user.username || '',
+    });
+    res.json({ success: true, user: sanitizeUser(user, true, false) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/:id/reject', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { note } = req.body || {};
+    const user = await User.findOneAndUpdate(
+      { id: req.params.id, approvalStatus: 'pending-approval' },
+      { $set: { approvalStatus: 'rejected' } },
+      { new: true }
+    ).lean();
+    if (!user) return res.status(404).json({ error: 'Pending user not found.' });
+    const { notifyUser, logAdminAction } = require('../middleware/admin');
+    await notifyUser(user.id, `Your FriendsBD join request was rejected. ${note || ''}`);
+    await logAdminAction({
+      byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+      action: 'Join Rejected', targetId: user.id, targetType: 'user', details: note || '',
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // POST /api/auth/check-username

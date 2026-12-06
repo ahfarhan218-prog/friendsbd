@@ -58,6 +58,22 @@ export interface User {
   sessionExpiry?: number;    // epoch ms — session expires after 3 hours
   following?: string[];
   e2ePublicKey?: any;
+  // ── 47 site features (server fields; see services/siteFeatures.ts) ──
+  dateOfBirth?: number; // epoch ms
+  status?: string; // short status line, max 120 chars
+  mood?: string;
+  coverPhoto?: string; // uploaded image URL
+  musicStatus?: { track: string; artist: string; updatedAt?: number };
+  cosmetics?: string[]; // owned shop item ids
+  activeCosmetics?: { frame?: string; badgeColor?: string; nameColor?: string; theme?: string; shoutStyle?: string };
+  restrictedUntil?: number; // epoch ms — posting blocked while in the future
+  restrictedReason?: string;
+  trialModeratorUntil?: number; // epoch ms — moderator trial expiry
+  premiumUntil?: number; // epoch ms — VIP day pass / premium expiry
+  previousUsernames?: string[];
+  usernameChangedAt?: number;
+  twoFactorEnabled?: boolean;
+  receivedGifts?: { giftId: string; fromUserId: string; at: number }[];
 }
 
 export interface DailyMission {
@@ -253,6 +269,11 @@ export interface ShoutEntry {
   isClosed: boolean; 
   pinExpiry?: number;
   isQuiz?: boolean;
+  // ── 47 site features ──
+  boostUntil?: number; // boosted-first while in the future
+  boostedBy?: string;
+  shoutStyle?: string; // owned shop shout-style item id
+  isAnonymous?: boolean; // author shown as "Anonymous"
 }
 
 export interface SiteNotification {

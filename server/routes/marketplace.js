@@ -3,6 +3,11 @@ const router = express.Router();
 const MarketplaceItem = require('../models/MarketplaceItem');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { deductBalance } = require('../utils/economy');
+
+// Marketplace boost (site-features): 30 golden, default 24h. Sets
+// featuredUntil; the list sorts featured-first while it is active.
+const MARKETPLACE_BOOST_COST_GOLDEN = 30;
 
 // Security (C-2/H-5): every mutating route requires auth and derives the
 // acting user from the token, never from the body. Currency is restricted
@@ -24,13 +29,21 @@ async function isAdmin(userId) {
   return !!u && u.role === 'admin';
 }
 
-// GET /api/marketplace - List active listings
+// GET /api/marketplace - List active listings (featured/boosted first
+// while featuredUntil is in the future, then newest first).
 router.get('/', async (req, res) => {
   try {
     const filter = { status: 'active' };
     if (req.query.sellerId) filter.sellerId = req.query.sellerId;
     if (req.query.type) filter.type = req.query.type;
     const items = await MarketplaceItem.find(filter).sort({ createdAt: -1 }).limit(50).lean();
+    const now = Date.now();
+    items.sort((a, b) => {
+      const af = a.featuredUntil && a.featuredUntil > now ? 1 : 0;
+      const bf = b.featuredUntil && b.featuredUntil > now ? 1 : 0;
+      if (af !== bf) return bf - af;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
     res.json(items);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -122,6 +135,34 @@ router.post('/:id/buy', authenticateToken, async (req, res) => {
     // 3. Credit the seller only after the buyer debit succeeded.
     await User.findOneAndUpdate({ id: item.sellerId }, { $inc: { [currencyField]: item.price } });
     res.json({ success: true, message: 'Purchase successful!' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/marketplace/:id/boost {hours=24} — 30 golden. Only the
+// seller (or an admin) may boost a listing.
+router.post('/:id/boost', authenticateToken, async (req, res) => {
+  try {
+    const hours = Math.min(Math.max(Number(req.body?.hours) || 24, 1), 168);
+    const item = await MarketplaceItem.findOne({ id: req.params.id }).lean();
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (item.status !== 'active') return res.status(400).json({ error: 'Only active listings can be boosted.' });
+    const me = await User.findOne({ id: req.user.id }).lean();
+    const isAdmin = !!me && me.role === 'admin';
+    if (item.sellerId !== req.user.id && !isAdmin) {
+      return res.status(403).json({ error: 'Only the seller can boost this listing.' });
+    }
+    const paid = await deductBalance(req.user.id, 'goldenCoins', MARKETPLACE_BOOST_COST_GOLDEN, `Marketplace boost ${item.id} (${hours}h)`);
+    if (!paid) {
+      return res.status(400).json({ error: `Not enough golden coins for a marketplace boost (${MARKETPLACE_BOOST_COST_GOLDEN} golden).` });
+    }
+    const featuredUntil = Date.now() + hours * 3600 * 1000;
+    await MarketplaceItem.findOneAndUpdate(
+      { id: item.id },
+      { $set: { featuredUntil } }
+    );
+    res.json({ success: true, featuredUntil, goldenCoins: paid.goldenCoins });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

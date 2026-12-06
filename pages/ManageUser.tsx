@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { profileApi } from '../services/siteFeatures';
 import { PERMISSION_GROUPS } from '../services/permissions';
 import { isPremiumActive } from '../services/membership';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
@@ -109,6 +110,10 @@ const AdminUserManagement: React.FC = () => {
   const [selectedRole, setSelectedRole] = useState('user');
   const [confirmRemoveRole, setConfirmRemoveRole] = useState(false);
   const [badges, setBadges] = useState<string[]>([]);
+  // Trial moderator — POST /users/:id/trial-moderator {days} sets role
+  // moderator + trialModeratorUntil; the server demotes expired trials.
+  const [trialDays, setTrialDays] = useState(7);
+  const [trialBusy, setTrialBusy] = useState(false);
 
   // Power Checklist — the per-user moderator powers the admin ticks.
   // Loaded from the target's `permissions` array (admin view only) and
@@ -320,6 +325,27 @@ const AdminUserManagement: React.FC = () => {
 
   // ── Roles ─────────────────────────────────────────────────────────────
   const assignRole = (tier: string) => handleAdminUpdate(rolePayloadForTier(tier));
+
+  const setTrialModerator = async () => {
+    if (!targetUser) return;
+    const days = Math.max(1, Math.min(90, Math.floor(trialDays) || 7));
+    setTrialBusy(true);
+    try {
+      const res: any = await profileApi.trialModerator(targetUser.id, days);
+      const until = res?.trialModeratorUntil ?? res?.user?.trialModeratorUntil;
+      if (until) setTargetUser((u: any) => u ? { ...u, role: 'moderator', trialModeratorUntil: until } : u);
+      else {
+        const fresh = await mongoService.getUser(targetUser.id);
+        if (fresh) setTargetUser(fresh);
+      }
+      setSelectedRole('moderator');
+      toastOk(`Trial moderator set for ${days} day${days === 1 ? '' : 's'}.`);
+    } catch (err: any) {
+      toastErr(`Failed to set trial moderator: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setTrialBusy(false);
+    }
+  };
 
   const removeRole = async () => {
     if (!confirmRemoveRole) {
@@ -779,6 +805,32 @@ const AdminUserManagement: React.FC = () => {
                   ) : (
                     <span className="shrink-0 px-4 py-3 rounded-xl bg-blue-50 text-slate-500 font-bold text-sm">Normal user — no role to remove</span>
                   )}
+                </div>
+              </div>
+
+              {/* Trial moderator — time-boxed moderator role. The server
+                  demotes the user when trialModeratorUntil passes. */}
+              <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-3">
+                <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">⏳ Trial Moderator</h4>
+                {targetUser?.trialModeratorUntil && targetUser.trialModeratorUntil > Date.now() ? (
+                  <p className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    Trial active — {Math.ceil((targetUser.trialModeratorUntil - Date.now()) / 86400000)} day(s) left (until {new Date(targetUser.trialModeratorUntil).toLocaleDateString()}).
+                  </p>
+                ) : targetUser?.trialModeratorUntil ? (
+                  <p className="text-sm font-bold text-slate-500 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2">
+                    Trial expired {new Date(targetUser.trialModeratorUntil).toLocaleDateString()} — the server demotes expired trials to user.
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-500">Not a trial moderator. Set a trial to give moderator powers for a limited number of days.</p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-sm font-bold text-slate-500" htmlFor="trial-days">Days</label>
+                  <input id="trial-days" type="number" min={1} max={90} value={trialDays} onChange={e => setTrialDays(Number(e.target.value))}
+                    className="w-24 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 min-h-[44px] text-sm outline-none focus:border-[#2563eb]" />
+                  <button onClick={setTrialModerator} disabled={trialBusy}
+                    className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#2563eb] text-white font-black text-sm uppercase tracking-wider disabled:opacity-50">
+                    {trialBusy ? 'Setting…' : 'Set Trial Moderator'}
+                  </button>
                 </div>
               </div>
 

@@ -4,6 +4,7 @@ const Quiz = require('../models/Quiz');
 const QuizSubmission = require('../models/QuizSubmission');
 const QuizRating = require('../models/QuizRating');
 const QuizReminder = require('../models/QuizReminder');
+const QuizLifeline = require('../models/QuizLifeline');
 const RewardApproval = require('../models/RewardApproval');
 const Clan = require('../models/Clan');
 const User = require('../models/User');
@@ -803,6 +804,70 @@ router.post('/submissions', authenticateToken, async (req, res) => {
       newTotalAp = grant.newTotalAp;
     }
     res.json({ ...submission, perfect, rewardAp, newBalanceAp, newTotalAp });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Quiz lifeline (site-features) ────────────────────────────────────
+// POST /api/quizzes/:id/lifeline {type: 'fifty'|'time', questionIndex?}
+// — 50 points, once per quiz per user per type (409 on repeat).
+// 'fifty' returns 2 wrong option indexes removed for the question;
+// 'time' returns +30s (the frontend enforces the display; the server
+// records the usage). The deduction is atomic with a balance guard; a
+// lost race (lifeline already used) refunds the deduction.
+router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
+  try {
+    const LIFELINE_COST = 50;
+    const { type, questionIndex } = req.body || {};
+    if (!['fifty', 'time'].includes(type)) {
+      return res.status(400).json({ error: "type must be 'fifty' or 'time'." });
+    }
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
+    const existing = await QuizLifeline.findOne({ userId: req.user.id, quizId: quiz.id, type }).lean();
+    if (existing) {
+      return res.status(409).json({ error: `You already used the ${type} lifeline on this quiz.` });
+    }
+    let data = {};
+    if (type === 'fifty') {
+      const questions = quiz.questions || [];
+      if (!questions.length) return res.status(400).json({ error: 'This quiz has no questions.' });
+      const qi = Number.isInteger(questionIndex) ? questionIndex : 0;
+      if (qi < 0 || qi >= questions.length) {
+        return res.status(400).json({ error: 'questionIndex is out of range.' });
+      }
+      const q = questions[qi];
+      const options = q.options || [];
+      const wrong = options.map((_, i) => i).filter(i => i !== q.correct);
+      const removedOptions = wrong.slice(0, 2);
+      if (removedOptions.length < 2) {
+        return res.status(400).json({ error: 'Not enough wrong options to remove.' });
+      }
+      data = { questionIndex: qi, removedOptions };
+    } else {
+      data = { extraSeconds: 30 };
+    }
+    const paid = await User.findOneAndUpdate(
+      { id: req.user.id, points: { $gte: LIFELINE_COST } },
+      { $inc: { points: -LIFELINE_COST } },
+      { new: true }
+    ).lean();
+    if (!paid) {
+      return res.status(400).json({ error: `Not enough points for a lifeline (${LIFELINE_COST} points).` });
+    }
+    const lifelineId = `ll_${req.user.id}_${quiz.id}_${type}`;
+    const record = await QuizLifeline.findOneAndUpdate(
+      { userId: req.user.id, quizId: quiz.id, type },
+      { $setOnInsert: { id: lifelineId, userId: req.user.id, quizId: quiz.id, type, questionIndex: data.questionIndex, removedOptions: data.removedOptions || [], createdAt: Date.now() } },
+      { upsert: true, new: true, includeResultMetadata: true }
+    );
+    if (record.lastErrorObject && record.lastErrorObject.updatedExisting) {
+      // Lost a race: refund and report the repeat.
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: LIFELINE_COST } });
+      return res.status(409).json({ error: `You already used the ${type} lifeline on this quiz.` });
+    }
+    res.json({ success: true, type, data, points: paid.points });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

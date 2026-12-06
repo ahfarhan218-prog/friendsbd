@@ -165,13 +165,20 @@ const ShoutHistory: React.FC = () => {
     }
   }, [highlightedId, shouts]);
 
-  const saveShouts = (newShouts: ShoutEntry[]) => {
+  // Returns the newest shout's post promise when watchFirst is set, so the
+  // composer can roll back a word-filter block; otherwise every post stays
+  // fire-and-forget (reactions/replies/edits must never surface unhandled
+  // rejections from a list re-post).
+  const saveShouts = (newShouts: ShoutEntry[], watchFirst = false) => {
     setShouts(newShouts);
     localStorage.setItem('friends_bd_shouts', JSON.stringify(newShouts));
-    newShouts.forEach(sh => {
+    const posts = newShouts.map(sh => {
       const cleanSh = JSON.parse(JSON.stringify(sh));
-      mongoService.addShout(cleanSh);
+      return mongoService.addShout(cleanSh);
     });
+    if (watchFirst) return posts[0];
+    posts.forEach(p => p.catch(() => {}));
+    return Promise.resolve();
   };
 
   const handleAddShout = () => {
@@ -221,7 +228,38 @@ const ShoutHistory: React.FC = () => {
         pinExpiry: isQuiz ? Date.now() + 3 * 60 * 1000 : undefined,
         isQuiz: isQuiz
       };
-      saveShouts([newShout, ...shouts]);
+      // The live toast only fires once the server accepted the shout; on a
+      // word-filter block the optimistic shout is rolled back instead.
+      saveShouts([newShout, ...shouts], true)
+        .then(() => {
+          triggerToast({
+            id: 'shout-ok-' + Date.now(),
+            senderId: 'system',
+            senderName: 'FriendsBD',
+            senderAvatar: activeUser.avatar,
+            type: 'SYSTEM',
+            message: '🚀 Your shout is live!',
+            timestamp: Date.now(),
+            isRead: false
+          });
+        })
+        .catch((e: any) => {
+          if (String(e?.message || '').includes('blocked-word')) {
+            const kept = shouts.filter(s => s.id !== newShout.id);
+            setShouts(kept);
+            localStorage.setItem('friends_bd_shouts', JSON.stringify(kept));
+            triggerToast({
+              id: 'shout-blocked-' + Date.now(),
+              senderId: 'system',
+              senderName: 'FriendsBD',
+              senderAvatar: activeUser.avatar,
+              type: 'SYSTEM',
+              message: '🚫 Your shout was blocked by the word filter.',
+              timestamp: Date.now(),
+              isRead: false
+            });
+          }
+        });
       setShoutType('normal');
       localStorage.setItem('shout_id_counter', counter.toString());
 
@@ -234,17 +272,6 @@ const ShoutHistory: React.FC = () => {
         msg: 'Posted a shout.',
         timestamp: Date.now(),
         link: '/shouts'
-      });
-
-      triggerToast({
-        id: 'shout-ok-' + Date.now(),
-        senderId: 'system',
-        senderName: 'FriendsBD',
-        senderAvatar: activeUser.avatar,
-        type: 'SYSTEM',
-        message: '🚀 Your shout is live!',
-        timestamp: Date.now(),
-        isRead: false
       });
 
       // Direct reply notification — REPLY (was mislabelled MENTION)
@@ -431,10 +458,16 @@ const ShoutHistory: React.FC = () => {
                 </p>
               </div>
             </div>
-            <span className="flex items-center gap-1.5 shrink-0 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full">
-              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-              Live
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button onClick={() => navigate('/saved')}
+                className="bg-blue-600 text-white text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full hover:bg-blue-700 transition-all">
+                🔖 Saved
+              </button>
+              <span className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full">
+                <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                Live
+              </span>
+            </div>
           </div>
 
           {/* Stats row with dividers */}

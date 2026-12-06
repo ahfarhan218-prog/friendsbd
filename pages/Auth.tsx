@@ -7,6 +7,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { API_BASE } from '../services/mongoService';
 import { createSession } from '../services/sessionService';
+import { twoFactorApi, sfErr } from '../services/siteFeatures';
 import FriendsBDLogo from '../components/FriendsBDLogo';
 
 interface AuthProps {
@@ -28,6 +29,79 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
+  // 2FA challenge — set when login returns {twoFactorRequired, tempToken}.
+  const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+
+  // Shared login completion: store the JWT, build the legacy session,
+  // toast (including the new-device login alert) and hand off to App.
+  const completeLogin = async (data: any) => {
+    const user = data.user as User;
+    const authToken = data.token;
+
+    // H-2 (final sweep): the login response flags mustChangePassword
+    // top-level for seed/one-time passwords. Copy it onto the user
+    // object so App's handleLogin can route to the reset flow — the
+    // server blocks every other API call (403 MUST_CHANGE_PASSWORD)
+    // until the password is changed.
+    (user as any).mustChangePassword = data.mustChangePassword === true;
+
+    // Store JWT token
+    localStorage.setItem('auth_token', authToken);
+
+    // Legacy session for backward compatibility
+    const { sessionToken, sessionExpiry } = await createSession(user.id);
+    (user as any).sessionToken = sessionToken;
+    (user as any).sessionExpiry = sessionExpiry;
+
+    triggerToast({
+      id: 'auth-ok-' + Date.now(),
+      senderId: 'system',
+      senderName: 'Secured Gate',
+      senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
+      type: 'SYSTEM',
+      message: `✅ Welcome back, ${user.name}! (User #${user.userId})`,
+      timestamp: Date.now(),
+      isRead: false
+    } as any);
+
+    // Login alert: the server flags a first-seen device fingerprint.
+    if (data.newDevice) {
+      triggerToast({
+        id: 'auth-new-device-' + Date.now(),
+        senderId: 'system',
+        senderName: 'Security',
+        senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
+        type: 'SYSTEM',
+        message: `🚨 New login from a device we haven't seen before. Was this you? Check Settings → Security → Login Alerts.`,
+        timestamp: Date.now(),
+        isRead: false
+      } as any);
+    }
+
+    Object.assign(MOCK_USER, user);
+    syncContextWithSession();
+    onAuth(user);
+  };
+
+  const handleTwoFactor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactorToken || !/^\d{6}$/.test(twoFactorCode.trim())) {
+      setErrorMsg('Enter the 6-digit code from your authenticator app (or a backup code).');
+      return;
+    }
+    setTwoFactorBusy(true);
+    setErrorMsg('');
+    try {
+      const data = await twoFactorApi.challenge(twoFactorToken, twoFactorCode.trim());
+      await completeLogin(data);
+    } catch (err: any) {
+      setErrorMsg(sfErr(err));
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,43 +120,26 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         const resText = await res.text();
         const data = resText ? (resText.startsWith('{') ? JSON.parse(resText) : { error: resText }) : {};
         if (!res.ok) {
-          setErrorMsg(data.error || 'Login failed.');
+          // Join approval: a pending-approval account gets a 403 with
+          // {error:'pending-approval'} — say so plainly.
+          if (data.error === 'pending-approval' || data.error === 'pending_approval') {
+            setErrorMsg('Your account is waiting for admin approval. Please try again later.');
+          } else {
+            setErrorMsg(data.error || 'Login failed.');
+          }
           setLoading(false);
           return;
         }
 
-        const user = data.user as User;
-        const authToken = data.token;
+        // 2FA: the server returns a short-lived tempToken instead of a
+        // full JWT — show the code step, don't log in yet.
+        if (data.twoFactorRequired === true && data.tempToken) {
+          setTwoFactorToken(data.tempToken);
+          setLoading(false);
+          return;
+        }
 
-        // H-2 (final sweep): the login response flags mustChangePassword
-        // top-level for seed/one-time passwords. Copy it onto the user
-        // object so App's handleLogin can route to the reset flow — the
-        // server blocks every other API call (403 MUST_CHANGE_PASSWORD)
-        // until the password is changed.
-        (user as any).mustChangePassword = data.mustChangePassword === true;
-
-        // Store JWT token
-        localStorage.setItem('auth_token', authToken);
-
-        // Legacy session for backward compatibility
-        const { sessionToken, sessionExpiry } = await createSession(user.id);
-        (user as any).sessionToken = sessionToken;
-        (user as any).sessionExpiry = sessionExpiry;
-
-        triggerToast({
-          id: 'auth-ok-' + Date.now(),
-          senderId: 'system',
-          senderName: 'Secured Gate',
-          senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
-          type: 'SYSTEM',
-          message: `✅ Welcome back, ${user.name}! (User #${user.userId})`,
-          timestamp: Date.now(),
-          isRead: false
-        } as any);
-
-        Object.assign(MOCK_USER, user);
-        syncContextWithSession();
-        onAuth(user);
+        await completeLogin(data);
 
       } else {
         // Signup validation
@@ -198,6 +255,37 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           </div>
         )}
 
+        {/* 2FA challenge step — login returned a tempToken, not a JWT. */}
+        {twoFactorToken ? (
+          <form onSubmit={handleTwoFactor} className="space-y-4">
+            <div className="text-center">
+              <p className="text-4xl mb-2">🔐</p>
+              <p className="text-sm font-black text-slate-900">Two-Factor Authentication</p>
+              <p className="text-sm text-slate-500 mt-1">Enter the 6-digit code from your authenticator app. A backup code works too.</p>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">Authenticator Code</label>
+              <input
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                inputMode="numeric"
+                autoFocus
+                placeholder="123456"
+                className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-4 focus:border-blue-500 text-slate-900 text-center text-xl font-mono tracking-[0.5em] outline-none transition-all placeholder:text-slate-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={twoFactorBusy || twoFactorCode.trim().length < 6}
+              className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-4 rounded-[2rem] shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-all text-base uppercase tracking-widest mt-4 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {twoFactorBusy ? '⏳ Verifying...' : 'Verify & Login'}
+            </button>
+            <button type="button" onClick={() => { setTwoFactorToken(null); setTwoFactorCode(''); setErrorMsg(''); }} className="w-full text-center text-sm text-blue-600 hover:text-blue-600 transition-colors">
+              ← Back to login
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
            {mode === 'signup' && (
              <>
@@ -293,6 +381,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
              {loading ? '⏳ Please wait...' : (mode === 'login' ? 'Login' : 'Create Account')}
            </button>
         </form>
+        )}
 
         <div className="text-center mt-6 text-sm font-medium text-blue-600">
           {mode === 'login' ? (

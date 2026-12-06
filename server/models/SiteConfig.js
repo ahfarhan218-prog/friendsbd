@@ -19,6 +19,10 @@ const siteConfigSchema = new mongoose.Schema({
   lockdown: { type: Boolean, default: false },
   maintenance: { type: Boolean, default: false },
   maintenanceMessage: { type: String, default: '' },
+  // ── Site features (2026-12-06) ──────────────────────────────────────
+  bannerText: { type: String, default: '' },
+  bannerEnabled: { type: Boolean, default: false },
+  joinApprovalRequired: { type: Boolean, default: false },
   updatedBy: String,
   updatedAt: { type: Number, default: () => Date.now() },
 }, { _id: false });

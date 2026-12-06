@@ -6,6 +6,8 @@ import { parseMentions } from '../utils/textUtils';
 import { BBCodeParser } from './BBCodeParser';
 import Avatar from './Avatar';
 import { hasPermission } from '../services/permissions';
+import { savedApi, shoutsApi, sfErr, SHOUT_STYLE_CLASS, SHOUT_STYLE_CSS } from '../services/siteFeatures';
+import { triggerToast } from './NotificationToast';
 
 const REACTIONS = [
   { type: 'like',  icon: '👍', label: 'Like',  bg: 'from-blue-500 to-blue-600'   },
@@ -37,6 +39,7 @@ interface Props {
   onToggleLock?: (id: string) => void;
   onEdit?: (shout: ShoutEntry) => void;
   onSwipeReply?: (shout: ShoutEntry) => void;
+  onBoost?: (id: string, boostUntil: number) => void;
   showId?: boolean;
 }
 
@@ -62,7 +65,7 @@ const formatShoutTime = (timestamp: number): string => {
   return `${days}d ago`;
 };
 
-const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDelete, onPin, onToggleLock, onEdit, onSwipeReply }) => {
+const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDelete, onPin, onToggleLock, onEdit, onSwipeReply, onBoost }) => {
   const [showReactions, setShowReactions] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showPinMenu, setShowPinMenu] = useState(false);
@@ -72,6 +75,58 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
   const [timeLabel, setTimeLabel] = useState(() => formatShoutTime(shout.timestamp));
   const [showReactionsModal, setShowReactionsModal] = useState(false);
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  // Saved / boost (47 site features) — saved state is checked lazily
+  // when the menu first opens, so the feed doesn't fire one request
+  // per card on load.
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [savedChecked, setSavedChecked] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [boostBusy, setBoostBusy] = useState(false);
+  const isBoosted = !!shout.boostUntil && shout.boostUntil > Date.now();
+
+  const checkSaved = async () => {
+    if (savedChecked) return;
+    setSavedChecked(true);
+    try {
+      const mine = await savedApi.mine();
+      const found = (Array.isArray(mine) ? mine : []).find(s => s.kind === 'shout' && s.targetId === shout.id);
+      if (found) setSavedId(found.id);
+    } catch { /* saved state is best-effort; the menu still works */ }
+  };
+
+  const toggleSave = async () => {
+    setSaveBusy(true);
+    try {
+      if (savedId) {
+        await savedApi.unsave(savedId);
+        setSavedId(null);
+      } else {
+        const res = await savedApi.save('shout', shout.id);
+        setSavedId(res.saved?.id || 'saved');
+        triggerToast({ id: 'save-' + Date.now(), senderId: 'system', senderName: 'Saved', senderAvatar: '', type: 'SYSTEM', message: '🔖 Shout saved — find it in Saved Posts.', timestamp: Date.now(), isRead: false } as any);
+      }
+    } catch (e: any) {
+      triggerToast({ id: 'save-fail-' + Date.now(), senderId: 'system', senderName: 'Saved', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setSaveBusy(false);
+      setShowMenu(false);
+    }
+  };
+
+  const handleBoost = async () => {
+    setBoostBusy(true);
+    try {
+      const res: any = await shoutsApi.boost(shout.id, 6);
+      const until = res?.boostUntil || Date.now() + 6 * 3600 * 1000;
+      onBoost?.(shout.id, until);
+      triggerToast({ id: 'boost-' + Date.now(), senderId: 'system', senderName: 'Boost', senderAvatar: '', type: 'SYSTEM', message: '🚀 Shout boosted for 6 hours — it pins to the top of the feed!', timestamp: Date.now(), isRead: false } as any);
+    } catch (e: any) {
+      triggerToast({ id: 'boost-fail-' + Date.now(), senderId: 'system', senderName: 'Boost', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setBoostBusy(false);
+      setShowMenu(false);
+    }
+  };
   const menuRef = useRef<HTMLDivElement>(null);
   const reactionsRef = useRef<HTMLDivElement>(null);
 
@@ -142,6 +197,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
         </div>
       )}
 
+      {/* Boost badge — live while boostUntil is in the future */}
+      {isBoosted && (
+        <div className="absolute -top-3 left-3 z-20 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-black uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg shadow-blue-900/30 flex flex-wrap items-center gap-1">
+          🚀 Boosted
+        </div>
+      )}
+
       {/* Swipe Reply Background Indicator */}
       {onSwipeReply && (
         <div className="absolute inset-y-0 left-0 pl-6 flex items-center justify-start pointer-events-none z-0">
@@ -177,11 +239,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
             onSwipeReply(shout);
           }
         }}
-        className={`rounded-[1.75rem] border overflow-visible relative z-10 ${shout.isPinned
+        className={`rounded-[1.75rem] border overflow-visible relative z-10 ${SHOUT_STYLE_CLASS(shout.shoutStyle)} ${shout.isPinned
           ? 'bg-gradient-to-br from-amber-50 to-white border-amber-300'
           : 'bg-white border-blue-100'}`}
         style={{ x: 0 }}
       >
+        {/* Shout-style CSS (owned cosmetics from the Profile Shop) */}
+        <style>{SHOUT_STYLE_CSS}</style>
 
         {/* CARD HEADER */}
         <div className="flex items-start justify-between p-4 pb-0">
@@ -213,7 +277,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
 
           {/* Options Menu */}
           <div className="relative z-50 shrink-0" ref={menuRef}>
-            <button onClick={() => { setShowMenu(!showMenu); setShowPinMenu(false); }}
+            <button onClick={() => { if (!showMenu) checkSaved(); setShowMenu(!showMenu); setShowPinMenu(false); }}
               className="w-8 h-8 flex items-center justify-center rounded-xl bg-blue-50 hover:bg-blue-100 text-slate-500 hover:text-blue-700 active:scale-90 transition-all">
               <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                 <circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/>
@@ -228,6 +292,17 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     <button onClick={() => { onEdit?.(shout); setShowMenu(false); }}
                       className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3">
                       ✏️ Edit Shout
+                    </button>
+                  )}
+                  {/* Save / Boost (47 site features) */}
+                  <button onClick={toggleSave} disabled={saveBusy}
+                    className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3 disabled:opacity-50">
+                    {savedId ? '🔖 Saved — tap to remove' : '🔖 Save Shout'}
+                  </button>
+                  {isOwner && !isBoosted && (
+                    <button onClick={handleBoost} disabled={boostBusy}
+                      className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-700 hover:bg-blue-100 rounded-xl transition-all flex flex-wrap items-center gap-3 disabled:opacity-50">
+                      🚀 Boost · 50 golden / 6h
                     </button>
                   )}
                   {canPinShout && (
