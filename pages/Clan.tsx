@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { clanApi, sfErr } from '../services/siteFeatures';
+import { triggerToast } from '../components/NotificationToast';
+
+const toastMsg = (message: string) => triggerToast({ id: 'clan-' + Date.now(), senderId: 'system', senderName: 'Clans', senderAvatar: '', type: 'SYSTEM', message, timestamp: Date.now(), isRead: false } as any);
 
 const Clan: React.FC = () => {
   const [clans, setClans] = useState<any[]>([]);
@@ -18,10 +22,33 @@ const Clan: React.FC = () => {
   const handleCreate = async () => {
     if (!form.name || !form.tag || !session) return;
     try {
-      await fetch(`${API_BASE}/clan`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...form, leaderId: session.id, leaderName: session.name }) });
+      // 47 site features: contract path POST /api/clan/create — 500 golden,
+      // charged server-side. The legacy free /clan POST is not used.
+      await clanApi.create(form.name, form.tag, form.description);
+      toastMsg('⚔️ Clan created!');
       setShowCreate(false); setForm({ name: '', tag: '', description: '' }); loadClans();
-    } catch (e) { console.warn(e); }
+    } catch (e: any) {
+      toastMsg(sfErr(e));
+    }
   };
+
+  // ── 47 site features: clan upgrade (1000 golden / level, max level 3,
+  // each level +10 member slots) — leader only. ──
+  const [upgradeBusy, setUpgradeBusy] = useState<string | null>(null);
+  const handleUpgrade = async (clanId: string) => {
+    setUpgradeBusy(clanId);
+    try {
+      const res = await clanApi.upgrade(clanId);
+      toastMsg(`⬆️ Clan upgraded to level ${res?.level ?? ''}! +10 member slots.`);
+      loadClans();
+    } catch (e: any) {
+      toastMsg(sfErr(e));
+    } finally {
+      setUpgradeBusy(null);
+    }
+  };
+
+  const isLeader = (c: any) => c.leaderId === session?.id || c.leaderName === session?.name;
 
   const handleJoin = async (clanId: string) => {
     if (!session) return;
@@ -53,7 +80,8 @@ const Clan: React.FC = () => {
             <input className="pf-input w-full" placeholder="Clan name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
             <input className="pf-input w-full" placeholder="Tag (e.g. FBD)" maxLength={5} value={form.tag} onChange={e => setForm({ ...form, tag: e.target.value })} />
             <input className="pf-input w-full" placeholder="Description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
-            <button onClick={handleCreate} className="pf-btn pf-btn-primary w-full">Create Clan</button>
+            <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">⚠️ Creating a clan costs 500 🪙 golden — charged by the server when you create.</p>
+            <button onClick={handleCreate} className="pf-btn pf-btn-primary w-full">Create Clan · 500 🪙</button>
           </div>
         )}
 
@@ -97,6 +125,16 @@ const Clan: React.FC = () => {
                   isMember(c)
                     ? <button onClick={() => handleLeave(c.id)} className="pf-btn pf-btn-ghost w-full">Leave Clan</button>
                     : <button onClick={() => handleJoin(c.id)} className="pf-btn pf-btn-primary w-full">Join Clan</button>
+                )}
+                {/* Clan upgrade (47 site features) — leader only, max level 3. */}
+                {session && isLeader(c) && (c.level || 1) < 3 && (
+                  <button onClick={() => handleUpgrade(c.id)} disabled={upgradeBusy === c.id}
+                    className="pf-btn w-full mt-2 bg-amber-500 text-white disabled:opacity-50" title="Upgrade — 1000 golden, +10 member slots">
+                    {upgradeBusy === c.id ? 'Upgrading…' : `⬆️ Upgrade to Lv.${(c.level || 1) + 1} · 1000 🪙`}
+                  </button>
+                )}
+                {session && isLeader(c) && (c.level || 1) >= 3 && (
+                  <p className="text-xs font-bold text-center text-amber-700 mt-2">👑 Max level reached</p>
                 )}
               </div>
             ))}

@@ -2,9 +2,13 @@ const express = require('express');
 const router = express.Router();
 const Shout = require('../models/Shout');
 const User = require('../models/User');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
-const { checkTextAgainstFilter, applyStrike } = require('../utils/moderation');
+const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
+const { deductBalance } = require('../utils/economy');
+
+// Shout boost price (contract): 50 golden, default 6h.
+const SHOUT_BOOST_COST_GOLDEN = 50;
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -48,23 +52,40 @@ function allowShout(userId) {
   return true;
 }
 
-// GET shouts (latest 50, ordered by timestamp desc)
-router.get('/', async (req, res) => {
+// GET shouts (latest 50, ordered by timestamp desc). Pending (held for
+// moderation) shouts are never listed. Boosted shouts (boostUntil in the
+// future) sort first. Blocked/muted users' shouts are excluded from a
+// logged-in viewer's feed (Block enforcement).
+router.get('/', optionalAuth, async (req, res) => {
   try {
-    const shouts = await Shout.find({}).sort({ timestamp: -1 }).limit(50).lean();
-    res.json(shouts);
+    const now = Date.now();
+    const shouts = await Shout.find({ status: { $ne: 'pending' } }).sort({ timestamp: -1 }).limit(100).lean();
+    let list = shouts;
+    if (req.user) {
+      const Block = require('../models/Block');
+      const blocks = await Block.find({ userId: req.user.id }).lean().select('targetUserId');
+      if (blocks.length) {
+        const hidden = new Set(blocks.map(b => b.targetUserId));
+        list = list.filter(s => !hidden.has(s.userId));
+      }
+    }
+    list = list.sort((a, b) => {
+      const ab = a.boostUntil && a.boostUntil > now ? 1 : 0;
+      const bb = b.boostUntil && b.boostUntil > now ? 1 : 0;
+      if (ab !== bb) return bb - ab;
+      return (b.timestamp || 0) - (a.timestamp || 0);
+    }).slice(0, 50);
+    res.json(list);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // GET /api/shouts/count — FIX-03: the ONE authoritative shout total.
-// The list endpoint above is capped at the latest 50, so `shouts.length`
-// on the client is not a total. The Shouts page header, Home and Admin
-// all read this count, so posting/deleting moves every page by the same 1.
+// Counts live shouts only (pending/held shouts are not in the feed).
 router.get('/count', async (req, res) => {
   try {
-    const total = await Shout.countDocuments({});
+    const total = await Shout.countDocuments({ status: { $ne: 'pending' } });
     res.json({ total });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -97,34 +118,90 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       return res.status(400).json({ error: `Shout content must be at most ${SHOUT_MAX_LENGTH} characters.` });
     }
 
-    // Phase 1 word filter (server-side): new-shout and owner-edit content
-    // are checked before anything is stored. A blocked word rejects the
-    // post with 400 and records a strike against the author; a flagged
-    // word records the strike but lets the post through. Replies (a
-    // non-owner re-POSTing someone else's unchanged content) are NOT
-    // checked — the content is not theirs.
+    // Restricted mode: a restricted user cannot post or edit shouts.
+    if (isRestricted(author)) {
+      return res.status(403).json({ error: 'restricted' });
+    }
+
+    // Word filter + spam (site-features auto-moderation fix): ONE shared
+    // enforcement function for content AND new reply contents. Block ->
+    // 400 {error:'blocked-word', word}, nothing stored. Flag -> the shout
+    // is stored with status 'pending' + a mod-queue entry, hidden from
+    // the feed until a moderator approves it.
+    // `pendingHold` is set when a flag hit (or spam duplicate) holds this
+    // shout for review; `heldReplies` counts flagged replies dropped
+    // from a re-POST (a flagged reply is never stored, and never hides
+    // the parent shout).
+    let pendingHold = null;
+    let heldReplies = 0;
+    async function runFilter(text, source) {
+      if (typeof text !== 'string' || !text.trim()) return null;
+      const hit = await enforceText(text);
+      if (!hit) return null;
+      await applyStrike(req.user.id, {
+        reason: `Word filter (${hit.action}): "${hit.word}" in shout${source ? ` (${source})` : ''}`,
+        by: { id: 'system', name: 'System' },
+      });
+      if (hit.action === 'block') return { blocked: true, word: hit.word };
+      pendingHold = pendingHold || { word: hit.word, action: 'flag', source: source || 'shout' };
+      return { flagged: true, word: hit.word };
+    }
+
     const isOwnerOfExisting = !!existing && existing.userId === req.user.id;
     const contentChanged = !existing || (typeof body.content === 'string' && body.content !== existing.content);
     if (typeof body.content === 'string' && body.content.trim() && contentChanged && (!existing || isOwnerOfExisting || isAdmin)) {
-      const hit = await checkTextAgainstFilter(body.content);
-      if (hit) {
-        const strike = await applyStrike(req.user.id, {
-          reason: `Word filter (${hit.action}): "${hit.word}" in shout`,
-          by: { id: 'system', name: 'System' },
-        });
-        if (hit.action === 'block') {
-          return res.status(400).json({
-            error: `Your shout contains a prohibited word ("${hit.word}") and was blocked.`,
-            code: 'WORD_FILTER',
-            word: hit.word,
-            strikes: strike?.strikes,
-            banned: strike?.banned,
-          });
-        }
+      const result = await runFilter(body.content, 'shout');
+      if (result && result.blocked) {
+        return res.status(400).json({ error: 'blocked-word', word: result.word });
       }
+      // Keyword alerts fire on the text regardless of the filter outcome.
+      await checkKeywordAlerts(body.content, { userId: req.user.id, source: 'shout' });
+    }
+    // FIX (auto-moderation): replies were NEVER checked — a blocked word
+    // inside a reply went live. Any reply that is new (or whose content
+    // changed) is checked too. A blocked reply rejects the whole re-POST;
+    // a flagged reply is dropped from the update + queued for review.
+    if (existing && Array.isArray(body.replies)) {
+      const oldById = new Map((existing.replies || []).map(r => [r.id, r]));
+      const checkedReplies = [];
+      for (const r of body.replies) {
+        const old = r && r.id ? oldById.get(r.id) : null;
+        const isNewOrChanged = !old || (typeof r.content === 'string' && r.content !== old.content);
+        if (!isNewOrChanged || typeof r.content !== 'string' || !r.content.trim()) {
+          checkedReplies.push(r);
+          continue;
+        }
+        const result = await runFilter(r.content, 'shout reply');
+        if (result && result.blocked) {
+          return res.status(400).json({ error: 'blocked-word', word: result.word });
+        }
+        if (result && result.flagged) {
+          heldReplies += 1;
+          await queueModItem('spam-flag', existing.id, `Flagged shout reply held for review (word "${result.word}")`, { authorId: req.user.id, word: result.word, source: 'shout reply', replyContent: String(r.content).slice(0, 500) });
+          continue; // drop the flagged reply — never stored
+        }
+        checkedReplies.push(r);
+      }
+      body.replies = checkedReplies;
     }
 
     if (!existing) {
+      // Spam detection (contract): exact repost within 60 s -> 409
+      // {error:'duplicate'}; same text within 10 min or >10 posts/min
+      // -> held for review; >20 posts/min -> 429.
+      const spam = await checkSpam(
+        () => Shout.find({ userId: req.user.id, timestamp: { $gte: Date.now() - 10 * 60 * 1000 } }).sort({ timestamp: -1 }).limit(25).lean(),
+        body.content
+      );
+      if (spam.rate > 20) {
+        return res.status(429).json({ error: 'Too many shouts. Please wait a minute.' });
+      }
+      if (spam.duplicate60) {
+        return res.status(409).json({ error: 'duplicate' });
+      }
+      if (spam.duplicate10 || spam.rate > 10) {
+        pendingHold = pendingHold || { word: '', action: 'flag', source: 'spam' };
+      }
       if (!allowShout(req.user.id)) {
         return res.status(429).json({ error: 'Too many shouts. Please wait a minute.' });
       }
@@ -138,6 +215,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
         isPremium: !!author?.isPremium,
         isPinned: false,
         isClosed: false,
+        status: pendingHold ? 'pending' : 'live',
       };
       if (isAdmin) Object.assign(shout, pick(body, SHOUT_ADMIN_FIELDS));
       if (!shout.content) return res.status(400).json({ error: 'Shout content is required' });
@@ -151,6 +229,12 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
         { $set: shout },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
+
+      // A held shout goes to the mod queue instead of the feed.
+      if (pendingHold) {
+        await queueModItem('spam-flag', shout.id, `Shout held for review (${pendingHold.source === 'spam' ? 'spam detection' : `flagged word "${pendingHold.word}"`})`, { authorId: req.user.id, word: pendingHold.word || '', source: pendingHold.source || 'shout' });
+        return res.json({ success: true, status: 'pending', held: true });
+      }
 
       // +2 points, skipping the profile-picture system shout.
       // H-4: capped at 50 point-earning shouts per rolling 24 h.
@@ -212,7 +296,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       if (global.__socketEmitter) {
         global.__socketEmitter.emitToRoom('shouts', 'shout:updated', { ...existing, ...shout });
       }
-      return res.json({ success: true });
+      return res.json({ success: true, heldReplies: heldReplies || undefined });
     }
 
     const shout = {
@@ -224,6 +308,8 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       username: existing.username,
       avatar: existing.avatar,
       isPremium: existing.isPremium,
+      // A flagged edit holds the whole shout for review.
+      status: pendingHold ? 'pending' : (existing.status || 'live'),
     };
     if (isAdmin) Object.assign(shout, pick(body, SHOUT_ADMIN_FIELDS));
     else {
@@ -236,10 +322,110 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       { $set: shout },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    if (pendingHold) {
+      await queueModItem('spam-flag', existing.id, `Shout edit held for review (flagged word "${pendingHold.word}")`, { authorId: req.user.id, word: pendingHold.word || '', source: 'shout edit' });
+      return res.json({ success: true, status: 'pending', held: true });
+    }
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('shouts', 'shout:updated', shout);
     }
-    res.json({ success: true });
+    res.json({ success: true, heldReplies: heldReplies || undefined });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/shouts/anonymous — max 1/day per user (409 if used). The
+// shout always goes to the moderation queue as status 'pending'; after
+// admin approval it appears as author "Anonymous". The real author is
+// stored in anonAuthorId and NEVER exposed to non-admins (the public
+// feed only ever sees userId 'anonymous').
+router.post('/anonymous', authenticateToken, blockWhenClosed, async (req, res) => {
+  try {
+    const { text } = req.body || {};
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: 'Shout text is required' });
+    }
+    if (text.length > SHOUT_MAX_LENGTH) {
+      return res.status(400).json({ error: `Shout content must be at most ${SHOUT_MAX_LENGTH} characters.` });
+    }
+    const author = await User.findOne({ id: req.user.id }).lean();
+    if (isRestricted(author)) {
+      return res.status(403).json({ error: 'restricted' });
+    }
+    // Word filter still applies to anonymous shouts.
+    const hit = await enforceText(text);
+    if (hit) {
+      await applyStrike(req.user.id, {
+        reason: `Word filter (${hit.action}): "${hit.word}" in anonymous shout`,
+        by: { id: 'system', name: 'System' },
+      });
+      if (hit.action === 'block') {
+        return res.status(400).json({ error: 'blocked-word', word: hit.word });
+      }
+    }
+    // 1/day guard (Asia/Dhaka day), claimed atomically so two parallel
+    // requests cannot both pass.
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+    const claimed = await User.findOneAndUpdate(
+      { id: req.user.id, $or: [{ anonShoutDay: { $ne: today } }, { anonShoutDay: { $exists: false } }] },
+      { $set: { anonShoutDay: today, lastAnonShoutAt: Date.now() } }
+    ).lean();
+    if (!claimed) {
+      return res.status(409).json({ error: 'You have already posted an anonymous shout today.' });
+    }
+    const shout = {
+      id: `sh_anon_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      userId: 'anonymous',
+      user: 'Anonymous',
+      username: 'anonymous',
+      avatar: '',
+      content: text.trim(),
+      timestamp: Date.now(),
+      userReactions: {},
+      replies: [],
+      isPremium: false,
+      isPinned: false,
+      isClosed: false,
+      status: 'pending',
+      anonAuthorId: req.user.id,
+    };
+    await Shout.findOneAndUpdate(
+      { id: shout.id },
+      { $set: shout },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    await queueModItem('anon-shout', shout.id, `Anonymous shout awaiting approval: "${text.trim().slice(0, 120)}"`, { authorId: req.user.id, source: 'anonymous shout' });
+    await checkKeywordAlerts(text, { userId: req.user.id, source: 'anonymous shout' });
+    res.json({ success: true, shoutId: shout.id, status: 'pending' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/shouts/:id/boost — 50 golden, default 6h. Sets boostUntil;
+// the feed sorts boosted-first while boostUntil is in the future.
+// Only the shout author (or an admin) may boost it.
+router.post('/:id/boost', authenticateToken, async (req, res) => {
+  try {
+    const hours = Math.min(Math.max(Number(req.body?.hours) || 6, 1), 72);
+    const shout = await Shout.findOne({ id: req.params.id }).lean();
+    if (!shout) return res.status(404).json({ error: 'Shout not found' });
+    const me = await User.findOne({ id: req.user.id }).lean();
+    const isAdmin = !!me && me.role === 'admin';
+    if (shout.userId !== req.user.id && !isAdmin) {
+      return res.status(403).json({ error: 'Only the shout author can boost it.' });
+    }
+    const paid = await deductBalance(req.user.id, 'goldenCoins', SHOUT_BOOST_COST_GOLDEN, `Shout boost ${shout.id} (${hours}h)`);
+    if (!paid) {
+      return res.status(400).json({ error: `Not enough golden coins for a shout boost (${SHOUT_BOOST_COST_GOLDEN} golden).` });
+    }
+    const boostUntil = Date.now() + hours * 3600 * 1000;
+    await Shout.findOneAndUpdate(
+      { id: shout.id },
+      { $set: { boostUntil, boostedBy: req.user.id } }
+    );
+    res.json({ success: true, boostUntil, goldenCoins: paid.goldenCoins });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -144,7 +144,52 @@ const userSchema = new mongoose.Schema({
   lastDailyReset: String,
   lastWeeklyReset: String,
   favoriteChannels: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Channel' }],
-  goldenRevealUntil: { type: Number, default: 0 }
+  goldenRevealUntil: { type: Number, default: 0 },
+  // ── Site features (2026-12-06) ──────────────────────────────────────
+  dateOfBirth: Number, // epoch ms
+  status: { type: String, maxlength: 120 }, // profile status line
+  mood: String,
+  coverPhoto: String, // uploaded URL only (validated string)
+  premiumUntil: Number, // VIP day pass: effective premium while in future (see utils/membership.isPremiumActive)
+  twoFactorSecret: String, // TOTP base32 secret (stored only after verify)
+  twoFactorEnabled: { type: Boolean, default: false },
+  twoFactorBackupCodes: { type: [String], default: [] }, // bcrypt hashes
+  restrictedUntil: Number, // restricted mode: cannot post while in future
+  restrictedReason: String,
+  trialModeratorUntil: Number, // trial moderator expiry (server-enforced in requirePermission)
+  usernameChangedAt: Number, // last paid username change (max 1/month)
+  previousUsernames: { type: [String], default: [] },
+  cosmetics: { type: [String], default: [] }, // owned shop item ids
+  activeCosmetics: {
+    frame: String,
+    badgeColor: String,
+    nameColor: String,
+    theme: String,
+    shoutStyle: String,
+  },
+  receivedGifts: [{
+    giftId: String,
+    fromUserId: String,
+    at: Number,
+  }],
+  devices: [{ // login-alert device fingerprints
+    fingerprint: String,
+    name: String,
+    lastSeen: Number,
+  }],
+  prefs: {
+    massAnnouncements: { type: Boolean, default: true },
+  },
+  musicStatus: {
+    track: String,
+    artist: String,
+    updatedAt: Number,
+  },
+  approvalStatus: { type: String, enum: ['approved', 'pending-approval', 'rejected'], default: 'approved' }, // join approval
+  spinDay: String, // Asia/Dhaka YYYY-MM-DD of the last spin (daily cap bookkeeping)
+  spinsToday: { type: Number, default: 0 },
+  anonShoutDay: String, // Asia/Dhaka YYYY-MM-DD of the last anonymous shout (1/day)
+  lastAnonShoutAt: Number
 });
 
 module.exports = mongoose.model('User', userSchema);

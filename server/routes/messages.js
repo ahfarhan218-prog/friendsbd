@@ -86,6 +86,23 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
     if (!(await isParticipant(req.params.convId, req.user.id))) {
       return res.status(403).json({ error: 'Access denied.' });
     }
+    // Block enforcement: a blocked user cannot DM the blocker (either
+    // direction — if either side blocked the other, messaging is closed).
+    const Block = require('../models/Block');
+    const conv = await Conversation.findOne({ id: req.params.convId }).lean();
+    const participants = conv ? (conv.participantIds || []) : (await derivePmParticipants(req.params.convId)) || [];
+    const otherId = participants.find(p => p !== req.user.id);
+    if (otherId) {
+      const blocked = await Block.findOne({
+        $or: [
+          { userId: req.user.id, targetUserId: otherId, kind: 'block' },
+          { userId: otherId, targetUserId: req.user.id, kind: 'block' },
+        ],
+      }).lean();
+      if (blocked) {
+        return res.status(403).json({ error: 'Messaging is not available with this user.' });
+      }
+    }
     const sender = await User.findOne({ id: req.user.id }).lean();
     const msg = {
       ...pick(req.body, ['id', 'text', 'time', 'timestamp', 'senderPublicKey', 'isEncrypted', 'displayText']),

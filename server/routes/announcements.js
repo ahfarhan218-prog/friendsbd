@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const Announcement = require('../models/Announcement');
+const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission } = require('../middleware/admin');
+const { requirePermission, requireAdmin, logAdminAction } = require('../middleware/admin');
 
 // Security (C-2): announcements are site-wide official posts, so creating
 // or deactivating one needs the Power Checklist `announcement.post` tick
@@ -38,6 +39,43 @@ router.post('/', authenticateToken, requirePermission('announcement.post'), asyn
     });
     await announcement.save();
     res.json({ success: true, announcement });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/announcements/mass — admin only. Creates a Notification
+// (type MASS) for every user, batched, skipping users who disabled mass
+// notices (User.prefs.massAnnouncements === false).
+router.post('/mass', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { text } = req.body || {};
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: 'text is required.' });
+    }
+    const msg = text.trim().slice(0, 1000);
+    const users = await User.find({}).lean().select('id prefs');
+    let sentCount = 0;
+    const CHUNK = 100;
+    for (let i = 0; i < users.length; i += CHUNK) {
+      const chunk = users.slice(i, i + CHUNK);
+      await Promise.all(chunk.map(async (u) => {
+        if (u.prefs && u.prefs.massAnnouncements === false) return;
+        const id = `mass_${Date.now()}_${u.id}_${Math.random().toString(36).substr(2, 6)}`;
+        await Notification.findOneAndUpdate(
+          { id },
+          { $set: { id, userId: u.id, senderId: 'system', senderName: 'System Admin', type: 'MASS', message: msg, timestamp: Date.now(), isRead: false } },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        ).catch(() => {});
+        sentCount += 1;
+      }));
+    }
+    await logAdminAction({
+      byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+      action: 'Mass Announcement Sent', targetId: '', targetType: 'announcement',
+      details: `${sentCount} users — ${msg.slice(0, 120)}`,
+    });
+    res.json({ success: true, sentCount });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

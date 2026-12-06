@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE } from '../services/mongoService';
+import { usernameChangeApi, sfErr } from '../services/siteFeatures';
 import { invalidateSession } from '../services/sessionService';
+import SecuritySettings from '../components/siteFeatures/SecuritySettings';
 
 // ── Per-type notification preferences ──────────────────────────────────────
 // Stored in the same localStorage prefs bucket as the master Push / Sound /
@@ -25,6 +27,7 @@ type NotifKey = (typeof NOTIF_TYPES)[number]['key'];
 const SECTION_NAV = [
   { id: 'account', label: 'Account' },
   { id: 'privacy', label: 'Privacy' },
+  { id: 'security', label: 'Security' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'referrals', label: 'Referrals' },
   { id: 'support', label: 'Support' },
@@ -179,14 +182,20 @@ const Settings: React.FC = () => {
     showToast('Profile updated');
   };
 
+  // Username change goes through the PAID server route (500 points, max
+  // once a month) — the old free PATCH /users/:id rename is closed
+  // server-side, so this must not call updateUser with a username.
   const updateUsername = async () => {
     if (!currentUser || !editUsername.trim()) return;
-    updateSession({ username: editUsername.trim().toLowerCase() });
-    if (currentUser.id !== 'me') {
-      try { await mongoService.updateUser(currentUser.id, { username: editUsername.trim().toLowerCase() }); } catch (e) {}
+    try {
+      const res: any = await usernameChangeApi.change(editUsername.trim());
+      const newName = (res?.username || editUsername.trim()).toLowerCase();
+      updateSession({ username: newName });
+      setActiveModal(null);
+      showToast('Username updated');
+    } catch (e: any) {
+      showToast(sfErr(e));
     }
-    setActiveModal(null);
-    showToast('Username updated');
   };
 
   // Change password — there is no "change password while logged in" endpoint
@@ -396,6 +405,12 @@ const Settings: React.FC = () => {
           </div>
         </section>
 
+        {/* ── Security (2FA, login alerts, username change) ── */}
+        <section id="settings-security" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+          <SectionHead icon="🔐" title="Security" subtitle="Two-factor auth, login alerts & username" />
+          <SecuritySettings />
+        </section>
+
         {/* ── Notifications & Push ── */}
         <section id="settings-notifications" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="🔔" title="Notifications & Push" subtitle="Manage notification preferences" />
@@ -537,6 +552,7 @@ const Settings: React.FC = () => {
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold">@</span>
                   <input type="text" value={editUsername} onChange={e => setEditUsername(e.target.value)} className="w-full bg-white border border-[#cfe0f5] rounded-2xl pl-10 pr-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors font-medium" />
                 </div>
+                <p className="text-xs text-slate-500 mt-2">Costs 500 points · max once a month · 3–20 chars, letters/numbers/_ only.</p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-500 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
                   <button onClick={updateUsername} disabled={!editUsername.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">Update</button>

@@ -11,6 +11,21 @@ router.get('/my', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/referrals/mine — {code, invitedCount, earnedPoints}.
+// The referral code IS the user's id (existing claim flow uses it).
+// Contract bonus: inviter +100 points per verified invitee.
+router.get('/mine', authenticateToken, async (req, res) => {
+  try {
+    const refs = await Referral.find({ referrerId: req.user.id }).lean();
+    const verified = refs.filter(r => r.status === 'verified' || r.status === 'rewarded');
+    res.json({
+      code: req.user.id,
+      invitedCount: refs.length,
+      earnedPoints: verified.length * 100,
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.post('/claim', authenticateToken, async (req, res) => {
   try {
     const { code } = req.body;
@@ -54,9 +69,12 @@ router.post('/claim', authenticateToken, async (req, res) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    // Reward both users
-    await User.findOneAndUpdate({ id: referrer.id }, { $inc: { points: 200, goldenCoins: 10, silverPoints: 50 } });
-    await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: 100, goldenCoins: 5, silverPoints: 25 } });
+    // Reward both users — contract amounts: inviter +100 points,
+    // invitee +50 points, atomic, once per invitee (409 on re-claim
+    // above). (The pre-contract flow paid +200/+100 plus coins; the
+    // contract is the authority for this build.)
+    await User.findOneAndUpdate({ id: referrer.id }, { $inc: { points: 100 } });
+    await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: 50 } });
 
     res.json({ success: true, message: 'Referral reward claimed! Both you and your referrer got bonus points!' });
   } catch (err) { res.status(500).json({ error: err.message }); }

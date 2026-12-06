@@ -15,6 +15,10 @@ import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel
 import HomeQuizCard from '../components/HomeQuizCard';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
+import {
+  bannerApi, featuredApi, profileApi, memoriesApi, shoutsApi,
+  scheduledShoutsApi, shopApi, sfErr, SiteBanner, FeaturedMember, BirthdayUser,
+} from '../services/siteFeatures';
 
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
@@ -58,6 +62,32 @@ const Home: React.FC = () => {
   const [shoutType, setShoutType] = useState<'normal' | 'quiz'>('normal');
   const shoutsRef = useRef<ShoutEntry[]>([]);
   shoutsRef.current = shouts;
+
+  // ── 47 site features: banner, featured member, birthdays, memories ────
+  const [siteBanner, setSiteBanner] = useState<SiteBanner | null>(null);
+  const [featured, setFeatured] = useState<FeaturedMember | null>(null);
+  const [birthdays, setBirthdays] = useState<BirthdayUser[]>([]);
+  const [memoriesCount, setMemoriesCount] = useState(0);
+  // Composer extras: anonymous shout, schedule, owned shout styles.
+  const [anonMode, setAnonMode] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState('');
+  const [ownedStyles, setOwnedStyles] = useState<{ id: string; name: string }[]>([]);
+  const [selectedStyle, setSelectedStyle] = useState('');
+
+  useEffect(() => {
+    bannerApi.get().then(b => { if (b?.enabled) setSiteBanner(b); }).catch(() => {});
+    featuredApi.current().then(setFeatured).catch(() => {});
+    profileApi.birthdays().then(setBirthdays).catch(() => {});
+    memoriesApi.mine().then(m => setMemoriesCount(Array.isArray(m) ? m.length : 0)).catch(() => {});
+    shopApi.mine().then(m => {
+      const owned = Array.isArray((m as any)?.owned) ? (m as any).owned : [];
+      setSelectedStyle((m as any)?.activeCosmetics?.shoutStyle || '');
+      // Style names need the catalog — fetch it once for labels.
+      shopApi.catalog().then(cat => {
+        setOwnedStyles(cat.filter(i => i.kind === 'shoutStyle' && owned.includes(i.id)).map(i => ({ id: i.id, name: i.name })));
+      }).catch(() => {});
+    }).catch(() => {});
+  }, []);
 
   // ── RP Reward System: Hall of Fame, Monthly Champion, Reward Feed ──────
   // All best-effort: a failed RP load must never break Home.
@@ -200,11 +230,51 @@ const Home: React.FC = () => {
 
   const pushShoutUpdate = (updatedShout: ShoutEntry) => {
     setShouts(prev => prev.map(s => s.id === updatedShout.id ? updatedShout : s));
-    mongoService.addShout(JSON.parse(JSON.stringify(updatedShout)));
+    mongoService.addShout(JSON.parse(JSON.stringify(updatedShout))).catch((e: any) => {
+      // An edit that trips the word filter is rejected server-side; the
+      // 3s feed poll restores the old content, but tell the user why.
+      if (String(e?.message || '').includes('blocked-word')) {
+        triggerToast({ id: 'shout-blocked-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser?.avatar, type: 'SYSTEM', message: '🚫 Your edited shout was blocked by the word filter.', timestamp: Date.now(), isRead: false });
+      }
+    });
   };
 
-  const handleAddShout = () => {
+  const handleAddShout = async () => {
     if (!shoutText.trim() || isLockdown || !activeUser) return;
+    // Restricted users cannot post — the server also 403s, this is the UI guard.
+    if (activeUser.restrictedUntil && activeUser.restrictedUntil > Date.now()) return;
+
+    // Anonymous shout — goes to the moderation queue as pending, appears
+    // as "Anonymous" after approval. Max 1/day (server 409 otherwise).
+    if (anonMode) {
+      try {
+        await shoutsApi.anonymous(shoutText.trim());
+        setShoutText('');
+        setAnonMode(false);
+        triggerToast({ id: 'anon-ok-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: '🕵️ Anonymous shout sent for review — it appears once approved.', timestamp: Date.now(), isRead: false });
+      } catch (e: any) {
+        triggerToast({ id: 'anon-fail-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
+      }
+      return;
+    }
+
+    // Scheduled shout — publishes automatically at the chosen time.
+    if (scheduleAt) {
+      const ts = new Date(scheduleAt).getTime();
+      if (!Number.isFinite(ts) || ts <= Date.now()) {
+        triggerToast({ id: 'sched-past-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: 'Pick a future time to schedule.', timestamp: Date.now(), isRead: false });
+        return;
+      }
+      try {
+        await scheduledShoutsApi.create(shoutText.trim(), ts);
+        setShoutText('');
+        setScheduleAt('');
+        triggerToast({ id: 'sched-ok-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: `⏰ Shout scheduled for ${new Date(ts).toLocaleString()}.`, timestamp: Date.now(), isRead: false });
+      } catch (e: any) {
+        triggerToast({ id: 'sched-fail-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
+      }
+      return;
+    }
     if (editingShout) {
       pushShoutUpdate({ ...editingShout, content: shoutText, time: 'Edited' });
       setEditingShout(null);
@@ -232,13 +302,28 @@ const Home: React.FC = () => {
         userReactions: {},
         replies: [],
         isPremium: !!activeUser.isPremium,
+        shoutStyle: selectedStyle || undefined,
         isPinned: isQuiz,
         isClosed: isQuiz,
         pinExpiry: isQuiz ? Date.now() + 3 * 60 * 1000 : undefined,
         isQuiz: isQuiz
       };
       setShouts(prev => [newShout, ...prev]);
-      mongoService.addShout(JSON.parse(JSON.stringify(newShout)));
+      try {
+        await mongoService.addShout(JSON.parse(JSON.stringify(newShout)));
+      } catch (e: any) {
+        if (String(e?.message || '').includes('blocked-word')) {
+          // Server stored nothing — roll back the optimistic shout and do
+          // NOT emit it, award AP for it, or toast it live.
+          setShouts(prev => prev.filter(s => s.id !== newShout.id));
+          triggerToast({ id: 'shout-blocked-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: '🚫 Your shout was blocked by the word filter.', timestamp: Date.now(), isRead: false });
+          setShoutType('normal');
+          setReplyingTo(null);
+          setShoutText('');
+          return;
+        }
+        // Any other failure stays swallowed (old fire-and-forget behaviour).
+      }
       const socket = getSocket();
       if (socket) socket.emit('shout:created', newShout);
       
@@ -390,11 +475,20 @@ const Home: React.FC = () => {
   );
 
   const isAdmin = activeUser.role === 'admin' || activeUser.role === 'moderator' || activeUser.isPremium;
+  // Boosted shouts pin first while their boost is live, then pinned,
+  // then newest — the server already sorts boosted-first in GET /shouts,
+  // this keeps the optimistic/local list in the same order.
+  const nowForSort = Date.now();
+  const isBoosted = (s: ShoutEntry) => !!s.boostUntil && s.boostUntil > nowForSort;
   const sortedShouts = [...shouts].sort((a, b) => {
+    if (isBoosted(a) && !isBoosted(b)) return -1;
+    if (!isBoosted(a) && isBoosted(b)) return 1;
     if (a.isPinned && !b.isPinned) return -1;
     if (!a.isPinned && b.isPinned) return 1;
     return b.timestamp - a.timestamp;
   }).slice(0, 20);
+
+  const isRestricted = !!activeUser?.restrictedUntil && activeUser.restrictedUntil > Date.now();
 
   // Shared presence rule (services/presence.ts): online = stored flag
   // true AND lastActiveTime within 5 min — a missing/old timestamp is
@@ -521,6 +615,52 @@ const Home: React.FC = () => {
       </header>
 
       <div className="px-3 sm:px-4 -mt-14 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
+        {/* Site banner (admin-set) */}
+        {siteBanner && (
+          <div className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white rounded-2xl px-4 py-3 flex items-center gap-3 shadow-sm">
+            <span className="text-lg shrink-0">📣</span>
+            <p className="text-sm font-bold leading-snug break-words flex-1 min-w-0">{siteBanner.text}</p>
+          </div>
+        )}
+
+        {/* Featured member of the week + birthdays + memories */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {featured?.user && (
+            <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm">
+              <p className="text-[11px] font-black text-amber-700 uppercase tracking-widest">⭐ Featured Member</p>
+              <button onClick={() => navigate(`/profile/${featured.user.username || featured.user.id}`)} className="flex items-center gap-2.5 mt-2 min-w-0 w-full text-left">
+                <Avatar src={featured.user.avatar} name={featured.user.name || featured.user.username} className="w-10 h-10 rounded-xl object-cover border-2 border-amber-300 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-black text-slate-900 truncate">{featured.user.name || featured.user.username}</span>
+                  <span className="block text-xs text-slate-500 truncate">@{featured.user.username}</span>
+                </span>
+              </button>
+            </div>
+          )}
+          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm">
+            <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🎂 Birthdays this month</p>
+            {birthdays.length === 0 ? (
+              <p className="text-sm text-slate-500 mt-2">No birthdays this month.</p>
+            ) : (
+              <div className="mt-2 space-y-1">
+                {birthdays.slice(0, 3).map(b => (
+                  <button key={b.userId} onClick={() => navigate(`/profile/${b.username}`)} className="block text-sm font-bold text-slate-700 hover:text-blue-700 truncate w-full text-left">
+                    🎂 {b.name || b.username} — {new Date(new Date().getFullYear(), new Date().getMonth(), b.day).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                  </button>
+                ))}
+                {birthdays.length > 3 && <p className="text-xs text-slate-400">+{birthdays.length - 3} more</p>}
+              </div>
+            )}
+          </div>
+          <button onClick={() => navigate('/memories')} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-left hover:border-blue-300 transition-all">
+            <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🕰️ Memories</p>
+            <p className="text-sm font-bold text-slate-700 mt-2">
+              {memoriesCount > 0 ? `You have ${memoriesCount} ${memoriesCount === 1 ? 'memory' : 'memories'} from this day in past years — take a look!` : 'No memories today — post something to start one!'}
+            </p>
+            <p className="text-xs font-black text-blue-600 mt-1">View memories →</p>
+          </button>
+        </div>
+
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
           onClick={() => navigate('/profile/' + activeUser.username)}
           className="bg-white border border-blue-100 rounded-2xl sm:rounded-[2rem] p-3.5 flex flex-col sm:flex-row items-center sm:items-center gap-3.5 cursor-pointer hover:border-blue-300 active:scale-[0.99] transition-all shadow-sm shadow-blue-200/40 w-full">
@@ -693,8 +833,8 @@ const Home: React.FC = () => {
           )}
 
           <div className="px-3 pt-2 pb-1.5">
-            <textarea ref={textareaRef} value={shoutText} onChange={e => setShoutText(e.target.value)} disabled={isLockdown}
-              placeholder={isLockdown ? '🔒 Posting is locked' : "What's on your mind?"} rows={3}
+            <textarea ref={textareaRef} value={shoutText} onChange={e => setShoutText(e.target.value)} disabled={isLockdown || isRestricted}
+              placeholder={isLockdown ? '🔒 Posting is locked' : isRestricted ? '🔒 You are restricted from posting' : "What's on your mind?"} rows={3}
               className="w-full bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 outline-none resize-none font-medium leading-normal" />
             <SmileySuggest beforeCaret={shoutText} onPick={(code) => setShoutText(prev => prev + `:${code}: `)} />
           </div>
@@ -704,6 +844,37 @@ const Home: React.FC = () => {
               <SmileyPicker onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
             </div>
           )}
+
+          {/* Restricted notice */}
+          {isRestricted && (
+            <div className="mx-3 mb-2 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-sm font-bold text-rose-700">
+              🔒 Your posting is restricted{activeUser.restrictedReason ? `: ${activeUser.restrictedReason}` : ''} — until {new Date(activeUser.restrictedUntil!).toLocaleString()}.
+            </div>
+          )}
+
+          {/* Composer extras: anonymous (1/day), schedule, owned shout style */}
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-1">
+            <button type="button" onClick={() => { setAnonMode(!anonMode); setScheduleAt(''); }}
+              disabled={isLockdown || isRestricted}
+              className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-wider transition-all ${anonMode ? 'bg-[#1e3a8a] text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'} disabled:opacity-40`}
+              title="Post anonymously — goes to moderation, max once a day">
+              🕵️ Anonymous {anonMode ? '· on' : ''}
+            </button>
+            <input type="datetime-local" value={scheduleAt} onChange={e => { setScheduleAt(e.target.value); setAnonMode(false); }}
+              disabled={isLockdown || isRestricted}
+              className="bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 min-h-[44px] text-xs font-bold text-slate-600 outline-none disabled:opacity-40"
+              title="Schedule this shout for later" />
+            {ownedStyles.length > 0 && (
+              <select value={selectedStyle} onChange={e => setSelectedStyle(e.target.value)}
+                disabled={isLockdown || isRestricted}
+                className="bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 min-h-[44px] text-xs font-bold text-slate-600 outline-none disabled:opacity-40"
+                title="Shout style (owned from the Profile Shop)">
+                <option value="">Default style</option>
+                {ownedStyles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            )}
+            {anonMode && <span className="text-xs text-slate-500 font-bold">Anonymous shouts need approval · max 1/day</span>}
+          </div>
 
           <div className="flex flex-col gap-2.5 px-3 pb-3 border-t border-blue-100 pt-2.5">
             <div className="flex items-center justify-between gap-2 w-full">
@@ -719,7 +890,7 @@ const Home: React.FC = () => {
                   </button>
                 ))}
               </div>
-              <button onClick={handleAddShout} disabled={!shoutText.trim() || isLockdown}
+              <button onClick={handleAddShout} disabled={!shoutText.trim() || isLockdown || isRestricted}
                 className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2 rounded-xl shrink-0 active:scale-95 transition-all disabled:opacity-30 shadow-md shadow-blue-600/20">
                 {editingShout ? 'Update' : 'Shout'}
               </button>
@@ -783,6 +954,7 @@ const Home: React.FC = () => {
                     }}
                     onEdit={shout => { setEditingShout(shout); setShoutText(shout.content); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                     onSwipeReply={setReplyingTo}
+                    onBoost={(id, boostUntil) => setShouts(prev => prev.map(x => x.id === id ? { ...x, boostUntil } : x))}
                   />
                 ))}
 

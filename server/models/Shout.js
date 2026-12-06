@@ -25,7 +25,12 @@ const shoutSchema = new mongoose.Schema({
   isPinned: { type: Boolean, default: false },
   isClosed: { type: Boolean, default: false },
   pinExpiry: Number,
-  isQuiz: Boolean
+  isQuiz: Boolean,
+  // ── Site features (2026-12-06) ──────────────────────────────────────
+  status: { type: String, enum: ['live', 'pending'], default: 'live' }, // 'pending' = held by word-filter flag / spam / anon, hidden from feed
+  boostUntil: Number, // shout boost: boosted-first while in future
+  boostedBy: String,
+  anonAuthorId: String // anonymous shout: real author (never exposed to non-admins)
 }, { _id: false });
 
 module.exports = mongoose.model('Shout', shoutSchema);

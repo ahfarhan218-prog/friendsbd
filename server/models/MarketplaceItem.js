@@ -11,6 +11,7 @@ const marketplaceItemSchema = new mongoose.Schema({
   type: { type: String, enum: ['badge', 'item', 'service', 'collectible'], default: 'item' },
   status: { type: String, enum: ['active', 'sold', 'cancelled'], default: 'active' },
   buyerId: String,
+  featuredUntil: Number, // marketplace boost: featured-first while in future
   createdAt: { type: Number, default: () => Date.now() },
   soldAt: Number
 }, { _id: false });

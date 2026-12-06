@@ -2,6 +2,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { eventsApi, sfErr } from '../services/siteFeatures';
+import { triggerToast } from '../components/NotificationToast';
+
+const toastMsg = (message: string) => triggerToast({ id: 'event-' + Date.now(), senderId: 'system', senderName: 'Tournaments', senderAvatar: '', type: 'SYSTEM', message, timestamp: Date.now(), isRead: false } as any);
 
 type Match = {
   id: string;
@@ -35,6 +39,52 @@ const Tournament: React.FC = () => {
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [registering, setRegistering] = useState(false);
   const [regMsg, setRegMsg] = useState('');
+
+  // ── 47 site features: contract tournament entry + event ticket ──
+  const [entrants, setEntrants] = useState<any[]>([]);
+  const [hasTicket, setHasTicket] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const [enterBusy, setEnterBusy] = useState(false);
+  const [ticketBusy, setTicketBusy] = useState(false);
+
+  useEffect(() => {
+    if (!event?.id) return;
+    eventsApi.entrants(String(event.id)).then(list => {
+      setEntrants(Array.isArray(list) ? list : []);
+      if (session?.id) setEntered((Array.isArray(list) ? list : []).some((e: any) => (e.userId || e.id) === session.id));
+    }).catch(() => {});
+    eventsApi.myTicket(String(event.id)).then(t => setHasTicket(!!t)).catch(() => {});
+  }, [event?.id]);
+
+  const handleEnter = async () => {
+    if (!event?.id) return;
+    setEnterBusy(true);
+    try {
+      await eventsApi.enter(String(event.id));
+      setEntered(true);
+      toastMsg('🏆 You entered the tournament! Entry fee charged by the server.');
+      const list = await eventsApi.entrants(String(event.id)).catch(() => null);
+      if (Array.isArray(list)) setEntrants(list);
+    } catch (e: any) {
+      toastMsg(sfErr(e));
+    } finally {
+      setEnterBusy(false);
+    }
+  };
+
+  const handleTicket = async () => {
+    if (!event?.id) return;
+    setTicketBusy(true);
+    try {
+      await eventsApi.ticket(String(event.id));
+      setHasTicket(true);
+      toastMsg('🎟️ Ticket booked!');
+    } catch (e: any) {
+      toastMsg(sfErr(e));
+    } finally {
+      setTicketBusy(false);
+    }
+  };
 
   const loadTournament = async () => {
     try {
@@ -418,6 +468,30 @@ const Tournament: React.FC = () => {
                   )
                 ) : (
                   <p className="text-sm font-bold text-center text-slate-500 bg-white/80 rounded-2xl py-3 px-3">No tournament is scheduled right now — check back soon.</p>
+                )}
+
+                {/* 47 site features: contract tournament entry + ticket.
+                    Entry fee defaults to 50 golden, ticket to 50 golden;
+                    both are charged server-side. Prize pool grows by the
+                    entry fee (server-side). */}
+                {event && (
+                  <div className="bg-white/90 backdrop-blur-xl rounded-[2rem] p-5 shadow-lg border border-[#cfe0f5] space-y-3 mt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-slate-700">
+                      <span>🎟️ Entry fee: <span className="text-blue-600">{event.entryFeeGolden ?? 50} 🪙 golden</span></span>
+                      <span>🏆 Prize pool: <span className="text-amber-700">{event.prizePool ?? event.prize ?? '—'}</span></span>
+                      <span>👥 {entrants.length} entered</span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button onClick={handleEnter} disabled={enterBusy || entered}
+                        className="flex-1 bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white font-black py-3.5 rounded-2xl uppercase text-xs sm:text-sm tracking-widest disabled:opacity-60 min-h-[44px]">
+                        {entered ? '✅ Entered' : enterBusy ? 'Entering…' : `Enter Tournament · ${event.entryFeeGolden ?? 50} 🪙`}
+                      </button>
+                      <button onClick={handleTicket} disabled={ticketBusy || hasTicket}
+                        className="flex-1 bg-amber-500 text-white font-black py-3.5 rounded-2xl uppercase text-xs sm:text-sm tracking-widest hover:bg-amber-600 disabled:opacity-60 min-h-[44px]">
+                        {hasTicket ? '🎟️ Ticket Booked' : ticketBusy ? 'Booking…' : `Get Ticket · ${event.ticketPriceGolden ?? 50} 🪙`}
+                      </button>
+                    </div>
+                  </div>
                 )}
              </div>
           </div>

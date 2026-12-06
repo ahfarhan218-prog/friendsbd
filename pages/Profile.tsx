@@ -11,6 +11,10 @@ import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
+import {
+  profileApi, visitorsApi, photoTagsApi, giftsApi, verificationApi,
+  achievementsApi, sfErr, Visitor, TaggedPhoto, ReceivedGift,
+} from '../services/siteFeatures';
 
 function timeAgo(ts: number) {
   const s = Math.floor((Date.now() - ts) / 1000);
@@ -86,7 +90,31 @@ const Profile: React.FC = () => {
   const [userThreads, setUserThreads] = useState<any[]>([]);
   const [allForumThreads, setAllForumThreads] = useState<any[]>([]);
   const [userPosts, setUserPosts] = useState<any[]>([]);
-  const [activitySubTab, setActivitySubTab] = useState<'topics' | 'posts' | 'shouts'>('topics');
+  const [activitySubTab, setActivitySubTab] = useState<'topics' | 'posts' | 'shouts' | 'visitors' | 'tagged'>('topics');
+
+  // ── 47 site features ──
+  const [visitors, setVisitors] = useState<Visitor[]>([]);
+  const [visitorsLoading, setVisitorsLoading] = useState(false);
+  const [taggedPhotos, setTaggedPhotos] = useState<TaggedPhoto[]>([]);
+  const [taggedLoading, setTaggedLoading] = useState(false);
+  const [receivedGifts, setReceivedGifts] = useState<ReceivedGift[]>([]);
+  const [giftsLoading, setGiftsLoading] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const [editingStatus, setEditingStatus] = useState(false);
+  const [editStatusText, setEditStatusText] = useState('');
+  const [editMood, setEditMood] = useState('');
+  const [editDob, setEditDob] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [musicTrack, setMusicTrack] = useState('');
+  const [musicArtist, setMusicArtist] = useState('');
+  const [editingMusic, setEditingMusic] = useState(false);
+  const [savingMusic, setSavingMusic] = useState(false);
+  const [verifyReason, setVerifyReason] = useState('');
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyState, setVerifyState] = useState<string | null>(null);
+  const [achievementsMsg, setAchievementsMsg] = useState('');
+  const [checkingAchievements, setCheckingAchievements] = useState(false);
 
   const [editingAbout, setEditingAbout] = useState(false);
   const [editLoc, setEditLoc] = useState('');
@@ -127,8 +155,141 @@ const Profile: React.FC = () => {
       setEditGen(profile.gender || 'Not specified');
       setEditEdu(profile.education || '');
       setEditWork(profile.work || '');
+      setEditStatusText(profile.status || '');
+      setEditMood(profile.mood || '');
+      setEditDob(profile.dateOfBirth ? new Date(profile.dateOfBirth).toISOString().slice(0, 10) : '');
+      if (profile.musicStatus) {
+        setMusicTrack(profile.musicStatus.track || '');
+        setMusicArtist(profile.musicStatus.artist || '');
+      }
     }
   }, [profile]);
+
+  // ── 47 site features: visitors (own profile), tagged photos, gifts ──
+  useEffect(() => {
+    if (!targetUid) return;
+    setGiftsLoading(true);
+    giftsApi.forUser(targetUid)
+      .then(g => setReceivedGifts(Array.isArray(g) ? g : []))
+      .catch(() => setReceivedGifts([]))
+      .finally(() => setGiftsLoading(false));
+    setTaggedLoading(true);
+    photoTagsApi.taggedForUser(targetUid)
+      .then(p => setTaggedPhotos(Array.isArray(p) ? p : []))
+      .catch(() => setTaggedPhotos([]))
+      .finally(() => setTaggedLoading(false));
+    if (isOwnProfile) {
+      setVisitorsLoading(true);
+      visitorsApi.mine()
+        .then(v => setVisitors(Array.isArray(v) ? v : []))
+        .catch(() => setVisitors([]))
+        .finally(() => setVisitorsLoading(false));
+      verificationApi.mine().then(m => setVerifyState(m?.status || null)).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetUid, isOwnProfile]);
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !profile) return;
+    setCoverUploading(true);
+    try {
+      const imageUrl = await uploadImageToImgBB(file);
+      await profileApi.updateMe({ coverPhoto: imageUrl });
+      setProfile({ ...profile, coverPhoto: imageUrl });
+      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, coverPhoto: imageUrl }));
+      triggerToast({ id: 'cover-ok', type: 'SYSTEM', message: 'Cover photo updated!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    } catch (err: any) {
+      triggerToast({ id: 'cover-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    } finally {
+      setCoverUploading(false);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+    }
+  };
+
+  const saveStatusMood = async () => {
+    if (!profile) return;
+    setSavingStatus(true);
+    try {
+      const dobMs = editDob ? new Date(editDob + 'T00:00:00').getTime() : undefined;
+      await profileApi.updateMe({ status: editStatusText.slice(0, 120), mood: editMood.slice(0, 40), dateOfBirth: dobMs });
+      const patch: any = { status: editStatusText.slice(0, 120), mood: editMood.slice(0, 40) };
+      if (dobMs) patch.dateOfBirth = dobMs;
+      setProfile((p: any) => p ? { ...p, ...patch } : p);
+      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, ...patch }));
+      setEditingStatus(false);
+    } catch (err: any) {
+      triggerToast({ id: 'status-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
+  const saveMusic = async () => {
+    if (!profile || !musicTrack.trim()) return;
+    setSavingMusic(true);
+    try {
+      await profileApi.updateMusic(musicTrack.trim(), musicArtist.trim());
+      setProfile((p: any) => p ? { ...p, musicStatus: { track: musicTrack.trim(), artist: musicArtist.trim(), updatedAt: Date.now() } } : p);
+      setEditingMusic(false);
+    } catch (err: any) {
+      triggerToast({ id: 'music-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    } finally {
+      setSavingMusic(false);
+    }
+  };
+
+  const clearMusic = async () => {
+    if (!profile) return;
+    try {
+      await profileApi.clearMusic();
+      setProfile((p: any) => p ? { ...p, musicStatus: undefined } : p);
+      setMusicTrack('');
+      setMusicArtist('');
+    } catch (err: any) {
+      triggerToast({ id: 'music-clear-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    }
+  };
+
+  const applyVerification = async () => {
+    if (!verifyReason.trim()) return;
+    setVerifyBusy(true);
+    try {
+      await verificationApi.apply(verifyReason.trim());
+      setVerifyState('pending');
+      setVerifyReason('');
+      triggerToast({ id: 'verify-ok', type: 'SYSTEM', message: 'Verification request sent — an admin will review it.', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    } catch (err: any) {
+      triggerToast({ id: 'verify-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const checkAchievements = async () => {
+    setCheckingAchievements(true);
+    try {
+      const res: any = await achievementsApi.check();
+      const unlocked = res?.newlyUnlocked || res?.unlocked || [];
+      setAchievementsMsg(Array.isArray(unlocked) && unlocked.length > 0
+        ? `🎉 You unlocked: ${unlocked.map((a: any) => a.name || a.title || a.id).join(', ')}`
+        : 'No new achievements yet — keep posting, playing and winning!');
+    } catch (err: any) {
+      setAchievementsMsg(sfErr(err));
+    } finally {
+      setCheckingAchievements(false);
+    }
+  };
+
+  // Birthday today? (month/day match on dateOfBirth)
+  const isBirthdayToday = (() => {
+    if (!profile?.dateOfBirth) return false;
+    const d = new Date(profile.dateOfBirth);
+    const now = new Date();
+    return d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  })();
 
   useEffect(() => {
     let active = true;
@@ -338,9 +499,20 @@ const Profile: React.FC = () => {
         ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:#bfdbfe; border-radius:4px; }
       `}</style>
 
-      {/* Header */}
+      {/* Header — cover photo (uploadable) or banner theme gradient */}
       <div className="relative overflow-hidden">
-        <div className={`h-44 sm:h-48 bg-gradient-to-br ${BANNER_THEMES[bannerTheme]}`} style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
+        {profile.coverPhoto ? (
+          <img src={profile.coverPhoto} alt="Cover" className="h-44 sm:h-48 w-full object-cover" />
+        ) : (
+          <div className={`h-44 sm:h-48 bg-gradient-to-br ${BANNER_THEMES[bannerTheme]}`} style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
+        )}
+        <input type="file" accept="image/*" ref={coverInputRef} onChange={handleCoverUpload} hidden />
+        {isOwnProfile && (
+          <button onClick={() => coverInputRef.current?.click()} disabled={coverUploading}
+            className="absolute bottom-3 right-3 px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all disabled:opacity-50">
+            {coverUploading ? 'Uploading…' : '🖼️ Change Cover'}
+          </button>
+        )}
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
         <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
           <button onClick={() => navigate(-1)} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">← Back</button>
@@ -370,7 +542,7 @@ const Profile: React.FC = () => {
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
-                {profile.name} {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+                {profile.name} {isBirthdayToday && <span title="Birthday today!">🎂</span>} {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
               </h1>
 
               <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
@@ -395,6 +567,60 @@ const Profile: React.FC = () => {
                   {profile.customStatus}
                 </p>
               )}
+
+              {/* Status / Mood (47 site features) */}
+              {editingStatus ? (
+                <div className="mt-3 space-y-2 text-left">
+                  <input className="pf-input w-full" value={editStatusText} maxLength={120} onChange={e => setEditStatusText(e.target.value)} placeholder="Status — what's up? (max 120 chars)" />
+                  <input className="pf-input w-full" value={editMood} maxLength={40} onChange={e => setEditMood(e.target.value)} placeholder="Mood (e.g. Happy, Focused…)" />
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Birthday</label>
+                    <input type="date" className="pf-input w-full mt-1" value={editDob} onChange={e => setEditDob(e.target.value)} />
+                  </div>
+                  <div className="flex gap-2">
+                    <button className="pf-btn pf-btn-ghost flex-1" onClick={() => setEditingStatus(false)}>Cancel</button>
+                    <button className="pf-btn pf-btn-primary flex-1" onClick={saveStatusMood} disabled={savingStatus}>{savingStatus ? 'Saving…' : 'Save'}</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2">
+                  {profile.status && <p className="text-sm text-slate-700 font-medium">💭 {profile.status}</p>}
+                  {profile.mood && <p className="text-sm text-slate-500 mt-0.5">Mood: <span className="font-bold text-slate-700">{profile.mood}</span></p>}
+                  {isBirthdayToday && <p className="text-sm font-black text-amber-700 mt-1">🎂 Happy Birthday! 🎉</p>}
+                  {isOwnProfile && (
+                    <button onClick={() => setEditingStatus(true)} className="text-xs font-bold text-blue-600 hover:text-blue-800 mt-1.5">
+                      {profile.status || profile.mood || profile.dateOfBirth ? 'Edit status / mood / birthday' : '✏️ Add status, mood & birthday'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Music status (47 site features) */}
+              {editingMusic ? (
+                <div className="mt-3 space-y-2 text-left">
+                  <input className="pf-input w-full" value={musicTrack} maxLength={100} onChange={e => setMusicTrack(e.target.value)} placeholder="Song / track name" />
+                  <input className="pf-input w-full" value={musicArtist} maxLength={100} onChange={e => setMusicArtist(e.target.value)} placeholder="Artist" />
+                  <div className="flex gap-2">
+                    <button className="pf-btn pf-btn-ghost flex-1" onClick={() => setEditingMusic(false)}>Cancel</button>
+                    <button className="pf-btn pf-btn-primary flex-1" onClick={saveMusic} disabled={savingMusic || !musicTrack.trim()}>{savingMusic ? 'Saving…' : 'Save'}</button>
+                  </div>
+                </div>
+              ) : profile.musicStatus?.track ? (
+                <p className="text-sm text-slate-600 mt-2">
+                  🎵 Listening to <span className="font-bold text-slate-900">{profile.musicStatus.track}</span>
+                  {profile.musicStatus.artist ? ` — ${profile.musicStatus.artist}` : ''}
+                  {isOwnProfile && (
+                    <>
+                      {' '}
+                      <button onClick={() => setEditingMusic(true)} className="text-xs font-bold text-blue-600">Edit</button>
+                      {' · '}
+                      <button onClick={clearMusic} className="text-xs font-bold text-rose-600">Clear</button>
+                    </>
+                  )}
+                </p>
+              ) : isOwnProfile ? (
+                <button onClick={() => setEditingMusic(true)} className="text-xs font-bold text-blue-600 hover:text-blue-800 mt-2">🎵 Share what you&apos;re listening to</button>
+              ) : null}
 
               {/* Level Bar */}
               <div className="mt-4 px-2">
@@ -551,6 +777,11 @@ const Profile: React.FC = () => {
                     );
                   })}
                 </div>
+                {/* Real achievements — server evaluates triggers from real data. */}
+                <button onClick={checkAchievements} disabled={checkingAchievements} className="pf-btn pf-btn-ghost w-full mt-3">
+                  {checkingAchievements ? 'Checking…' : '🏆 Check for New Achievements'}
+                </button>
+                {achievementsMsg && <p className="text-xs text-slate-600 font-bold mt-2 text-center">{achievementsMsg}</p>}
               </div>
 
               {/* Special Badges */}
@@ -648,12 +879,12 @@ const Profile: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap gap-1.5 mb-4 overflow-x-auto pb-1">
-                {(['topics', 'posts', 'shouts'] as const).map(tab => (
+                {(['topics', 'posts', 'shouts', ...(isOwnProfile ? ['visitors'] as const : []), 'tagged'] as const).map(tab => (
                   <button key={tab} onClick={() => setActivitySubTab(tab)}
-                    className={`px-4 py-2 rounded-xl text-sm font-black transition-all tracking-wider ${activitySubTab === tab 
-                      ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105' 
+                    className={`px-4 py-2 rounded-xl text-sm font-black transition-all tracking-wider ${activitySubTab === tab
+                      ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105'
                       : 'bg-[#eff6ff] text-slate-500 border border-[#cfe0f5] hover:border-blue-500/40 hover:text-slate-700'}`}>
-                    {tab === 'topics' ? '📝 Topics' : tab === 'posts' ? '💬 Posts' : '📢 Shouts'}
+                    {tab === 'topics' ? '📝 Topics' : tab === 'posts' ? '💬 Posts' : tab === 'shouts' ? '📢 Shouts' : tab === 'visitors' ? '👀 Visitors' : '🏷️ Tagged'}
                   </button>
                 ))}
               </div>
@@ -742,9 +973,82 @@ const Profile: React.FC = () => {
                     })}
                   </div>
               )}
+
+              {activitySubTab === 'visitors' && isOwnProfile && (
+                visitorsLoading ? <p className="text-slate-500 text-sm text-center py-8">Loading visitors…</p>
+                  : visitors.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No one has visited your profile yet.</p>
+                  : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
+                    {visitors.map((v, i) => (
+                      <div key={`${v.userId}-${i}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50">
+                        <Avatar src={v.avatar} name={v.name || v.username} className="w-10 h-10 rounded-xl object-cover border border-blue-100 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-slate-700 truncate">{v.hidden ? '🕵️ Hidden visitor' : (v.name || v.username)}</p>
+                          <p className="text-xs text-slate-500">{v.hidden ? 'Ghost-mode visit' : `@${v.username}`} · {v.visitedAt ? new Date(v.visitedAt).toLocaleString() : ''}</p>
+                        </div>
+                        {!v.hidden && (
+                          <button onClick={() => navigate(`/profile/${v.username || v.userId}`)} className="pf-btn pf-btn-ghost">View</button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+              )}
+
+              {activitySubTab === 'tagged' && (
+                taggedLoading ? <p className="text-slate-500 text-sm text-center py-8">Loading tagged photos…</p>
+                  : taggedPhotos.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No photos tagged with this member yet.</p>
+                  : <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
+                    {taggedPhotos.map(p => (
+                      <div key={p.id} className="rounded-xl overflow-hidden border border-[#cfe0f5] bg-[#eff6ff]/40">
+                        {(p.image || p.url) && <img src={p.image || p.url} alt={p.caption || 'Tagged photo'} className="w-full h-32 object-cover" loading="lazy" />}
+                        <p className="text-xs text-slate-600 font-medium p-2 truncate">{p.caption || 'Tagged photo'}</p>
+                      </div>
+                    ))}
+                  </div>
+              )}
             </div>
 
 
+
+            {/* Received gifts (47 site features) */}
+            <div className="pf-card p-5">
+              <h2 className="text-lg font-black text-slate-900 mb-1">🎁 Received Gifts</h2>
+              <p className="text-xs text-slate-500 mb-3">Virtual gifts sent by other members for golden coins.</p>
+              {giftsLoading ? (
+                <p className="text-slate-500 text-sm text-center py-4">Loading gifts…</p>
+              ) : receivedGifts.length === 0 ? (
+                <p className="text-slate-500 text-sm text-center py-4">No gifts yet.{isOwnProfile ? ' Gifts you receive will show up here.' : ''}</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {receivedGifts.map((g, i) => (
+                    <span key={`${g.giftId}-${i}`} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-800" title={`from ${g.fromUsername || g.fromUserId} · ${g.at ? new Date(g.at).toLocaleDateString() : ''}`}>
+                      <span className="text-lg">{g.emoji || '🎁'}</span> {g.giftName || g.giftId}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {isOwnProfile && (
+                <button onClick={() => navigate('/gifts')} className="pf-btn pf-btn-ghost w-full mt-4">Send a Gift →</button>
+              )}
+            </div>
+
+            {/* Verification application (47 site features) */}
+            {isOwnProfile && !profile.isVerified && (
+              <div className="pf-card p-5">
+                <h2 className="text-lg font-black text-slate-900 mb-1">✅ Get Verified</h2>
+                {verifyState === 'pending' ? (
+                  <p className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Your verification request is pending admin review.</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-500 mb-3">Tell the admins why you should get the verified badge.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <input value={verifyReason} onChange={e => setVerifyReason(e.target.value)} placeholder="Why should you be verified?" maxLength={200}
+                        className="pf-input flex-1 min-w-[180px]" />
+                      <button onClick={applyVerification} disabled={verifyBusy || !verifyReason.trim()} className="pf-btn pf-btn-primary">Apply</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Premium Tools */}
             {premiumActive && (

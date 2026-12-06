@@ -62,6 +62,15 @@ import MonsterCatcher from './pages/MonsterCatcher';
 // New Missing Pages
 import Highlights from './pages/Highlights';
 import Challenges from './pages/Challenges';
+// 47 site features — new pages
+import SavedPosts from './pages/SavedPosts';
+import Rooms from './pages/Rooms';
+import RoomDetail from './pages/RoomDetail';
+import Memories from './pages/Memories';
+import GiftShop from './pages/GiftShop';
+import LuckySpin from './pages/LuckySpin';
+import ScheduledShouts from './pages/ScheduledShouts';
+import Duels from './pages/Duels';
 import BBCodeParser from './components/BBCodeParser';
 import ForumHome from './pages/ForumHome';
 import TopicListView from './pages/TopicListView';
@@ -517,6 +526,16 @@ const AppContent: React.FC = () => {
           <Route path="/missions"          element={protect(<DailyMissions />)} />
           <Route path="/ap-leaderboard"    element={protect(<APLeaderboard />)} />
           <Route path="/members"           element={protect(<CommunityMembers />)} />
+
+          {/* 47 site features — new pages */}
+          <Route path="/saved"             element={protect(<SavedPosts />)} />
+          <Route path="/rooms"             element={protect(<Rooms />)} />
+          <Route path="/rooms/:id"         element={protect(<RoomDetail />)} />
+          <Route path="/memories"          element={protect(<Memories />)} />
+          <Route path="/gifts"             element={protect(<GiftShop />)} />
+          <Route path="/spin"              element={protect(<LuckySpin />)} />
+          <Route path="/scheduled"         element={protect(<ScheduledShouts />)} />
+          <Route path="/duels"             element={protect(<Duels />)} />
 
           {/* New Feature Routes */}
           <Route path="/clan-wars"         element={protect(<ClanWars />)} />

@@ -4,7 +4,21 @@ const { ForumCategory, ForumThread, ForumPost } = require('../models/Forum');
 const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
-const { checkTextAgainstFilter, applyStrike } = require('../utils/moderation');
+const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
+// Follow-topic notifications (lazy require: follows.js does not import
+// forum.js, but keep the require inside the hook call sites anyway — see
+// notifyTopicFollowers below).
+function notifyTopicFollowers(kind, value, payload) {
+  try {
+    const { notifyTopicFollowers: notify } = require('./follows');
+    notify(kind, value, payload).catch(() => {});
+  } catch (_) { /* best-effort only */ }
+}
+function extractHashtags(text) {
+  const tags = new Set();
+  for (const m of String(text || '').matchAll(/#([\p{L}\p{N}_]{1,50})/gu)) tags.add(m[1].toLowerCase());
+  return [...tags];
+}
 
 // Admin check, matching the pattern in routes/users.js: verify the role
 // against the DB record, never trust the JWT role claim alone.
@@ -231,9 +245,11 @@ router.delete('/categories/:catId', authenticateToken, requireAdmin, async (req,
 
 // ── THREADS ────────────────────────────────────────
 
-router.get('/threads', async (req, res) => {
+// Pending (held for moderation) threads are hidden from the public list
+// unless the requester is the author or an admin.
+router.get('/threads', optionalAuth, async (req, res) => {
   try {
-    const filter = {};
+    const filter = { status: { $ne: 'pending' } };
     if (req.query.categoryId) filter.categoryId = req.query.categoryId;
     if (req.query.type) filter.type = req.query.type;
     const threads = await ForumThread.find(filter).lean();
@@ -243,10 +259,16 @@ router.get('/threads', async (req, res) => {
   }
 });
 
-router.get('/threads/:threadId', async (req, res) => {
+router.get('/threads/:threadId', optionalAuth, async (req, res) => {
   try {
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (thread.status === 'pending') {
+      const requester = req.user ? await User.findOne({ id: req.user.id }).lean() : null;
+      const isAuthor = requester && thread.authorId === req.user.id;
+      const isAdmin = requester && requester.role === 'admin';
+      if (!isAuthor && !isAdmin) return res.status(404).json({ error: 'Thread not found' });
+    }
     res.json(thread);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -278,28 +300,49 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
     const { thread = {}, firstPost } = req.body;
     if (!thread.title) return res.status(400).json({ error: 'Thread title is required' });
 
-    // Phase 1 word filter (server-side): title + first-post content.
-    // Blocked -> 400 + strike; flagged -> strike, post goes through.
+    const threadAuthor = await User.findOne({ id: req.user.id }).lean();
+    // Restricted mode: a restricted user cannot post forum content.
+    if (isRestricted(threadAuthor)) {
+      return res.status(403).json({ error: 'restricted' });
+    }
+
+    // Shared word-filter enforcement (same function as shouts): block ->
+    // 400 {error:'blocked-word', word}, nothing stored; flag -> the
+    // thread + first post are stored with status 'pending' + a mod-queue
+    // entry, hidden until a moderator approves them.
+    let pendingHold = null;
     for (const text of [thread.title, firstPost?.content]) {
       if (typeof text === 'string' && text.trim()) {
-        const hit = await checkTextAgainstFilter(text);
+        const hit = await enforceText(text);
         if (hit) {
-          const strike = await applyStrike(req.user.id, {
+          await applyStrike(req.user.id, {
             reason: `Word filter (${hit.action}): "${hit.word}" in forum thread`,
             by: { id: 'system', name: 'System' },
           });
           if (hit.action === 'block') {
-            return res.status(400).json({
-              error: `Your thread contains a prohibited word ("${hit.word}") and was blocked.`,
-              code: 'WORD_FILTER', word: hit.word,
-              strikes: strike?.strikes, banned: strike?.banned,
-            });
+            return res.status(400).json({ error: 'blocked-word', word: hit.word });
           }
+          pendingHold = pendingHold || { word: hit.word };
         }
+        await checkKeywordAlerts(text, { userId: req.user.id, source: 'forum thread' });
+      }
+    }
+    // Spam detection: same normalised text within 10 min -> hold;
+    // exact repost within 60 s -> 409 {error:'duplicate'}.
+    if (firstPost?.content) {
+      const spam = await checkSpam(
+        () => ForumPost.find({ authorId: req.user.id, timestamp: { $gte: Date.now() - 10 * 60 * 1000 } }).sort({ timestamp: -1 }).limit(25).lean(),
+        firstPost.content
+      );
+      if (spam.duplicate60) {
+        return res.status(409).json({ error: 'duplicate' });
+      }
+      if (spam.duplicate10 || spam.rate > 10) {
+        pendingHold = pendingHold || { word: '', spam: true };
       }
     }
 
-    const author = await User.findOne({ id: req.user.id }).lean();
+    const author = threadAuthor;
     const now = Date.now();
 
     const lastThread = await ForumThread.findOne().sort({ id: -1 }).collation({ locale: 'en_US', numericOrdering: true });
@@ -320,6 +363,7 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
       replyCount: 0,
       lastActivity: now,
       createdAt: now,
+      status: pendingHold ? 'pending' : 'live',
     };
 
     let safeFirstPost = null;
@@ -339,6 +383,7 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
         reactions: {},
         userReactions: {},
         likedBy: [],
+        status: pendingHold ? 'pending' : 'live',
       };
     }
 
@@ -346,6 +391,17 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
 
     if (safeFirstPost) {
       await ForumPost.findOneAndUpdate({ id: safeFirstPost.id }, { $set: safeFirstPost }, { upsert: true, new: true });
+    }
+
+    if (pendingHold) {
+      await queueModItem('spam-flag', safeThread.id, `Forum thread held for review (${pendingHold.spam ? 'spam detection' : `flagged word "${pendingHold.word}"`}): "${safeThread.title}"`, { authorId: req.user.id, word: pendingHold.word || '', source: 'forum thread' });
+      return res.json({ success: true, threadId: safeThread.id, status: 'pending', held: true });
+    }
+
+    // Follow-topic hook: notify followers of this category + hashtags.
+    notifyTopicFollowers('category', safeThread.categoryId, { actorId: req.user.id, actorName: safeThread.authorName, title: safeThread.title, link: `/forum/thread/${safeThread.id}` });
+    for (const tag of [...(safeThread.tags || []), ...extractHashtags(safeThread.title), ...extractHashtags(firstPost?.content)]) {
+      notifyTopicFollowers('hashtag', String(tag).toLowerCase(), { actorId: req.user.id, actorName: safeThread.authorName, title: safeThread.title, link: `/forum/thread/${safeThread.id}` });
     }
 
     // H-4: the +15 AP is capped at 5 threads per rolling 24 h — beyond
@@ -521,12 +577,17 @@ router.get('/posts', optionalAuth, async (req, res) => {
     const posts = await ForumPost.find(filter).sort({ timestamp: 1 }).lean();
 
     const filtered = posts.map(p => {
+      // Pending (held for moderation) posts are hidden from everyone
+      // except the author and admins.
+      if (p.status === 'pending' && !(requesterId && (p.authorId === requesterId || isAdmin))) {
+        return null;
+      }
       if (!p.isHidden) return p;
       // Hidden post: reveal content only to the author or an admin (host).
       if (requesterId && (p.authorId === requesterId || isAdmin)) return p;
       // Otherwise return post with content masked
       return { ...p, content: '__HIDDEN__', _isHiddenFromViewer: true };
-    });
+    }).filter(Boolean);
 
     res.json(filtered);
   } catch (err) {
@@ -546,23 +607,45 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
     if (!threadId) return res.status(400).json({ error: 'threadId is required' });
     if (!content || !String(content).trim()) return res.status(400).json({ error: 'Post content is required' });
 
-    // Phase 1 word filter (server-side). Blocked -> 400 + strike.
-    const hit = await checkTextAgainstFilter(String(content));
+    const postAuthor = await User.findOne({ id: req.user.id }).lean();
+    // Restricted mode: a restricted user cannot post forum content.
+    if (isRestricted(postAuthor)) {
+      return res.status(403).json({ error: 'restricted' });
+    }
+
+    // Shared word-filter enforcement (same function as shouts): block ->
+    // 400 {error:'blocked-word', word}; flag -> status 'pending' + mod
+    // queue, hidden until approved.
+    let pendingHold = null;
+    const hit = await enforceText(String(content));
     if (hit) {
-      const strike = await applyStrike(req.user.id, {
+      await applyStrike(req.user.id, {
         reason: `Word filter (${hit.action}): "${hit.word}" in forum post`,
         by: { id: 'system', name: 'System' },
       });
       if (hit.action === 'block') {
-        return res.status(400).json({
-          error: `Your post contains a prohibited word ("${hit.word}") and was blocked.`,
-          code: 'WORD_FILTER', word: hit.word,
-          strikes: strike?.strikes, banned: strike?.banned,
-        });
+        return res.status(400).json({ error: 'blocked-word', word: hit.word });
       }
+      pendingHold = { word: hit.word };
+    }
+    await checkKeywordAlerts(String(content), { userId: req.user.id, source: 'forum post' });
+    // Spam detection: exact repost within 60 s -> 409; same text within
+    // 10 min or >10 posts/min -> held for review; >20/min -> 429.
+    const spam = await checkSpam(
+      () => ForumPost.find({ authorId: req.user.id, timestamp: { $gte: Date.now() - 10 * 60 * 1000 } }).sort({ timestamp: -1 }).limit(25).lean(),
+      String(content)
+    );
+    if (spam.rate > 20) {
+      return res.status(429).json({ error: 'Too many posts. Please wait a minute.' });
+    }
+    if (spam.duplicate60) {
+      return res.status(409).json({ error: 'duplicate' });
+    }
+    if (spam.duplicate10 || spam.rate > 10) {
+      pendingHold = pendingHold || { word: '', spam: true };
     }
 
-    const authorUser = await User.findOne({ id: req.user.id }).lean();
+    const authorUser = postAuthor;
     const newPost = {
       id: 'P' + Date.now(),
       threadId,
@@ -577,12 +660,24 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
       postType: postType || 'text',
       isHidden: isHidden === true,
       overNum: overNum || null,
+      status: pendingHold ? 'pending' : 'live',
     };
 
     await ForumPost.findOneAndUpdate({ id: newPost.id }, { $set: newPost }, { upsert: true, new: true });
 
+    if (pendingHold) {
+      await queueModItem('spam-flag', newPost.id, `Forum post held for review (${pendingHold.spam ? 'spam detection' : `flagged word "${pendingHold.word}"`})`, { authorId: req.user.id, word: pendingHold.word || '', source: 'forum post', threadId });
+      return res.json({ ...newPost, held: true });
+    }
+
+    // Follow-topic hook: notify hashtag followers of this post.
+    for (const tag of extractHashtags(content)) {
+      notifyTopicFollowers('hashtag', tag, { actorId: req.user.id, actorName: newPost.authorName, title: String(content).slice(0, 120), link: `/forum/thread/${threadId}` });
+    }
+
     // Best-effort (see safeIncReplyCount): a failed counter update must
-    // never turn this saved post into a 500.
+    // never turn this saved post into a 500. Same $inc + lastActivity /
+    // lastPostAuthor as the branch's raw update, plus self-heal.
     await safeIncReplyCount(threadId, 1, { lastPostAuthor: newPost.authorName });
 
     // H-4: the +5 AP is capped at 20 posts per rolling 24 h — beyond
@@ -621,6 +716,30 @@ router.patch('/posts/:postId', authenticateToken, async (req, res) => {
     if (content === undefined) return res.status(400).json({ error: 'Post content is required' });
     const now = Date.now();
 
+    // FIX (auto-moderation): edits were NEVER filtered — editing a clean
+    // post into a blocked one went live. Same shared enforcement as
+    // creates: block -> 400 {error:'blocked-word', word}; flag -> the
+    // post is held pending + queued.
+    let pendingHold = null;
+    if (typeof content === 'string' && content.trim() && content !== existingPost.content) {
+      const editorUser = await User.findOne({ id: req.user.id }).lean();
+      if (isRestricted(editorUser)) {
+        return res.status(403).json({ error: 'restricted' });
+      }
+      const hit = await enforceText(String(content));
+      if (hit) {
+        await applyStrike(req.user.id, {
+          reason: `Word filter (${hit.action}): "${hit.word}" in forum post edit`,
+          by: { id: 'system', name: 'System' },
+        });
+        if (hit.action === 'block') {
+          return res.status(400).json({ error: 'blocked-word', word: hit.word });
+        }
+        pendingHold = { word: hit.word };
+      }
+      await checkKeywordAlerts(String(content), { userId: req.user.id, source: 'forum post edit' });
+    }
+
     const editor = await User.findOne({ id: req.user.id }).lean();
     const editedBy = editor?.name || editor?.username || req.body.editedBy;
     const editedByAvatar = editor?.avatar || req.body.editedByAvatar;
@@ -628,8 +747,13 @@ router.patch('/posts/:postId', authenticateToken, async (req, res) => {
     // Update the post itself
     await ForumPost.findOneAndUpdate(
       { id: req.params.postId },
-      { $set: { content, editedBy, editedByAvatar, editedAt: now, updated_at: now } }
+      { $set: { content, editedBy, editedByAvatar, editedAt: now, updated_at: now, ...(pendingHold ? { status: 'pending' } : {}) } }
     );
+
+    if (pendingHold) {
+      await queueModItem('spam-flag', req.params.postId, `Forum post edit held for review (flagged word "${pendingHold.word}")`, { authorId: req.user.id, word: pendingHold.word, source: 'forum post edit' });
+      return res.json({ success: true, status: 'pending', held: true });
+    }
 
     // If editing the MAIN (first) post, auto-create a system edit-log post
     if (isMainPost && editedBy) {

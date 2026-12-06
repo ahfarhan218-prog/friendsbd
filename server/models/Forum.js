@@ -30,6 +30,8 @@ const forumThreadSchema = new mongoose.Schema({
   lastActivity: { type: Number, index: true },
   lastPostAuthor: String,
   createdAt: Number,
+  // ── Site features (2026-12-06): word-filter flag holds the thread pending.
+  status: { type: String, enum: ['live', 'pending'], default: 'live' },
   // ── Cricket Match Fields ───────────────────────────────────────────────
   type: { type: String, default: 'normal' },            // 'normal' | 'cricket_match'
   cricketMatchData: { type: mongoose.Schema.Types.Mixed, default: null }, // full MatchState JSON
@@ -61,6 +63,8 @@ const forumPostSchema = new mongoose.Schema({
   postType: { type: String, default: 'text' },  // 'text' | 'bat_digit' | 'bowl_digit'
   isHidden: { type: Boolean, default: false },  // hidden until host reveals
   overNum: { type: Number, default: null },      // which over this digit post belongs to
+  // ── Site features (2026-12-06): word-filter flag / spam holds the post pending.
+  status: { type: String, enum: ['live', 'pending'], default: 'live' },
 }, { _id: false });
 
 const ForumCategory = mongoose.model('ForumCategory', forumCategorySchema);

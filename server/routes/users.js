@@ -12,8 +12,9 @@ const { requirePermission, PERMISSION_KEYS, notifyUser } = require('../middlewar
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery } = require('../utils/membership');
+const { isValidStatus, isValidMood, isValidCoverPhoto } = require('../utils/validation');
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes'];
 
 // Password rules shared with the self-service routes (server/routes/auth.js):
 // bcryptjs, 12 salt rounds, minimum 10 characters (M-3).
@@ -45,7 +46,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // the shared presence rule (services/presence.ts — a missing timestamp
 // means "offline"), gender drives the Members Male/Female filters, and
 // isVerified/userId/customStatus/createdAt are what MemberCard renders.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'coverPhoto', 'musicStatus', 'activeCosmetics', 'receivedGifts'];
 
 function publicUser(user) {
   if (!user) return user;
@@ -150,6 +151,225 @@ router.get('/premium', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
+// ── Site features (2026-12-06) ─────────────────────────────────────
+// NOTE: these routes are registered BEFORE /:userId below — Express
+// matches in order, otherwise "birthdays"/"me" would be swallowed as a
+// user id.
+
+// GET /api/users/birthdays — users with a birthday this month
+// (Asia/Dhaka calendar month). Returns [{userId, username, day}].
+router.get('/birthdays', authenticateToken, async (req, res) => {
+  try {
+    const nowMonth = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(5, 7));
+    const users = await User.find({ dateOfBirth: { $ne: null } }).lean().select('id username name dateOfBirth');
+    const out = [];
+    for (const u of users) {
+      if (!u.dateOfBirth) continue;
+      const parts = new Date(Number(u.dateOfBirth)).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).split('-');
+      const month = Number(parts[1]);
+      const day = Number(parts[2]);
+      if (month === nowMonth) {
+        out.push({ userId: u.id, username: u.username || u.name || '', day });
+      }
+    }
+    out.sort((a, b) => a.day - b.day);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /api/users/me/profile {dateOfBirth?, status?, mood?, coverPhoto?}
+// coverPhoto must be an uploaded URL only (https URL or /uploads/ path).
+router.patch('/me/profile', authenticateToken, async (req, res) => {
+  try {
+    const { dateOfBirth, status, mood, coverPhoto } = req.body || {};
+    const updates = {};
+    if (dateOfBirth !== undefined) {
+      const dob = Number(dateOfBirth);
+      if (!Number.isFinite(dob) || dob <= 0 || dob > Date.now()) {
+        return res.status(400).json({ error: 'dateOfBirth must be a past epoch-ms timestamp.' });
+      }
+      if (dob < Date.parse('1900-01-01')) {
+        return res.status(400).json({ error: 'dateOfBirth is too far in the past.' });
+      }
+      updates.dateOfBirth = dob;
+    }
+    if (status !== undefined) {
+      if (!isValidStatus(status)) {
+        return res.status(400).json({ error: 'status must be a string of at most 120 characters.' });
+      }
+      updates.status = status;
+    }
+    if (mood !== undefined) {
+      if (!isValidMood(mood)) {
+        return res.status(400).json({ error: 'mood must be a string of at most 50 characters.' });
+      }
+      updates.mood = mood;
+    }
+    if (coverPhoto !== undefined) {
+      if (!isValidCoverPhoto(coverPhoto)) {
+        return res.status(400).json({ error: 'coverPhoto must be an uploaded URL (https://… or /uploads/…).' });
+      }
+      updates.coverPhoto = coverPhoto;
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'Nothing to update.' });
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: updates },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json(sanitizeUser(updated, true, true));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /api/users/me/music {track, artist} — manual entry only (no
+// Spotify OAuth on the server). DELETE clears it.
+router.patch('/me/music', authenticateToken, async (req, res) => {
+  try {
+    const { track, artist } = req.body || {};
+    if ((track !== undefined && (typeof track !== 'string' || track.length > 200)) ||
+        (artist !== undefined && (typeof artist !== 'string' || artist.length > 200))) {
+      return res.status(400).json({ error: 'track and artist must be strings of at most 200 characters.' });
+    }
+    if (!track && !artist) {
+      return res.status(400).json({ error: 'track or artist is required.' });
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: { musicStatus: { track: track || '', artist: artist || '', updatedAt: Date.now() } } },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json({ success: true, musicStatus: updated.musicStatus });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/me/music', authenticateToken, async (req, res) => {
+  try {
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $unset: { musicStatus: '' } },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:id/restrict {reason, until?} (admin) — restricted
+// users get 403 {error:'restricted'} on shouts + forum posts while
+// restrictedUntil is in the future. POST /:id/unrestrict clears it.
+router.post('/:id/restrict', authenticateToken, async (req, res) => {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    const { reason, until } = req.body || {};
+    if (!reason || typeof reason !== 'string') {
+      return res.status(400).json({ error: 'reason is required.' });
+    }
+    const untilMs = until === undefined || until === null ? Date.now() + 7 * 24 * 3600 * 1000 : Number(until);
+    if (!Number.isFinite(untilMs) || untilMs <= Date.now()) {
+      return res.status(400).json({ error: 'until must be a future epoch-ms timestamp.' });
+    }
+    const target = await User.findOneAndUpdate(
+      { id: req.params.id },
+      { $set: { restrictedUntil: untilMs, restrictedReason: reason.slice(0, 500) } },
+      { new: true }
+    ).lean();
+    if (!target) return res.status(404).json({ error: 'User not found.' });
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      action: 'User Restricted',
+      targetId: req.params.id,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: adminUser.name || 'System Admin',
+      details: reason,
+    }).catch(() => {});
+    await notifyUser(req.params.id, `Your account has been restricted by an admin. Reason: ${reason}`);
+    res.json({ success: true, restrictedUntil: untilMs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/:id/unrestrict', authenticateToken, async (req, res) => {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    const target = await User.findOneAndUpdate(
+      { id: req.params.id },
+      { $unset: { restrictedUntil: '', restrictedReason: '' } },
+      { new: true }
+    ).lean();
+    if (!target) return res.status(404).json({ error: 'User not found.' });
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      action: 'User Unrestricted',
+      targetId: req.params.id,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: adminUser.name || 'System Admin',
+      details: '',
+    }).catch(() => {});
+    await notifyUser(req.params.id, 'Your account restriction has been lifted by an admin.');
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:id/trial-moderator {days=7} (admin) — grants the
+// moderator role with a server-side expiry. Expiry is enforced in
+// requirePermission (middleware/admin.js) and a 5-min interval demotes
+// expired trials back to role user (see utils/trialModerator.js).
+router.post('/:id/trial-moderator', authenticateToken, async (req, res) => {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    const days = req.body?.days === undefined ? 7 : Number(req.body.days);
+    if (!Number.isFinite(days) || days < 1 || days > 90) {
+      return res.status(400).json({ error: 'days must be between 1 and 90.' });
+    }
+    const until = Date.now() + days * 24 * 3600 * 1000;
+    const target = await User.findOneAndUpdate(
+      { id: req.params.id },
+      { $set: { role: 'moderator', trialModeratorUntil: until }, $inc: { tokenVersion: 1 } },
+      { new: true }
+    ).lean();
+    if (!target) return res.status(404).json({ error: 'User not found.' });
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      action: `Trial Moderator Granted (${days}d)`,
+      targetId: req.params.id,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: adminUser.name || 'System Admin',
+      details: `Expires ${new Date(until).toISOString()}`,
+    }).catch(() => {});
+    await notifyUser(req.params.id, `You are now a trial moderator for ${days} day(s). Your moderator powers expire on ${new Date(until).toLocaleDateString()}.`);
+    res.json({ success: true, role: target.role, trialModeratorUntil: until });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET single user by id field — H-7: authenticated only; others get the
 // public projection (economy/moderation fields are self/admin only).
 router.get('/:userId', authenticateToken, async (req, res) => {
@@ -179,7 +399,12 @@ router.get('/by-username/:username', authenticateToken, async (req, res) => {
 // POST create/upsert user (authenticated users only)
 router.post('/', authenticateToken, async (req, res) => {
   try {
-    const allowedFields = ['name', 'username', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus'];
+    // NOTE: 'username' is deliberately NOT in this list. Renames go through
+    // the paid POST /api/username-change route; this upsert must never
+    // become a free rename (Home calls addUser on every session restore
+    // with the full session user, username included). Username is only
+    // set on INSERT for a doc that does not exist yet.
+    const allowedFields = ['name', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus'];
     const safeData = {};
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
@@ -189,9 +414,13 @@ router.post('/', authenticateToken, async (req, res) => {
     if (safeData.id !== req.user.id) {
       return res.status(403).json({ error: 'Cannot create/modify another user' });
     }
+    const update = { $set: safeData };
+    if (typeof req.body.username === 'string' && req.body.username.trim()) {
+      update.$setOnInsert = { username: req.body.username.toLowerCase().trim() };
+    }
     await User.findOneAndUpdate(
       { id: safeData.id },
-      { $set: safeData },
+      update,
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     res.json({ success: true });
@@ -217,11 +446,11 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'You can only update your own profile.' });
     }
     const ALLOWED_UPDATE_FIELDS = [
-      'name', 'username', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation',
+      'name', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation',
       'customStatus', 'ghostMode', 'hiddenVisit', 'education', 'work',
       'e2ePublicKey',
     ];
-    const STRING_FIELDS = ['name', 'username', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus', 'education', 'work', 'e2ePublicKey'];
+    const STRING_FIELDS = ['name', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus', 'education', 'work', 'e2ePublicKey'];
     const BOOLEAN_FIELDS = ['ghostMode', 'hiddenVisit'];
     for (const f of STRING_FIELDS) {
       if (req.body[f] !== undefined && typeof req.body[f] !== 'string') {
@@ -233,24 +462,11 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
         return res.status(400).json({ error: `Invalid ${f}: must be a boolean.` });
       }
     }
-    // C-3: username changes enforce the same rules as register — uniqueness
-    // and restricted words (admin/moderator/staff/founder names) — so a
-    // user cannot impersonate staff by renaming themselves.
-    if (req.body.username !== undefined) {
-      const newUsername = req.body.username.toLowerCase().trim();
-      if (!newUsername) {
-        return res.status(400).json({ error: 'Username cannot be empty.' });
-      }
-      const restrictedKeywords = ['admin', 'moderator', 'staff', 'hasu', 'shahriar', 'hasmot', 'founder'];
-      if (restrictedKeywords.some(kw => newUsername.includes(kw))) {
-        return res.status(400).json({ error: "You cannot use restricted words like admin, moderator, staff, or the founder's name." });
-      }
-      const clash = await User.findOne({ username: newUsername }).lean();
-      if (clash && clash.id !== req.params.userId) {
-        return res.status(409).json({ error: 'This Username is already taken! Please choose another one.' });
-      }
-      req.body.username = newUsername;
-    }
+    // Username changes are NOT allowed here — they go through the paid
+    // POST /api/username-change route (500 points, max once a month, with
+    // the same uniqueness + restricted-word rules). A 'username' key in
+    // this PATCH is silently dropped by the allow-list above, so the old
+    // free rename via Settings no longer works.
     const safeData = {};
     for (const key of ALLOWED_UPDATE_FIELDS) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
@@ -723,7 +939,7 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
     // Phase 1 adds premiumExpiry (Premium extend: set isPremium +
     // premiumExpiry together) and badges (ManageUser badge toggles were
     // silently dropped by this list).
-    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'magicPoints', 'totalAp', 'stamina', 'badges', 'permissions'];
+    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'magicPoints', 'totalAp', 'stamina', 'badges', 'permissions', 'trialModeratorUntil', 'restrictedUntil', 'restrictedReason'];
     const safeUpdates = {};
     for (const key of ALLOWED_ADMIN_UPDATES) {
       if (updates[key] !== undefined) safeUpdates[key] = updates[key];

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE } from '../services/mongoService';
+import { referralsApi } from '../services/siteFeatures';
 
 const Referrals: React.FC = () => {
   const session = JSON.parse(localStorage.getItem('user_session') || 'null');
@@ -7,12 +8,15 @@ const Referrals: React.FC = () => {
   const [code, setCode] = useState('');
   const [msg, setMsg] = useState('');
   const token = localStorage.getItem('auth_token');
+  // ── 47 site features: contract referral summary (GET /referrals/mine) ──
+  const [mine, setMine] = useState<{ code: string; invitedCount: number; earnedPoints: number } | null>(null);
 
   const loadRefs = async () => {
     try {
       const r = await fetch(`${API_BASE}/referrals/my`, { headers: { 'Authorization': `Bearer ${token}` } });
       if (r.ok) setRefs(await r.json());
     } catch (_) {}
+    referralsApi.mine().then(setMine).catch(() => {});
   };
 
   useEffect(() => { loadRefs(); }, []);
@@ -40,6 +44,24 @@ const Referrals: React.FC = () => {
         <p className="text-sm text-slate-900/40 mb-6">Invite friends and earn rewards together</p>
 
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-900/80 bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">{msg}</div>}
+
+        {/* Contract referral summary (47 site features) */}
+        {mine && (
+          <div className="grid grid-cols-3 gap-3 mb-6">
+            <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-500">Your Code</p>
+              <p className="text-base font-black text-blue-700 truncate mt-1">{mine.code || '—'}</p>
+            </div>
+            <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-500">Invited</p>
+              <p className="text-base font-black text-slate-900 mt-1">{mine.invitedCount ?? 0}</p>
+            </div>
+            <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-500">Earned</p>
+              <p className="text-base font-black text-amber-700 mt-1">+{mine.earnedPoints ?? 0} pts</p>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5">

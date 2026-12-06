@@ -18,6 +18,9 @@ const DEFAULT_CONFIG = {
   lockdown: false,
   maintenance: false,
   maintenanceMessage: '',
+  bannerText: '',
+  bannerEnabled: false,
+  joinApprovalRequired: false,
 };
 
 async function loadSiteConfig() {
@@ -65,7 +68,7 @@ router.get('/', async (req, res) => {
 // PATCH /api/site-config — admin only. Only known fields are accepted.
 router.patch('/', authenticateToken, requirePermission('siteconfig.manage'), async (req, res) => {
   try {
-    const allowed = ['announcement', 'announcementStart', 'announcementEnd', 'lockdown', 'maintenance', 'maintenanceMessage'];
+    const allowed = ['announcement', 'announcementStart', 'announcementEnd', 'lockdown', 'maintenance', 'maintenanceMessage', 'bannerText', 'bannerEnabled', 'joinApprovalRequired'];
     const updates = {};
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
@@ -73,7 +76,10 @@ router.patch('/', authenticateToken, requirePermission('siteconfig.manage'), asy
     if (typeof updates.announcement !== 'undefined' && typeof updates.announcement !== 'string') {
       return res.status(400).json({ error: 'announcement must be a string.' });
     }
-    for (const f of ['lockdown', 'maintenance']) {
+    if (typeof updates.bannerText !== 'undefined' && typeof updates.bannerText !== 'string') {
+      return res.status(400).json({ error: 'bannerText must be a string.' });
+    }
+    for (const f of ['lockdown', 'maintenance', 'bannerEnabled', 'joinApprovalRequired']) {
       if (updates[f] !== undefined && typeof updates[f] !== 'boolean') {
         return res.status(400).json({ error: `${f} must be a boolean.` });
       }
@@ -102,6 +108,84 @@ router.patch('/', authenticateToken, requirePermission('siteconfig.manage'), asy
     res.json({ ...cfg, announcementActive: !!cfg.announcement
       && (cfg.announcementStart == null || Date.now() >= cfg.announcementStart)
       && (cfg.announcementEnd == null || Date.now() <= cfg.announcementEnd) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Site banner (site-features) ──────────────────────────────────────
+// GET is public (Home renders it); POST/DELETE are admin-only. Stored in
+// the SiteConfig singleton as bannerText/bannerEnabled.
+router.get('/banner', async (req, res) => {
+  try {
+    const cfg = await loadSiteConfig();
+    if (!cfg.bannerText) return res.json(null);
+    res.json({ text: cfg.bannerText, enabled: !!cfg.bannerEnabled });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/banner', authenticateToken, requirePermission('siteconfig.manage'), async (req, res) => {
+  try {
+    const { text, enabled } = req.body || {};
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: 'text is required.' });
+    }
+    const cfg = await SiteConfig.findOneAndUpdate(
+      { id: 'site' },
+      { $set: { bannerText: text.trim().slice(0, 500), bannerEnabled: enabled === undefined ? true : !!enabled, updatedBy: req.user.id, updatedAt: Date.now() }, $setOnInsert: { id: 'site' } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    await logAdminAction({
+      byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+      action: 'Site Banner Set', targetId: 'site', targetType: 'site-config',
+      details: cfg.bannerText,
+    });
+    res.json({ success: true, text: cfg.bannerText, enabled: cfg.bannerEnabled });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/banner', authenticateToken, requirePermission('siteconfig.manage'), async (req, res) => {
+  try {
+    await SiteConfig.findOneAndUpdate(
+      { id: 'site' },
+      { $set: { bannerText: '', bannerEnabled: false, updatedBy: req.user.id, updatedAt: Date.now() }, $setOnInsert: { id: 'site' } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    await logAdminAction({
+      byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+      action: 'Site Banner Removed', targetId: 'site', targetType: 'site-config', details: '',
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Join approval (site-features) ────────────────────────────────────
+// Admin toggles whether new registrations need approval before login.
+// When on, register creates the user with approvalStatus
+// 'pending-approval' and login returns 403 {error:'pending-approval'}.
+router.post('/join-approval', authenticateToken, requirePermission('siteconfig.manage'), async (req, res) => {
+  try {
+    const { enabled } = req.body || {};
+    if (typeof enabled !== 'boolean') {
+      return res.status(400).json({ error: 'enabled (boolean) is required.' });
+    }
+    const cfg = await SiteConfig.findOneAndUpdate(
+      { id: 'site' },
+      { $set: { joinApprovalRequired: enabled, updatedBy: req.user.id, updatedAt: Date.now() }, $setOnInsert: { id: 'site' } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    await logAdminAction({
+      byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+      action: enabled ? 'Join Approval Enabled' : 'Join Approval Disabled',
+      targetId: 'site', targetType: 'site-config', details: '',
+    });
+    res.json({ success: true, joinApprovalRequired: !!cfg.joinApprovalRequired });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

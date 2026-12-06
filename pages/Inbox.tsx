@@ -12,6 +12,7 @@ import { isUserOnline, lastSeenLabel } from '../services/presence';
 import { SmileyText } from '../components/SmileyText';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
+import { duelsApi, sfErr } from '../services/siteFeatures';
 
 interface InboxLetter {
   id: string;
@@ -78,6 +79,24 @@ const ChatPane: React.FC<ChatPaneProps> = ({
   const seen = partner ? lastSeenLabel(partner) : null;
   const chatName = chat.isGroup ? (chat.groupName || 'Group Chat') : (partner?.name || 'Member');
   const chatAvatar = chat.isGroup ? undefined : partner?.avatar;
+  // ── 47 site features: game duel challenge from a 1:1 chat ──
+  const [duelGame, setDuelGame] = useState<'ludo' | 'cricket' | 'colorball'>('ludo');
+  const [duelBusy, setDuelBusy] = useState(false);
+  const [duelSent, setDuelSent] = useState(false);
+
+  const challengeDuel = async () => {
+    if (!partner?.id || duelBusy) return;
+    setDuelBusy(true);
+    try {
+      await duelsApi.challenge(String(partner.id), duelGame);
+      setDuelSent(true);
+      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: `⚔️ ${duelGame} duel challenge sent to ${chatName}!`, timestamp: Date.now(), isRead: false } as any);
+    } catch (e: any) {
+      triggerToast({ id: 'duel-fail-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setDuelBusy(false);
+    }
+  };
 
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-[#f0f7ff]">
@@ -138,6 +157,21 @@ const ChatPane: React.FC<ChatPaneProps> = ({
         >
           Full View
         </button>
+        {/* Duel challenge (47 site features) — 1:1 chats only */}
+        {!chat.isGroup && partner && (
+          <div className="flex items-center gap-1 shrink-0">
+            <select value={duelGame} onChange={e => setDuelGame(e.target.value as any)} disabled={duelSent}
+              className="h-11 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-black px-2 outline-none disabled:opacity-50" aria-label="Duel game">
+              <option value="ludo">🎲</option>
+              <option value="cricket">🏏</option>
+              <option value="colorball">🎨</option>
+            </select>
+            <button onClick={challengeDuel} disabled={duelBusy || duelSent} aria-label="Challenge to a duel"
+              className="h-11 px-3 shrink-0 rounded-full bg-blue-600 text-white text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition-all disabled:opacity-50">
+              {duelSent ? '⚔️ Sent' : '⚔️ Duel'}
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Message list */}
@@ -944,6 +978,10 @@ const InboxInner: React.FC = () => {
               <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
                 {requests.length} invites
               </span>
+              <button onClick={() => navigate('/duels')}
+                className="shrink-0 text-[11px] font-extrabold text-white bg-[#2563eb] rounded-full px-2.5 py-1.5 whitespace-nowrap hover:bg-blue-700 transition-all">
+                ⚔️ Duels
+              </button>
             </div>
           </div>
 

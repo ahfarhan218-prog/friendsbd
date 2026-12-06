@@ -105,6 +105,9 @@ export const APP_DRAWER_DATA = [
       { id: AppRoute.MONSTER_CATCHER, name: 'Monster Catcher', icon: '🐲', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
       { id: 'cricket-system-testing', name: 'Cricket System Testing', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'cricket-2', name: 'Cricket 2', icon: '📝', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      // 47 site features
+      { id: 'spin', name: 'Lucky Spin', icon: '🎡', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'duels', name: 'Duels', icon: '⚔️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
     ]
   },
   {
@@ -122,6 +125,8 @@ export const APP_DRAWER_DATA = [
       { id: 'groups',      name: 'Groups',      icon: '👥', color: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
       { id: 'gallery',     name: 'Gallery',     icon: '🖼️', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
       { id: 'stories',     name: 'Stories',     icon: '📸', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
+      // 47 site features
+      { id: 'gifts',       name: 'Gift Shop',   icon: '🎁', color: 'bg-rose-500/10 text-rose-400 border-rose-500/20' },
       // FIX-04: Live TV hidden 2026-12-04 — 172/181 streams dead (see
       // pages/LiveTVDashboard.tsx header). Re-add only once working
       // streams are secured and probed.
@@ -143,7 +148,12 @@ export const APP_DRAWER_DATA = [
       { id: AppRoute.FORUM_HOME, name: 'Forums', icon: '💬', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2K' },
       { id: 'timeline', name: 'Timeline', icon: '🕒', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SHOUTS, name: 'Shouts', icon: '📣', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: AppRoute.SMILEY, name: 'Smiley', icon: '😊', color: 'bg-blue-50 text-blue-700 border-blue-200' }
+      { id: AppRoute.SMILEY, name: 'Smiley', icon: '😊', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      // 47 site features
+      { id: 'saved', name: 'Saved Posts', icon: '🔖', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'rooms', name: 'Chat Rooms', icon: '🏠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'memories', name: 'Memories', icon: '🕰️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'scheduled', name: 'Scheduled Shouts', icon: '⏰', color: 'bg-blue-50 text-blue-700 border-blue-200' }
     ]
   },
   {
