@@ -34,8 +34,20 @@ async function checkTextAgainstFilter(text) {
 // Returns { strikes, banned } or null when the user does not exist.
 // `by` is { id, name } of the acting admin, or { id: 'system', name: 'System' }
 // for automatic (word-filter) violations.
+//
+// Admins are exempt from AUTOMATIC strikes: an admin tripping the word
+// filter (e.g. while testing it) must never be auto-banned by the system.
+// The offending post is still blocked by the caller (400) — only the
+// strike/ban consequence is skipped. Manual strikes issued by an acting
+// admin (by.id !== 'system') still apply to admins.
 async function applyStrike(userId, { reason, by }) {
   const actor = by || { id: 'system', name: 'System' };
+  if (actor.id === 'system') {
+    const target = await User.findOne({ id: userId }).lean();
+    if (target && target.role === 'admin') {
+      return { strikes: target.strikes || 0, banned: false };
+    }
+  }
   const updated = await User.findOneAndUpdate(
     { id: userId },
     { $inc: { strikes: 1 } },
