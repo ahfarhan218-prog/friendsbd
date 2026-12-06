@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User } from '../types';
@@ -198,6 +199,19 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
       setWhoReacted(null);
     }
   }, [showReactionsModal, shout.id]);
+
+  // Modal a11y (2026-12-06): Escape closes, body scroll locks while open.
+  useEffect(() => {
+    if (!showReactionsModal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowReactionsModal(false); };
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showReactionsModal]);
 
   // Reply draft autosave (idea 14): restore when the reply composer
   // opens, save debounced (~300ms) while typing, clear on send.
@@ -653,17 +667,22 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
         </AnimatePresence>
       </motion.div>
 
-      {/* REACTIONS DETAIL MODAL */}
-      <AnimatePresence>
-        {showReactionsModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowReactionsModal(false)}
-              className="fixed inset-0 bg-black/85 z-[300] backdrop-blur-sm"
-            />
+      {/* REACTIONS DETAIL MODAL — portaled to document.body (2026-12-06):
+          the card root is `relative` + z-0 (a stacking context) and
+          framer-motion transforms it, so a `fixed` modal rendered inside
+          the card was capped at the card's z-index and later sibling
+          cards painted OVER it (live bug: rows cut off mid-way). */}
+      {createPortal(
+        <AnimatePresence>
+          {showReactionsModal && (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setShowReactionsModal(false)}
+                className="fixed inset-0 bg-black/85 z-[300] backdrop-blur-sm"
+              />
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -739,7 +758,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
             </motion.div>
           </>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.body
+      )}
     </motion.div>
   );
 };

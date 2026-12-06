@@ -303,7 +303,14 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       // still 403).
       const pinChanged = ['isPinned', 'isClosed', 'pinExpiry']
         .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(existing[k]));
-      const otherProtectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'time', 'timestamp', 'isPremium', 'isQuiz']
+      // FIX (2026-12-06 live bug): `time` is NOT in this list any more.
+      // It is a client-derived display label (FIX-13: the server never
+      // stores it; the poller recomputes it from `timestamp` on every
+      // poll), so it can never equal the stored value — every
+      // non-owner/non-admin reply re-POST 403'd here and the optimistic
+      // reply vanished at the next poll, reappearing only after a
+      // refresh. Content/owner/timestamp still 403 exactly as before.
+      const otherProtectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'timestamp', 'isPremium', 'isQuiz']
         .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(existing[k]));
       if (otherProtectedChanged || (pinChanged && !canPin)) {
         return res.status(403).json({ error: 'Only the shout author or an admin can edit this shout.' });

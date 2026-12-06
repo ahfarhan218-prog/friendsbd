@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoutEntry, User } from '../types';
+import { ShoutEntry, ShoutReply, User } from '../types';
 import ShoutCard from '../components/ShoutCard';
-import { mongoService } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { getSocket } from '../services/socketService';
+import { getReactionEmoji } from '../utils/shoutReactions';
+import {
+  mergePendingReplies, prunePendingReplies, PendingReplies,
+  toggleReaction, applyServerReactions,
+  buildOptimisticReply, appendReply, removeReply,
+} from '../utils/shoutFeedSync';
 import { shoutNotifApi } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
 import { apTransactionService } from '../services/apTransactionService';
@@ -77,6 +84,11 @@ const ShoutHistory: React.FC = () => {
   const shoutsRef = useRef<ShoutEntry[]>([]);
   shoutsRef.current = shouts;
   const prevShoutCountRef = useRef(0);
+  // Pending replies (2026-12-06 live fix): optimistic replies the server
+  // has not echoed yet. The 3s poll replaces state with server truth,
+  // so without this an in-flight reply (Render cold start ~21–30s)
+  // vanished at the next poll and only reappeared after a refresh.
+  const pendingRepliesRef = useRef<PendingReplies>({});
 
   useEffect(() => {
     // Load active user session
@@ -93,11 +105,33 @@ const ShoutHistory: React.FC = () => {
     setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
 
     // Live sync shouts — new shouts arrive without a page reload.
+    // Pending (optimistic, not yet server-confirmed) replies are merged
+    // back in on every poll, and dropped once the server echoes them.
     const unsubShouts = mongoService.listenShouts(s => {
-      setShouts(s);
+      const merged = mergePendingReplies(s, pendingRepliesRef.current);
+      pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);
+      setShouts(merged);
       setShoutsLoaded(true);
-      localStorage.setItem('friends_bd_shouts', JSON.stringify(s));
+      localStorage.setItem('friends_bd_shouts', JSON.stringify(merged));
     });
+
+    // Live socket updates (same as Home): server-confirmed reacts and
+    // reply saves land immediately instead of waiting for the next poll.
+    const socket = getSocket();
+    if (socket) {
+      socket.on('shout:updated', (s: ShoutEntry) => {
+        const merged = mergePendingReplies([s], pendingRepliesRef.current)[0];
+        pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, [s]);
+        setShouts(prev => {
+          const i = prev.findIndex(x => x.id === s.id);
+          if (i >= 0) { const c = [...prev]; c[i] = merged; return c; }
+          return [merged, ...prev];
+        });
+      });
+      socket.on('shout:reacted', (data: { id: string; userReactions: any }) => {
+        setShouts(prev => applyServerReactions(prev, data.id, data.userReactions));
+      });
+    }
 
     // Authoritative total (same count Home/Admin use). Refreshed on
     // mount and whenever the list size changes (a post/delete anywhere
@@ -131,6 +165,7 @@ const ShoutHistory: React.FC = () => {
 
     return () => {
       unsubShouts();
+      if (socket) { socket.off('shout:updated'); socket.off('shout:reacted'); }
       clearInterval(cleanupInterval);
     };
   }, []);
@@ -300,11 +335,39 @@ const ShoutHistory: React.FC = () => {
     setShoutText('');
   };
 
-  const handleReact = (id: string, type: string) => {
-    if (isLockdown) return;
-    // The server sends the REACTION notification now — the client-side
-    // send that lived here was removed (it duplicated the server's).
-    saveShouts(shouts.map(s => s.id === id ? { ...s, userReactions: { ...s.userReactions, [activeUser.id]: type } } : s));
+  // Reaction (2026-12-06 live fix): this used to only update local state
+  // via saveShouts, which re-POSTs the whole shout — but the server's
+  // POST allow-list deliberately excludes `userReactions` ("managed by
+  // PATCH /:id/react"), so the reaction was never persisted and the 3s
+  // poll wiped it within seconds. It now goes through PATCH /:id/react
+  // (same flow as Home): optimistic toggle, server confirm, rollback.
+  // The server sends the REACTION notification now — the client-side
+  // send that lived here was removed (it duplicated the server's).
+  const handleReact = async (id: string, type: string) => {
+    if (isLockdown || !activeUser) return;
+    const shout = shoutsRef.current.find(s => s.id === id);
+    if (!shout) return;
+    const prevReactions = shout.userReactions || {};
+    const { reactions: optimisticReactions } = toggleReaction(
+      prevReactions, activeUser.id, type, getReactionEmoji(prevReactions[activeUser.id])
+    );
+    setShouts(prev => prev.map(s => s.id === id ? { ...s, userReactions: optimisticReactions } : s));
+    try {
+      const res = await fetch(`${API_BASE}/shouts/${id}/react`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ reaction: type }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setShouts(prev => applyServerReactions(prev, id, data.userReactions));
+      } else {
+        setShouts(prev => prev.map(s => s.id === id ? { ...s, userReactions: prevReactions } : s));
+      }
+    } catch (err) {
+      setShouts(prev => prev.map(s => s.id === id ? { ...s, userReactions: prevReactions } : s));
+      console.warn('Reaction failed:', err);
+    }
   };
 
   // Per-shout mute toggle (idea 6): state only changes after res.ok.
@@ -328,12 +391,57 @@ const ShoutHistory: React.FC = () => {
       : s));
   };
 
-  const handleReply = (id: string, content: string, quote?: string) => {
-    if (isLockdown) return;
-    // The server sends the REPLY notification and handles @mentions in
-    // replies now — the client-side sends that lived here were removed
-    // (they duplicated the server's).
-    saveShouts(shouts.map(s => s.id === id ? { ...s, replies: [...(s.replies||[]), { id: Math.random().toString(), userId: activeUser.id, userName: activeUser.name, userAvatar: activeUser.avatar, content, timestamp: Date.now(), quote }] } : s));
+  // Reply (2026-12-06 live fix): the optimistic reply used to vanish at
+  // the next 3s poll whenever its POST was still in flight (Render cold
+  // start) — it only reappeared after a manual refresh. The reply is
+  // now tracked as pending and merged back into every poll/socket
+  // update until the server echoes it, and the save is a single-shout
+  // POST whose failure rolls the reply back with the real reason
+  // (instead of the old whole-list fire-and-forget re-POST).
+  // The server sends the REPLY notification and handles @mentions in
+  // replies now — the client-side sends that lived here were removed
+  // (they duplicated the server's).
+  const handleReply = async (id: string, content: string, quote?: string) => {
+    if (isLockdown || !activeUser) return;
+    const shout = shoutsRef.current.find(s => s.id === id);
+    if (!shout) return;
+    const reply: ShoutReply = buildOptimisticReply(activeUser, content, quote);
+    pendingRepliesRef.current = {
+      ...pendingRepliesRef.current,
+      [id]: [...(pendingRepliesRef.current[id] || []), reply],
+    };
+    const updated = { ...shout, replies: [...(shout.replies || []), reply] };
+    setShouts(prev => appendReply(prev, id, reply));
+    try {
+      const res = await fetch(`${API_BASE}/shouts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify(JSON.parse(JSON.stringify(updated))),
+      });
+      if (!res.ok) {
+        let msg = '';
+        try { msg = (await res.json())?.error || ''; } catch (_) {}
+        throw new Error(msg || `Reply failed (${res.status})`);
+      }
+      // Server echo (poll or shout:updated socket) prunes the pending entry.
+    } catch (e: any) {
+      pendingRepliesRef.current = {
+        ...pendingRepliesRef.current,
+        [id]: (pendingRepliesRef.current[id] || []).filter(r => r.id !== reply.id),
+      };
+      setShouts(prev => removeReply(prev, id, reply.id));
+      const msg = String(e?.message || '');
+      triggerToast({
+        id: 'reply-fail-' + Date.now(),
+        senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM',
+        message: msg.includes('blocked-word')
+          ? '🚫 Your reply was blocked by the word filter.'
+          : msg.includes('Only the shout author')
+            ? '🚫 You cannot reply to this shout.'
+            : '❌ Reply failed — please try again.',
+        timestamp: Date.now(), isRead: false,
+      });
+    }
   };
 
   const handlePin = (id: string, minutes?: number) => {
