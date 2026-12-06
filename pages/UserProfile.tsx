@@ -225,7 +225,10 @@ const UserProfile: React.FC = () => {
     setUploadingAvatar(true);
     try {
       const imageUrl = await uploadImageToImgBB(file);
-      await mongoService.updateUser(profile.id, { avatar: imageUrl });
+      // updateUser swallows PATCH failures (returns false) — a failed save
+      // must NOT toast success or post the avatar shout.
+      const saved = await mongoService.updateUser(profile.id, { avatar: imageUrl });
+      if (!saved) throw new Error('Photo uploaded but could not be saved to your profile. Please try again.');
       const shoutId = 'sh_' + Date.now();
       const newShout = { id: shoutId, displayId: Date.now(), user: profile.name, username: profile.username, userId: profile.id, avatar: imageUrl, content: `Updated their profile picture \n\n [img]${imageUrl}[/img]`, time: 'Just now', timestamp: Date.now(), userReactions: {}, replies: [], isPremium: !!profile.isPremium, isPinned: false, isClosed: false };
       await mongoService.addShout(newShout as any);

@@ -370,14 +370,22 @@ const Profile: React.FC = () => {
     setUploadingAvatar(true);
     try {
       const imageUrl = await uploadImageToImgBB(file);
-      await mongoService.updateUser(profile.id, { avatar: imageUrl });
+      // updateUser swallows PATCH failures (returns false) — a failed save
+      // must NOT toast success or post the avatar shout: throw before
+      // either, so the catch below tells the user it didn't save.
+      const saved = await mongoService.updateUser(profile.id, { avatar: imageUrl });
+      if (!saved) throw new Error('Photo uploaded but could not be saved to your profile. Please try again.');
       const newShout = { id: 'sh_' + Date.now(), displayId: Date.now(), user: profile.name, username: profile.username, userId: profile.id, avatar: imageUrl, content: `Updated their profile picture \n\n [img]${imageUrl}[/img]`, time: 'Just now', timestamp: Date.now(), userReactions: {}, replies: [], isPremium: !!profile.isPremium, isPinned: false, isClosed: false };
       await mongoService.addShout(newShout as any);
       triggerToast({ id: 'avatar-update', type: 'SYSTEM', message: 'Profile picture updated!', senderId: 'system', senderName: 'System', senderAvatar: imageUrl, timestamp: Date.now(), isRead: false });
       setProfile({ ...profile, avatar: imageUrl });
       const s = JSON.parse(localStorage.getItem('user_session') || '{}');
       if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, avatar: imageUrl }));
-    } catch (err: any) { }
+    } catch (err: any) {
+      // Was an empty catch — the upload 401'd silently and nothing happened
+      // at all. Surface the real error like the cover handler does.
+      triggerToast({ id: 'avatar-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+    }
     finally { setUploadingAvatar(false); if (fileInputRef.current) fileInputRef.current.value = ''; }
   };
 

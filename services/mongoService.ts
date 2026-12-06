@@ -382,14 +382,21 @@ export const mongoService = {
     return post(`/users/${userId}/admin-update`, { reason, updates });
   },
 
-  updateUser: async (userId: string, data: Partial<User>): Promise<void> => {
-    if (Object.keys(data).length === 0) return;
+  // Returns false (instead of throwing) when the PATCH fails, so
+  // fire-and-forget callers (presence, heartbeat) stay silent — but
+  // callers that toast success MUST check the return: a false means the
+  // save did not land (Profile avatar upload used to toast "updated"
+  // even when this PATCH failed, and the photo vanished on reload).
+  updateUser: async (userId: string, data: Partial<User>): Promise<boolean> => {
+    if (Object.keys(data).length === 0) return true;
     try {
       await patch(`/users/${userId}`, data);
+      return true;
     } catch (err: any) {
       // Swallow network errors (server unreachable, CORS, etc.) so fire-and-forget
       // callers (presence, heartbeat, etc.) never surface as uncaught promise rejections
       console.warn(`[updateUser] Failed to update user ${userId}:`, err?.message || err);
+      return false;
     }
   },
 
