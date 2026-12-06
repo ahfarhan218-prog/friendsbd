@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { APP_DRAWER_DATA } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
+import { shoutNotifApi } from '../services/siteFeatures';
 import { countOnline, isUserOnline } from '../services/presence';
 
 const Apps: React.FC = () => {
@@ -15,6 +16,9 @@ const Apps: React.FC = () => {
   const [totalUsers, setTotalUsers] = useState<number>(0);
   const [forumCount, setForumCount] = useState<number>(0);
   const [quizCount, setQuizCount] = useState<number>(0);
+  // Most Loved tile badge: how many people are on this week's reaction
+  // leaderboard (real count from GET /shouts/leaderboard/reactions).
+  const [lovedCount, setLovedCount] = useState<number>(0);
   const [onlineFriendsCount, setOnlineFriendsCount] = useState<number>(0);
   const [followingCount, setFollowingCount] = useState<number>(0);
 
@@ -65,6 +69,10 @@ const Apps: React.FC = () => {
         const qRes = await fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders() });
         if (qRes.ok) { const q = await qRes.json(); setQuizCount(Array.isArray(q) ? q.length : 0); }
       } catch {}
+      try {
+        const loved = await shoutNotifApi.reactionLeaderboard('week');
+        setLovedCount(Array.isArray(loved) ? loved.length : 0);
+      } catch {}
     };
     fetchCounts();
     const interval = setInterval(fetchCounts, 30000);
@@ -95,6 +103,7 @@ const Apps: React.FC = () => {
     'shouts',
     'smiley',
     'ranks',
+    'most-loved',
     'ap-leaderboard',
     'rewards',
     'missions',
@@ -367,6 +376,10 @@ const Apps: React.FC = () => {
                             // hardcoded '2K' / '6' badges in constants.tsx.
                             'forum': `${forumCount}`,
                             'quiz': `${quizCount}`,
+                            // Most Loved: real count of people on this
+                            // week's reaction leaderboard (fetched above);
+                            // '0' hides the badge when nobody reacted yet.
+                            'most-loved': `${lovedCount}`,
                             // AUDIT-B: no real source exists for these
                             // badges ('18' Winners, '10' Staff, '2' Win
                             // Gift were hardcoded in constants.tsx), so

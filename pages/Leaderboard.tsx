@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { mongoService, API_BASE } from '../services/mongoService';
 import { rpService, RpLeaderboardEntry } from '../services/rpService';
@@ -60,6 +60,23 @@ const Leaderboard: React.FC = () => {
       .finally(() => { if (!cancelled) setLovedLoaded(true); });
     return () => { cancelled = true; };
   }, []);
+
+  // Most Loved tile (2026-12-07): the Apps Center tile navigates here via
+  // #/ranks?section=most-loved — scroll straight to the section. Runs on
+  // mount and again once the section data loads (layout shifts), but only
+  // once per visit; a plain #/ranks visit never scrolls.
+  const [searchParams] = useSearchParams();
+  const lovedRef = useRef<HTMLDivElement | null>(null);
+  const lovedScrolled = useRef(false);
+  useEffect(() => {
+    if (lovedScrolled.current) return;
+    if (searchParams.get('section') === 'most-loved' && lovedRef.current) {
+      lovedScrolled.current = true;
+      requestAnimationFrame(() => {
+        lovedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [searchParams, lovedLoaded]);
 
   // RP board: fetch on board/category/season change; season label best-effort.
   useEffect(() => {
@@ -138,7 +155,7 @@ const Leaderboard: React.FC = () => {
         </div>
 
         {/* ── Most Loved This Week (idea 13) ─────────────────────────────── */}
-        <div className="lb-card p-4 sm:p-5">
+        <div ref={lovedRef} className="lb-card p-4 sm:p-5 scroll-mt-24">
           <p className="text-xs font-black text-slate-500 uppercase tracking-widest">❤️ Most Loved This Week</p>
           <p className="text-xs text-slate-500 font-bold mt-0.5">Whose shouts got the most reactions this week</p>
           {!lovedLoaded ? (

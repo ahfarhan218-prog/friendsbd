@@ -164,6 +164,7 @@ export const APP_DRAWER_DATA = [
     columns: 5,
     apps: [
       { id: AppRoute.RANKS, name: 'Leaderboard', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.MOST_LOVED, name: 'Most Loved', icon: '❤️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.AP_LEADERBOARD, name: 'AP Board', icon: '🔮', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.REWARDS, name: 'Rewards', icon: '🎗️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.MISSIONS, name: 'Missions', icon: '🎯', color: 'bg-blue-50 text-blue-700 border-blue-200' },

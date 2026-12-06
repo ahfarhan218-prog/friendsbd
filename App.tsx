@@ -589,6 +589,10 @@ const AppContent: React.FC = () => {
               `#/elite` is deliberately left out (FIX-18: hidden by design). */}
           <Route path="/messages"    element={<Navigate to="/inbox" replace />} />
           <Route path="/leaderboard"  element={<Navigate to="/ranks" replace />} />
+          {/* Most Loved tile (2026-12-07): opens the Ranks page scrolled
+              straight to the "Most Loved This Week" section — the tile id
+              'most-loved' has no page of its own, so it redirects here. */}
+          <Route path="/most-loved"   element={<Navigate to="/ranks?section=most-loved" replace />} />
           <Route path="/leaderboards" element={<Navigate to="/ranks" replace />} />
           <Route path="/rankings"     element={<Navigate to="/ranks" replace />} />
           <Route path="/forums"       element={<Navigate to="/forum" replace />} />
