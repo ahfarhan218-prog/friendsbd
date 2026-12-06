@@ -748,6 +748,13 @@ const Profile: React.FC = () => {
                         <span className="text-slate-600 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
                       </div>
                     )}
+                    {profile.dateOfBirth ? (
+                      <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                        <span className="text-base">🎂</span>
+                        <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Birthday</span>
+                        <span className="text-slate-600 font-medium">{new Date(profile.dateOfBirth).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                      </div>
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-2.5 text-sm">
                       <span className="text-base">⏱️</span>
                       <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
