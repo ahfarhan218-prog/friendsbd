@@ -208,6 +208,14 @@ module.exports = function setupSocket(io) {
       io.to(`user:${targetUserId}`).emit('webrtc:end', { fromUserId: userId });
     });
 
+    // ── Live Quiz Rooms ──
+    // Any authenticated user may join a quiz room: rooms carry only public
+    // live state (question text, countdowns, leaderboard scores) — never
+    // correct answers or other players' written answers. Written answers
+    // are submitted over REST and visible only to the host (GET live-answers).
+    guarded('quiz:join', (quizId) => { if (isValidId(quizId)) socket.join(`quiz:${quizId}`); });
+    guarded('quiz:leave', (quizId) => { if (isValidId(quizId)) socket.leave(`quiz:${quizId}`); });
+
     // ── Clan War Signaling ──
     guarded('clanwar:join', (warId) => { if (isValidId(warId)) socket.join(`clanwar:${warId}`); });
     guarded('clanwar:leave', (warId) => { if (isValidId(warId)) socket.leave(`clanwar:${warId}`); });

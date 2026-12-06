@@ -625,6 +625,13 @@ if (require.main === module) {
   setInterval(resetLeaderboardPoints, 60000); // Check every minute
   resetLeaderboardPoints();
 
+  // ── Live Quiz start watcher (60s): scheduled live quizzes notify on
+  // start + 5-minute bell reminders. Best-effort; never throws.
+  setTimeout(() => {
+    try { require('./utils/quizWatcher').startQuizWatcher(60000); }
+    catch (e) { console.warn('Quiz watcher failed to start (non-fatal):', e.message); }
+  }, 15000);
+
   // ── Start Server ────────────────────────────────────
   const PORT = process.env.PORT || 5000;
   server.listen(PORT, () => {

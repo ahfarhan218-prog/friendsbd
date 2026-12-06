@@ -5,6 +5,14 @@ export interface Question {
   q: string;
   options: string[];
   correct: number;
+  // ── Live Quiz: written questions ────────────────────────────────────────
+  // kind 'mcq' (default) keeps the old shape. 'written' questions are
+  // answered by typing: answerText is the host's correct answer, keywords
+  // are extra accepted answers, timeLimit is seconds per question (15/30/60).
+  kind?: 'mcq' | 'written';
+  answerText?: string;
+  keywords?: string[];
+  timeLimit?: number;
 }
 
 export interface Quiz {
@@ -30,6 +38,9 @@ export interface Quiz {
   isDaily?: boolean;
   startsAt?: number;
   endsAt?: number;
+  // ── Live Quiz: live-room state (server-managed) ─────────────────────────
+  currentQuestion?: number; // index of the open live question (-1 = not started)
+  startedAt?: number;
   averageRating?: number;
   ratingCount?: number;
 }
@@ -57,12 +68,13 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
   const [rewardAp, setRewardAp] = useState(50);
   const [isPinned, setIsPinned] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([
-    { q: '', options: ['', '', '', ''], correct: 0 }
+    { q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }
   ]);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sync state if editing a quiz
+  // Sync state if editing a quiz — normalize older questions (no kind yet
+  // means MCQ) so the editor always works with the full shape.
   useEffect(() => {
     if (quizToEdit) {
       setTitle(quizToEdit.title);
@@ -71,8 +83,14 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       setRewardAp(quizToEdit.rewardAp || 50);
       setIsPinned(!!quizToEdit.isPinned);
       setQuestions(quizToEdit.questions && quizToEdit.questions.length > 0
-        ? JSON.parse(JSON.stringify(quizToEdit.questions))
-        : [{ q: '', options: ['', '', '', ''], correct: 0 }]
+        ? JSON.parse(JSON.stringify(quizToEdit.questions)).map((q: Question) => ({
+            ...q,
+            kind: q.kind === 'written' ? 'written' : 'mcq',
+            options: Array.isArray(q.options) ? q.options : [],
+            keywords: Array.isArray(q.keywords) ? q.keywords : [],
+            timeLimit: [15, 30, 60].includes(Number(q.timeLimit)) ? Number(q.timeLimit) : 30,
+          }))
+        : [{ q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }]
       );
     } else {
       setTitle('');
@@ -80,7 +98,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       setType(defaultType);
       setRewardAp(50);
       setIsPinned(false);
-      setQuestions([{ q: '', options: ['', '', '', ''], correct: 0 }]);
+      setQuestions([{ q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }]);
     }
     setErrorMsg('');
   }, [quizToEdit, isOpen, defaultType]);
@@ -90,7 +108,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
   const handleAddQuestion = () => {
     setQuestions([
       ...questions,
-      { q: '', options: ['', '', '', ''], correct: 0 }
+      { q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }
     ]);
   };
 
@@ -120,6 +138,43 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
     setQuestions(updated);
   };
 
+  // Live Quiz: switch a question between MCQ and Written. Switching to
+  // Written keeps the options in state (harmless — the server ignores them
+  // for written questions); switching back restores 4 empty options if the
+  // list was cleared.
+  const handleKindChange = (qIndex: number, kind: 'mcq' | 'written') => {
+    const updated = [...questions];
+    const q = { ...updated[qIndex], kind };
+    if (kind === 'written') {
+      q.answerText = q.answerText || '';
+      q.keywords = q.keywords || [];
+      q.timeLimit = [15, 30, 60].includes(Number(q.timeLimit)) ? Number(q.timeLimit) : 30;
+    } else if (!q.options || q.options.length === 0) {
+      q.options = ['', '', '', ''];
+      q.correct = 0;
+    }
+    updated[qIndex] = q;
+    setQuestions(updated);
+  };
+
+  const handleAnswerTextChange = (qIndex: number, text: string) => {
+    const updated = [...questions];
+    updated[qIndex].answerText = text;
+    setQuestions(updated);
+  };
+
+  const handleKeywordsChange = (qIndex: number, text: string) => {
+    const updated = [...questions];
+    updated[qIndex].keywords = text.split(',').map(k => k.trim()).filter(Boolean);
+    setQuestions(updated);
+  };
+
+  const handleTimeLimitChange = (qIndex: number, seconds: number) => {
+    const updated = [...questions];
+    updated[qIndex].timeLimit = seconds;
+    setQuestions(updated);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -135,6 +190,15 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       if (!q.q.trim()) {
         setErrorMsg(`Question ${i + 1} text is empty.`);
         return;
+      }
+      if (q.kind === 'written') {
+        const hasAnswer = (q.answerText || '').trim().length > 0;
+        const hasKeywords = (q.keywords || []).some(k => k.trim().length > 0);
+        if (!hasAnswer && !hasKeywords) {
+          setErrorMsg(`Question ${i + 1} (written) needs a correct answer or keywords.`);
+          return;
+        }
+        continue;
       }
       for (let j = 0; j < q.options.length; j++) {
         if (!q.options[j].trim()) {
@@ -153,10 +217,20 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
         rewardAp: Number(rewardAp) || 50,
         isPinned,
         isClosed: quizToEdit ? quizToEdit.isClosed : false,
-        questions: questions.map(q => ({
+        questions: questions.map(q => q.kind === 'written' ? ({
           q: q.q.trim(),
+          kind: 'written' as const,
+          options: [],
+          correct: -1,
+          answerText: (q.answerText || '').trim(),
+          keywords: (q.keywords || []).map(k => k.trim()).filter(Boolean),
+          timeLimit: [15, 30, 60].includes(Number(q.timeLimit)) ? Number(q.timeLimit) : 30,
+        }) : ({
+          q: q.q.trim(),
+          kind: 'mcq' as const,
           options: q.options.map(opt => opt.trim()),
-          correct: q.correct
+          correct: q.correct,
+          timeLimit: 30,
         })),
         creatorId: quizToEdit ? quizToEdit.creatorId : (currentUser?.id || 'system'),
         creatorName: quizToEdit ? quizToEdit.creatorName : (currentUser?.username || currentUser?.name || 'admin'),
@@ -357,6 +431,27 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                       {qIdx + 1}
                     </span>
                     <span className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Question Details</span>
+                    {/* Live Quiz: MCQ vs Written toggle */}
+                    <div className="ml-auto flex bg-[#f0f7ff] border border-[#cfe0f5] p-1 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => handleKindChange(qIdx, 'mcq')}
+                        className={`px-3 py-1.5 min-h-[32px] text-xs sm:text-sm font-bold rounded-lg transition-all ${
+                          q.kind !== 'written' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+                        }`}
+                      >
+                        🔘 MCQ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKindChange(qIdx, 'written')}
+                        className={`px-3 py-1.5 min-h-[32px] text-xs sm:text-sm font-bold rounded-lg transition-all ${
+                          q.kind === 'written' ? 'bg-emerald-600 text-white' : 'text-slate-400'
+                        }`}
+                      >
+                        ✍️ Written
+                      </button>
+                    </div>
                   </div>
 
                   {/* Question Text */}
@@ -371,7 +466,53 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                     />
                   </div>
 
-                  {/* Options List */}
+                  {q.kind === 'written' ? (
+                    /* Written question: correct answer + keywords + time limit.
+                       Players type their answer; the server grades it. */
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Correct answer (players type this)</label>
+                        <input
+                          type="text"
+                          value={q.answerText || ''}
+                          onChange={e => handleAnswerTextChange(qIdx, e.target.value)}
+                          placeholder="e.g. Dhaka"
+                          className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Also accept (keywords, comma-separated)</label>
+                        <input
+                          type="text"
+                          value={(q.keywords || []).join(', ')}
+                          onChange={e => handleKeywordsChange(qIdx, e.target.value)}
+                          placeholder="e.g. dhaka, capital of bangladesh"
+                          className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
+                        />
+                        <p className="text-xs sm:text-sm text-slate-400 px-1">Matching ignores case and extra spaces; a keyword must appear as a whole word.</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Time per answer</label>
+                        <div className="flex gap-2">
+                          {[15, 30, 60].map(sec => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => handleTimeLimitChange(qIdx, sec)}
+                              className={`flex-1 py-2.5 min-h-[44px] text-sm font-black rounded-xl border transition-all ${
+                                (q.timeLimit || 30) === sec
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-[#f0f7ff] text-slate-500 border-[#cfe0f5]'
+                              }`}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                  /* Options List */
                   <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
                     {q.options.map((opt, optIdx) => (
                       <div key={optIdx} className="flex flex-wrap items-center gap-2">
@@ -399,6 +540,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                       </div>
                     ))}
                   </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -39,6 +39,9 @@ const NotificationToast: React.FC = () => {
               if (activeToast.shoutId) {
                 navigate(`/shouts?id=${activeToast.shoutId}`);
                 setActiveToast(null);
+              } else if (activeToast.link) {
+                navigate(activeToast.link);
+                setActiveToast(null);
               }
             }}
             className="pointer-events-auto cursor-pointer max-w-md w-full bg-blue-300 backdrop-blur-xl border border-blue-100 rounded-[2rem] p-4 shadow-[0_20px_40px_rgba(127,0,255,0.15)] flex flex-wrap items-center gap-4 relative overflow-hidden group"

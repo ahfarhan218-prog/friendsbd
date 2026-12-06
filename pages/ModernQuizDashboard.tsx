@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { getSocket } from '../services/socketService';
 import { unlockAchievement } from '../utils/achievements';
 import { triggerToast } from '../components/NotificationToast';
 import ModernQuizCard from '../components/ModernQuizCard';
 import QuizUpsertModal, { Quiz, Question } from '../components/QuizUpsertModal';
+import LiveAnswersPanel from '../components/LiveAnswersPanel';
 import { apTransactionService } from '../services/apTransactionService';
 import { rpService } from '../services/rpService';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
@@ -13,7 +15,6 @@ import RpWinnersSection from '../components/RpWinnersSection';
 
 const ModernQuizDashboard: React.FC = () => {
   const navigate = useNavigate();
-  
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [completions, setCompletions] = useState<Record<string, { score: number; timestamp: number }>>({});
@@ -37,9 +38,23 @@ const ModernQuizDashboard: React.FC = () => {
   const [activePlayingQuiz, setActivePlayingQuiz] = useState<Quiz | null>(null);
   const [currentQuestionStep, setCurrentQuestionStep] = useState(0);
   const [quizScore, setQuizScore] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<number[]>([]);
+  // One recorded answer: an MCQ option index and/or a typed written answer,
+  // plus how long the player took on the question (anti-cheat timing).
+  const [selectedAnswers, setSelectedAnswers] = useState<{ optionIndex?: number; text?: string; ms?: number }[]>([]);
   const [quizFinished, setQuizFinished] = useState(false);
   const [isSubmittingScore, setIsSubmittingScore] = useState(false);
+
+  // ── Live Quiz: written answers + live room ─────────────────────────────
+  const [writtenDraft, setWrittenDraft] = useState('');
+  const [questionStartedAt, setQuestionStartedAt] = useState(Date.now());
+  const [timedOut, setTimedOut] = useState(false);
+  const [liveQuestion, setLiveQuestion] = useState<{ questionIndex: number; question: Question; deadlineMs: number | null; totalQuestions: number } | null>(null);
+  const [liveLeaders, setLiveLeaders] = useState<{ rank: number; userId: string; username: string; score: number }[]>([]);
+  const [liveAnswered, setLiveAnswered] = useState(0);
+  const [reminders, setReminders] = useState<Record<string, boolean>>({});
+  const [bellBusy, setBellBusy] = useState<string | null>(null);
+  const [hostAnswersQuiz, setHostAnswersQuiz] = useState<Quiz | null>(null);
+  const [roomBusy, setRoomBusy] = useState<string | null>(null);
 
   // ── RP Reward System ───────────────────────────────────────────────────
   const [dailyQuiz, setDailyQuiz] = useState<any | null>(null);
@@ -63,6 +78,66 @@ const ModernQuizDashboard: React.FC = () => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  // Live room socket: join the quiz room while playing a live quiz, follow
+  // the host's question pushes, and watch the live leaderboard.
+  useEffect(() => {
+    const quiz = activePlayingQuiz;
+    if (!quiz || quiz.type !== 'live' || !quiz.id) return;
+    const socket = getSocket();
+    if (!socket) return;
+    socket.emit('quiz:join', quiz.id);
+    const onQuestion = (data: any) => {
+      if (!data || typeof data.questionIndex !== 'number' || !data.question) return;
+      setLiveQuestion(data);
+      setCurrentQuestionStep(data.questionIndex);
+      setWrittenDraft('');
+      setTimedOut(false);
+      setQuestionStartedAt(Date.now());
+    };
+    const onLeaders = (data: any) => {
+      if (data && Array.isArray(data.leaders)) setLiveLeaders(data.leaders);
+    };
+    const onRoomEnded = (data: any) => {
+      if (data && data.quizId === quiz.id) setQuizFinished(true);
+    };
+    const onStarted = () => setReloadKey(k => k + 1);
+    socket.on('quiz:question', onQuestion);
+    socket.on('quiz:leaderboard', onLeaders);
+    socket.on('quiz:room-ended', onRoomEnded);
+    socket.on('quiz:started', onStarted);
+    return () => {
+      socket.off('quiz:question', onQuestion);
+      socket.off('quiz:leaderboard', onLeaders);
+      socket.off('quiz:room-ended', onRoomEnded);
+      socket.off('quiz:started', onStarted);
+      socket.emit('quiz:leave', quiz.id);
+    };
+  }, [activePlayingQuiz?.id, activePlayingQuiz?.type]);
+
+  // "Notify Me" bell state for the scheduled rooms in the strip.
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const rooms = quizzes.filter(q => q.type === 'live' && !q.isClosed && q.startsAt && q.startsAt > Date.now());
+    rooms.forEach(room => {
+      if (!room.id || reminders[room.id] !== undefined) return;
+      rpService.getReminder(room.id)
+        .then((r: any) => setReminders(prev => ({ ...prev, [room.id!]: !!r?.reminded })))
+        .catch(() => {});
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizzes, currentUser?.id]);
+
+  // Keep the playing quiz's live state (currentQuestion) fresh from the
+  // 10s deck poll — the host's Start/Next shows up without rejoining.
+  useEffect(() => {
+    if (!activePlayingQuiz?.id) return;
+    const fresh = quizzes.find(q => q.id === activePlayingQuiz.id);
+    if (fresh && fresh.currentQuestion !== activePlayingQuiz.currentQuestion) {
+      setActivePlayingQuiz(prev => (prev ? { ...prev, currentQuestion: fresh.currentQuestion } : prev));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizzes]);
 
   // FIX-01: the old effect used a module-level-style `activeRef` that the
   // cleanup set to false and nothing ever set back to true — so the effect
@@ -334,48 +409,135 @@ const ModernQuizDashboard: React.FC = () => {
       return;
     }
     setActivePlayingQuiz(quiz);
-    setCurrentQuestionStep(0);
+    // Live rooms resume at the host's open question; standard quizzes start at Q1.
+    setCurrentQuestionStep(Math.max(0, quiz.currentQuestion ?? 0));
     setQuizScore(0);
     setSelectedAnswers([]);
     setQuizFinished(false);
     setIsSubmittingScore(false);
     setMyRating(0);
     setRatingSent(false);
+    setWrittenDraft('');
+    setTimedOut(false);
+    setLiveQuestion(null);
+    setLiveLeaders([]);
+    setLiveAnswered(0);
+    setQuestionStartedAt(Date.now());
+    timeoutFiredRef.current = -1;
   };
 
-  // Answers are recorded as chosen option indexes and scored SERVER-SIDE:
-  // the client never receives correct answers (GET /quizzes strips them),
-  // so no score is computed here. The final score comes back from the
-  // submission response.
-  const selectAnswer = (optionIndex: number) => {
-    if (!activePlayingQuiz) return;
-    const answers = [...selectedAnswers, optionIndex];
-    setSelectedAnswers(answers);
+  // Sync the session AP copy from server-returned absolute balances
+  // (FIX-06: never += onto a possibly-stale local base).
+  const syncSessionAp = (result: any) => {
+    if (!result || typeof result.newBalanceAp !== 'number') return;
+    try {
+      const sess = localStorage.getItem('user_session');
+      if (!sess) return;
+      const parsed = JSON.parse(sess);
+      parsed.ap = result.newBalanceAp;
+      parsed.balance_ap = result.newBalanceAp;
+      if (typeof result.newTotalAp === 'number') parsed.totalAp = result.newTotalAp;
+      localStorage.setItem('user_session', JSON.stringify(parsed));
+      window.dispatchEvent(new Event('storage'));
+    } catch { /* best-effort */ }
+  };
 
-    if (currentQuestionStep < activePlayingQuiz.questions.length - 1) {
-      setCurrentQuestionStep(currentQuestionStep + 1);
+  const toastSystem = (message: string) => {
+    triggerToast({
+      id: 'quiz-msg-' + Date.now(),
+      senderId: 'system',
+      senderName: 'System',
+      senderAvatar: 'https://i.pravatar.cc/100?img=12',
+      type: 'SYSTEM',
+      message,
+      timestamp: Date.now(),
+      isRead: false
+    } as any);
+  };
+
+  // Record one answer. Standard quizzes accumulate locally and submit all
+  // at the end (POST /submissions); live quizzes submit each answer to the
+  // open question immediately (POST /:id/live-answer, server-graded, and
+  // the live leaderboard updates for the whole room).
+  const recordAnswer = async (answer: { optionIndex?: number; text?: string }) => {
+    const quiz = activePlayingQuiz;
+    if (!quiz) return;
+    const step = currentQuestionStep;
+    const q = quiz.questions[step];
+    if (!q) return;
+    const ms = Date.now() - questionStartedAt;
+    const rec = { ...answer, ms };
+
+    if (quiz.type === 'live') {
+      setIsSubmittingScore(true);
+      try {
+        const res: any = await rpService.submitLiveAnswer(quiz.id!, {
+          questionIndex: step,
+          optionIndex: rec.optionIndex,
+          text: rec.text,
+          ms: rec.ms,
+        });
+        setQuizScore(res?.score ?? 0);
+        setLiveAnswered(n => n + 1);
+        setWrittenDraft('');
+        setTimedOut(false);
+        if (res?.completed) {
+          setQuizFinished(true);
+          if (res?.perfect) {
+            unlockAchievement('quiz_master');
+            syncSessionAp(res);
+          }
+        }
+      } catch (e: any) {
+        toastSystem(e?.message || 'Could not post your answer.');
+      } finally {
+        setIsSubmittingScore(false);
+      }
+      return;
+    }
+
+    // Standard quiz: accumulate, advance, or submit at the end.
+    const answers = [...selectedAnswers, rec];
+    setSelectedAnswers(answers);
+    setWrittenDraft('');
+    setTimedOut(false);
+    if (step < quiz.questions.length - 1) {
+      setCurrentQuestionStep(step + 1);
+      setQuestionStartedAt(Date.now());
     } else {
       setQuizFinished(true);
-      submitAnswers(activePlayingQuiz, answers);
+      submitAnswers(quiz, answers);
     }
   };
 
-  const submitAnswers = async (quiz: Quiz, answers: number[]) => {
+  // Answers are recorded as chosen option indexes / typed text and scored
+  // SERVER-SIDE: the client never receives correct answers (GET /quizzes
+  // strips them), so no score is computed here. The final score comes back
+  // from the submission response.
+  const selectAnswer = (optionIndex: number) => {
+    if (!activePlayingQuiz) return;
+    recordAnswer({ optionIndex });
+  };
+
+  // Post a written answer (typed text). Empty drafts are refused here —
+  // the only blank answers are timer time-outs, which record as wrong.
+  const submitWrittenAnswer = () => {
+    if (!activePlayingQuiz) return;
+    const text = writtenDraft.trim();
+    if (!text) {
+      toastSystem('Type your answer first.');
+      return;
+    }
+    recordAnswer({ text });
+  };
+
+  const submitAnswers = async (quiz: Quiz, answers: { optionIndex?: number; text?: string; ms?: number }[]) => {
     if (!currentUser?.id || !quiz.id) return;
     setIsSubmittingScore(true);
     try {
       if (completions[quiz.id]) {
         setQuizScore(completions[quiz.id].score || 0);
-        triggerToast({
-          id: 'quiz-claimed-' + Date.now(),
-          senderId: 'system',
-          senderName: 'System',
-          senderAvatar: 'https://i.pravatar.cc/100?img=12',
-          type: 'SYSTEM',
-          message: 'Reward already claimed for this quiz.',
-          timestamp: Date.now(),
-          isRead: false
-        } as any);
+        toastSystem('Reward already claimed for this quiz.');
         setIsSubmittingScore(false);
         return;
       }
@@ -406,15 +568,7 @@ const ModernQuizDashboard: React.FC = () => {
         // balances (absolute values, not a local += on a possibly
         // stale base — the old code added rewardAp to the frozen
         // session ap, which drifted from the server).
-        const sess = localStorage.getItem('user_session');
-        if (sess && typeof result.newBalanceAp === 'number') {
-          const parsed = JSON.parse(sess);
-          parsed.ap = result.newBalanceAp;
-          parsed.balance_ap = result.newBalanceAp;
-          if (typeof result.newTotalAp === 'number') parsed.totalAp = result.newTotalAp;
-          localStorage.setItem('user_session', JSON.stringify(parsed));
-          window.dispatchEvent(new Event('storage'));
-        }
+        syncSessionAp(result);
       }
 
       setCompletions(prev => ({
@@ -425,6 +579,77 @@ const ModernQuizDashboard: React.FC = () => {
       console.error('Quiz submission failed:', err);
     } finally {
       setIsSubmittingScore(false);
+    }
+  };
+
+  // Written-question countdown: when the time runs out, a standard quiz
+  // records a blank (wrong) answer and moves on; a live room shows
+  // "Time's up" until the host pushes the next question.
+  const timeoutFiredRef = useRef(-1);
+  useEffect(() => {
+    if (!activePlayingQuiz || quizFinished) return;
+    const q = activePlayingQuiz.questions[currentQuestionStep];
+    if (!q || (q.kind || 'mcq') !== 'written') return;
+    const deadline = liveQuestion && liveQuestion.questionIndex === currentQuestionStep && liveQuestion.deadlineMs
+      ? liveQuestion.deadlineMs
+      : questionStartedAt + (q.timeLimit || 30) * 1000;
+    if (nowMs < deadline || timeoutFiredRef.current === currentQuestionStep) return;
+    timeoutFiredRef.current = currentQuestionStep;
+    if (activePlayingQuiz.type === 'live') {
+      setTimedOut(true);
+    } else {
+      recordAnswer({ text: '' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowMs, activePlayingQuiz, currentQuestionStep, quizFinished, liveQuestion]);
+
+  // ── Live room host controls ─────────────────────────────────────────────
+  const canManageRoom = (quiz: Quiz) =>
+    isStaff || (currentUser?.id && quiz.creatorId === currentUser.id);
+
+  const handleToggleReminder = async (quiz: Quiz) => {
+    if (!quiz.id || !currentUser?.id) return;
+    setBellBusy(quiz.id);
+    try {
+      if (reminders[quiz.id]) {
+        await rpService.clearReminder(quiz.id);
+        setReminders(prev => ({ ...prev, [quiz.id!]: false }));
+      } else {
+        await rpService.setReminder(quiz.id);
+        setReminders(prev => ({ ...prev, [quiz.id!]: true }));
+        toastSystem(`🔔 We'll remind you when "${quiz.title}" starts.`);
+      }
+    } catch (e: any) {
+      toastSystem(e?.message || 'Could not set the reminder.');
+    } finally {
+      setBellBusy(null);
+    }
+  };
+
+  const handleStartRoom = async (quiz: Quiz) => {
+    if (!quiz.id) return;
+    setRoomBusy(`start-${quiz.id}`);
+    try {
+      await rpService.startQuiz(quiz.id);
+      setReloadKey(k => k + 1);
+      toastSystem(`🔴 "${quiz.title}" is live now!`);
+    } catch (e: any) {
+      toastSystem(e?.message || 'Could not start the quiz.');
+    } finally {
+      setRoomBusy(null);
+    }
+  };
+
+  const handleNextQuestion = async (quiz: Quiz) => {
+    if (!quiz.id) return;
+    setRoomBusy(`next-${quiz.id}`);
+    try {
+      await rpService.nextQuizQuestion(quiz.id);
+      setReloadKey(k => k + 1);
+    } catch (e: any) {
+      toastSystem(e?.message || 'Could not advance the quiz.');
+    } finally {
+      setRoomBusy(null);
     }
   };
 
@@ -472,6 +697,18 @@ const ModernQuizDashboard: React.FC = () => {
   // RP: live rooms with a schedule (countdown strip above the deck).
   const liveRooms = quizzes.filter(q => q.type === 'live' && !q.isClosed && (q.startsAt || q.endsAt));
   const dailyQuizInDeck = dailyQuiz?.id ? quizzes.find(q => q.id === dailyQuiz.id) : null;
+
+  // ── Live Quiz: current playing question (derived for the modal) ─────────
+  const playingQ = activePlayingQuiz ? activePlayingQuiz.questions[currentQuestionStep] : null;
+  const playingKind = (playingQ?.kind || 'mcq') as 'mcq' | 'written';
+  const playingDeadline = activePlayingQuiz && playingKind === 'written'
+    ? (liveQuestion && liveQuestion.questionIndex === currentQuestionStep && liveQuestion.deadlineMs
+        ? liveQuestion.deadlineMs
+        : questionStartedAt + (playingQ?.timeLimit || 30) * 1000)
+    : null;
+  const playingSecondsLeft = playingDeadline !== null ? Math.max(0, Math.ceil((playingDeadline - nowMs) / 1000)) : null;
+  const liveWaiting = !!activePlayingQuiz && activePlayingQuiz.type === 'live' && (activePlayingQuiz.currentQuestion ?? -1) < 0 && !liveQuestion;
+  const answeredCount = activePlayingQuiz?.type === 'live' ? liveAnswered : selectedAnswers.length;
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-24 relative overflow-x-hidden">
@@ -610,6 +847,9 @@ const ModernQuizDashboard: React.FC = () => {
               const cd = liveCountdown(room);
               const joinable = !room.endsAt || nowMs < room.endsAt;
               const notStarted = room.startsAt ? nowMs < room.startsAt : false;
+              const started = !notStarted && joinable;
+              const isHost = canManageRoom(room);
+              const bellOn = !!(room.id && reminders[room.id]);
               return (
                 <div key={room.id} className="bg-white border border-rose-200 rounded-2xl p-4 flex flex-wrap items-center gap-3">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
@@ -618,6 +858,43 @@ const ModernQuizDashboard: React.FC = () => {
                     <p className="text-xs text-slate-500 font-bold">{cd || 'Live now'} · Prize pool {room.rpPool || 220} RP</p>
                   </div>
                   <span className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 text-sm font-black font-mono shrink-0">{cd || 'LIVE'}</span>
+                  {notStarted && (
+                    <button
+                      disabled={bellBusy === room.id}
+                      onClick={() => handleToggleReminder(room)}
+                      className={`px-4 py-2.5 min-h-[44px] text-sm font-black rounded-xl transition-all disabled:opacity-50 shrink-0 ${
+                        bellOn ? 'bg-amber-500 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                      }`}
+                    >
+                      {bellOn ? '🔔 Remind me ✓' : '🔔 Notify Me'}
+                    </button>
+                  )}
+                  {isHost && notStarted && (
+                    <button
+                      disabled={roomBusy === `start-${room.id}`}
+                      onClick={() => handleStartRoom(room)}
+                      className="px-5 py-2.5 min-h-[44px] bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-black rounded-xl transition-all shrink-0"
+                    >
+                      ▶ Start now
+                    </button>
+                  )}
+                  {isHost && started && (
+                    <>
+                      <button
+                        disabled={roomBusy === `next-${room.id}`}
+                        onClick={() => handleNextQuestion(room)}
+                        className="px-5 py-2.5 min-h-[44px] bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-50 text-white text-sm font-black rounded-xl transition-all shrink-0"
+                      >
+                        Next ▶
+                      </button>
+                      <button
+                        onClick={() => setHostAnswersQuiz(room)}
+                        className="px-5 py-2.5 min-h-[44px] bg-white hover:bg-blue-50 border border-[#cfe0f5] text-blue-700 text-sm font-black rounded-xl transition-all shrink-0"
+                      >
+                        📥 Live answers
+                      </button>
+                    </>
+                  )}
                   <button
                     disabled={!joinable || notStarted}
                     onClick={() => startPlayingQuiz(room)}
@@ -777,7 +1054,7 @@ const ModernQuizDashboard: React.FC = () => {
                       Question {currentQuestionStep + 1} of {activePlayingQuiz.questions.length}
                     </span>
                     <span className="text-xs sm:text-sm font-black text-slate-500 font-mono">
-                      Answered: {selectedAnswers.length} of {activePlayingQuiz.questions.length}
+                      Answered: {answeredCount} of {activePlayingQuiz.questions.length}
                     </span>
                   </div>
                   <div className="h-1.5 bg-[#f0f7ff] rounded-full overflow-hidden">
@@ -789,22 +1066,88 @@ const ModernQuizDashboard: React.FC = () => {
                     />
                   </div>
                   <h3 className="text-base font-black text-slate-900 leading-tight mt-4">
-                    {activePlayingQuiz.questions[currentQuestionStep].q}
+                    {playingQ?.q}
                   </h3>
-                  <div className="space-y-3 pt-2">
-                    {activePlayingQuiz.questions[currentQuestionStep].options.map((opt, oIdx) => (
-                      <button
-                        key={oIdx}
-                        onClick={() => selectAnswer(oIdx)}
-                        className="w-full text-left p-4 bg-[#f0f7ff] hover:bg-white border border-[#cfe0f5] hover:border-blue-500/50 rounded-2xl text-sm font-bold text-slate-700 hover:text-slate-900 transition-all flex justify-between items-center group shadow-sm"
-                      >
-                        <span>{opt}</span>
-                        <span className="w-5 h-5 rounded-lg border-2 border-[#cfe0f5] group-hover:border-blue-500 group-hover:bg-blue-500/10 flex items-center justify-center font-mono text-sm text-slate-500 group-hover:text-blue-600 font-bold transition-all">
-                          {String.fromCharCode(65 + oIdx)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  {liveWaiting ? (
+                    <div className="py-10 text-center space-y-2">
+                      <span className="text-4xl block">⏳</span>
+                      <p className="text-sm font-black text-slate-900">Waiting for the host to start…</p>
+                      <p className="text-sm text-slate-500">The first question appears here the moment the host opens it.</p>
+                    </div>
+                  ) : playingKind === 'written' ? (
+                    <div className="space-y-3 pt-2">
+                      {playingSecondsLeft !== null && (
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-2 bg-[#f0f7ff] rounded-full overflow-hidden">
+                            <div
+                              className={`h-full transition-all ${playingSecondsLeft <= 10 ? 'bg-rose-500' : 'bg-[#2563eb]'}`}
+                              style={{ width: `${Math.min(100, (playingSecondsLeft / (playingQ?.timeLimit || 30)) * 100)}%` }}
+                            />
+                          </div>
+                          <span className={`text-sm font-black font-mono shrink-0 ${playingSecondsLeft <= 10 ? 'text-rose-600' : 'text-slate-500'}`}>
+                            ⏱ {playingSecondsLeft}s
+                          </span>
+                        </div>
+                      )}
+                      {timedOut ? (
+                        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center">
+                          <p className="text-sm font-black text-amber-700">⏰ Time&apos;s up!</p>
+                          <p className="text-sm text-amber-600">Waiting for the next question…</p>
+                        </div>
+                      ) : (
+                        <>
+                          <textarea
+                            value={writtenDraft}
+                            onChange={e => setWrittenDraft(e.target.value)}
+                            rows={3}
+                            placeholder="Type your answer here…"
+                            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-4 text-sm text-slate-900 outline-none focus:border-[#2563eb] resize-none"
+                          />
+                          <button
+                            onClick={submitWrittenAnswer}
+                            disabled={isSubmittingScore || !writtenDraft.trim()}
+                            className="w-full py-3.5 min-h-[44px] bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-40 text-white font-bold rounded-2xl text-sm transition-all"
+                          >
+                            {isSubmittingScore ? 'Posting…' : '📤 Post Answer'}
+                          </button>
+                          <p className="text-xs text-slate-500 text-center">Spelling close enough counts — the server checks your answer.</p>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-3 pt-2">
+                      {playingQ?.options.map((opt, oIdx) => (
+                        <button
+                          key={oIdx}
+                          onClick={() => selectAnswer(oIdx)}
+                          className="w-full text-left p-4 bg-[#f0f7ff] hover:bg-white border border-[#cfe0f5] hover:border-blue-500/50 rounded-2xl text-sm font-bold text-slate-700 hover:text-slate-900 transition-all flex justify-between items-center group shadow-sm"
+                        >
+                          <span>{opt}</span>
+                          <span className="w-5 h-5 rounded-lg border-2 border-[#cfe0f5] group-hover:border-blue-500 group-hover:bg-blue-500/10 flex items-center justify-center font-mono text-sm text-slate-500 group-hover:text-blue-600 font-bold transition-all">
+                            {String.fromCharCode(65 + oIdx)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {activePlayingQuiz.type === 'live' && liveLeaders.length > 0 && (
+                    <div className="pt-2">
+                      <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">🏆 Live leaderboard</p>
+                      <div className="space-y-1.5">
+                        {liveLeaders.slice(0, 5).map(l => (
+                          <div
+                            key={l.userId}
+                            className={`flex items-center justify-between px-3 py-2 rounded-xl text-sm font-bold ${
+                              l.userId === currentUser?.id ? 'bg-blue-600/10 text-blue-700' : 'bg-[#f0f7ff] text-slate-700'
+                            }`}
+                          >
+                            <span>#{l.rank} @{l.username || l.userId}</span>
+                            <span className="font-mono">{l.score}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="pt-2 flex justify-end">
                     <button
                       onClick={() => setActivePlayingQuiz(null)}
@@ -898,7 +1241,7 @@ const ModernQuizDashboard: React.FC = () => {
                         'Return to Deck'
                       )}
                     </button>
-                    {quizScore < activePlayingQuiz.questions.length && (
+                    {quizScore < activePlayingQuiz.questions.length && activePlayingQuiz.type !== 'live' && (
                       <button
                         onClick={() => startPlayingQuiz(activePlayingQuiz)}
                         className="w-full bg-[#f0f7ff] hover:bg-white text-slate-600 hover:text-slate-900 font-bold py-3.5 rounded-2xl border border-[#cfe0f5] hover:border-blue-500/50 text-sm transition-all"
@@ -930,6 +1273,16 @@ const ModernQuizDashboard: React.FC = () => {
           currentUser={currentUser}
           onClose={() => setRewardQuiz(null)}
           onSubmitted={() => setReloadKey(k => k + 1)}
+        />
+      )}
+
+      {/* Live Quiz: host's live-answers panel */}
+      {hostAnswersQuiz && (
+        <LiveAnswersPanel
+          quizId={hostAnswersQuiz.id || ''}
+          quizTitle={hostAnswersQuiz.title}
+          totalQuestions={hostAnswersQuiz.questions.length}
+          onClose={() => setHostAnswersQuiz(null)}
         />
       )}
     </div>

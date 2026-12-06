@@ -180,6 +180,45 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
     } catch (e) { console.warn('[Layout] socket connect failed, polling fallback active:', e); }
   }, [user.id]);
 
+  // Live Quiz: instant toast when a quiz starts (or a 5-minute bell
+  // reminder fires). The server also writes a GAME_ALERT row, which the
+  // 5s notification poll picks up for offline users — the toast is only
+  // the instant part for users online now. Respects the device-local
+  // "Quiz & games" toggle in Settings (default on).
+  useEffect(() => {
+    if (!user.id) return;
+    const socket = getSocket();
+    if (!socket) return;
+    const gamesSilenced = () => {
+      try {
+        const prefs = JSON.parse(localStorage.getItem(`settings_prefs_${user.id}`) || '{}');
+        return prefs.notifGames === false;
+      } catch { return false; }
+    };
+    const quizToast = (message: string, quizId?: string) => {
+      if (gamesSilenced()) return;
+      triggerToast({
+        id: `quiz-toast-${quizId || ''}-${Date.now()}`,
+        senderId: 'system',
+        senderName: 'FriendsBD',
+        senderAvatar: '',
+        type: 'GAME_ALERT',
+        message,
+        timestamp: Date.now(),
+        isRead: false,
+        link: '/quiz',
+      } as unknown as SiteNotification);
+    };
+    const onStarted = (data: any) => quizToast(`🔴 Live now: "${data?.title || 'A quiz'}" — tap to join!`, data?.quizId);
+    const onReminder = (data: any) => quizToast(`⏰ "${data?.title || 'A quiz'}" starts in 5 minutes — tap to join!`, data?.quizId);
+    socket.on('quiz:started', onStarted);
+    socket.on('quiz:reminder', onReminder);
+    return () => {
+      socket.off('quiz:started', onStarted);
+      socket.off('quiz:reminder', onReminder);
+    };
+  }, [user.id]);
+
   useEffect(() => {
     // Sidebar "online now" count. Uses the shared presence rule
     // (services/presence.ts) on the RAW /users response — the stored
