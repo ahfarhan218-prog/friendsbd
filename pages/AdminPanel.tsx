@@ -1242,7 +1242,7 @@ const AdminPanel: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <span className="text-xs font-black text-[#2563eb] uppercase tracking-[0.3em] block mb-0.5">Admin Console · FriendsBD</span>
-              <h1 className="text-2xl font-black text-[#1e3a8a]">Admin Panel</h1>
+              <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">Admin Panel</h1>
               <p className="text-sm text-slate-500 font-medium mt-0.5">
                 {TABS.find(t => t.id === activeTab)?.label} · {clock.toLocaleTimeString([], { hour12: true })}
                 {siteConfig.lockdown && <span className="ml-2 text-xs font-black uppercase bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">🔒 Lockdown</span>}
@@ -1315,7 +1315,7 @@ const AdminPanel: React.FC = () => {
                       <div key={coin.label} className="bg-[#f0f7ff] rounded-2xl p-4 text-center border border-[#cfe0f5] flex flex-col justify-between">
                         <div>
                           <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1">{coin.label}</p>
-                          <p className={`text-2xl font-black font-mono ${coin.color} mb-2`}>{coin.value}</p>
+                          <p className={`text-xl sm:text-2xl font-black font-mono ${coin.color} mb-2`}>{coin.value}</p>
                         </div>
                         <div className="space-y-2 mt-3">
                           <button disabled={busy === `drop-${coin.type}`} onClick={() => handleDropCoin(coin.type)} className={btnGhost + ' w-full'}>Force Drop</button>
@@ -1348,12 +1348,12 @@ const AdminPanel: React.FC = () => {
                       </div>
                     </>
                   ) : adminStatsError ? (
-                    <div className="py-6 text-center">
+                    <div className="py-3 sm:py-6 text-center">
                       <p className="text-sm text-red-600 font-bold">Could not load analytics ({adminStatsError}).</p>
                       <button onClick={() => { loadAdminStats(); }} className={btnPrimary + ' mt-3'}>Retry</button>
                     </div>
                   ) : (
-                    <p className="text-sm text-slate-500 py-6 text-center">Loading analytics…</p>
+                    <p className="text-sm text-slate-500 py-3 sm:py-6 text-center">Loading analytics…</p>
                   )}
                 </Card>
 
@@ -1367,7 +1367,7 @@ const AdminPanel: React.FC = () => {
                         <p className="text-sm text-slate-600"><span className="font-black text-slate-900">@{act.username}</span> {act.msg}</p>
                       </div>
                     ))}
-                    {activities.length === 0 && <p className="text-center text-slate-500 text-sm py-6">No activity yet</p>}
+                    {activities.length === 0 && <p className="text-center text-slate-500 text-sm py-3 sm:py-6">No activity yet</p>}
                   </div>
                 </Card>
 
@@ -1524,7 +1524,7 @@ const AdminPanel: React.FC = () => {
                         )}
                       </div>
                     ))}
-                    {filteredReports.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {reportFilter === 'all' ? '' : reportFilter + ' '}reports.</p>}
+                    {filteredReports.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No {reportFilter === 'all' ? '' : reportFilter + ' '}reports.</p>}
                   </div>
                 </Card>
                 )}
@@ -1551,7 +1551,7 @@ const AdminPanel: React.FC = () => {
                         <button disabled={busy === `del-filter-${f.id}`} onClick={() => handleDeleteWordFilter(f)} className={btnDanger}>Delete</button>
                       </div>
                     ))}
-                    {wordFilters.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No word filters yet.</p>}
+                    {wordFilters.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No word filters yet.</p>}
                   </div>
                 </Card>
                 )}
@@ -1582,7 +1582,7 @@ const AdminPanel: React.FC = () => {
                         )}
                       </div>
                     ))}
-                    {appeals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {appealFilter} appeals.</p>}
+                    {appeals.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No {appealFilter} appeals.</p>}
                   </div>
                 </Card>
                 )}
@@ -1605,7 +1605,7 @@ const AdminPanel: React.FC = () => {
                         <button disabled={busy === `del-shout-${s.id}`} onClick={() => handleDeleteShout(s.id)} className={btnGhost}>Delete only</button>
                       </div>
                     ))}
-                    {shouts.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No shouts.</p>}
+                    {shouts.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No shouts.</p>}
                   </div>
                 </Card>
                 )}
@@ -1623,7 +1623,7 @@ const AdminPanel: React.FC = () => {
                   </SectionTitle>
                   {walletOverview ? (
                     <>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-4">
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-amber-700">{walletOverview.totals?.pendingCount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Pending</p></div>
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-amber-700">৳{walletOverview.totals?.pendingAmount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Pending amount</p></div>
                         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center"><p className="text-lg font-black text-emerald-700">{walletOverview.totals?.completedCount ?? 0}</p><p className="text-[11px] font-black text-slate-500 uppercase">Completed</p></div>
@@ -1644,11 +1644,11 @@ const AdminPanel: React.FC = () => {
                             </div>
                           </div>
                         ))}
-                        {(walletOverview.pending || []).length === 0 && <p className="text-sm text-slate-500 text-center py-6">No pending deposits.</p>}
+                        {(walletOverview.pending || []).length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No pending deposits.</p>}
                       </div>
                     </>
                   ) : (
-                    <p className="text-sm text-slate-500 py-6 text-center">Loading wallet overview…</p>
+                    <p className="text-sm text-slate-500 py-3 sm:py-6 text-center">Loading wallet overview…</p>
                   )}
                 </Card>
                 )}
@@ -1697,9 +1697,9 @@ const AdminPanel: React.FC = () => {
                         <button onClick={() => navigate(`/manage-user/${p.id}`)} className={btnGhost}>Manage</button>
                       </div>
                     ))}
-                    {premiumError && <p className="text-sm text-red-600 font-bold text-center py-6">Could not load premium users ({premiumError}). Try Refresh — the Dashboard premium count comes from the same server list.</p>}
-                    {!premiumError && !premiumLoaded && <p className="text-sm text-slate-500 text-center py-6">Loading premium users…</p>}
-                    {!premiumError && premiumLoaded && premiumUsers.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No premium users.</p>}
+                    {premiumError && <p className="text-sm text-red-600 font-bold text-center py-3 sm:py-6">Could not load premium users ({premiumError}). Try Refresh — the Dashboard premium count comes from the same server list.</p>}
+                    {!premiumError && !premiumLoaded && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">Loading premium users…</p>}
+                    {!premiumError && premiumLoaded && premiumUsers.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No premium users.</p>}
                   </div>
                 </Card>
                 )}
@@ -1725,7 +1725,7 @@ const AdminPanel: React.FC = () => {
                         onRevoke={isAdmin && a.status === 'Approved' ? handleRevokeReward : undefined}
                       />
                     ))}
-                    {rewardApprovals.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
+                    {rewardApprovals.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No {rewardFilter.toLowerCase()} reward approvals.</p>}
                   </div>
                 </Card>
                 )}
@@ -1902,13 +1902,13 @@ const AdminPanel: React.FC = () => {
                       </div>
                     ))}
                     {threadsError && (
-                      <div className="py-6 text-center">
+                      <div className="py-3 sm:py-6 text-center">
                         <p className="text-sm text-red-600 font-bold">Could not load threads ({threadsError}).</p>
                         <button onClick={() => { loadThreads(); }} className={btnPrimary + ' mt-3'}>Retry</button>
                       </div>
                     )}
-                    {!threadsError && threads.length === 0 && !threadsLoaded && <p className="text-sm text-slate-500 text-center py-6">Loading threads…</p>}
-                    {!threadsError && threads.length === 0 && threadsLoaded && <p className="text-sm text-slate-500 text-center py-6">No threads yet.</p>}
+                    {!threadsError && threads.length === 0 && !threadsLoaded && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">Loading threads…</p>}
+                    {!threadsError && threads.length === 0 && threadsLoaded && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No threads yet.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -1935,7 +1935,7 @@ const AdminPanel: React.FC = () => {
                             </p>
                           </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-[#2563eb]">{timer}</div>
+                        <div className="text-xl sm:text-2xl font-black font-mono text-[#2563eb]">{timer}</div>
                       </div>
                       <div className="space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2029,7 +2029,7 @@ const AdminPanel: React.FC = () => {
                   </SectionTitle>
                   {adminStats ? (
                     <div className="space-y-5">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                         <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{adminStats.usersTotal}</p><p className="text-[11px] font-black text-slate-500 uppercase">Total users</p></div>
                         <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{adminStats.onlineNow}</p><p className="text-[11px] font-black text-slate-500 uppercase">Online now</p></div>
                         <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3 text-center"><p className="text-xl font-black text-[#1e3a8a]">{adminStats.shoutsToday}</p><p className="text-[11px] font-black text-slate-500 uppercase">Shouts today</p></div>
@@ -2096,12 +2096,12 @@ const AdminPanel: React.FC = () => {
                       </div>
                     </div>
                   ) : adminStatsError ? (
-                    <div className="py-6 text-center">
+                    <div className="py-3 sm:py-6 text-center">
                       <p className="text-sm text-red-600 font-bold">Could not load analytics ({adminStatsError}).</p>
                       <button onClick={() => { loadAdminStats(); }} className={btnPrimary + ' mt-3'}>Retry</button>
                     </div>
                   ) : (
-                    <p className="text-sm text-slate-500 py-6 text-center">Loading analytics…</p>
+                    <p className="text-sm text-slate-500 py-3 sm:py-6 text-center">Loading analytics…</p>
                   )}
                 </Card>
               </motion.div>
@@ -2128,7 +2128,7 @@ const AdminPanel: React.FC = () => {
                         <button onClick={() => navigate(`/manage-user/${u.id}`)} className={btnGhost}>Manage</button>
                       </div>
                     ))}
-                    {usersList.filter(isStaffUser).length === 0 && <p className="text-sm text-slate-500 text-center py-6">No staff users found.</p>}
+                    {usersList.filter(isStaffUser).length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No staff users found.</p>}
                   </div>
                 </Card>
 
@@ -2144,13 +2144,13 @@ const AdminPanel: React.FC = () => {
                       </div>
                     ))}
                     {loginHistoryError && (
-                      <div className="py-6 text-center">
+                      <div className="py-3 sm:py-6 text-center">
                         <p className="text-sm text-red-600 font-bold">Could not load login history ({loginHistoryError}).</p>
                         <button onClick={() => { loadLoginHistory(); }} className={btnPrimary + ' mt-3'}>Retry</button>
                       </div>
                     )}
-                    {!loginHistoryError && !loginHistoryLoaded && <p className="text-sm text-slate-500 text-center py-6">Loading login history…</p>}
-                    {!loginHistoryError && loginHistoryLoaded && loginHistory.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No admin login history yet.</p>}
+                    {!loginHistoryError && !loginHistoryLoaded && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">Loading login history…</p>}
+                    {!loginHistoryError && loginHistoryLoaded && loginHistory.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No admin login history yet.</p>}
                   </div>
                 </Card>
 
@@ -2171,7 +2171,7 @@ const AdminPanel: React.FC = () => {
                         <p className="text-sm text-slate-600 flex-1 min-w-0"><span className="font-black text-slate-900">{log.action}</span> {stripIp(log.details) ? `— ${stripIp(log.details)}` : ''} <span className="text-slate-500">({log.deletedByName || log.byName || ''})</span></p>
                       </div>
                     ))}
-                    {adminLogs.length === 0 && <p className="text-sm text-slate-500 text-center py-6">No admin activity logged yet.</p>}
+                    {adminLogs.length === 0 && <p className="text-sm text-slate-500 text-center py-3 sm:py-6">No admin activity logged yet.</p>}
                   </div>
                 </Card>
               </motion.div>
@@ -2199,7 +2199,7 @@ const AdminPanel: React.FC = () => {
                         </div>
                       </div>
                     ))}
-                    {filteredLogs.length === 0 && <p className="text-center text-slate-500 text-sm py-8">No admin logs match.</p>}
+                    {filteredLogs.length === 0 && <p className="text-center text-slate-500 text-sm py-4 sm:py-8">No admin logs match.</p>}
                   </div>
                 </Card>
 
@@ -2214,7 +2214,7 @@ const AdminPanel: React.FC = () => {
                         </p>
                       </div>
                     )) : (
-                      <p className="text-center text-slate-500 text-sm py-8">No deletion logs yet.</p>
+                      <p className="text-center text-slate-500 text-sm py-4 sm:py-8">No deletion logs yet.</p>
                     )}
                   </div>
                 </Card>
@@ -2242,7 +2242,7 @@ const AdminPanel: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                     {[
                       { label: 'Level', key: 'level' },
                       { label: 'Points (XP)', key: 'points' },
@@ -2312,7 +2312,7 @@ const AdminPanel: React.FC = () => {
                   <button onClick={() => { setHistoryUser(null); setHistoryData(null); }} className={btnGhost}>Close</button>
                 </div>
                 <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-                  {historyLoading && <p className="text-sm text-slate-500 text-center py-8">Loading full history…</p>}
+                  {historyLoading && <p className="text-sm text-slate-500 text-center py-4 sm:py-8">Loading full history…</p>}
                   {!historyLoading && historyData && (
                     <>
                       {([

@@ -208,9 +208,9 @@ const Highlights: React.FC = () => {
   const shouters = getShouterStats();
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col pb-24 font-inter text-[#e2e8f0] overflow-x-hidden">
+    <div className="min-h-screen bg-transparent flex flex-col pb-4 sm:pb-24 font-inter text-[#e2e8f0] overflow-x-hidden">
       {/* Dark Theme Modern Header */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pb-20 shrink-0 overflow-hidden">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pb-12 sm:pb-20 shrink-0 overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-blue-600/10 rounded-full blur-3xl" />
         <div className="absolute bottom-0 left-0 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl" />
         
@@ -223,7 +223,7 @@ const Highlights: React.FC = () => {
             ⬅️
           </button>
           <div>
-            <h1 className="text-2xl font-black tracking-tight italic text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-500">Today's Highlights</h1>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight italic text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-500">Today's Highlights</h1>
             <p className="text-xs sm:text-sm font-black uppercase tracking-[0.2em] text-blue-700 mt-1">Daily 24H Activities & Trends</p>
           </div>
         </div>
@@ -269,7 +269,7 @@ const Highlights: React.FC = () => {
                 <p className="text-xs sm:text-sm text-blue-700 font-bold uppercase tracking-wider mt-1 mb-5">Members who shouted most today</p>
 
                 {shouters.length === 0 ? (
-                  <div className="text-center py-6 text-slate-500 text-sm font-medium italic">No shouts yet today. Be the first!</div>
+                  <div className="text-center py-3 sm:py-6 text-slate-500 text-sm font-medium italic">No shouts yet today. Be the first!</div>
                 ) : (
                   <div className="divide-y divide-[#cfe0f5]">
                     {shouters.map((sh, idx) => (
@@ -299,7 +299,7 @@ const Highlights: React.FC = () => {
               <div className="bg-white/80 backdrop-blur-md rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
                 <h4 className="text-sm font-black text-blue-700 uppercase tracking-widest mb-4">Today's Shared Broadcasts</h4>
                 {todayShouts.length === 0 ? (
-                  <div className="text-center py-6 text-slate-500 text-sm font-medium italic">No broadcasts today.</div>
+                  <div className="text-center py-3 sm:py-6 text-slate-500 text-sm font-medium italic">No broadcasts today.</div>
                 ) : (
                   <div className="space-y-4">
                     {todayShouts.slice(0, 10).map(s => (
@@ -339,7 +339,7 @@ const Highlights: React.FC = () => {
                 </div>
 
                 {topMembersToday.length === 0 ? (
-                   <div className="text-center py-6 text-slate-500 text-sm font-medium italic">No activity recorded today yet!</div>
+                   <div className="text-center py-3 sm:py-6 text-slate-500 text-sm font-medium italic">No activity recorded today yet!</div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3">
                     {topMembersToday.map((usr, idx) => (
@@ -389,7 +389,7 @@ const Highlights: React.FC = () => {
                 <p className="text-xs sm:text-sm text-blue-700 font-bold uppercase tracking-wider mt-1 mb-5">Members active on FriendsBD today</p>
 
                 {activeUsersToday.length === 0 ? (
-                  <div className="text-center py-6 text-slate-500 text-sm font-medium italic">No members active today yet!</div>
+                  <div className="text-center py-3 sm:py-6 text-slate-500 text-sm font-medium italic">No members active today yet!</div>
                 ) : (
                   <div className="space-y-3.5">
                     {activeUsersToday.map((usr) => (
@@ -440,7 +440,7 @@ const Highlights: React.FC = () => {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              className="space-y-6"
+              className="space-y-3 sm:space-y-6"
             >
               {/* Image Upload Box */}
               <div className="bg-white/80 backdrop-blur-md rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
@@ -480,7 +480,7 @@ const Highlights: React.FC = () => {
               <div className="bg-white/80 backdrop-blur-md rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
                 <p className="text-xs sm:text-sm font-black text-blue-700 uppercase tracking-wider mb-4">Today's Gallery (Resets at midnight)</p>
                 {todayPhotos.length === 0 ? (
-                  <div className="text-center py-6 text-slate-500 text-sm font-medium italic">No photos uploaded today. Share the first one!</div>
+                  <div className="text-center py-3 sm:py-6 text-slate-500 text-sm font-medium italic">No photos uploaded today. Share the first one!</div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 md:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                     {todayPhotos.map(p => (
@@ -535,7 +535,7 @@ const Highlights: React.FC = () => {
               </button>
 
               <div className="p-1">
-                <img referrerPolicy="no-referrer" src={selectedPhoto.url} className="w-full text-center h-64 md:h-80 object-cover rounded-[2.5rem] shadow-inner" alt="" />
+                <img referrerPolicy="no-referrer" src={selectedPhoto.url} className="w-full text-center h-48 sm:h-64 md:h-80 object-cover rounded-[2.5rem] shadow-inner" alt="" />
               </div>
               
               <div className="p-4 sm:p-6 md:p-8 text-left">

@@ -26,11 +26,11 @@ const Inventory: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
-        <h1 className="text-2xl font-black text-[#1e3a8a] mb-2">🎒 Inventory</h1>
+        <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a] mb-2">🎒 Inventory</h1>
         <p className="text-sm text-slate-500 mb-6">{items.length} items owned</p>
 
         {items.length === 0 ? (
-          <div className="text-center py-20 text-slate-600">
+          <div className="text-center py-10 sm:py-20 text-slate-600">
             <p className="text-5xl mb-4">🎒</p>
             <p className="font-bold">Your inventory is empty</p>
             <p className="text-sm mt-1">Visit the shop or marketplace to get items!</p>

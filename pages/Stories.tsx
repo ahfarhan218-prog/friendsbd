@@ -302,7 +302,7 @@ const Stories: React.FC = () => {
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 relative overflow-x-hidden">
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-black text-[#1e3a8a]">📖 Stories</h1>
+          <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">📖 Stories</h1>
           <button 
             onClick={() => setCreateModalOpen(true)}
             className="px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-600 rounded-lg text-white font-bold text-sm hover:opacity-90 transition-opacity flex flex-wrap items-center gap-2 shadow-lg"
@@ -313,7 +313,7 @@ const Stories: React.FC = () => {
         </div>
 
         {feed.length === 0 ? (
-          <div className="text-center py-20 text-slate-600">
+          <div className="text-center py-10 sm:py-20 text-slate-600">
             <p className="text-5xl mb-4">📖</p>
             <p className="font-bold">No stories right now</p>
           </div>
@@ -357,7 +357,7 @@ const Stories: React.FC = () => {
               <div className="p-4 space-y-4">
                 {/* Preview Area */}
                 <div 
-                  className="w-full h-64 rounded-xl flex items-center justify-center overflow-hidden relative"
+                  className="w-full h-48 sm:h-64 rounded-xl flex items-center justify-center overflow-hidden relative"
                   style={{ backgroundColor: !newStoryFile ? newStoryBg : '#000' }}
                 >
                   {newStoryFileUrl ? (
@@ -371,7 +371,7 @@ const Stories: React.FC = () => {
                   {/* Text Overlay in Preview */}
                   {newStoryText && (
                     <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6">
-                      <p className={`text-white text-2xl font-bold text-center leading-snug drop-shadow-lg ${newStoryFile ? 'bg-black/40 px-4 py-2 rounded-xl backdrop-blur-sm' : ''}`}>
+                      <p className={`text-white text-xl sm:text-2xl font-bold text-center leading-snug drop-shadow-lg ${newStoryFile ? 'bg-black/40 px-4 py-2 rounded-xl backdrop-blur-sm' : ''}`}>
                         {newStoryText}
                       </p>
                     </div>
@@ -494,7 +494,7 @@ const Stories: React.FC = () => {
                     className="w-full h-full flex items-center justify-center p-4 sm:p-8"
                     style={{ backgroundColor: activeStory.backgroundColor || '#f0f7ff' }}
                   >
-                    <p className="text-white text-3xl font-bold text-center leading-snug drop-shadow-lg">
+                    <p className="text-white text-2xl sm:text-3xl font-bold text-center leading-snug drop-shadow-lg">
                       {activeStory.content}
                     </p>
                   </div>
@@ -527,7 +527,7 @@ const Stories: React.FC = () => {
                 {/* Text Overlay for Image/Video */}
                 {activeStory.mediaType !== 'text' && activeStory.content && (
                   <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 p-4 text-center z-20 pointer-events-none">
-                    <p className="text-white text-2xl font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-4 py-2 bg-black/40 rounded-xl inline-block backdrop-blur-sm">
+                    <p className="text-white text-xl sm:text-2xl font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-4 py-2 bg-black/40 rounded-xl inline-block backdrop-blur-sm">
                       {activeStory.content}
                     </p>
                   </div>

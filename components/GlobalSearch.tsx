@@ -84,7 +84,7 @@ const GlobalSearch: React.FC = () => {
       {open && results && (
         <div className="absolute z-50 left-0 right-0 mt-2 bg-white border border-[#cfe0f5] rounded-2xl shadow-xl shadow-blue-900/10 overflow-hidden max-h-[70vh] overflow-y-auto">
           {total === 0 ? (
-            <p className="text-sm font-bold text-slate-500 text-center py-6">No results for “{query.trim()}”.</p>
+            <p className="text-sm font-bold text-slate-500 text-center py-3 sm:py-6">No results for “{query.trim()}”.</p>
           ) : (
             <>
               {results.users.length > 0 && (

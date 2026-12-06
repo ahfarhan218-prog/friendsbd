@@ -64,16 +64,16 @@ const Statistics: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] font-sans pb-20 pt-6 px-4 overflow-x-hidden">
-      <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto space-y-8">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] font-sans pb-4 sm:pb-20 pt-6 px-4 overflow-x-hidden">
+      <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto space-y-4 sm:space-y-8">
         
         {/* Header */}
-        <div className="flex flex-wrap items-center gap-4 mb-8">
+        <div className="flex flex-wrap items-center gap-4 mb-4 sm:mb-8">
           <button onClick={() => navigate(-1)} className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-slate-500 hover:bg-blue-100 hover:text-slate-900 transition-all">
             ←
           </button>
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">
               Statistics Dashboard
             </h1>
             <p className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
@@ -108,7 +108,7 @@ const Statistics: React.FC = () => {
           </div>
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-1 sm:grid-cols-2 gap-4 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
           {/* Permission Stats */}
           <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
             <CardHeader title="Permission Stats" />

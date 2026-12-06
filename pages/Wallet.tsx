@@ -90,11 +90,11 @@ const WalletInner: React.FC = () => {
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-2xl font-black text-slate-900 mb-2">💰 Wallet</h1>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">💰 Wallet</h1>
         <p className="text-sm text-slate-500 mb-6">Deposit, convert, and track transactions</p>
 
         {session && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6">
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Taka</p>
               <p className="text-xl font-black text-slate-900">{formatBalance((bal as any).balance_taka || 0)}</p>
@@ -155,13 +155,13 @@ const WalletInner: React.FC = () => {
         <div className="bg-white border border-blue-100 rounded-2xl p-5">
           <h3 className="font-bold text-slate-900 mb-4">📋 Transaction History</h3>
           {txnsLoading ? (
-            <p className="text-slate-500 text-sm text-center py-6">Loading transactions…</p>
+            <p className="text-slate-500 text-sm text-center py-3 sm:py-6">Loading transactions…</p>
           ) : txnsError ? (
-            <div className="text-center py-6">
+            <div className="text-center py-3 sm:py-6">
               <p className="text-slate-500 text-sm mb-3">Couldn&apos;t load transactions — check your connection and try again.</p>
               <button onClick={loadTxns} className="bg-blue-600 text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
             </div>
-          ) : txns.length === 0 ? <p className="text-slate-500 text-sm text-center py-6">No transactions yet</p> : (
+          ) : txns.length === 0 ? <p className="text-slate-500 text-sm text-center py-3 sm:py-6">No transactions yet</p> : (
             <div className="space-y-2 max-h-80 overflow-y-auto">
               {txns.map(t => (
                 <div key={t.id} className="flex items-center justify-between bg-[#eff6ff] rounded-xl p-3">

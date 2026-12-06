@@ -19,7 +19,7 @@ const BBCodeGuide: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 font-inter overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter overflow-x-hidden">
       <header className="bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3.5rem] flex items-center gap-4 flex-wrap">
         <button onClick={() => navigate(-1)} className="p-2 bg-white/20 rounded-xl">
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
@@ -30,7 +30,7 @@ const BBCodeGuide: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-10 space-y-6">
+      <div className="px-5 -mt-10 space-y-3 sm:space-y-6">
         <div className="bg-white rounded-[2.5rem] shadow-xl border border-[#cfe0f5] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left">

@@ -292,7 +292,7 @@ const Shop: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 overflow-x-hidden">
       <style>{`
         @keyframes shimmer { 0%{background-position:-200%} 100%{background-position:200%} }
         .shop-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; box-shadow:0 1px 3px rgba(30,58,138,0.06); transition:all .3s; }
@@ -327,7 +327,7 @@ const Shop: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-3 sm:space-y-6">
         {/* GOLDEN COIN REVEAL SUBSCRIPTION */}
         <div className="relative overflow-hidden rounded-[2rem] bg-white border border-amber-200 p-5 sm:p-7 shadow-sm">
           <div className="absolute -top-16 -right-16 w-48 h-48 bg-amber-100 rounded-full blur-3xl pointer-events-none" />
@@ -418,7 +418,7 @@ const Shop: React.FC = () => {
             <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No items found</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
             {filtered.map(item => (
               <div key={item.name} className="shop-card p-3.5 flex flex-col items-center text-center group">
                 <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl mb-3 group-hover:scale-110 group-hover:border-blue-500/30 transition-all">

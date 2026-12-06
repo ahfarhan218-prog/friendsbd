@@ -37,9 +37,9 @@ const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, onClos
         <div id="rp-certificate-print" className="border-4 border-[#2563eb] rounded-3xl p-6 sm:p-8 text-center space-y-3 bg-[#f0f7ff]">
           <span className="text-4xl block">🏆</span>
           <p className="text-xs font-black uppercase tracking-[0.3em] text-[#2563eb]">FriendsBD · Certificate of Achievement</p>
-          <h2 className="text-2xl font-black text-[#1e3a8a]">Quiz Winner</h2>
+          <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">Quiz Winner</h2>
           <p className="text-sm text-slate-500">This certificate is proudly presented to</p>
-          <p className="text-2xl font-black text-slate-900">{winner.username}</p>
+          <p className="text-xl sm:text-2xl font-black text-slate-900">{winner.username}</p>
           <p className="text-sm text-slate-600">
             for securing <span className="font-black text-slate-900">{positionLabel(winner.position)} place</span> in
           </p>

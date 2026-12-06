@@ -167,12 +167,12 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
   };
 
   return (
-    <div className="min-h-screen bg-transparent p-5 md:p-8 font-sans pb-32 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto overflow-x-hidden">
+    <div className="min-h-screen bg-transparent p-5 md:p-8 font-sans pb-4 sm:pb-32 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto overflow-x-hidden">
       
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 pb-6 border-b border-[#cfe0f5] gap-4">
         <div>
-          <h1 className="text-3xl font-black text-slate-900 m-0 tracking-tight flex flex-wrap items-center gap-3 drop-shadow-md">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 m-0 tracking-tight flex flex-wrap items-center gap-3 drop-shadow-md">
             <span className="text-4xl">🏏</span> 
             <span className="text-[#1e3a8a]">Match Controller v2</span>
           </h1>
@@ -230,7 +230,7 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
       )}
 
       {phase === 'playing' && (
-        <div className="playing-phase grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 animate-in fade-in slide-in-from-bottom-8 duration-500">
+        <div className="playing-phase grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4 sm:gap-8 animate-in fade-in slide-in-from-bottom-8 duration-500">
           {/* Main Controls */}
           <div className="flex flex-col gap-6">
             <div className="bg-[#f0f7ff]/90 backdrop-blur-xl border border-[#cfe0f5] rounded-[2.5rem] p-4 sm:p-8 text-center shadow-2xl relative overflow-hidden">
@@ -324,7 +324,7 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
               <textarea 
                 readOnly 
                 value={gameState.bbcode}
-                className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5]/80 rounded-xl p-4 text-sky-700 text-sm font-mono resize-none outline-none focus:border-blue-500/50 transition-colors shadow-inner relative z-10 w-full min-h-[300px] leading-relaxed"
+                className="flex-1 bg-[#f0f7ff] border border-[#cfe0f5]/80 rounded-xl p-4 text-sky-700 text-sm font-mono resize-none outline-none focus:border-blue-500/50 transition-colors shadow-inner relative z-10 w-full min-h-[180px] sm:min-h-[300px] leading-relaxed"
               />
               {gameState.latestCommentary && (
                 <div className="mt-4 p-4 bg-amber-50 border border-amber-300 rounded-xl text-sm text-amber-800 italic font-medium shadow-inner relative z-10 leading-relaxed">

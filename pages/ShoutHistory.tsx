@@ -402,7 +402,7 @@ const ShoutHistory: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 font-inter text-slate-900 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter text-slate-900 overflow-x-hidden">
       <div className="max-w-4xl mx-auto px-4 pt-4 sm:pt-6 flex flex-col gap-4">
 
         {/* ── New header: clean white card (replaces the navy gradient hero) ── */}
@@ -420,7 +420,7 @@ const ShoutHistory: React.FC = () => {
               </button>
               <div className="min-w-0">
                 <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[#2563eb]">FriendsBD · Live feed</p>
-                <h1 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] leading-tight">Shouts</h1>
+                <h1 className="text-xl sm:text-3xl font-black text-[#1e3a8a] leading-tight">Shouts</h1>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
                   Say it out loud — the whole community is listening.
                 </p>
@@ -625,7 +625,7 @@ const ShoutHistory: React.FC = () => {
                 key="shouts-loading"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
+                className="py-8 sm:py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
               >
                 {loadTimedOut ? (
                   <>
@@ -667,7 +667,7 @@ const ShoutHistory: React.FC = () => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
+                className="py-8 sm:py-16 text-center bg-white rounded-3xl border border-[#cfe0f5] shadow-sm"
               >
                 <div className="text-5xl mb-4">{query ? '🔍' : '📜'}</div>
                 <p className="text-sm font-black text-slate-500 uppercase tracking-widest">

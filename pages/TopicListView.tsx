@@ -191,7 +191,7 @@ const TopicListView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 relative overflow-x-hidden">
       <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
 
@@ -283,7 +283,7 @@ const TopicListView: React.FC = () => {
               ))}
             </div>
           ) : sortedThreads.length === 0 ? (
-            <div className="py-20 text-center space-y-4 max-w-xs mx-auto">
+            <div className="py-10 sm:py-20 text-center space-y-4 max-w-xs mx-auto">
               <span className="text-5xl block">💬</span>
               <h3 className="text-sm font-black text-slate-900">No Topics Yet</h3>
               <p className="text-sm text-slate-500 leading-relaxed">Be the first to start a discussion in this category!</p>

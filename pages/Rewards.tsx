@@ -85,8 +85,8 @@ const Rewards: React.FC = () => {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg shadow-blue-900/30">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 overflow-x-hidden">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg shadow-blue-900/30">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-24 h-24 bg-blue-600/10 rounded-full blur-3xl" />
@@ -96,7 +96,7 @@ const Rewards: React.FC = () => {
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
             </button>
             <div>
-              <h2 className="text-2xl font-bold">Rewards Hub</h2>
+              <h2 className="text-xl sm:text-2xl font-bold">Rewards Hub</h2>
               <p className="text-xs sm:text-sm opacity-90 uppercase tracking-widest font-bold">Earn & Redeem Points</p>
             </div>
           </div>
@@ -109,7 +109,7 @@ const Rewards: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-24">
+      <div className="px-4 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24">
         {/* Daily Check-in */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-lg">
           <div className="flex items-center justify-between mb-6">
@@ -141,7 +141,7 @@ const Rewards: React.FC = () => {
         {/* Content */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-md">
           {activeTab === 'earn' ? (
-            <div className="space-y-6">
+            <div className="space-y-3 sm:space-y-6">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Available Tasks</h4>
                 <span className="text-xs sm:text-sm text-slate-500">Refreshes Daily</span>
@@ -166,7 +166,7 @@ const Rewards: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-3 sm:space-y-6">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Redeem Rewards</h4>
                 <div className="flex flex-wrap items-center gap-1">

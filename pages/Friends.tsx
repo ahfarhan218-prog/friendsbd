@@ -159,8 +159,8 @@ const Friends: React.FC = () => {
   ) : friends;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-20 overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-20 rounded-b-[3rem] shadow-lg shadow-blue-900/30">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-20 overflow-x-hidden">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[3rem] shadow-lg shadow-blue-900/30">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-24 h-24 bg-blue-600/10 rounded-full blur-3xl" />
@@ -168,11 +168,11 @@ const Friends: React.FC = () => {
           <button onClick={() => navigate(-1)} className="p-2 bg-black/20 rounded-full active:scale-90 transition-transform backdrop-blur-sm">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
           </button>
-          <h2 className="text-2xl font-bold">Friends</h2>
+          <h2 className="text-xl sm:text-2xl font-bold">Friends</h2>
         </div>
       </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-24">
+      <div className="px-4 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24">
         {/* Stats */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-lg relative overflow-hidden">
           <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-500/5 rounded-full" />
@@ -181,11 +181,11 @@ const Friends: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="bg-white rounded-xl p-4 border border-[#cfe0f5]">
                 <p className="text-xs sm:text-sm text-slate-500 font-bold uppercase tracking-wider">Following</p>
-                <p className="text-3xl font-black text-slate-900 mt-1">{friends.length}</p>
+                <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1">{friends.length}</p>
               </div>
               <div className="bg-white rounded-xl p-4 border border-[#cfe0f5]">
                 <p className="text-xs sm:text-sm text-slate-500 font-bold uppercase tracking-wider">Online Now</p>
-                <p className="text-3xl font-black text-green-600 mt-1">{onlineFriends.length}</p>
+                <p className="text-2xl sm:text-3xl font-black text-green-600 mt-1">{onlineFriends.length}</p>
               </div>
             </div>
           </div>
@@ -200,7 +200,7 @@ const Friends: React.FC = () => {
 
         {/* Friends List */}
         <div className="space-y-3">
-          {loading && <p className="text-center text-gray-500 text-sm py-8">Loading friends…</p>}
+          {loading && <p className="text-center text-gray-500 text-sm py-4 sm:py-8">Loading friends…</p>}
           {!loading && loadError && (
             <div className="bg-white border border-red-200 rounded-[2rem] p-4 sm:p-6 text-center space-y-3">
               <p className="text-sm font-bold text-slate-900">Couldn&apos;t load friends</p>
@@ -208,8 +208,8 @@ const Friends: React.FC = () => {
               <button onClick={() => setReloadKey(k => k + 1)} className="px-5 py-2.5 bg-[#2563eb] text-white text-sm font-bold rounded-xl">Try again</button>
             </div>
           )}
-          {!loading && !loadError && filtered.length === 0 && searchQuery && <p className="text-center text-gray-500 text-sm py-8">No friends match your search.</p>}
-          {!loading && !loadError && filtered.length === 0 && !searchQuery && <p className="text-center text-gray-500 text-sm py-8">You&apos;re not following anyone yet. Check suggestions below!</p>}
+          {!loading && !loadError && filtered.length === 0 && searchQuery && <p className="text-center text-gray-500 text-sm py-4 sm:py-8">No friends match your search.</p>}
+          {!loading && !loadError && filtered.length === 0 && !searchQuery && <p className="text-center text-gray-500 text-sm py-4 sm:py-8">You&apos;re not following anyone yet. Check suggestions below!</p>}
           {filtered.map(friend => (
             <div key={friend.id} className="bg-white p-5 rounded-[2rem] border border-[#cfe0f5] hover:border-blue-500/30 transition-all cursor-pointer group" onClick={() => navigate(`/profile/${friend.username}`)}>
               <div className="flex flex-wrap items-center gap-4 mb-4">
@@ -258,12 +258,12 @@ const Friends: React.FC = () => {
               ))}
             </div>
           ) : loadError ? (
-            <div className="text-center py-6 space-y-2">
+            <div className="text-center py-3 sm:py-6 space-y-2">
               <p className="text-sm text-gray-500">{loadError}</p>
               <button onClick={() => setReloadKey(k => k + 1)} className="px-5 py-2.5 bg-[#2563eb] text-white text-sm font-bold rounded-xl">Try again</button>
             </div>
           ) : suggestions.length === 0 ? (
-            <p className="text-center text-sm text-gray-500 py-6">
+            <p className="text-center text-sm text-gray-500 py-3 sm:py-6">
               No one to suggest right now — you&apos;re already following everyone here. New members will show up here as they join.
             </p>
           ) : (

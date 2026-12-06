@@ -68,7 +68,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-3 mb-1">
             <span className="w-3 h-3 bg-blue-500 rounded-full animate-pulse shadow-[0_0_15px_rgba(37, 99, 235,0.5)]"></span>
-            <h2 className="text-2xl font-black italic tracking-tighter text-white uppercase">Orchestration <span className="text-blue-500">Panel</span></h2>
+            <h2 className="text-xl sm:text-2xl font-black italic tracking-tighter text-white uppercase">Orchestration <span className="text-blue-500">Panel</span></h2>
           </div>
           <p className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-[0.3em]">Authorized Access Layer • V4.2.0</p>
         </div>
@@ -133,7 +133,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div key={i} className="bg-[#0f2040]/30 border border-[#1e3a8a] p-4 sm:p-6 rounded-[2rem]">
                     <p className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest mb-2">{s.l}</p>
                     <div className="flex flex-wrap items-end gap-3">
-                      <p className="text-3xl font-black text-white">{s.v}</p>
+                      <p className="text-2xl sm:text-3xl font-black text-white">{s.v}</p>
                       <span className={`text-xs sm:text-sm font-bold pb-1 ${s.c}`}>{s.t}</span>
                     </div>
                     <div className="w-full h-12 mt-4 bg-[#0f2040]/50 rounded-xl overflow-hidden relative">
@@ -214,7 +214,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
 
             {activeTab === 'broadcast' && (
-              <motion.div key="broadcast" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <motion.div key="broadcast" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3 sm:space-y-6">
                  <div className="bg-[#0f2040]/30 p-4 sm:p-8 rounded-[2.5rem] border border-[#1e3a8a]">
                     <h4 className="text-sm font-black text-white uppercase tracking-widest mb-6">Global Signal Dispatch</h4>
                     <div className="space-y-4">

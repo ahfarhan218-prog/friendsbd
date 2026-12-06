@@ -15,8 +15,8 @@ const Winners: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] font-inter text-slate-900 pb-24 overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] p-4 sm:p-6 pt-12 pb-24 text-center shadow-lg shadow-blue-900/30">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter text-slate-900 pb-4 sm:pb-24 overflow-x-hidden">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] p-4 sm:p-6 pt-6 pb-12 sm:pt-12 sm:pb-24 text-center shadow-lg shadow-blue-900/30">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-32 h-32 bg-blue-600/10 rounded-full blur-3xl" />
@@ -31,10 +31,10 @@ const Winners: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 space-y-6 mt-12">
+      <div className="px-5 space-y-3 sm:space-y-6 mt-6 sm:mt-12">
         {loading && <p className="text-center text-xs sm:text-sm text-slate-500 font-black uppercase tracking-widest">Loading winners...</p>}
         {!loading && winners.length === 0 && (
-          <p className="text-center text-xs sm:text-sm text-slate-500 font-black uppercase tracking-widest py-12">No winners recorded yet</p>
+          <p className="text-center text-xs sm:text-sm text-slate-500 font-black uppercase tracking-widest py-6 sm:py-12">No winners recorded yet</p>
         )}
         {winners.map((w, i) => (
           <motion.div key={w.id || i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}

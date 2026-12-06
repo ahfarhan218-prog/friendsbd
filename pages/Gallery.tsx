@@ -64,7 +64,7 @@ const Gallery: React.FC = () => {
       <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">📸 Gallery</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">📸 Gallery</h1>
             <p className="text-sm text-slate-500 mt-1">Community photo albums — create your own and share</p>
           </div>
           <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ New Album'}</button>
@@ -81,9 +81,9 @@ const Gallery: React.FC = () => {
         )}
 
         {albums.length === 0 ? (
-          <div className="text-center py-20 text-slate-600"><p className="text-5xl mb-4">📸</p><p className="font-bold">No albums yet</p><p className="text-sm mt-1">Be the first — tap + New Album above.</p></div>
+          <div className="text-center py-10 sm:py-20 text-slate-600"><p className="text-5xl mb-4">📸</p><p className="font-bold">No albums yet</p><p className="text-sm mt-1">Be the first — tap + New Album above.</p></div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-3 sm:space-y-6">
             {albums.map(album => (
               <div key={album.id} className="pf-card p-4">
                 <div className="flex items-center justify-between mb-3 gap-3">

@@ -36,7 +36,7 @@ const Referrals: React.FC = () => {
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-2xl font-black text-slate-900 mb-2">🤝 Referrals</h1>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">🤝 Referrals</h1>
         <p className="text-sm text-slate-900/40 mb-6">Invite friends and earn rewards together</p>
 
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-900/80 bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">{msg}</div>}
@@ -65,7 +65,7 @@ const Referrals: React.FC = () => {
         <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5">
           <h3 className="font-bold text-slate-900 mb-4">📊 Your Referrals</h3>
           {refs.length === 0 ? (
-            <div className="text-center py-10 text-slate-900/60">
+            <div className="text-center py-5 sm:py-10 text-slate-900/60">
               <p className="text-4xl mb-2">🤝</p>
               <p className="font-bold">No referrals yet</p>
               <p className="text-xs mt-1">Share your referral link to start earning!</p>

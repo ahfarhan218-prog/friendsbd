@@ -235,9 +235,9 @@ const GoldenCoinGame: React.FC = () => {
   const limitReached = todayGrabs >= DAILY_LIMIT;
 
   return (
-    <div className="min-h-screen bg-transparent font-inter pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
       {/* HEADER SECTION */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-12 pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 sm:pt-12 pb-14 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 right-0 p-32 bg-amber-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 left-0 p-24 bg-blue-500/10 rounded-full blur-2xl -ml-16 pointer-events-none" />
         
@@ -246,7 +246,7 @@ const GoldenCoinGame: React.FC = () => {
               <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-amber-700">Golden Coin</h2>
+             <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic text-amber-700">Golden Coin</h2>
              <p className="text-sm font-black uppercase tracking-widest text-slate-500">Real-Time Event Hub</p>
            </div>
            <Link to="/coin-leaderboard" className="p-3 bg-blue-50 text-amber-700 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-amber-400/30 transition-all shadow-lg group relative">
@@ -269,7 +269,7 @@ const GoldenCoinGame: React.FC = () => {
                  
                  <div className="mt-6 p-4 bg-amber-50 rounded-2xl border border-amber-300">
                     <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 mb-1">Opens In</p>
-                    <p className="text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
+                    <p className="text-xl sm:text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
                        {(() => {
                          const bdNow = getDhakaDate();
                          const targetTime = new Date(bdNow);
@@ -345,7 +345,7 @@ const GoldenCoinGame: React.FC = () => {
                     initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.8, opacity: 0 }}
-                    className="space-y-6"
+                    className="space-y-3 sm:space-y-6"
                   >
                      <AnimatePresence>
                        {justGrabbed ? (
@@ -365,7 +365,7 @@ const GoldenCoinGame: React.FC = () => {
                          >💰</motion.div>
                        )}
                      </AnimatePresence>
-                     <h3 className="text-2xl font-black text-amber-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">COIN DETECTED!</h3>
+                     <h3 className="text-xl sm:text-2xl font-black text-amber-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">COIN DETECTED!</h3>
                      <p className="text-xs sm:text-sm font-bold text-slate-700 bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl">FIRST USER TO GRAB WINS 1 COIN & 10 AP</p>
                      <button 
                        onClick={handleGrab}
@@ -406,7 +406,7 @@ const GoldenCoinGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-8 space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-8 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
          {/* REVEAL RADAR */}
          {isOpen && (
            <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-[#cfe0f5]">
@@ -417,7 +417,7 @@ const GoldenCoinGame: React.FC = () => {
                  <div className="p-5 bg-amber-50 rounded-2xl border border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.15)] flex items-center justify-between">
                     <div>
                        <p className="text-xs sm:text-sm font-black uppercase text-amber-700/80 mb-1">Next Drop In</p>
-                       <p className="text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
+                       <p className="text-xl sm:text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
                           {isActive ? (
                             <span className="text-amber-700 font-bold animate-pulse text-sm">COIN ACTIVE NOW!</span>
                           ) : nextSpawn && nextSpawn > Date.now() ? (() => {

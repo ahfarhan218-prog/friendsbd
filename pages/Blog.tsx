@@ -25,7 +25,7 @@ const Blog: React.FC = () => {
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">📝 Blog</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">📝 Blog</h1>
             <p className="text-sm text-slate-500 mt-1">Long-form posts from the community</p>
           </div>
           <button onClick={() => navigate('/blog/new')} className="pf-btn pf-btn-primary">+ Write Post</button>

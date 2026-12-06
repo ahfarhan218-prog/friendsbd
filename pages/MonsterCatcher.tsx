@@ -333,7 +333,7 @@ const MonsterCatcher: React.FC = () => {
   if (loading) return <div className="text-slate-900 text-center mt-20">Loading...</div>;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 font-sans pb-20 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 font-sans pb-4 sm:pb-20 overflow-x-hidden">
       {/* Header */}
       <div className="bg-white p-4 sticky top-0 z-10 border-b border-[#cfe0f5] flex justify-between items-center shadow-lg">
         <button onClick={() => navigate(-1)} className="p-2 bg-slate-100 rounded-full">
@@ -448,7 +448,7 @@ const MonsterCatcher: React.FC = () => {
           <div className="space-y-4">
             <h2 className="text-sm font-black text-slate-500 uppercase tracking-widest mb-4">Your Monsters ({collection.reduce((a,c) => a + c.count, 0)})</h2>
             {collection.length === 0 ? (
-              <p className="text-center text-slate-500 py-10 font-bold">You haven't caught any monsters yet.</p>
+              <p className="text-center text-slate-500 py-5 sm:py-10 font-bold">You haven't caught any monsters yet.</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-3">
                 {collection.map((m, i) => (
@@ -570,7 +570,7 @@ const MonsterCatcher: React.FC = () => {
 
         {/* MARKETPLACE TAB */}
         {activeTab === 'market' && (
-          <div className="space-y-6">
+          <div className="space-y-3 sm:space-y-6">
             {/* Sell Box */}
             <div className="bg-slate-100 border border-[#cfe0f5] p-4 rounded-xl">
               <h3 className="font-black text-slate-900 mb-4 text-sm">Sell a Monster</h3>

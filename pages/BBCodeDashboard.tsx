@@ -19,8 +19,8 @@ const BBCodeDashboard: React.FC = () => {
   const filtered = filter === 'All Posts' ? posts : posts.filter(p => (p.tags || []).includes(filter.toLowerCase()));
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 font-inter overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-20 rounded-b-[3.5rem] shadow-2xl">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter overflow-x-hidden">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[3.5rem] shadow-2xl">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-24 h-24 bg-blue-600/10 rounded-full blur-3xl" />
@@ -29,14 +29,14 @@ const BBCodeDashboard: React.FC = () => {
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
           </button>
           <div className="text-center">
-            <h1 className="text-2xl font-black italic tracking-tighter">BB DASHBOARD</h1>
+            <h1 className="text-xl sm:text-2xl font-black italic tracking-tighter">BB DASHBOARD</h1>
             <p className="text-sm font-black uppercase tracking-widest text-blue-100">Formatted Social Feed</p>
           </div>
           <button onClick={() => navigate('/bb-editor')} className="p-3 bg-black/20 rounded-2xl border border-[#cfe0f5] backdrop-blur-sm active:scale-90 transition-all">✍️</button>
         </div>
       </header>
 
-      <div className="px-5 -mt-10 space-y-6 relative z-10">
+      <div className="px-5 -mt-10 space-y-3 sm:space-y-6 relative z-10">
         <div className="flex flex-wrap gap-3 overflow-x-auto pb-2 no-scrollbar">
           {['All Posts', 'Shouts', 'Announcements', 'Forum'].map((cat) => (
             <button key={cat} onClick={() => setFilter(cat)}
@@ -48,7 +48,7 @@ const BBCodeDashboard: React.FC = () => {
 
         <AnimatePresence>
           {loading ? (
-            <div className="py-20 text-center"><div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div></div>
+            <div className="py-10 sm:py-20 text-center"><div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div></div>
           ) : filtered.length === 0 ? (
             <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 sm:p-12 text-center border border-[#cfe0f5]">
               <p className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest">No posts yet. Create one!</p>

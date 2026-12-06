@@ -138,7 +138,7 @@ const Tournament: React.FC = () => {
   };
 
   const renderMatch = (roundKey: keyof BracketData, match: Match, index: number, isFinal: boolean = false) => (
-    <div key={match.id} className="relative py-6 z-10">
+    <div key={match.id} className="relative py-3 sm:py-6 z-10">
       <div className={`rounded-2xl shadow-lg border overflow-hidden w-44 transition-all duration-300 ${isFinal ? 'bg-amber-50 border-amber-300' : 'bg-[#f0f7ff]/90 border-[#cfe0f5] backdrop-blur-sm'}`}>
         <div 
           onClick={() => handleSelectWinner(roundKey, index, match.team1)}
@@ -172,8 +172,8 @@ const Tournament: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-transparent pb-32 overflow-x-hidden">
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-12 pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+    <div className="min-h-screen bg-transparent pb-4 sm:pb-32 overflow-x-hidden">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-6 pb-12 sm:pt-12 sm:pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-blue-600/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-blue-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
         
@@ -183,7 +183,7 @@ const Tournament: React.FC = () => {
                 <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
              </button>
              <div>
-               <h2 className="text-2xl font-black italic tracking-tighter uppercase text-[#1e3a8a]">Tournaments</h2>
+               <h2 className="text-xl sm:text-2xl font-black italic tracking-tighter uppercase text-[#1e3a8a]">Tournaments</h2>
                <p className="text-sm font-black uppercase tracking-widest text-slate-500">Competitive Arena</p>
              </div>
            </div>
@@ -191,7 +191,7 @@ const Tournament: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-16 flex flex-col gap-6 mb-24 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24 relative z-10 max-w-lg mx-auto">
         {/* Promo Card */}
         <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-[3rem] p-4 sm:p-8 shadow-[0_0_30px_rgba(37, 99, 235,0.3)] text-center relative overflow-hidden border border-blue-500/30">
            <div className="absolute top-4 right-1/2 translate-x-1/2 flex flex-wrap items-center gap-2 bg-red-600/80 backdrop-blur-md px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-widest border border-red-400/50 shadow-[0_0_15px_rgba(220,38,38,0.5)]">
@@ -202,7 +202,7 @@ const Tournament: React.FC = () => {
            <div className="absolute -right-10 -top-10 w-40 h-40 bg-blue-100 rounded-full blur-2xl pointer-events-none" />
            
            <div className="mt-6 relative z-10">
-              <h3 className="text-2xl font-black mb-2 flex flex-col items-center justify-center gap-2 uppercase italic leading-tight text-white drop-shadow-md">
+              <h3 className="text-xl sm:text-2xl font-black mb-2 flex flex-col items-center justify-center gap-2 uppercase italic leading-tight text-white drop-shadow-md">
                  <span>🏏 {event ? event.title : 'Super Over League'}</span>
                  <span className="text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)] text-lg">SEASON 1</span>
               </h3>
@@ -237,7 +237,7 @@ const Tournament: React.FC = () => {
 
         {/* Bracket Content */}
         {tab === 'bracket' && (
-          <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-6 pt-10 shadow-xl border border-[#cfe0f5] overflow-x-auto no-scrollbar relative min-h-[600px]">
+          <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-6 pt-10 shadow-xl border border-[#cfe0f5] overflow-x-auto no-scrollbar relative min-h-[320px] sm:min-h-[600px]">
              <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-12 bg-blue-50 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
                 <span className="text-xl">📊</span> Knockout Stage
              </div>
@@ -246,7 +246,7 @@ const Tournament: React.FC = () => {
                 {/* Round 1: Quarter Finals */}
                 <div className="flex flex-col justify-between gap-4 relative">
                    <p className="text-sm font-black text-blue-600 uppercase tracking-[0.2em] text-center mb-6 bg-white py-2 rounded-full border border-blue-500/20 shadow-inner">Quarter Finals</p>
-                   <div className="flex flex-col gap-8">
+                   <div className="flex flex-col gap-4 sm:gap-8">
                     {bracket.round1.map((m, i) => (
                       <div key={m.id} className="relative">
                         {renderMatch('round1', m, i)}
@@ -322,7 +322,7 @@ const Tournament: React.FC = () => {
 
         {/* Other Tabs content */}
         {tab === 'schedule' && (
-          <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5] space-y-6">
+          <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5] space-y-3 sm:space-y-6">
              <div className="flex flex-wrap items-center gap-3 text-blue-600 font-black text-xs sm:text-sm uppercase tracking-[0.2em] mb-6 bg-blue-50 w-fit px-5 py-2 rounded-full border border-blue-500/20 shadow-[0_0_15px_rgba(37, 99, 235,0.15)]">
                 <span className="text-xl">📅</span> Full Schedule
              </div>
@@ -352,7 +352,7 @@ const Tournament: React.FC = () => {
                </div>
              )}
              {matches.length === 0 && livePvp.length === 0 ? (
-               <div className="text-center py-10">
+               <div className="text-center py-6 sm:py-10">
                  <p className="text-4xl mb-3">📅</p>
                  <p className="text-sm font-black text-slate-900">No matches scheduled yet</p>
                  <p className="text-sm text-slate-500 font-medium mt-1">Matches appear here once an admin creates them from the Tournament Dashboard.</p>
@@ -376,7 +376,7 @@ const Tournament: React.FC = () => {
 
         {tab === 'overview' && (
           <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5]">
-             <div className="space-y-6">
+             <div className="space-y-3 sm:space-y-6">
                 <div className="flex flex-wrap items-center gap-4 mb-4 bg-[#f0f7ff]/80 p-5 rounded-[2rem] border border-[#cfe0f5]">
                    <div className="w-14 h-14 rounded-[1.5rem] bg-amber-500/10 border border-amber-500/30 text-amber-700 flex items-center justify-center text-3xl shadow-[0_0_20px_rgba(245,158,11,0.2)]">💰</div>
                    <div>
@@ -425,7 +425,7 @@ const Tournament: React.FC = () => {
 
         {tab === 'standings' && (
            <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-xl border border-[#cfe0f5]">
-              <div className="flex items-center justify-between mb-8 px-2">
+              <div className="flex items-center justify-between mb-4 sm:mb-8 px-2">
                  <h4 className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-[0.2em] flex flex-wrap items-center gap-3">
                     <span className="text-xl">🏆</span> Team Rankings
                  </h4>
@@ -439,7 +439,7 @@ const Tournament: React.FC = () => {
                      The old tab showed four invented teams with invented
                      win/loss records. */}
                  {registeredNames.length === 0 ? (
-                   <div className="text-center py-10">
+                   <div className="text-center py-6 sm:py-10">
                      <p className="text-4xl mb-3">🏆</p>
                      <p className="text-sm font-black text-slate-900">No teams registered yet</p>
                      <p className="text-sm text-slate-500 font-medium mt-1">Be the first — register from the Overview tab.</p>

@@ -54,13 +54,13 @@ const BlogEditor: React.FC = () => {
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-black text-[#1e3a8a]">{id ? '✏️ Edit Post' : '📝 New Blog Post'}</h1>
+          <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">{id ? '✏️ Edit Post' : '📝 New Blog Post'}</h1>
           <button onClick={() => navigate('/blog')} className="pf-btn pf-btn-ghost">Back</button>
         </div>
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-900/80">{msg}</div>}
         <div className="pf-card p-4 sm:p-6 space-y-4">
           <input className="pf-input w-full text-lg" placeholder="Post title..." value={title} onChange={e => setTitle(e.target.value)} />
-          <textarea className="pf-input w-full min-h-[300px] resize-y" placeholder="Write your content here (BBCode supported)..." value={content} onChange={e => setContent(e.target.value)} />
+          <textarea className="pf-input w-full min-h-[180px] sm:min-h-[300px] resize-y" placeholder="Write your content here (BBCode supported)..." value={content} onChange={e => setContent(e.target.value)} />
           <input className="pf-input w-full" placeholder="Tags (comma separated: tech, gaming, news)" value={tags} onChange={e => setTags(e.target.value)} />
           <button onClick={handleSave} disabled={saving} className="pf-btn pf-btn-primary w-full">{saving ? 'Saving...' : id ? 'Update Post' : 'Publish'}</button>
         </div>

@@ -17,7 +17,7 @@ export const PageWrapper: React.FC<Props> = ({
 }) => {
   const maxWClass = maxWidth === 'none' ? '' : `max-w-${maxWidth} mx-auto`;
   const padClass = gutters ? 'px-4 sm:px-6' : '';
-  const pbClass = noPadding ? '' : 'pb-28';
+  const pbClass = noPadding ? '' : 'pb-4 sm:pb-28';
 
   return (
     <div className={`w-full ${maxWClass} ${padClass} ${pbClass} ${className}`}>

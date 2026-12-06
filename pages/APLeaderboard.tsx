@@ -44,9 +44,9 @@ const APLeaderboard: React.FC = () => {
   const remainingUsers = users.slice(3);
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] overflow-x-hidden font-sans pb-24">
+    <div className="min-h-screen bg-[#f0f7ff] overflow-x-hidden font-sans pb-4 sm:pb-24">
       {/* Header */}
-      <header className="relative bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg overflow-hidden">
+      <header className="relative bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg overflow-hidden">
         {/* Abstract Background Shapes */}
         <div className="absolute top-[-50px] right-[-50px] w-48 h-48 bg-white opacity-10 rounded-full blur-2xl"></div>
         <div className="absolute bottom-[-20px] left-[-20px] w-40 h-40 bg-blue-300 opacity-20 rounded-full blur-xl"></div>
@@ -57,7 +57,7 @@ const APLeaderboard: React.FC = () => {
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
             </button>
             <div>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight drop-shadow-md">AP Board ⚡</h2>
+              <h2 className="text-xl sm:text-3xl font-black tracking-tight drop-shadow-md">AP Board ⚡</h2>
               <p className="text-xs sm:text-sm font-medium opacity-90 mt-0.5">Top community contributors</p>
             </div>
           </div>
@@ -82,11 +82,11 @@ const APLeaderboard: React.FC = () => {
         </div>
 
         {/* Top 3 Podium */}
-        <div className="bg-white rounded-[2rem] sm:rounded-[3rem] pt-12 pb-6 px-4 sm:px-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-[#cfe0f5] flex flex-col items-center relative mt-4">
+        <div className="bg-white rounded-[2rem] sm:rounded-[3rem] pt-6 sm:pt-12 pb-3 sm:pb-6 px-4 sm:px-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-[#cfe0f5] flex flex-col items-center relative mt-4">
            {/* Decorative Crown */}
            <div className="absolute -top-6 text-5xl drop-shadow-lg animate-bounce">👑</div>
            
-           <div className="flex items-end justify-center w-full h-56 sm:h-64 gap-2 sm:gap-4 mt-4">
+           <div className="flex items-end justify-center w-full h-48 sm:h-64 gap-2 sm:gap-4 mt-4">
               <AnimatePresence mode="popLayout">
                 {top3.map((u, idx) => {
                   const places = [

@@ -286,7 +286,7 @@ const Conference: React.FC = () => {
       </header>
 
       {/* CHAT AREA */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6 custom-scrollbar relative z-10">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 sm:space-y-6 custom-scrollbar relative z-10">
          {messages.length === 0 ? (
            <div className="h-full flex flex-col items-center justify-center text-center p-4 sm:p-6 sm:p-12 opacity-50">
               <div className="text-6xl mb-6 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.5)]">🛡️</div>
@@ -413,7 +413,7 @@ const Conference: React.FC = () => {
                   <button onClick={() => setShowMembers(false)} className="w-10 h-10 rounded-xl bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-slate-600 transition-colors">✕</button>
                </div>
 
-               <div className="flex-1 overflow-y-auto space-y-6 custom-scrollbar pr-2">
+               <div className="flex-1 overflow-y-auto space-y-3 sm:space-y-6 custom-scrollbar pr-2">
                   {/* CURRENT MEMBERS */}
                   <div className="space-y-3">
                      <h3 className="text-sm font-black text-slate-500 uppercase tracking-[0.2em] px-2">Members ({room.members.length})</h3>

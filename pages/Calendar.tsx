@@ -48,7 +48,7 @@ const Calendar: React.FC = () => {
       <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">📅 Events Calendar</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">📅 Events Calendar</h1>
             <p className="text-sm text-slate-500 mt-1">Upcoming and ongoing events</p>
           </div>
           {session && <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ Create Event'}</button>}
@@ -84,7 +84,7 @@ const Calendar: React.FC = () => {
             <p className="font-bold">No events scheduled</p>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-3 sm:space-y-6">
             {Object.entries(grouped).map(([date, dayEvents]) => (
               <div key={date}>
                 <h2 className="text-sm font-bold text-blue-600 mb-3 uppercase tracking-wider">{date}</h2>
@@ -98,7 +98,7 @@ const Calendar: React.FC = () => {
                         <span className="text-xs sm:text-sm text-slate-600">{e.type}</span>
                       </div>
                       <h3 className="text-lg font-black text-[#1e3a8a]">{e.title}</h3>
-                      <p className="text-sm text-slate-600 mt-1">{e.description}</p>
+                      <p className="text-sm text-slate-600 mt-1 line-clamp-3">{e.description}</p>
                       {e.prize && <p className="text-sm text-amber-700 mt-2">🎁 Prize: {e.prize}</p>}
                       <div className="flex items-center justify-between mt-3">
                         <span className="text-sm text-slate-600">👥 {e.participants?.length || 0}{e.maxParticipants ? ` / ${e.maxParticipants}` : ''}</span>

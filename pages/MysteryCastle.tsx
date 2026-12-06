@@ -91,9 +91,9 @@ const MysteryCastle: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent font-inter pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
       {/* HEADER SECTION */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-12 pb-12 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 pb-6 sm:pt-12 sm:pb-12 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-blue-600/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-blue-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
         
@@ -102,14 +102,14 @@ const MysteryCastle: React.FC = () => {
               <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-[#1e3a8a]">Mystery Castle</h2>
+             <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic text-[#1e3a8a]">Mystery Castle</h2>
              <p className="text-sm font-black uppercase tracking-widest text-slate-500">Daily Exploration Protocol</p>
            </div>
            <div className="w-12" />
         </div>
       </header>
 
-      <div className="px-5 mt-8 space-y-12 max-w-lg mx-auto">
+      <div className="px-5 mt-4 space-y-6 sm:mt-8 sm:space-y-12 max-w-lg mx-auto">
          {/* ATTEMPTS CARD */}
          <div className="bg-white/80 backdrop-blur-xl border border-[#cfe0f5] p-4 sm:p-8 rounded-[3rem] text-center shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 right-0 bg-blue-100 px-4 py-2 rounded-bl-3xl border-b border-l border-[#cfe0f5] text-sm font-black uppercase text-blue-700 tracking-widest shadow-[0_0_15px_rgba(99,102,241,0.2)]">Level 1: Outer Wall</div>
@@ -130,7 +130,7 @@ const MysteryCastle: React.FC = () => {
                 whileTap={revealing === null && attempts > 0 ? { scale: 0.95 } : {}}
                 onClick={() => handleDoorSelect(i)}
                 disabled={revealing !== null || attempts <= 0}
-                className={`relative h-64 rounded-t-[3rem] rounded-b-[1.5rem] border-x-4 border-t-4 transition-all duration-500 overflow-hidden group ${
+                className={`relative h-48 sm:h-64 rounded-t-[3rem] rounded-b-[1.5rem] border-x-4 border-t-4 transition-all duration-500 overflow-hidden group ${
                   revealing === i 
                     ? 'border-[#2563eb] shadow-[0_0_30px_rgba(37,99,235,0.5)] bg-blue-100 backdrop-blur-md' 
                     : 'border-[#cfe0f5] bg-white/60 hover:bg-white/90 hover:border-blue-300 backdrop-blur-sm'

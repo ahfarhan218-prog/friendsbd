@@ -37,7 +37,7 @@ const Groups: React.FC = () => {
       <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">👥 Groups</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">👥 Groups</h1>
             <p className="text-sm text-slate-500 mt-1">Create and join community groups</p>
           </div>
           <button onClick={() => setShowCreate(!showCreate)} className="pf-btn pf-btn-primary">{showCreate ? 'Cancel' : '+ Create Group'}</button>
@@ -52,7 +52,7 @@ const Groups: React.FC = () => {
         )}
 
         {groups.length === 0 ? (
-          <div className="text-center py-20 text-slate-600"><p className="text-5xl mb-4">👥</p><p className="font-bold">No groups yet</p></div>
+          <div className="text-center py-10 sm:py-20 text-slate-600"><p className="text-5xl mb-4">👥</p><p className="font-bold">No groups yet</p></div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-1 sm:grid-cols-2 gap-4">
             {groups.map(g => (
@@ -61,7 +61,7 @@ const Groups: React.FC = () => {
                   <h3 className="text-lg font-black text-[#1e3a8a]">{g.name}</h3>
                   {!g.isPublic && <span className="text-xs sm:text-sm text-amber-700 px-2 py-1 rounded-full bg-amber-500/10">🔒 Private</span>}
                 </div>
-                <p className="text-sm text-slate-600 mb-3">{g.description || 'No description'}</p>
+                <p className="text-sm text-slate-600 mb-3 line-clamp-3">{g.description || 'No description'}</p>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-slate-600">👥 {g.members?.length || 0} members</span>
                   {session && g.isPublic && !isMember(g) && (
