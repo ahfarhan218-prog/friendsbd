@@ -67,6 +67,19 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
   const [type, setType] = useState<'standard' | 'live'>(defaultType);
   const [rewardAp, setRewardAp] = useState(50);
   const [isPinned, setIsPinned] = useState(false);
+  // ── RP Reward System ────────────────────────────────────────────────────
+  // BUG (live test 2026-12-06): the modal never asked for — and never
+  // sent — category/difficulty/rpPool, so every quiz created from the
+  // deck's "➕ Standard Quiz" panel fell back to the server default
+  // difficulty 'normal' (×1.5: 1st 150 · 2nd 105 · 3rd 75) even when the
+  // host wanted Easy. These fields are persisted with the quiz, so the
+  // deck card, the play screen and Give Reward all price from the same
+  // difficulty (server: rp.computeQuizRp, utils/rp.js).
+  const [category, setCategory] = useState<'general' | 'sports' | 'entertainment' | 'other'>('general');
+  const [difficulty, setDifficulty] = useState<'easy' | 'normal' | 'hard'>('normal');
+  const [rpPool, setRpPool] = useState(220);
+  const difficultyMult = difficulty === 'easy' ? 1 : difficulty === 'normal' ? 1.5 : 2;
+  const rpFor = (pos: number) => Math.min(Math.round((pos === 1 ? 100 : pos === 2 ? 70 : 50) * difficultyMult), 200);
   const [questions, setQuestions] = useState<Question[]>([
     { q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }
   ]);
@@ -82,6 +95,9 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       setType(quizToEdit.type);
       setRewardAp(quizToEdit.rewardAp || 50);
       setIsPinned(!!quizToEdit.isPinned);
+      setCategory(quizToEdit.category || 'general');
+      setDifficulty(quizToEdit.difficulty || 'normal');
+      setRpPool(typeof quizToEdit.rpPool === 'number' ? quizToEdit.rpPool : 220);
       setQuestions(quizToEdit.questions && quizToEdit.questions.length > 0
         ? JSON.parse(JSON.stringify(quizToEdit.questions)).map((q: Question) => ({
             ...q,
@@ -98,6 +114,9 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       setType(defaultType);
       setRewardAp(50);
       setIsPinned(false);
+      setCategory('general');
+      setDifficulty('normal');
+      setRpPool(220);
       setQuestions([{ q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }]);
     }
     setErrorMsg('');
@@ -217,6 +236,10 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
         rewardAp: Number(rewardAp) || 50,
         isPinned,
         isClosed: quizToEdit ? quizToEdit.isClosed : false,
+        // RP Reward System — persisted so prizes price from this difficulty.
+        category,
+        difficulty,
+        rpPool: Math.max(0, Math.min(5000, Number(rpPool) || 0)),
         questions: questions.map(q => q.kind === 'written' ? ({
           q: q.q.trim(),
           kind: 'written' as const,
@@ -387,6 +410,52 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                     Live
                   </button>
                 </div>
+              </div>
+            </div>
+
+            {/* ── RP Reward Settings ─────────────────────────────────────── */}
+            <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-4 space-y-4">
+              <p className="text-xs sm:text-sm font-black text-[#1e3a8a] uppercase tracking-widest">🏆 RP Reward Settings</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Category</label>
+                  <select
+                    value={category}
+                    onChange={e => setCategory(e.target.value as any)}
+                    className="w-full bg-white border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all cursor-pointer"
+                  >
+                    <option value="general">📚 General Knowledge</option>
+                    <option value="sports">⚽ Sports</option>
+                    <option value="entertainment">🎬 Entertainment</option>
+                    <option value="other">✨ Other</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Difficulty</label>
+                  <select
+                    value={difficulty}
+                    onChange={e => setDifficulty(e.target.value as any)}
+                    className="w-full bg-white border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all cursor-pointer"
+                  >
+                    <option value="easy">😊 Easy (×1)</option>
+                    <option value="normal">🙂 Normal (×1.5)</option>
+                    <option value="hard">🔥 Hard (×2)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">RP Pool (budget, 0–5000)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={5000}
+                  value={rpPool}
+                  onChange={e => setRpPool(Number(e.target.value))}
+                  className="w-full bg-white border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all"
+                />
+                <p className="text-xs text-slate-500 px-1">
+                  Prize preview: 🥇 1st {rpFor(1)} · 🥈 2nd {rpFor(2)} · 🥉 3rd {rpFor(3)} RP — no grant can exceed the pool.
+                </p>
               </div>
             </div>
 

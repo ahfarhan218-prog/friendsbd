@@ -133,9 +133,22 @@ const ExecutiveApprovalDashboard: React.FC = () => {
     setActioningId(`all-${quizId}`);
     try {
       const res = await rpService.approveAllForQuiz(quizId);
-      const count = res?.approved?.length ?? res?.count ?? requests.filter(r => r.quiz_id === quizId && r.status === 'Pending').length;
-      setRequests(prev => prev.filter(r => !(r.quiz_id === quizId && r.status === 'Pending')));
-      toast(`Approved all ${count} pending reward(s) for this quiz.`);
+      // Server replies { approved: [...], failed: [...] }. Only remove the
+      // items the server actually approved — failed/skipped ones (e.g. your
+      // own requests) stay in the list.
+      const approvedArr = Array.isArray(res?.approved) ? res.approved : null;
+      const failedArr = Array.isArray(res?.failed) ? res.failed : [];
+      if (!approvedArr) {
+        toast('Approve-all finished but the server reply was unclear — nothing was removed. Refresh to check.');
+        return;
+      }
+      const approvedIds = new Set(approvedArr.map((x: any) => x.id));
+      const approvedCount = approvedIds.size;
+      const failedCount = failedArr.length;
+      setRequests(prev => prev.filter(r => !(r.quiz_id === quizId && r.status === 'Pending' && approvedIds.has(r.id))));
+      toast(approvedCount > 0
+        ? `Approved ${approvedCount} reward(s) for this quiz${failedCount > 0 ? ` · ${failedCount} skipped — you filed ${failedCount === 1 ? 'it' : 'them'}` : ''}.`
+        : `Nothing approved — ${failedCount > 0 ? 'the pending request(s) were filed by you; another admin must approve.' : 'no rewards were approved.'}`);
     } catch (err: any) {
       toast(`Approve-all failed: ${err?.message || 'check the console'}.`);
     } finally {
@@ -224,20 +237,28 @@ const ExecutiveApprovalDashboard: React.FC = () => {
         {statusFilter === 'Pending' && Object.keys(pendingByQuiz).length > 0 && (
           <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 space-y-2">
             <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Approve all by quiz</p>
-            {Object.entries(pendingByQuiz).map(([quizId, items]) => (
-              <div key={quizId} className="flex flex-wrap items-center gap-3">
-                <p className="text-sm font-bold text-slate-700 flex-1 min-w-0 truncate">
-                  {items[0]?.quiz_title || 'Quiz'} — {items.length} pending · {items.reduce((s, i) => s + (i.rp_amount || 0), 0)} RP total
-                </p>
-                <button
-                  disabled={actioningId === `all-${quizId}`}
-                  onClick={() => handleApproveAll(quizId)}
-                  className="px-4 py-2.5 min-h-[44px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-black rounded-xl transition-all disabled:opacity-50"
-                >
-                  Approve all ({items.length})
-                </button>
-              </div>
-            ))}
+            {Object.entries(pendingByQuiz).map(([quizId, items]) => {
+              // Only items filed by someone else can be approved by you.
+              const actionable = items.filter(i => i.requested_by_id !== currentUser?.id);
+              return (
+                <div key={quizId} className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm font-bold text-slate-700 flex-1 min-w-0 truncate">
+                    {items[0]?.quiz_title || 'Quiz'} — {items.length} pending · {items.reduce((s, i) => s + (i.rp_amount || 0), 0)} RP total
+                    {actionable.length < items.length && (
+                      <span className="text-amber-700"> · {actionable.length} can be approved by you</span>
+                    )}
+                  </p>
+                  <button
+                    disabled={actioningId === `all-${quizId}` || actionable.length === 0}
+                    title={actionable.length === 0 ? 'All pending requests for this quiz were filed by you — another admin must approve them.' : undefined}
+                    onClick={() => handleApproveAll(quizId)}
+                    className="px-4 py-2.5 min-h-[44px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-black rounded-xl transition-all disabled:opacity-50"
+                  >
+                    {actionable.length === items.length ? `Approve all (${items.length})` : `Approve ${actionable.length} of ${items.length}`}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -272,6 +293,7 @@ const ExecutiveApprovalDashboard: React.FC = () => {
                     approval={req}
                     busy={actioningId === req.id}
                     onDecide={ownRequest ? undefined : handleDecide}
+                    decideDisabledReason={ownRequest && req.status === 'Pending' ? 'You filed this request — another admin must approve it.' : undefined}
                     onRevoke={isAdmin && req.status === 'Approved' ? handleRevoke : undefined}
                     onApproveAll={isAdmin ? handleApproveAll : undefined}
                   />
