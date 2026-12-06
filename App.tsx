@@ -37,6 +37,7 @@ import Notifications from './pages/Notifications';
 import ConferenceList from './pages/ConferenceList';
 import Conference from './pages/Conference';
 import ShoutHistory from './pages/ShoutHistory';
+import Smiley from './pages/Smiley';
 import AdminPanel from './pages/AdminPanel';
 import ManageUser from './pages/ManageUser';
 import GoldenCoinGame from './pages/GoldenCoinGame';
@@ -502,6 +503,7 @@ const AppContent: React.FC = () => {
           <Route path="/conference"        element={protect(<ConferenceList />)} />
           <Route path="/conference/:roomId" element={protect(<Conference />)} />
           <Route path="/shouts"            element={protect(<ShoutHistory />)} />
+          <Route path="/smiley"            element={protect(<Smiley />)} />
           <Route path="/admin"             element={protectAdmin(<AdminPanel />)} />
           <Route path="/manage-user/:userId" element={protectAdmin(<ManageUser />)} />
           <Route path="/coin-game"         element={protect(<GoldenCoinGame />)} />

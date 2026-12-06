@@ -142,7 +142,8 @@ export const APP_DRAWER_DATA = [
       { id: 'requests', name: 'Requests', icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.FORUM_HOME, name: 'Forums', icon: '💬', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2K' },
       { id: 'timeline', name: 'Timeline', icon: '🕒', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: AppRoute.SHOUTS, name: 'Shouts', icon: '📣', color: 'bg-blue-50 text-blue-700 border-blue-200' }
+      { id: AppRoute.SHOUTS, name: 'Shouts', icon: '📣', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.SMILEY, name: 'Smiley', icon: '😊', color: 'bg-blue-50 text-blue-700 border-blue-200' }
     ]
   },
   {

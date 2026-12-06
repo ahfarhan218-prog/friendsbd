@@ -7,6 +7,8 @@ import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { apTransactionService } from '../services/apTransactionService';
 import { useLoadTimeout } from '../utils/loadTimeout';
+import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
+import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 
 // ── Shouts page (redesigned 2026-12-01, PR: Shouts redesign) ───────────────
 // ALL functions from the previous version are kept — nothing was removed:
@@ -61,6 +63,7 @@ const ShoutHistory: React.FC = () => {
   const [filter, setFilter] = useState<FilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [shoutText, setShoutText] = useState('');
+  const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
   const [shoutType, setShoutType] = useState<'normal' | 'quiz'>('normal');
@@ -269,6 +272,8 @@ const ShoutHistory: React.FC = () => {
 
       setReplyingTo(null);
     }
+    // Record smiley usage for Trending (fire-and-forget).
+    void recordUsage(extractSmileyCodes(shoutText));
     setShoutText('');
   };
 
@@ -530,10 +535,25 @@ const ShoutHistory: React.FC = () => {
               rows={3}
               className="w-full bg-transparent border-none text-sm text-[#0f172a] placeholder-slate-400 outline-none resize-none font-medium leading-relaxed"
             />
+            <SmileySuggest beforeCaret={shoutText} onPick={(code) => setShoutText(prev => prev + `:${code}: `)} />
           </div>
+
+          {showSmileyPicker && (
+            <div className="px-4 pb-3">
+              <SmileyPicker onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-3 px-4 pb-4 border-t border-[#cfe0f5] pt-3">
             <div className="flex gap-1 flex-wrap">
+              <button
+                onClick={() => !isLockdown && setShowSmileyPicker(v => !v)}
+                disabled={isLockdown}
+                title="Smiley picker"
+                className={`w-8 h-8 min-w-8 aspect-square shrink-0 rounded-xl flex items-center justify-center text-base active:scale-90 transition-all disabled:opacity-30 ${showSmileyPicker ? 'bg-[#2563eb] text-white' : 'bg-[#eff6ff] hover:bg-[#dbeafe]'}`}
+              >
+                😊
+              </button>
               {QUICK_EMOJIS.map(e => (
                 <button
                   key={e}

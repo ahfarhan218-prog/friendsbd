@@ -9,6 +9,9 @@ import { getConvId } from '../utils/convId';
 import Avatar from '../components/Avatar';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { isUserOnline, lastSeenLabel } from '../services/presence';
+import { SmileyText } from '../components/SmileyText';
+import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
+import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 
 interface InboxLetter {
   id: string;
@@ -57,6 +60,7 @@ interface ChatPaneProps {
   setNewMessageText: (v: string) => void;
   isSending: boolean;
   onSend: () => void;
+  onSendText: (text: string) => void;
   onBack?: () => void;
   onFullView: () => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
@@ -65,9 +69,10 @@ interface ChatPaneProps {
 }
 
 const ChatPane: React.FC<ChatPaneProps> = ({
-  chat, messages, newMessageText, setNewMessageText, isSending, onSend,
+  chat, messages, newMessageText, setNewMessageText, isSending, onSend, onSendText,
   onBack, onFullView, messagesEndRef, showEmoji, setShowEmoji,
 }) => {
+  const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const partner = !chat.isGroup ? chat.participants[0] : undefined;
   const online = partner ? isUserOnline(partner) : false;
   const seen = partner ? lastSeenLabel(partner) : null;
@@ -154,7 +159,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                 {!msg.isMe && (
                   <p className="font-bold text-xs text-blue-600 mb-0.5">{msg.sender}</p>
                 )}
-                <p className="font-medium text-[14px] leading-snug break-words">{msg.displayText || msg.text}</p>
+                <p className="font-medium text-[14px] leading-snug break-words"><SmileyText text={msg.displayText || msg.text} /></p>
                 <div className={`flex items-center gap-2 mt-1 ${msg.isMe ? 'justify-end text-blue-100' : 'justify-start text-slate-400'}`}>
                   <span className="text-[10px] font-bold">{msg.time}</span>
                   {msg.isMe && (
@@ -185,6 +190,15 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             ))}
           </div>
         )}
+        {showSmileyPicker && (
+          <div className="px-1 pb-2">
+            <SmileyPicker
+              onInsert={(code) => setNewMessageText(newMessageText + `:${code}: `)}
+              onSendSticker={(code) => onSendText(`:${code}:`)}
+              onClose={() => setShowSmileyPicker(false)}
+            />
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowEmoji(!showEmoji)}
@@ -194,6 +208,16 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             }`}
           >
             😊
+          </button>
+          <button
+            onClick={() => setShowSmileyPicker(v => !v)}
+            aria-label="Smiley picker"
+            title="Smiley picker"
+            className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xl ${
+              showSmileyPicker ? 'bg-blue-100' : 'hover:bg-blue-50'
+            }`}
+          >
+            🙂
           </button>
           <button
             onClick={() => toastComingSoon('Photo & file sharing')}
@@ -229,6 +253,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             )}
           </button>
         </div>
+        <SmileySuggest beforeCaret={newMessageText} onPick={(code) => setNewMessageText(newMessageText + `:${code}: `)} />
       </div>
     </div>
   );
@@ -590,12 +615,12 @@ const InboxInner: React.FC = () => {
     return () => unsub();
   }, [activeChat?.id, currentUser?.id]);
 
-  // Handle PM Send (E2E encrypted, no auto-reply)
-  const handleSendMessage = useCallback(async () => {
-    if (!newMessageText.trim() || !activeChat || isSending || !currentUser) return;
+  // Handle PM Send (E2E encrypted, no auto-reply). Parameterised so the
+  // smiley picker can send a sticker (:code:) directly.
+  const handleSendText = useCallback(async (text: string) => {
+    if (!text.trim() || !activeChat || isSending || !currentUser) return;
 
     setIsSending(true);
-    const text = newMessageText;
     setNewMessageText('');
 
     const msgId = `${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
@@ -653,8 +678,13 @@ const InboxInner: React.FC = () => {
       return updated;
     });
 
+    // Record smiley usage for Trending (fire-and-forget).
+    void recordUsage(extractSmileyCodes(text));
+
     setIsSending(false);
-  }, [activeChat, currentUser, newMessageText, myPublicKey, isSending]);
+  }, [activeChat, currentUser, myPublicKey, isSending]);
+
+  const handleSendMessage = useCallback(() => void handleSendText(newMessageText), [handleSendText, newMessageText]);
 
   // Start new chat with user from search
   const handleStartComposeChat = (friend: User) => {
@@ -1128,6 +1158,7 @@ const InboxInner: React.FC = () => {
               setNewMessageText={setNewMessageText}
               isSending={isSending}
               onSend={handleSendMessage}
+              onSendText={handleSendText}
               onFullView={() => navigate('/chat')}
               messagesEndRef={messagesEndRef}
               showEmoji={showEmoji}
@@ -1193,6 +1224,7 @@ const InboxInner: React.FC = () => {
             setNewMessageText={setNewMessageText}
             isSending={isSending}
             onSend={handleSendMessage}
+            onSendText={handleSendText}
             onBack={() => setActiveChat(null)}
             onFullView={() => navigate('/chat')}
             messagesEndRef={messagesEndRef}

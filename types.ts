@@ -102,6 +102,7 @@ export enum AppRoute {
   PREMIUM = 'premium',
   SUPPORT = 'support',
   SHOUTS = 'shouts',
+  SMILEY = 'smiley',
   ADMIN = 'admin',
   BB_EDITOR = 'bb-editor',
   BB_DASHBOARD = 'bb-dashboard',

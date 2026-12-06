@@ -10,6 +10,8 @@ import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
 import TopicOptionsPane from '../components/TopicOptionsPane';
+import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
+import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 
 const REACTIONS = ['👍','❤️','😂','😮','😢','🔥','🎯','💯'];
 
@@ -267,6 +269,7 @@ const TopicThreadDetails: React.FC = () => {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [usersMap, setUsersMap] = useState<Record<string, User>>({});
   const [replyContent, setReplyContent] = useState('');
+  const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -390,6 +393,8 @@ const TopicThreadDetails: React.FC = () => {
     setSending(true);
     try {
       const created = await forumService.createPost(threadId, currentUser, replyContent, currentUser.ap || 0, currentUser.totalAp || 0);
+      // Record smiley usage for Trending (fire-and-forget).
+      void recordUsage(extractSmileyCodes(replyContent));
       setReplyContent('');
       // Only claim "+5 AP" when the server actually awarded it — at the
       // 20-posts/day cap (or if the award failed) apAwarded is false.
@@ -449,6 +454,8 @@ const TopicThreadDetails: React.FC = () => {
     setSavingEdit(true);
     try {
       await forumService.updatePost(threadId, editingPost.id, editContent.trim(), currentUser?.username, currentUser?.avatar, editingPost.id === mainPost?.id);
+      // Record smiley usage for Trending (fire-and-forget).
+      void recordUsage(extractSmileyCodes(editContent));
       triggerToast({ id: 'edit-ok', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '✏️ Post updated!', timestamp: Date.now(), isRead: false } as any);
       setEditingPost(null);
       await loadData(true);
@@ -729,8 +736,22 @@ const TopicThreadDetails: React.FC = () => {
                   rows={5}
                   className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
                 />
+                <SmileySuggest beforeCaret={replyContent} onPick={(code) => setReplyContent(prev => prev + `:${code}: `)} />
+                {showSmileyPicker && (
+                  <SmileyPicker onInsert={(code) => setReplyContent(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-xs sm:text-sm text-slate-600 font-bold">{replyContent.length} chars · +5 AP on submit</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowSmileyPicker(v => !v)}
+                      disabled={sending}
+                      title="Smiley picker"
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center text-lg active:scale-90 transition-all ${showSmileyPicker ? 'bg-[#2563eb] text-white' : 'bg-[#f0f7ff] hover:bg-blue-100'}`}
+                    >
+                      😊
+                    </button>
                   <button
                     onClick={handleSendReply}
                     disabled={sending || !replyContent.trim()}
@@ -740,6 +761,7 @@ const TopicThreadDetails: React.FC = () => {
                       <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Posting...</>
                     ) : '💬 Post Reply'}
                   </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -811,6 +833,7 @@ const TopicThreadDetails: React.FC = () => {
                   disabled={savingEdit} rows={8}
                   className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
                 />
+                <SmileySuggest beforeCaret={editContent} onPick={(code) => setEditContent(prev => prev + `:${code}: `)} />
                 <div className="flex flex-wrap gap-3">
                   <button disabled={savingEdit} onClick={() => setEditingPost(null)}
                     className="w-1/3 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-500 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">Cancel</button>

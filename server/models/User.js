@@ -70,6 +70,7 @@ const userSchema = new mongoose.Schema({
     default: 'user' 
   },
   badges: [{ type: String }],
+  favouriteSmileys: { type: [String], default: [] }, // starred smiley codes (:gm: -> 'gm')
   profile_url: String,
   total_rp: { type: Number, default: 0 },
   total_plusses: { type: Number, default: 0 },
