@@ -25,7 +25,7 @@ const GameHub: React.FC<GameHubProps> = ({ game, icon, color }) => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] font-inter overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-14 sm:pb-24 rounded-b-[4rem] shadow-2xl">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-24 rounded-b-[4rem] shadow-2xl">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-32 h-32 bg-blue-600/10 rounded-full blur-3xl" />
@@ -50,7 +50,7 @@ const GameHub: React.FC<GameHubProps> = ({ game, icon, color }) => {
         </div>
       </header>
 
-      <div className="px-5 -mt-12 space-y-3 sm:space-y-6 relative z-10 pb-12 sm:pb-24">
+      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 pb-12 sm:pb-24">
         <div className="bg-white p-4 sm:p-8 rounded-[3rem] border border-[#cfe0f5] shadow-lg space-y-4 sm:space-y-8">
           <div className="text-center">
             <h3 className="text-lg font-black text-slate-900 uppercase tracking-tighter mb-1">Ready to start?</h3>

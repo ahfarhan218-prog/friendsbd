@@ -46,7 +46,7 @@ const APLeaderboard: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f0f7ff] overflow-x-hidden font-sans pb-4 sm:pb-24">
       {/* Header */}
-      <header className="relative bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg overflow-hidden">
+      <header className="relative bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[2rem] sm:rounded-b-[3rem] shadow-lg overflow-hidden">
         {/* Abstract Background Shapes */}
         <div className="absolute top-[-50px] right-[-50px] w-48 h-48 bg-white opacity-10 rounded-full blur-2xl"></div>
         <div className="absolute bottom-[-20px] left-[-20px] w-40 h-40 bg-blue-300 opacity-20 rounded-full blur-xl"></div>
@@ -64,7 +64,7 @@ const APLeaderboard: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-4 -mt-10 sm:-mt-12 flex flex-col gap-6 max-w-4xl mx-auto relative z-20">
+      <div className="px-4 -mt-6 flex flex-col gap-6 max-w-4xl mx-auto relative z-20">
         
         {/* Toggle Categories */}
         <div className="flex bg-white p-1.5 rounded-2xl backdrop-blur-xl shadow-lg border border-[#cfe0f5] mx-auto w-full sm:w-auto">

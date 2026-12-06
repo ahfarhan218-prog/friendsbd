@@ -217,7 +217,7 @@ const ColorBallGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-16 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
         {/* STATS ROW */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[

@@ -178,7 +178,7 @@ const DailyMissions: React.FC = () => {
       </div>
 
       {/* ── Main Card (overlaps header) ─────────────────────────────────── */}
-      <div className="relative z-10 -mt-24 max-w-xl mx-auto px-4">
+      <div className="relative z-10 -mt-6 max-w-xl mx-auto px-4">
         <div className="bg-[#f0f7ff]/90 border border-[#cfe0f5] rounded-3xl backdrop-blur-xl shadow-2xl overflow-hidden">
 
           {/* Tabs */}

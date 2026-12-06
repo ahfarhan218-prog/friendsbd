@@ -65,7 +65,7 @@ const Rooms: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-10 space-y-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-4">
         {showCreate && (
           <div className="bg-white rounded-2xl border border-[#cfe0f5] p-5 space-y-3 shadow-sm">
             <input className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm outline-none focus:border-[#2563eb]" placeholder="Room name" value={name} onChange={e => setName(e.target.value)} maxLength={60} />

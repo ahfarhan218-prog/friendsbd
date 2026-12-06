@@ -159,7 +159,7 @@ const Premium: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent pb-4 sm:pb-32 overflow-x-hidden">
       {/* Header */}
-      <header className="relative overflow-hidden px-3 sm:px-6 pt-4 pb-8 sm:pt-8 sm:pb-16">
+      <header className="relative overflow-hidden px-3 sm:px-6 pt-4 pb-16 sm:pt-8 sm:pb-16">
         {/* Background glow orbs */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/20 rounded-full blur-3xl" />
         <div className="absolute top-10 right-0 w-40 h-40 bg-amber-400/10 rounded-full blur-2xl" />
@@ -186,7 +186,7 @@ const Premium: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-8 space-y-3 sm:space-y-6 relative z-10">
+      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10">
 
         {/* Active Premium Status */}
         <AnimatePresence>

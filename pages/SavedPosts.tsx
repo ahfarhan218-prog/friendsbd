@@ -67,7 +67,7 @@ const SavedPosts: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-10 space-y-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-4">
         <div className="flex gap-2 overflow-x-auto pb-1">
           {(['all', 'shout', 'forum', 'photo'] as const).map(k => (
             <button key={k} onClick={() => setFilter(k)}

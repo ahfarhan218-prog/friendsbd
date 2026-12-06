@@ -78,7 +78,7 @@ const ScheduledShouts: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-10 space-y-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-4">
         <div className="bg-white rounded-2xl border border-[#cfe0f5] p-5 space-y-3 shadow-sm">
           <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500}
             placeholder="What should go live later?"

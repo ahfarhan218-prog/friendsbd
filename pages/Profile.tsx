@@ -517,7 +517,7 @@ const Profile: React.FC = () => {
         <input type="file" accept="image/*" ref={coverInputRef} onChange={handleCoverUpload} hidden />
         {isOwnProfile && (
           <button onClick={() => coverInputRef.current?.click()} disabled={coverUploading}
-            className="absolute bottom-3 right-3 px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all disabled:opacity-50">
+            className="absolute top-16 right-4 px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all disabled:opacity-50">
             {coverUploading ? 'Uploading…' : '🖼️ Change Cover'}
           </button>
         )}
@@ -528,7 +528,7 @@ const Profile: React.FC = () => {
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 -mt-20 relative z-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 -mt-16 relative z-10">
         <div className="flex flex-col lg:flex-row gap-6">
 
           {/* Left Column */}

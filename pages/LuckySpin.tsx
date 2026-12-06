@@ -68,7 +68,7 @@ const LuckySpin: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 -mt-10">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 -mt-6">
         <div className="bg-white rounded-2xl border border-[#cfe0f5] p-6 text-center shadow-sm">
           <div className="relative w-64 h-64 mx-auto">
             <div

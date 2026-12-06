@@ -63,7 +63,7 @@ const BBCodeEditor: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-32 font-inter flex flex-col overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[3.5rem] shadow-xl shrink-0">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-16 sm:pb-20 rounded-b-[3.5rem] shadow-xl shrink-0">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
         <div className="absolute top-8 right-4 w-24 h-24 bg-blue-600/10 rounded-full blur-3xl" />
@@ -78,7 +78,7 @@ const BBCodeEditor: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-10 flex-1 space-y-3 sm:space-y-6">
+      <div className="px-5 -mt-6 flex-1 space-y-3 sm:space-y-6">
         <div className="bg-white rounded-[2.5rem] border border-[#cfe0f5] shadow-lg flex flex-col">
           {/* Title input */}
           <div className="px-3 sm:px-6 pt-6 pb-2">
