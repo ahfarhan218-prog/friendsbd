@@ -203,7 +203,7 @@ const ForumHome: React.FC = () => {
   const isStaff = isAdmin || currentUser?.role === 'moderator';
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 relative overflow-x-hidden">
       {/* Glow orbs */}
       <div className="absolute top-0 left-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-40 right-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
@@ -238,7 +238,7 @@ const ForumHome: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto px-4 mt-4 space-y-6">
+      <main className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto px-4 mt-4 space-y-3 sm:space-y-6">
 
         {/* STATS DASHBOARD */}
         <motion.section
@@ -436,7 +436,7 @@ const ForumHome: React.FC = () => {
                 className="mt-5 border-t border-[#cfe0f5]/50 pt-5"
               >
                 {searchingDb ? (
-                  <div className="flex justify-center py-8">
+                  <div className="flex justify-center py-4 sm:py-8">
                     <div className="w-6 h-6 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
                   </div>
                 ) : sortedSearchResults.length === 0 ? (

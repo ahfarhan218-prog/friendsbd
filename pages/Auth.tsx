@@ -186,7 +186,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
 
       <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 w-full shadow-2xl border border-blue-500/20">
         <div className="text-center mb-6">
-           <h2 className="text-2xl font-bold text-slate-900">{mode === 'login' ? 'Welcome Back!' : 'Create Account'}</h2>
+           <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{mode === 'login' ? 'Welcome Back!' : 'Create Account'}</h2>
            <p className="text-sm text-slate-500 mt-1">
              {mode === 'login' ? 'Login via Email or Username' : 'Join FriendsBD community today'}
            </p>

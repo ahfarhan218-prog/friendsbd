@@ -172,7 +172,7 @@ const Apps: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-4 sm:pb-24 overflow-x-hidden">
       <style>{`
         @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
         .ac-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; }
@@ -201,7 +201,7 @@ const Apps: React.FC = () => {
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · All apps</p>
               <div className="flex items-center gap-2 flex-wrap mt-1">
-                <h2 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight">Apps Center</h2>
+                <h2 className="text-xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight">Apps Center</h2>
                 <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                   <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" style={{ animation: 'pulse-dot 2s infinite' }} /> Live
                 </span>
@@ -291,7 +291,7 @@ const Apps: React.FC = () => {
 
         {/* Categories / Grid Lists */}
         {filteredSections.length === 0 ? (
-          <div className="ac-card p-8 sm:p-12 text-center space-y-3 max-w-md mx-auto animate-fade-in">
+          <div className="ac-card p-4 sm:p-12 text-center space-y-3 max-w-md mx-auto animate-fade-in">
             <span className="text-5xl block">🔍</span>
             <h4 className="font-black text-sm text-[#1e3a8a]">No Apps Match Your Search</h4>
             <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed max-w-xs mx-auto">

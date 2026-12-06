@@ -97,18 +97,18 @@ const SilverCoinGame: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent font-inter pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
       {/* HEADER SECTION */}
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-12 pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] pt-6 pb-12 sm:pt-12 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-cyan-500/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-blue-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
         
-        <div className="relative z-10 flex justify-between items-center mb-8">
+        <div className="relative z-10 flex justify-between items-center mb-4 sm:mb-8">
            <button onClick={() => navigate('/apps')} className="p-3 bg-blue-50 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 transition-colors">
               <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-2xl font-black uppercase tracking-tighter italic text-slate-700">Silver Rush</h2>
+             <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic text-slate-700">Silver Rush</h2>
              <p className="text-sm font-black uppercase tracking-widest text-slate-500">High Frequency Event</p>
            </div>
            <Link to="/silver-leaderboard" className="p-3 bg-blue-50 text-cyan-700 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-cyan-400/30 transition-all shadow-lg">
@@ -122,7 +122,7 @@ const SilverCoinGame: React.FC = () => {
                 {isActive ? (
                   <motion.div 
                     key="active" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }}
-                    className="space-y-6"
+                    className="space-y-3 sm:space-y-6"
                   >
                      <motion.div 
                         animate={{ rotateY: 360 }} transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
@@ -130,7 +130,7 @@ const SilverCoinGame: React.FC = () => {
                      >
                        🔘
                      </motion.div>
-                     <h3 className="text-2xl font-black text-cyan-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">SILVER DETECTED!</h3>
+                     <h3 className="text-xl sm:text-2xl font-black text-cyan-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">SILVER DETECTED!</h3>
                      <button 
                        onClick={handleGrab} disabled={isClaiming}
                        className="w-full bg-gradient-to-r from-slate-200 to-cyan-200 text-slate-900 font-black py-4 rounded-2xl shadow-[0_0_20px_rgba(34,211,238,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_30px_rgba(34,211,238,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-cyan-100"
@@ -144,7 +144,7 @@ const SilverCoinGame: React.FC = () => {
                      </button>
                   </motion.div>
                 ) : isGameTime ? (
-                  <div className="py-6">
+                  <div className="py-3 sm:py-6">
                      <div className="text-4xl opacity-50 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)] mb-4">📡</div>
                      <p className="text-sm font-black text-cyan-700 uppercase tracking-widest">Scanning local nodes...</p>
                      <div className="flex flex-wrap justify-center gap-1.5 mt-4">
@@ -152,7 +152,7 @@ const SilverCoinGame: React.FC = () => {
                      </div>
                   </div>
                 ) : (
-                  <div className="py-6 space-y-4">
+                  <div className="py-3 sm:py-6 space-y-4">
                      <div className="text-5xl mb-2 drop-shadow-[0_0_15px_rgba(37, 99, 235,0.2)]">⏳</div>
                      <h3 className="text-xl font-black text-slate-900 italic tracking-tighter uppercase">Game Closed</h3>
                      <p className="text-sm font-bold text-slate-500 uppercase tracking-widest max-w-[200px] mx-auto">
@@ -165,9 +165,9 @@ const SilverCoinGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-8 space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-8 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
          {/* RECENT WINNERS */}
-         <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-[#cfe0f5] space-y-6">
+         <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-[#cfe0f5] space-y-3 sm:space-y-6">
             <h4 className="text-sm font-black text-slate-900 uppercase tracking-tighter italic mb-2">Recent Silver Hunters</h4>
             <div className="space-y-3">
                {winners.length > 0 ? winners.map((w, idx) => (
@@ -187,7 +187,7 @@ const SilverCoinGame: React.FC = () => {
                      </div>
                   </div>
                )) : (
-                  <p className="text-xs sm:text-sm text-center text-slate-500 uppercase font-black py-6">No recent activity</p>
+                  <p className="text-xs sm:text-sm text-center text-slate-500 uppercase font-black py-3 sm:py-6">No recent activity</p>
                )}
             </div>
          </div>

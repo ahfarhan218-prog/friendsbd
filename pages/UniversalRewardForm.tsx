@@ -190,7 +190,7 @@ const UniversalRewardForm: React.FC = () => {
       <div className="absolute bottom-10 right-10 w-64 h-64 bg-blue-600/5 rounded-full blur-[85px] pointer-events-none" />
 
       {/* Form Card Container */}
-      <div className="bg-white rounded-3xl border border-[#cfe0f5] p-4 sm:p-8 max-w-lg w-full shadow-2xl mx-auto my-10 relative overflow-hidden">
+      <div className="bg-white rounded-3xl border border-[#cfe0f5] p-4 sm:p-8 max-w-lg w-full shadow-2xl mx-auto my-6 sm:my-10 relative overflow-hidden">
         
         {/* Glow indicator aligned with transaction type */}
         <div className={`absolute top-0 inset-x-0 h-1 transition-all duration-300 ${

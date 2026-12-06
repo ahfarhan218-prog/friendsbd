@@ -43,7 +43,7 @@ const SilverCoinLeaderboard: React.FC = () => {
   const others = useMemo(() => users.slice(3), [users]);
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-20 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-20 overflow-x-hidden">
       <style>{`
         @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
         .lb-card { background:#ffffff; border:1px solid rgba(37, 99, 235,0.06); border-radius:20px; transition:all .3s; }
@@ -60,14 +60,14 @@ const SilverCoinLeaderboard: React.FC = () => {
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
             </button>
             <div>
-              <h2 className="text-2xl font-black italic">Silver Leaderboard 🥈</h2>
+              <h2 className="text-xl sm:text-2xl font-black italic">Silver Leaderboard 🥈</h2>
               <p className="text-xs sm:text-sm text-blue-100 font-bold uppercase tracking-wider">Top silver earners</p>
             </div>
           </div>
         </div>
       </header>
 
-      <div className="px-4 -mt-16 flex flex-col gap-6 mb-24 max-w-4xl mx-auto">
+      <div className="px-4 -mt-16 flex flex-col gap-6 mb-12 sm:mb-24 max-w-4xl mx-auto">
         <div className="lb-card p-1.5 flex gap-1">
           {TABS.map(tab => (
             <button
@@ -86,7 +86,7 @@ const SilverCoinLeaderboard: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-20">
+          <div className="flex items-center justify-center py-10 sm:py-20">
             <div className="w-10 h-10 border-2 border-blue-500/30 border-t-[#2563eb] rounded-full animate-spin" />
           </div>
         ) : (
@@ -144,7 +144,7 @@ const SilverCoinLeaderboard: React.FC = () => {
               </div>
               <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
                 {others.length === 0 && users.length === 0 && (
-                  <p className="text-center text-sm text-slate-500 py-8">No users found.</p>
+                  <p className="text-center text-sm text-slate-500 py-4 sm:py-8">No users found.</p>
                 )}
                 {others.map((rank, index) => {
                   const globalIndex = index + 4;

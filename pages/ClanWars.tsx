@@ -107,7 +107,7 @@ const ClanWars: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-2xl font-black text-[#1e3a8a] mb-2">⚔️ Clan Wars</h1>
+        <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a] mb-2">⚔️ Clan Wars</h1>
         <p className="text-sm text-slate-500 mb-6">Challenge rival clans to battle</p>
 
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-900/80 bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">{msg}</div>}
@@ -158,7 +158,7 @@ const ClanWars: React.FC = () => {
         )}
 
         {wars.length === 0 ? (
-          <div className="text-center py-20 text-slate-600">
+          <div className="text-center py-10 sm:py-20 text-slate-600">
             <p className="text-5xl mb-4">⚔️</p>
             <p className="font-bold">No clan wars yet</p>
             <p className="text-sm mt-1">{isLeader ? 'Declare the first war above — pick a rival clan.' : userClan ? 'No wars yet — ask your clan leader to declare one.' : 'Join a clan above to take part in the first war.'}</p>

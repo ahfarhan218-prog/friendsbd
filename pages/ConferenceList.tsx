@@ -75,13 +75,13 @@ const ConferenceList: React.FC = () => {
       <div className="absolute top-[-10%] left-[-10%] w-full max-w-sm h-96 bg-blue-600/30 blur-[100px] rounded-full pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-full max-w-sm h-96 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none" />
 
-      <header className="relative z-10 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-20 rounded-b-[3rem] flex items-center justify-between shadow-2xl">
+      <header className="relative z-10 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[3rem] flex items-center justify-between shadow-2xl">
          <div className="flex flex-wrap items-center gap-4">
             <button onClick={() => navigate('/apps')} className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-xl active:scale-90 hover:bg-blue-100 transition-colors">
                <svg width="24" height="24" className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
             </button>
             <div>
-               <h2 className="text-2xl font-black italic tracking-tighter text-[#1e3a8a]">Conference Hub</h2>
+               <h2 className="text-xl sm:text-2xl font-black italic tracking-tighter text-[#1e3a8a]">Conference Hub</h2>
                <p className="text-sm font-black uppercase tracking-widest text-blue-700">Secure Collaboration</p>
             </div>
          </div>
@@ -93,7 +93,7 @@ const ConferenceList: React.FC = () => {
          </button>
       </header>
 
-      <div className="relative z-10 px-5 -mt-10 space-y-8 pb-32 max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
+      <div className="relative z-10 px-5 -mt-10 space-y-4 sm:space-y-8 pb-12 sm:pb-32 max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
          {/* MY ACTIVE ROOMS */}
          <section className="space-y-4">
             <h3 className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest px-2">My Active Rooms ({myRooms.length})</h3>

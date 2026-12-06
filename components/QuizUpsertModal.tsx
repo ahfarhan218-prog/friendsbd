@@ -293,7 +293,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
           </div>
 
           {/* Form Content */}
-          <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+          <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 sm:space-y-6">
             {errorMsg && (
               <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-600 rounded-2xl text-sm font-bold text-center">
                 ⚠️ {errorMsg}
@@ -406,7 +406,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
             </div>
 
             {/* Dynamic Questions List */}
-            <div className="space-y-6">
+            <div className="space-y-3 sm:space-y-6">
               {questions.map((q, qIdx) => (
                 <div
                   key={qIdx}

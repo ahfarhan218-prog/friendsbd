@@ -237,7 +237,7 @@ const EliteUpgradeDashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent font-sans pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent font-sans pb-4 sm:pb-32 overflow-x-hidden">
       {/* Top Navbar */}
       <div className="max-w-md mx-auto px-4 pt-6 flex justify-between items-center">
         <button 
@@ -255,7 +255,7 @@ const EliteUpgradeDashboard: React.FC = () => {
       </div>
 
       {/* Main Container */}
-      <div className="max-w-md mx-auto px-4 mt-6 space-y-6">
+      <div className="max-w-md mx-auto px-4 mt-6 space-y-3 sm:space-y-6">
         
         {/* Elite Status Banner */}
         <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5 shadow-sm flex items-center justify-between">
@@ -303,10 +303,10 @@ const EliteUpgradeDashboard: React.FC = () => {
         </div>
 
         {/* Purchase Options Container */}
-        <div className="space-y-6">
+        <div className="space-y-3 sm:space-y-6">
           
           {/* Purchase via RP Tiers */}
-          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-6">
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-3 sm:space-y-6">
             <div>
               <h3 className="font-black text-black uppercase tracking-wider text-sm">🏅 Purchase via RP Tiers</h3>
               <p className="text-sm text-slate-500 font-medium mt-1">Upgrade using your earned reputation points.</p>
@@ -335,7 +335,7 @@ const EliteUpgradeDashboard: React.FC = () => {
           </div>
 
           {/* Purchase via Taka Tiers */}
-          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-6">
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-3 sm:space-y-6">
             <div>
               <h3 className="font-black text-black uppercase tracking-wider text-sm">৳ Purchase via Taka Tiers</h3>
               <p className="text-sm text-slate-500 font-medium mt-1">Upgrade instantly using your wallet funds.</p>

@@ -157,9 +157,9 @@ const Premium: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent pb-4 sm:pb-32 overflow-x-hidden">
       {/* Header */}
-      <header className="relative overflow-hidden px-3 sm:px-6 pt-8 pb-16">
+      <header className="relative overflow-hidden px-3 sm:px-6 pt-4 pb-8 sm:pt-8 sm:pb-16">
         {/* Background glow orbs */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/20 rounded-full blur-3xl" />
         <div className="absolute top-10 right-0 w-40 h-40 bg-amber-400/10 rounded-full blur-2xl" />
@@ -167,7 +167,7 @@ const Premium: React.FC = () => {
         <div className="relative z-10">
           <button
             onClick={() => navigate(-1)}
-            className="p-3 bg-blue-50 border border-[#cfe0f5] rounded-2xl text-slate-900/70 hover:text-slate-900 transition-colors mb-8"
+            className="p-3 bg-blue-50 border border-[#cfe0f5] rounded-2xl text-slate-900/70 hover:text-slate-900 transition-colors mb-4 sm:mb-8"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/>
@@ -180,13 +180,13 @@ const Premium: React.FC = () => {
               transition={{ duration: 3, repeat: Infinity }}
               className="text-6xl mb-4"
             >👑</motion.div>
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight">FriendsBD Premium</h1>
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">FriendsBD Premium</h1>
             <p className="text-sm text-slate-900/50 mt-2 font-medium">Unlock exclusive Golden Coin radar & more</p>
           </div>
         </div>
       </header>
 
-      <div className="px-5 -mt-8 space-y-6 relative z-10">
+      <div className="px-5 -mt-8 space-y-3 sm:space-y-6 relative z-10">
 
         {/* Active Premium Status */}
         <AnimatePresence>

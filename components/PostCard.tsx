@@ -67,7 +67,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, index, onOptions
         <BBCodeParser rawText={post.content} />
       </div>
 
-      <div className="mt-8 pt-5 border-t border-slate-50 flex items-center justify-between">
+      <div className="mt-4 sm:mt-8 pt-5 border-t border-slate-50 flex items-center justify-between">
         <div className="flex flex-wrap gap-2">
            {Object.keys(post.reactions || {}).length > 0 ? (
              Object.entries(post.reactions).map(([emoji, count]) => (

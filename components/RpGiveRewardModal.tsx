@@ -174,14 +174,14 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
             <button onClick={onClose} className="w-full px-5 py-3 min-h-[44px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-black rounded-2xl transition-all">Done</button>
           </div>
         ) : loading ? (
-          <div className="flex items-center justify-center gap-2 py-10">
+          <div className="flex items-center justify-center gap-2 py-6 sm:py-10">
             <div className="w-6 h-6 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
             <span className="text-sm font-bold text-slate-500">Loading participants…</span>
           </div>
         ) : loadError ? (
           <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-sm font-bold text-rose-700">{loadError}</div>
         ) : participants.length === 0 ? (
-          <div className="py-10 text-center">
+          <div className="py-6 sm:py-10 text-center">
             <span className="text-3xl block mb-2">👥</span>
             <p className="text-sm font-black text-slate-900">Nobody has played this quiz yet</p>
             <p className="text-xs text-slate-500 mt-1">Rewards can only go to players — pick winners from the participants list once someone plays.</p>

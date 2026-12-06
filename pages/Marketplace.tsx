@@ -56,7 +56,7 @@ const Marketplace: React.FC = () => {
       <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">🏪 Marketplace</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">🏪 Marketplace</h1>
             <p className="text-sm text-slate-500 mt-1">Buy & sell items with other members</p>
           </div>
           <button onClick={() => setShowForm(!showForm)} className="pf-btn pf-btn-primary">{showForm ? 'Cancel' : '+ Sell Item'}</button>
@@ -85,7 +85,7 @@ const Marketplace: React.FC = () => {
         )}
 
         {items.length === 0 ? (
-          <div className="text-center py-20 text-slate-600">
+          <div className="text-center py-10 sm:py-20 text-slate-600">
             <p className="text-5xl mb-4">🏪</p>
             <p className="font-bold">No items listed yet</p>
             <p className="text-sm mt-1">Be the first to sell something!</p>

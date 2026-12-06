@@ -74,14 +74,14 @@ const Reminders: React.FC = () => {
   const sortedReminders = [...reminders].sort((a, b) => a.dueTime - b.dueTime);
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-32 overflow-x-hidden">
-      <header className="bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-20 rounded-b-[4rem] shadow-2xl relative overflow-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-4 sm:pb-32 overflow-x-hidden">
+      <header className="bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 pb-12 sm:pb-20 rounded-b-[4rem] shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-32 bg-white/10 rounded-full blur-3xl -mr-16 -mt-16" />
-            <div className="relative z-10 flex justify-between items-center mb-8 flex-wrap gap-3">
+            <div className="relative z-10 flex justify-between items-center mb-4 sm:mb-8 flex-wrap gap-3">
            <button onClick={() => navigate('/apps')} className="p-3 bg-white/20 rounded-2xl active:scale-90 border border-white/20">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
-           <h2 className="text-2xl font-black uppercase tracking-tighter italic">Reminders</h2>
+           <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic">Reminders</h2>
            <button onClick={() => setShowForm(true)} className="p-3 bg-white/20 rounded-2xl active:scale-90 border border-white/20 text-xl">
              ➕
            </button>
@@ -93,7 +93,7 @@ const Reminders: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-10 space-y-6 relative z-10">
+      <div className="px-5 -mt-10 space-y-3 sm:space-y-6 relative z-10">
         <AnimatePresence>
           {showForm && (
             <motion.div 
@@ -163,7 +163,7 @@ const Reminders: React.FC = () => {
               </motion.div>
              );
            }) : (
-             <div className="py-20 text-center bg-white rounded-[3rem] border border-dashed border-[#cfe0f5]">
+             <div className="py-10 sm:py-20 text-center bg-white rounded-[3rem] border border-dashed border-[#cfe0f5]">
                 <div className="text-5xl mb-4 grayscale opacity-20">⏰</div>
                 <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No temporal protocols active</p>
                 <button onClick={() => setShowForm(true)} className="mt-4 text-[#2563eb] font-black text-xs sm:text-sm uppercase tracking-widest underline underline-offset-4">Establish Alert</button>

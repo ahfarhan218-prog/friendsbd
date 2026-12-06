@@ -131,12 +131,12 @@ const Challenges: React.FC = () => {
           <button onClick={() => navigate(-1)} className="p-2 bg-orange-500 rounded-full active:scale-90">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
           </button>
-          <h2 className="text-2xl font-black">Daily Challenges</h2>
+          <h2 className="text-xl sm:text-2xl font-black">Daily Challenges</h2>
         </div>
         <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center text-xl">🔥</div>
       </header>
 
-      <div className="px-5 -mt-12 space-y-4 pb-24">
+      <div className="px-5 -mt-12 space-y-4 pb-12 sm:pb-24">
         {/* ── RP: Challenge a friend to a quiz ─────────────────────── */}
         <div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-3">
           <h3 className="font-black text-slate-800 text-sm">⚔️ Challenge a Friend to a Quiz</h3>

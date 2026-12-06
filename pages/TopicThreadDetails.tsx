@@ -527,7 +527,7 @@ const TopicThreadDetails: React.FC = () => {
   const uniquePosters = Array.from(new Set(posts.map(p => p.authorName)));
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 relative overflow-x-hidden">
       {/* Ambient glows */}
       <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
@@ -743,7 +743,7 @@ const TopicThreadDetails: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="text-center py-6 space-y-2">
+              <div className="text-center py-3 sm:py-6 space-y-2">
                 <p className="text-sm text-slate-500 font-bold">Login to join the discussion</p>
                 <button onClick={() => navigate('/login')}
                   className="px-5 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">

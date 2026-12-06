@@ -128,7 +128,7 @@ const CricketMultiplayer: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-2xl font-black text-slate-900 mb-2">🏏 Cricket Multiplayer</h1>
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">🏏 Cricket Multiplayer</h1>
         <p className="text-sm text-slate-500 mb-6">Play 1v1 cricket in real-time</p>
         {msg && <div className="text-sm text-center mb-4 font-bold text-slate-700 bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">{msg}</div>}
 
@@ -138,13 +138,13 @@ const CricketMultiplayer: React.FC = () => {
               <div className="flex justify-between items-center mb-4">
                 <div className="text-center">
                   <p className="text-xs text-slate-500">{playerName(activeMatch.player1)}</p>
-                  <p className="text-3xl font-black text-slate-900">{num(activeMatch.player1?.runs)}/{num(activeMatch.player1?.wickets)}</p>
+                  <p className="text-2xl sm:text-3xl font-black text-slate-900">{num(activeMatch.player1?.runs)}/{num(activeMatch.player1?.wickets)}</p>
                   <p className="text-xs text-slate-500">({num(activeMatch.player1?.balls)} balls)</p>
                 </div>
                 <span className="text-slate-500 font-bold">vs</span>
                 <div className="text-center">
                   <p className="text-xs text-slate-500">{activeMatch.player2 ? playerName(activeMatch.player2) : 'Waiting...'}</p>
-                  <p className="text-3xl font-black text-slate-900">{num(activeMatch.player2?.runs)}/{num(activeMatch.player2?.wickets)}</p>
+                  <p className="text-2xl sm:text-3xl font-black text-slate-900">{num(activeMatch.player2?.runs)}/{num(activeMatch.player2?.wickets)}</p>
                   <p className="text-xs text-slate-500">({num(activeMatch.player2?.balls)} balls)</p>
                 </div>
               </div>

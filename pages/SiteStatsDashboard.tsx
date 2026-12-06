@@ -103,7 +103,7 @@ const SiteStatsDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 font-sans antialiased pb-32 relative text-left overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 font-sans antialiased pb-4 sm:pb-32 relative text-left overflow-x-hidden">
       <div className="absolute top-0 right-10 w-full max-w-sm h-96 bg-[#2563eb]/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
 
@@ -129,9 +129,9 @@ const SiteStatsDashboard: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 mt-6 space-y-6">
+      <main className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 mt-6 space-y-3 sm:space-y-6">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-32 space-y-3">
+          <div className="flex flex-col items-center justify-center py-12 sm:py-32 space-y-3">
             <div className="w-10 h-10 border-4 border-[#2563eb]/20 border-t-[#2563eb] rounded-full animate-spin" />
             <span className="text-sm text-slate-500 font-bold uppercase tracking-wider">Aggregating user plusses data...</span>
           </div>

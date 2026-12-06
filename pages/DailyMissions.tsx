@@ -92,10 +92,10 @@ const DailyMissions: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-24 font-sans overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-4 sm:pb-24 font-sans overflow-x-hidden">
 
       {/* ── Hero Header ─────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden px-4 pt-6 pb-32">
+      <div className="relative overflow-hidden px-4 pt-6 pb-28 sm:pb-32">
         {/* Animated background orbs */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-blue-600/20 rounded-full blur-[80px] pointer-events-none" />
         <div className="absolute top-8 left-10 w-40 h-40 bg-blue-600/15 rounded-full blur-[60px] pointer-events-none" />
@@ -114,7 +114,7 @@ const DailyMissions: React.FC = () => {
 
           <div className="mt-4 flex items-start justify-between">
             <div>
-              <h1 className="text-3xl font-black text-slate-900 leading-tight">
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
                 Daily <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb]">Missions</span>
               </h1>
               <p className="text-slate-600 text-sm mt-1">Complete tasks, earn rewards & climb ranks</p>

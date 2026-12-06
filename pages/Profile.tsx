@@ -313,7 +313,7 @@ const Profile: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-sans pb-20 overflow-x-hidden text-slate-900">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-sans pb-4 sm:pb-20 overflow-x-hidden text-slate-900">
       <style>{`
         @keyframes gradient-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
         @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
@@ -661,7 +661,7 @@ const Profile: React.FC = () => {
 
 
               {activitySubTab === 'topics' && (
-                userThreads.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No topics created yet.</p>
+                userThreads.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No topics created yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...userThreads].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(t => (
                       <Link key={t.id} to={`/forum/thread/${t.id}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
@@ -684,7 +684,7 @@ const Profile: React.FC = () => {
               )}
 
               {activitySubTab === 'posts' && (
-                userPosts.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No posts yet.</p>
+                userPosts.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No posts yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...userPosts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(p => {
                       const thread = allForumThreads.find((t: any) => t.id === p.threadId);
@@ -711,7 +711,7 @@ const Profile: React.FC = () => {
               )}
 
               {activitySubTab === 'shouts' && (
-                shouts.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No shouts yet.</p>
+                shouts.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No shouts yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...shouts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(s => {
                       const preview = (s.content || '').replace(/\[.*?\]/g, '').trim();

@@ -70,7 +70,7 @@ const ModernQuizCard: React.FC<ModernQuizCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.25 }}
-      className={`relative bg-white border rounded-3xl p-5 flex flex-col justify-between min-h-[260px] overflow-hidden transition-all duration-300 ${
+      className={`relative bg-white border rounded-3xl p-5 flex flex-col justify-between min-h-[180px] sm:min-h-[260px] overflow-hidden transition-all duration-300 ${
         quiz.isPinned
           ? 'border-amber-500/40 shadow-[0_4px_20px_rgba(245,158,11,0.08)] bg-gradient-to-b from-[#ffffff] to-[#ffffff]'
           : 'border-[#cfe0f5] hover:border-[#cfe0f5] hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)]'

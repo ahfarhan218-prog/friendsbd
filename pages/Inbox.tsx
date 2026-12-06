@@ -921,7 +921,7 @@ const InboxInner: React.FC = () => {
           <div className="flex-1 min-h-0 md:overflow-y-auto no-scrollbar pb-2">
             {activeTab === 'pms' && (
               filteredConversations.length === 0 ? (
-                <div className="text-center px-6 py-14">
+                <div className="text-center px-6 py-7 sm:py-14">
                   <span className="text-5xl block mb-3 opacity-60">💬</span>
                   <h4 className="font-black text-slate-900 text-sm uppercase tracking-wider mb-1">
                     {q ? 'No matching chats' : 'No chats found'}
@@ -991,7 +991,7 @@ const InboxInner: React.FC = () => {
 
             {activeTab === 'letters' && (
               filteredLetters.length === 0 ? (
-                <div className="text-center px-6 py-14">
+                <div className="text-center px-6 py-7 sm:py-14">
                   <span className="text-5xl block mb-3 opacity-60">📬</span>
                   <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
                     {q ? 'No matching letters' : 'No letters in your inbox'}
@@ -1058,7 +1058,7 @@ const InboxInner: React.FC = () => {
 
             {activeTab === 'requests' && (
               filteredRequests.length === 0 ? (
-                <div className="text-center px-6 py-14">
+                <div className="text-center px-6 py-7 sm:py-14">
                   <span className="text-5xl block mb-3 opacity-60">✨</span>
                   <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
                     {q ? 'No matching invites' : 'Inbox clean! No invites.'}
@@ -1252,7 +1252,7 @@ const InboxInner: React.FC = () => {
               <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2 no-scrollbar bg-transparent relative z-10">
                 <p className="text-[11px] font-black uppercase text-blue-600 tracking-widest pl-2 mb-2">My Friends List</p>
                 {filteredFriends.length === 0 ? (
-                  <div className="text-center py-8">
+                  <div className="text-center py-4 sm:py-8">
                     <p className="text-sm font-bold text-blue-700">No matching friends list</p>
                   </div>
                 ) : (

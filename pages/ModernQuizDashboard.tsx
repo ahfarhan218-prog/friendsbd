@@ -711,7 +711,7 @@ const ModernQuizDashboard: React.FC = () => {
   const answeredCount = activePlayingQuiz?.type === 'live' ? liveAnswered : selectedAnswers.length;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-24 relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-4 sm:pb-24 relative overflow-x-hidden">
       <div className="absolute top-0 right-0 w-full max-w-[400px] h-[400px] bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-10 w-[300px] h-[300px] bg-blue-600/5 rounded-full blur-[100px] pointer-events-none" />
 
@@ -727,7 +727,7 @@ const ModernQuizDashboard: React.FC = () => {
               </svg>
             </button>
             <div>
-              <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] tracking-tight">
                 Executive Quiz Deck
               </h1>
               <p className="text-sm text-slate-600 mt-1">
@@ -911,7 +911,7 @@ const ModernQuizDashboard: React.FC = () => {
             of endless skeletons; an empty deck shows a clear "no quiz yet"
             state instead of a blank grid. */}
         {!loading && loadError && quizzes.length === 0 ? (
-          <div className="py-20 bg-white border border-red-200 rounded-[2.5rem] text-center space-y-3">
+          <div className="py-10 sm:py-20 bg-white border border-red-200 rounded-[2.5rem] text-center space-y-3">
             <span className="text-4xl block">⚠️</span>
             <h3 className="text-base font-black text-slate-900">Couldn&apos;t load the quiz deck</h3>
             <p className="text-sm text-slate-500 max-w-xs mx-auto">{loadError}</p>
@@ -925,7 +925,7 @@ const ModernQuizDashboard: React.FC = () => {
         ) : loading ? (
           <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 gap-6">
             {[1, 2, 3].map(i => (
-              <div key={i} className="bg-white border border-[#cfe0f5] rounded-3xl p-5 min-h-[260px] animate-pulse space-y-4">
+              <div key={i} className="bg-white border border-[#cfe0f5] rounded-3xl p-5 min-h-[180px] sm:min-h-[260px] animate-pulse space-y-4">
                 <div className="flex justify-between items-center">
                   <div className="w-16 h-4 bg-slate-100 rounded-md" />
                   <div className="w-8 h-4 bg-slate-100 rounded-md" />
@@ -940,7 +940,7 @@ const ModernQuizDashboard: React.FC = () => {
             ))}
           </div>
         ) : paginatedQuizzes.length === 0 ? (
-          <div className="py-20 bg-white/40 border border-[#cfe0f5]/50 rounded-[2.5rem] text-center space-y-3">
+          <div className="py-10 sm:py-20 bg-white/40 border border-[#cfe0f5]/50 rounded-[2.5rem] text-center space-y-3">
             <span className="text-4xl block">🔍</span>
             <h3 className="text-base font-black text-slate-900">
               {quizzes.length === 0 ? 'No quizzes yet' : 'No Quiz Modules Found'}
@@ -981,7 +981,7 @@ const ModernQuizDashboard: React.FC = () => {
       </main>
 
       {totalPages > 1 && (
-        <footer className="mt-8 px-3 sm:px-6 max-w-full max-w-7xl mx-auto px-4 sm:px-6 mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+        <footer className="mt-4 sm:mt-8 px-3 sm:px-6 max-w-full max-w-7xl mx-auto px-4 sm:px-6 mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-1.5 bg-white border border-[#cfe0f5] p-1.5 rounded-2xl">
             <button
               disabled={currentPage === 1}
@@ -1048,7 +1048,7 @@ const ModernQuizDashboard: React.FC = () => {
               <div className="absolute bottom-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[80px]" />
 
               {!quizFinished ? (
-                <div className="space-y-6">
+                <div className="space-y-3 sm:space-y-6">
                   <div className="flex items-center justify-between border-b border-[#cfe0f5] pb-4">
                     <span className="text-xs sm:text-sm font-black font-mono uppercase tracking-widest px-3 py-1 bg-blue-500/10 text-blue-600 border border-blue-500/20 rounded-full">
                       Question {currentQuestionStep + 1} of {activePlayingQuiz.questions.length}
@@ -1069,7 +1069,7 @@ const ModernQuizDashboard: React.FC = () => {
                     {playingQ?.q}
                   </h3>
                   {liveWaiting ? (
-                    <div className="py-10 text-center space-y-2">
+                    <div className="py-5 sm:py-10 text-center space-y-2">
                       <span className="text-4xl block">⏳</span>
                       <p className="text-sm font-black text-slate-900">Waiting for the host to start…</p>
                       <p className="text-sm text-slate-500">The first question appears here the moment the host opens it.</p>
@@ -1158,7 +1158,7 @@ const ModernQuizDashboard: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="text-center py-6 space-y-6">
+                <div className="text-center py-3 space-y-3 sm:py-6 sm:space-y-6">
                   <span className="text-5xl block animate-bounce">🏆</span>
                   <div className="space-y-2">
                     <h3 className="text-xl font-black text-slate-900">Arena Finished!</h3>

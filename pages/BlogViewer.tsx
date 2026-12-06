@@ -23,7 +23,7 @@ const BlogViewer: React.FC = () => {
   if (loading) return <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center overflow-x-hidden"><div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" /></div>;
   if (!post) return (
     <div className="min-h-screen bg-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
-      <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto text-center py-20 text-slate-600">
+      <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto text-center py-10 sm:py-20 text-slate-600">
         <p className="text-5xl mb-4">📝</p>
         <p className="font-bold">Post not found</p>
         <button onClick={() => navigate('/blog')} className="pf-btn pf-btn-primary mt-4">Back to Blog</button>
@@ -46,7 +46,7 @@ const BlogViewer: React.FC = () => {
             </div>
           </div>
 
-          <h1 className="text-3xl font-black text-[#1e3a8a] mb-4">{post.title}</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] mb-4 line-clamp-3">{post.title}</h1>
 
           {post.tags?.length > 0 && (
             <div className="flex flex-wrap gap-2 mb-4">

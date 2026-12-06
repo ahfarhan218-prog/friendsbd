@@ -346,7 +346,7 @@ const CommunityMembers: React.FC = () => {
   const resetAll = () => { setSearchQuery(''); setFilter('all'); };
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 font-inter overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter overflow-x-hidden">
       <style>{`
         @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.35} }
         .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -368,7 +368,7 @@ const CommunityMembers: React.FC = () => {
             </button>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · Live directory</p>
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-1 text-[#1e3a8a]">Community Members</h1>
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight mt-1 text-[#1e3a8a]">Community Members</h1>
               <p className="text-sm text-slate-500 font-medium mt-1.5">
                 Only members online right now are shown here — offline members are hidden.
               </p>
@@ -385,17 +385,17 @@ const CommunityMembers: React.FC = () => {
           <div className="grid grid-cols-3 gap-3 mt-5 pt-5 border-t border-[#f0f7ff]">
             <div>
               <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-emerald-600">🟢 Online now</p>
-              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{onlineUsers.length}</p>
+              <p className="text-xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{onlineUsers.length}</p>
               <p className="text-[11px] font-semibold text-slate-400">right now</p>
             </div>
             <div className="border-l border-[#f0f7ff] pl-3 sm:pl-4">
               <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-[#2563eb]">👥 Total members</p>
-              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{users.length}</p>
+              <p className="text-xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{users.length}</p>
               <p className="text-[11px] font-semibold text-slate-400">site-wide total</p>
             </div>
             <div className="border-l border-[#f0f7ff] pl-3 sm:pl-4">
               <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-amber-600">👑 Premium online</p>
-              <p className="text-2xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{premiumOnlineCount}</p>
+              <p className="text-xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{premiumOnlineCount}</p>
               <p className="text-[11px] font-semibold text-slate-400">online now</p>
             </div>
           </div>
@@ -455,7 +455,7 @@ const CommunityMembers: React.FC = () => {
           {filteredUsers.length === 0 ? (
             // Single empty state for the whole page: nobody online at
             // all, or this filter/search matches nobody online.
-            <div className="py-16 text-center bg-white border border-[#dbeafe] rounded-3xl shadow-sm">
+            <div className="py-8 sm:py-16 text-center bg-white border border-[#dbeafe] rounded-3xl shadow-sm">
               <span className="text-5xl block mb-4">{onlineUsers.length === 0 ? '🟢' : '🔍'}</span>
               <p className="text-base font-extrabold text-slate-900">{onlineUsers.length === 0 ? 'No members online' : 'No online members found'}</p>
               <p className="text-sm text-slate-500 font-medium mt-1">

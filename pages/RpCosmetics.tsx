@@ -67,7 +67,7 @@ const RpCosmetics: React.FC = () => {
     kind === 'frame' ? '🖼️' : kind === 'badge' ? '🎖️' : kind === 'title' ? '🏅' : '✨';
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-24 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-4 sm:pb-24 overflow-x-hidden">
       <header className="p-4 sm:p-6 border-b border-[#cfe0f5]/50 bg-[#f0f7ff]/20 backdrop-blur-md">
         <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto flex flex-wrap items-center gap-4">
           <button onClick={() => navigate(-1)} className="p-3 text-slate-500 hover:text-[#1e3a8a] bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-2xl transition-all">
@@ -76,7 +76,7 @@ const RpCosmetics: React.FC = () => {
             </svg>
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] tracking-tight">✨ RP Cosmetics</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] tracking-tight">✨ RP Cosmetics</h1>
             <p className="text-sm text-slate-600 mt-1">Spend RP on profile frames, badge colors and titles. RP only — no money.</p>
           </div>
           <span className="px-4 py-2.5 rounded-2xl text-sm font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] shrink-0">
@@ -87,18 +87,18 @@ const RpCosmetics: React.FC = () => {
 
       <main className="p-4 sm:p-6 max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto">
         {loading ? (
-          <div className="flex items-center justify-center py-20 gap-2">
+          <div className="flex items-center justify-center py-10 sm:py-20 gap-2">
             <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
             <span className="text-sm font-bold text-slate-500">Loading the shop…</span>
           </div>
         ) : error ? (
-          <div className="py-16 bg-white border border-[#cfe0f5] rounded-[2rem] text-center">
+          <div className="py-8 sm:py-16 bg-white border border-[#cfe0f5] rounded-[2rem] text-center">
             <span className="text-3xl block mb-2">⚠️</span>
             <p className="text-sm font-black text-slate-900">{error}</p>
             <button onClick={load} className="mt-4 px-5 py-2.5 min-h-[44px] bg-[#2563eb] text-white text-sm font-black rounded-xl">Try again</button>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-16 bg-white border border-[#cfe0f5] rounded-[2rem] text-center space-y-2">
+          <div className="py-8 sm:py-16 bg-white border border-[#cfe0f5] rounded-[2rem] text-center space-y-2">
             <span className="text-3xl block">✨</span>
             <p className="text-sm font-black text-slate-900">Shop is empty for now</p>
             <p className="text-sm text-slate-500">Cosmetics will appear here once the shop is stocked.</p>

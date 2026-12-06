@@ -554,7 +554,7 @@ const AdminUserManagement: React.FC = () => {
         <div className="max-w-4xl mx-auto">
           <button onClick={() => navigate('/admin')} className="text-blue-600 text-sm font-bold mb-2 hover:underline">← Back to Admin Panel</button>
           <p className="text-blue-600 text-xs font-black uppercase tracking-widest">FriendsBD · Manage User</p>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] mt-1">Edit User</h1>
+          <h1 className="text-xl sm:text-3xl font-black text-[#1e3a8a] mt-1">Edit User</h1>
           <p className="text-slate-500 text-sm mt-1">Managing <span className="text-blue-600 font-bold">@{targetUser.username || targetUser.name}</span> — every change is saved to the server and written to the audit log.</p>
         </div>
       </header>
@@ -1228,7 +1228,7 @@ const AdminUserManagement: React.FC = () => {
                   <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{auditLogs.length} Events Logged</span>
                 </div>
                 {auditLogs.length === 0 ? (
-                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-8 text-center">
+                  <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 sm:p-8 text-center">
                     <p className="text-slate-400 font-bold text-sm sm:text-base">No administrative actions have been logged for this user.</p>
                   </div>
                 ) : (

@@ -428,21 +428,21 @@ const Home: React.FC = () => {
   if (isMaintenance && !isAdmin) return (
     <div className="min-h-screen bg-[#f0f7ff] flex flex-col items-center justify-center p-4 text-center text-slate-900">
       <div className="text-5xl mb-4 animate-bounce">🛠️</div>
-      <h1 className="text-2xl font-black uppercase tracking-tight mb-2">Maintenance Mode</h1>
+      <h1 className="text-xl sm:text-2xl font-black uppercase tracking-tight mb-2">Maintenance Mode</h1>
       <p className="text-slate-600 text-sm max-w-xs">We are performing server updates. Check back soon!</p>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-28 font-inter w-full overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-blue-500 pt-10 pb-28 px-4 sm:px-6">
+    <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-4 sm:pb-28 font-inter w-full overflow-x-hidden">
+      <header className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-blue-500 pt-6 pb-16 sm:pt-10 sm:pb-28 px-4 sm:px-6">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
         <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
 
         <div className="relative z-10 max-w-5xl mx-auto">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight">
                 friends <span className="text-sky-300">bd</span>
               </h1>
             </div>
@@ -728,7 +728,7 @@ const Home: React.FC = () => {
               // FIX-21: loading state for the feed — never the "No shouts
               // yet" empty state before the first poll resolves, and
               // never a permanent spinner: retry after 5s.
-              <div className="py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
+              <div className="py-6 sm:py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
                 {feedTimedOut ? (
                   <>
                     <span className="text-3xl block mb-2">⏱️</span>
@@ -785,7 +785,7 @@ const Home: React.FC = () => {
                 </motion.button>
               </div>
             ) : (
-              <div className="py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
+              <div className="py-6 sm:py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
                 <span className="text-3xl block mb-2">📣</span>
                 <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No shouts yet</p>
               </div>

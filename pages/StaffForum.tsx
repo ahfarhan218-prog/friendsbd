@@ -85,7 +85,7 @@ const StaffForum: React.FC = () => {
   if (!currentUser) return null;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-32 relative flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 relative flex flex-col overflow-x-hidden">
       {/* Background Glow */}
       <div className="absolute top-0 left-10 w-full max-w-sm h-96 bg-[#2563eb]/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-40 right-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
@@ -116,9 +116,9 @@ const StaffForum: React.FC = () => {
       </div>
 
       {/* Chat Area */}
-      <main className="flex-1 max-w-full max-w-4xl mx-auto px-4 sm:px-6 w-full mx-auto p-4 flex flex-col gap-4 mt-4 mb-24">
+      <main className="flex-1 max-w-full max-w-4xl mx-auto px-4 sm:px-6 w-full mx-auto p-4 flex flex-col gap-4 mt-4 mb-12 sm:mb-24">
         {loading ? (
-          <div className="py-20 text-center flex flex-col items-center">
+          <div className="py-10 sm:py-20 text-center flex flex-col items-center">
             <div className="w-10 h-10 border-4 border-[#2563eb] border-t-transparent rounded-full animate-spin"></div>
             <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mt-4">Decrypting Channel...</p>
           </div>

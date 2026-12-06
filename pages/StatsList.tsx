@@ -74,16 +74,16 @@ const StatsList: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] font-sans pb-20 pt-6 px-4 overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] font-sans pb-4 sm:pb-20 pt-6 px-4 overflow-x-hidden">
       <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto">
         
         {/* Header */}
-        <div className="flex items-center gap-4 mb-8 flex-wrap">
+        <div className="flex items-center gap-4 mb-4 sm:mb-8 flex-wrap">
           <button onClick={() => navigate(-1)} className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-slate-500 hover:bg-blue-100 hover:text-slate-900 transition-all">
             ←
           </button>
           <div>
-            <h1 className="text-2xl font-black text-[#1e3a8a]">
+            <h1 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">
               {title}
             </h1>
             <p className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
@@ -108,7 +108,7 @@ const StatsList: React.FC = () => {
                 </div>
               ))
             ) : data.length === 0 ? (
-              <div className="text-center py-20">
+              <div className="text-center py-10 sm:py-20">
                 <span className="text-4xl opacity-20">📭</span>
                 <p className="text-sm font-bold text-slate-600 uppercase mt-4">No Data Available</p>
               </div>

@@ -260,7 +260,7 @@ const Settings: React.FC = () => {
   const reputation = currentUser?.total_rp ?? currentUser?.reputation_points ?? 0;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-4 sm:pb-24 overflow-x-hidden">
       <style>{`
         @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
         .st-card { background:#ffffff; border:1px solid #cfe0f5; border-radius:20px; }
@@ -290,7 +290,7 @@ const Settings: React.FC = () => {
             </button>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · Account</p>
-              <h2 className="text-2xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight mt-1">Settings</h2>
+              <h2 className="text-xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight mt-1">Settings</h2>
               <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-relaxed">
                 Manage your profile, privacy, notifications and account.
               </p>

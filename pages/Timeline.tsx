@@ -172,7 +172,7 @@ const Timeline: React.FC = () => {
   const activeChip = chips.find(c => c.key === activeFilter);
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-24 overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] font-inter pb-4 sm:pb-24 overflow-x-hidden">
       {/* Sticky header: back, title + Live pulse, refresh. No unbounded
           decorative glow circles — those render as giant shapes when the
           Tailwind Play CDN fails, so the header uses a bounded gradient bar. */}
@@ -232,7 +232,7 @@ const Timeline: React.FC = () => {
         <div className="h-1 bg-gradient-to-r from-[#2563eb] via-sky-400 to-[#2563eb]" />
       </header>
 
-      <div className="px-3 sm:px-6 max-w-2xl mx-auto pt-4 pb-24">
+      <div className="px-3 sm:px-6 max-w-2xl mx-auto pt-4 pb-12 sm:pb-24">
         {loading ? (
           <div className="space-y-3" aria-label="Loading timeline">
             {[0, 1, 2, 3].map(i => (
@@ -249,26 +249,26 @@ const Timeline: React.FC = () => {
             ))}
           </div>
         ) : loadError ? (
-          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-8 shadow-sm text-center space-y-4">
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-8 shadow-sm text-center space-y-4">
             <div className="w-14 h-14 mx-auto rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-2xl">⚠️</div>
             <p className="text-sm font-bold text-slate-700 leading-relaxed">{loadError}</p>
             <button onClick={() => setReloadKey(k => k + 1)} className="min-h-[44px] bg-[#2563eb] text-white font-bold text-sm px-6 rounded-xl hover:bg-blue-500 active:scale-95 transition">Retry</button>
           </div>
         ) : events.length === 0 ? (
-          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-8 shadow-sm text-center space-y-3">
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-8 shadow-sm text-center space-y-3">
             <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl">✨</div>
             <p className="text-base font-black text-[#1e3a8a]">No activities yet</p>
             <p className="text-sm font-bold text-slate-500 leading-relaxed">Be the first to make some noise — post a shout, play a game, or start a forum topic.</p>
           </div>
         ) : visibleEvents.length === 0 ? (
-          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-8 shadow-sm text-center space-y-3">
+          <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-8 shadow-sm text-center space-y-3">
             <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-3xl">{activeChip?.icon || '🔍'}</div>
             <p className="text-base font-black text-[#1e3a8a]">No {activeChip?.label || ''} activities yet</p>
             <p className="text-sm font-bold text-slate-500">Nothing in this category for now — try another filter.</p>
             <button onClick={() => setActiveFilter('all')} className="min-h-[44px] bg-[#2563eb] text-white font-bold text-sm px-6 rounded-xl hover:bg-blue-500 active:scale-95 transition">Show all</button>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-3 sm:space-y-6">
             {grouped.map(group => (
               <section key={group.label}>
                 <div className="flex items-center gap-3 mb-3 px-1">

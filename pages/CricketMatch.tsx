@@ -102,8 +102,8 @@ const CricketMatch: React.FC = () => {
   }, [isLive, result, innings, team1, team2, target, battingTeam]);
 
   return (
-    <div className="min-h-screen bg-transparent pb-32 overflow-x-hidden">
-      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-12 pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+    <div className="min-h-screen bg-transparent pb-4 sm:pb-32 overflow-x-hidden">
+      <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-6 sm:pt-12 pb-14 sm:pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
          <div className="absolute top-0 left-0 p-32 bg-blue-600/10 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
          <div className="absolute bottom-0 right-0 p-24 bg-emerald-500/10 rounded-full blur-2xl -mr-16 pointer-events-none" />
          
@@ -113,7 +113,7 @@ const CricketMatch: React.FC = () => {
                 <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
              </button>
              <div>
-               <h2 className="text-2xl font-black italic tracking-tighter uppercase text-[#1e3a8a]">Live Match</h2>
+               <h2 className="text-xl sm:text-2xl font-black italic tracking-tighter uppercase text-[#1e3a8a]">Live Match</h2>
                <p className="text-sm font-black uppercase tracking-widest text-slate-500">Dhaka Tigers vs Sylhet</p>
              </div>
            </div>
@@ -124,7 +124,7 @@ const CricketMatch: React.FC = () => {
          </div>
       </header>
 
-      <div className="px-5 -mt-16 flex flex-col gap-6 mb-24 relative z-10 max-w-lg mx-auto">
+      <div className="px-5 -mt-16 flex flex-col gap-6 mb-6 sm:mb-24 relative z-10 max-w-lg mx-auto">
         {/* Dynamic Match Score Card */}
         <div className="bg-white/80 backdrop-blur-xl rounded-[3rem] p-4 sm:p-8 shadow-2xl border border-[#cfe0f5] relative overflow-hidden">
            <div className="absolute -top-10 -right-10 w-48 h-48 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />

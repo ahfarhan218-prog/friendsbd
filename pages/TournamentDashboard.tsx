@@ -65,12 +65,12 @@ const TournamentDashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 overflow-x-hidden">
       <header className="pt-10 pb-6 px-3 sm:px-6 border-b border-[#cfe0f5]/50 bg-[#f0f7ff]/20 backdrop-blur-md relative overflow-hidden">
         <div className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto flex justify-between items-center relative z-10">
           <div>
             <span className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-[0.3em] block mb-1">Official Game</span>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Forum Cricket Tournament</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Forum Cricket Tournament</h1>
           </div>
           <button 
             onClick={handleCreateMatch}
@@ -82,13 +82,13 @@ const TournamentDashboard: React.FC = () => {
         <div className="absolute top-0 right-0 w-64 h-64 bg-blue-600/10 rounded-full blur-[80px] pointer-events-none" />
       </header>
 
-      <main className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 py-8">
+      <main className="max-w-full max-w-5xl mx-auto px-4 sm:px-6 mx-auto px-3 sm:px-6 py-4 sm:py-8">
         {loading ? (
-          <div className="flex items-center justify-center py-20">
+          <div className="flex items-center justify-center py-10 sm:py-20">
             <div className="w-10 h-10 border-4 border-[#2563eb] border-t-transparent rounded-full animate-spin" />
           </div>
         ) : matches.length === 0 && pvpMatches.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-3xl border border-[#cfe0f5]">
+          <div className="text-center py-10 sm:py-20 bg-white rounded-3xl border border-[#cfe0f5]">
             <span className="text-5xl block mb-4">🏏</span>
             <h3 className="text-lg font-bold text-slate-900 mb-2">No Active Matches</h3>
             <p className="text-slate-500 text-sm">Create a new match to get started.</p>
