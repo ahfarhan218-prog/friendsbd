@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { mongoService, API_BASE } from '../services/mongoService';
 import { rpService, RpLeaderboardEntry } from '../services/rpService';
+import { shoutNotifApi, ReactionLeaderEntry } from '../services/siteFeatures';
 import Avatar from '../components/Avatar';
 
 const RP_CATEGORIES = [
@@ -30,6 +31,10 @@ const Leaderboard: React.FC = () => {
   const [rpEntries, setRpEntries] = useState<RpLeaderboardEntry[]>([]);
   const [rpLoading, setRpLoading] = useState(false);
   const [currentSeason, setCurrentSeason] = useState<any | null>(null);
+  // ── Most Loved This Week (idea 13): whose shouts got the most
+  // reactions this week — real data only, clean empty state.
+  const [loved, setLoved] = useState<ReactionLeaderEntry[]>([]);
+  const [lovedLoaded, setLovedLoaded] = useState(false);
   const currentUserId = (() => {
     try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; }
     catch { return null; }
@@ -46,6 +51,15 @@ const Leaderboard: React.FC = () => {
   };
 
   useEffect(() => { fetchLeaderboard(period); }, [period]);
+
+  useEffect(() => {
+    let cancelled = false;
+    shoutNotifApi.reactionLeaderboard('week')
+      .then(list => { if (!cancelled && Array.isArray(list)) setLoved(list); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLovedLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
 
   // RP board: fetch on board/category/season change; season label best-effort.
   useEffect(() => {
@@ -121,6 +135,39 @@ const Leaderboard: React.FC = () => {
               <span className="sm:hidden">{b.key === 'rp' ? 'RP' : 'Points'}</span>
             </button>
           ))}
+        </div>
+
+        {/* ── Most Loved This Week (idea 13) ─────────────────────────────── */}
+        <div className="lb-card p-4 sm:p-5">
+          <p className="text-xs font-black text-slate-500 uppercase tracking-widest">❤️ Most Loved This Week</p>
+          <p className="text-xs text-slate-500 font-bold mt-0.5">Whose shouts got the most reactions this week</p>
+          {!lovedLoaded ? (
+            <div className="flex justify-center py-6">
+              <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+            </div>
+          ) : loved.length === 0 ? (
+            <p className="text-sm font-bold text-slate-500 text-center py-6">No reactions yet this week</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {loved.map((entry, i) => (
+                <button
+                  key={entry.userId}
+                  onClick={() => navigate(`/profile/${entry.username}`)}
+                  className="w-full flex items-center gap-3 p-2 rounded-2xl hover:bg-blue-50 transition-all text-left"
+                >
+                  <span className="w-7 text-center text-sm font-black text-slate-500 shrink-0">
+                    {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
+                  </span>
+                  <Avatar src={entry.avatar} name={entry.name || entry.username} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-black text-slate-900 truncate">{entry.name || entry.username}</span>
+                    <span className="block text-xs text-blue-600 font-bold truncate">@{entry.username}</span>
+                  </span>
+                  <span className="text-sm font-black text-rose-500 shrink-0">❤️ {entry.reactions}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── RP Leaderboard ─────────────────────────────────────────── */}

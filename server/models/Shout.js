@@ -6,7 +6,15 @@ const shoutReplySchema = new mongoose.Schema({
   userName: String,
   userAvatar: String,
   content: String,
-  timestamp: Number
+  timestamp: Number,
+  // Reply reactions (2026-12-06): map userId -> reaction string.
+  // Mixed + {} default keeps old rows (no reactions key) valid.
+  reactions: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // Quote reply (idea 10, 2026-12-06): the quoted original shout
+  // ({content, userName, ...}) sent inside the reply object. Without
+  // this field Mongoose's strict subdocument casting strips it on
+  // save, so the frontend's quote would silently vanish.
+  quote: { type: mongoose.Schema.Types.Mixed, default: undefined }
 }, { _id: false });
 
 const shoutSchema = new mongoose.Schema({

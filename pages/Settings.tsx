@@ -1,15 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE } from '../services/mongoService';
-import { usernameChangeApi, sfErr } from '../services/siteFeatures';
+import { usernameChangeApi, shoutNotifApi, NotifPrefs, sfErr } from '../services/siteFeatures';
 import { invalidateSession } from '../services/sessionService';
 import SecuritySettings from '../components/siteFeatures/SecuritySettings';
 
 // ── Per-type notification preferences ──────────────────────────────────────
-// Stored in the same localStorage prefs bucket as the master Push / Sound /
-// Email toggles below. These are device-local preferences, like the other
-// notification toggles on this page — they do not change what the server
-// sends, they record what this user wants to be notified about.
+// Reactions / Replies / Mentions are server-side preferences now (GET +
+// PATCH /api/users/me/notif-prefs) — the server decides what to send, so
+// these toggles sync there. The other toggles on this page stay
+// device-local, in the same localStorage prefs bucket as before.
+// Server keys map to the local keys: shoutReaction → notifReactions,
+// shoutReply → notifReplies, shoutMention → notifMentions.
+const SERVER_NOTIF_KEYS: Record<string, keyof NotifPrefs> = {
+  notifReactions: 'shoutReaction',
+  notifReplies: 'shoutReply',
+  notifMentions: 'shoutMention',
+};
 const NOTIF_TYPES = [
   { key: 'notifReactions', label: 'Reactions', desc: 'Someone reacts to your shout or post', icon: '❤️' },
   { key: 'notifReplies', label: 'Replies', desc: 'Someone replies to your shout or comment', icon: '💬' },
@@ -117,8 +124,36 @@ const Settings: React.FC = () => {
         });
         return next;
       });
+      // Server-side shout prefs (idea 7) override the local cache for the
+      // three shout types; on load failure the local values stand.
+      shoutNotifApi.getNotifPrefs().then((server: NotifPrefs) => {
+        if (!server) return;
+        setNotifPrefs((prev) => ({
+          ...prev,
+          notifReactions: server.shoutReaction !== undefined ? !!server.shoutReaction : prev.notifReactions,
+          notifReplies: server.shoutReply !== undefined ? !!server.shoutReply : prev.notifReplies,
+          notifMentions: server.shoutMention !== undefined ? !!server.shoutMention : prev.notifMentions,
+        }));
+      }).catch(() => {});
     }
   }, []);
+
+  // Toggle a per-type notification preference. The three shout types save
+  // to the server; on save failure the toggle reverts to its previous
+  // value (no fake success) while staying usable locally.
+  const handleNotifToggle = (key: NotifKey, value: boolean) => {
+    const prev = notifPrefs[key];
+    setNotifPrefs((p) => ({ ...p, [key]: value }));
+    savePreferences(key, value);
+    const serverKey = SERVER_NOTIF_KEYS[key];
+    if (!serverKey) return;
+    shoutNotifApi.updateNotifPrefs({ [serverKey]: value } as Partial<NotifPrefs>)
+      .catch(() => {
+        setNotifPrefs((p) => ({ ...p, [key]: prev }));
+        savePreferences(key, prev);
+        showToast('Could not save that setting — kept the previous value.');
+      });
+  };
 
   const savePreferences = (key: string, value: any) => {
     if (!currentUser) return;
@@ -440,7 +475,7 @@ const Settings: React.FC = () => {
             {/* What you get notified about */}
             <div>
               <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1">What you get notified about</p>
-              <p className="text-xs text-slate-500 mb-3">Choose which kinds of notifications you want. Saved on this device.</p>
+              <p className="text-xs text-slate-500 mb-3">Choose which kinds of notifications you want. Reactions, replies and mentions are saved on the server; the rest are saved on this device.</p>
               <div className="grid sm:grid-cols-2 gap-x-6 gap-y-5">
                 {NOTIF_TYPES.map((t) => (
                   <div key={t.key} className="flex justify-between items-center gap-3">
@@ -451,7 +486,7 @@ const Settings: React.FC = () => {
                         <p className="text-xs text-slate-500">{t.desc}</p>
                       </div>
                     </div>
-                    <ToggleSwitch value={notifPrefs[t.key]} onChange={(v) => { setNotifPrefs((p) => ({ ...p, [t.key]: v })); savePreferences(t.key, v); }} />
+                    <ToggleSwitch value={notifPrefs[t.key]} onChange={(v) => handleNotifToggle(t.key, v)} />
                   </div>
                 ))}
               </div>

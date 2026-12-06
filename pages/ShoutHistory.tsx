@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User } from '../types';
 import ShoutCard from '../components/ShoutCard';
 import { mongoService } from '../services/mongoService';
+import { shoutNotifApi } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
 import { apTransactionService } from '../services/apTransactionService';
 import { useLoadTimeout } from '../utils/loadTimeout';
@@ -68,6 +69,8 @@ const ShoutHistory: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
   const [shoutType, setShoutType] = useState<'normal' | 'quiz'>('normal');
   const [isLockdown, setIsLockdown] = useState(false);
+  // Per-shout mute (idea 6): fetched once, passed down to ShoutCard.
+  const [mutedShouts, setMutedShouts] = useState<string[]>([]);
   const [newShoutsCount, setNewShoutsCount] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -100,6 +103,9 @@ const ShoutHistory: React.FC = () => {
     // mount and whenever the list size changes (a post/delete anywhere
     // moves every page by the same 1).
     mongoService.getShoutCount().then(setTotalShouts).catch(() => {});
+
+    // Muted shouts (idea 6) — once on mount; mute state lives server-side.
+    shoutNotifApi.mutedMine().then(ids => { if (Array.isArray(ids)) setMutedShouts(ids); }).catch(() => {});
 
     // Auto cleanup expired pins and comments locking every 5 seconds
     const cleanupInterval = setInterval(() => {
@@ -274,20 +280,10 @@ const ShoutHistory: React.FC = () => {
         link: '/shouts'
       });
 
-      // Direct reply notification — REPLY (was mislabelled MENTION)
-      if (replyingTo && replyingTo.userId !== activeUser.id) {
-        import('../services/notificationService').then(({ notificationService }) => {
-          notificationService.sendNotification(
-            replyingTo.userId,
-            'REPLY',
-            { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
-            `replied to your shout: "${shoutText.substring(0, 30)}..."`,
-            `/shouts?id=${newShout.id}`
-          );
-        }).catch(err => console.warn('Reply notification error:', err));
-      }
-
-      // Mentions
+      // The server sends the REPLY notification for reply-to shouts now
+      // (client-side sends were removed — they duplicated the server's).
+      // Mentions stay client-side: new-shout @mentions are not
+      // server-handled.
       import('../services/notificationService').then(({ notificationService }) => {
         notificationService.handleMentions(
           contentWithReply,
@@ -306,46 +302,38 @@ const ShoutHistory: React.FC = () => {
 
   const handleReact = (id: string, type: string) => {
     if (isLockdown) return;
-    const shout = shouts.find(s => s.id === id);
-    if (shout && activeUser.id !== shout.userId) {
-      import('../services/notificationService').then(({ notificationService }) => {
-        notificationService.sendNotification(
-          shout.userId,
-          'REACTION',
-          { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
-          `reacted ${type} to your shout: "${shout.content.substring(0, 30)}..."`,
-          `/shouts?id=${shout.id}`
-        );
-      }).catch(err => console.warn('Reaction notification error:', err));
-    }
+    // The server sends the REACTION notification now — the client-side
+    // send that lived here was removed (it duplicated the server's).
     saveShouts(shouts.map(s => s.id === id ? { ...s, userReactions: { ...s.userReactions, [activeUser.id]: type } } : s));
   };
 
-  const handleReply = (id: string, content: string) => {
-    if (isLockdown) return;
-    const shout = shouts.find(s => s.id === id);
-    if (shout) {
-      if (activeUser.id !== shout.userId) {
-        import('../services/notificationService').then(({ notificationService }) => {
-          notificationService.sendNotification(
-            shout.userId,
-            'REPLY',
-            { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
-            `replied to your shout: "${content.substring(0, 30)}..."`,
-            `/shouts?id=${shout.id}`
-          );
-        }).catch(err => console.warn('Reply notification error:', err));
-      }
-      import('../services/notificationService').then(({ notificationService }) => {
-        notificationService.handleMentions(
-          content,
-          { id: activeUser.id, name: activeUser.name, avatar: activeUser.avatar },
-          '/shouts',
-          `reply to shout`
-        );
-      }).catch(err => console.warn('Reply mentions error:', err));
+  // Per-shout mute toggle (idea 6): state only changes after res.ok.
+  const handleToggleMute = async (id: string) => {
+    const isMuted = mutedShouts.includes(id);
+    try {
+      if (isMuted) await shoutNotifApi.unmute(id);
+      else await shoutNotifApi.mute(id);
+      setMutedShouts(prev => isMuted ? prev.filter(x => x !== id) : [...prev, id]);
+    } catch (e) {
+      console.warn('Mute toggle failed:', e);
     }
-    saveShouts(shouts.map(s => s.id === id ? { ...s, replies: [...(s.replies||[]), { id: Math.random().toString(), userId: activeUser.id, userName: activeUser.name, userAvatar: activeUser.avatar, content, timestamp: Date.now() }] } : s));
+  };
+
+  // Reply-reaction state update (idea 3): ShoutCard already called the
+  // endpoint and only invokes this after res.ok, with the server map.
+  const handleReplyReact = (shoutId: string, replyId: string, _reaction: string, reactions?: Record<string, any>) => {
+    if (!reactions) return;
+    setShouts(prev => prev.map(s => s.id === shoutId
+      ? { ...s, replies: (s.replies || []).map(r => r.id === replyId ? { ...r, reactions } : r) }
+      : s));
+  };
+
+  const handleReply = (id: string, content: string, quote?: string) => {
+    if (isLockdown) return;
+    // The server sends the REPLY notification and handles @mentions in
+    // replies now — the client-side sends that lived here were removed
+    // (they duplicated the server's).
+    saveShouts(shouts.map(s => s.id === id ? { ...s, replies: [...(s.replies||[]), { id: Math.random().toString(), userId: activeUser.id, userName: activeUser.name, userAvatar: activeUser.avatar, content, timestamp: Date.now(), quote }] } : s));
   };
 
   const handlePin = (id: string, minutes?: number) => {
@@ -713,6 +701,9 @@ const ShoutHistory: React.FC = () => {
                     onEdit={handleEdit}
                     onSwipeReply={setReplyingTo}
                     showId={false}
+                    muted={mutedShouts.includes(s.id)}
+                    onToggleMute={handleToggleMute}
+                    onReplyReact={handleReplyReact}
                   />
                 </div>
               ))

@@ -157,6 +157,57 @@ export const scheduledShoutsApi = {
   remove: (id: string) => del<any>(`/scheduled-shouts/${id}`),
 };
 
+// ── Shout notifications (reactions, replies, mute, prefs, leaderboards) ──
+// Client for the shout-notification contract: the server sends REACTION /
+// REPLY / MENTION / milestone notifications itself — this client never
+// posts notifications for shouts, it only reads reaction data and manages
+// mute + per-type preferences.
+export interface WhoReactedEntry {
+  userId: string;
+  name: string;
+  username: string;
+  avatar: string;
+  reaction: string;
+  at?: number;
+}
+
+export interface NotifPrefs {
+  shoutReaction: boolean;
+  shoutReply: boolean;
+  shoutMention: boolean;
+}
+
+export interface ReactionLeaderEntry {
+  userId: string;
+  name: string;
+  username: string;
+  avatar: string;
+  reactions: number;
+}
+
+export const shoutNotifApi = {
+  /** Who reacted to a shout, newest first. */
+  whoReacted: (id: string) => get<WhoReactedEntry[]>(`/shouts/${id}/reactions`),
+  /** Toggle a reaction on a reply; returns the server's reactions map. */
+  reactToReply: (shoutId: string, replyId: string, reaction: string) =>
+    post<{ success: boolean; reactions?: Record<string, any> }>(
+      `/shouts/${shoutId}/replies/${replyId}/react`, { reaction }),
+  /** Mute / unmute notifications from one shout. */
+  mute: (id: string) => post<{ success: boolean }>(`/shouts/${id}/mute`, {}),
+  unmute: (id: string) => del<{ success: boolean }>(`/shouts/${id}/mute`),
+  mutedMine: () => get<string[]>('/shouts/muted/mine'),
+  /** Per-type notification preferences (server-side). */
+  getNotifPrefs: () => get<NotifPrefs>('/users/me/notif-prefs'),
+  updateNotifPrefs: (body: Partial<NotifPrefs>) =>
+    patch<NotifPrefs>('/users/me/notif-prefs', body),
+  /** Most-reacted shout of the period — a shout doc, or {shout: null}. */
+  topReacted: (period: 'day' | 'week' = 'week') =>
+    get<any>(`/shouts/top-reacted?period=${period}`),
+  /** Weekly reaction leaderboard (top 10). */
+  reactionLeaderboard: (period: 'day' | 'week' = 'week') =>
+    get<ReactionLeaderEntry[]>(`/shouts/leaderboard/reactions?period=${period}`),
+};
+
 // ── Anonymous shout ──────────────────────────────────────────────────────────
 export const shoutsApi = {
   anonymous: (text: string) => post<any>('/shouts/anonymous', { text }),

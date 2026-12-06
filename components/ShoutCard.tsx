@@ -6,7 +6,11 @@ import { parseMentions } from '../utils/textUtils';
 import { BBCodeParser } from './BBCodeParser';
 import Avatar from './Avatar';
 import { hasPermission } from '../services/permissions';
-import { savedApi, shoutsApi, sfErr, SHOUT_STYLE_CLASS, SHOUT_STYLE_CSS } from '../services/siteFeatures';
+import { savedApi, shoutsApi, shoutNotifApi, WhoReactedEntry, sfErr, SHOUT_STYLE_CLASS, SHOUT_STYLE_CSS } from '../services/siteFeatures';
+import { getReactionEmoji, countReactions, REACTION_ICON } from '../utils/shoutReactions';
+import { SmileyText } from './SmileyText';
+import { SmileyPicker } from './SmileyPicker';
+import { singleSmileyCode } from '../services/smileyService';
 import { triggerToast } from './NotificationToast';
 
 const REACTIONS = [
@@ -33,7 +37,7 @@ interface Props {
   shout: ShoutEntry;
   currentUser: User;
   onReact: (id: string, type: string) => void;
-  onReply: (id: string, content: string) => void;
+  onReply: (id: string, content: string, quote?: string) => void;
   onDelete?: (id: string) => void;
   onPin?: (id: string, minutes?: number) => void;
   onToggleLock?: (id: string) => void;
@@ -41,6 +45,11 @@ interface Props {
   onSwipeReply?: (shout: ShoutEntry) => void;
   onBoost?: (id: string, boostUntil: number) => void;
   showId?: boolean;
+  // Shout notifications: per-shout mute state (fetched once by the parent)
+  // and the toggle handler; reply-reaction updates from the server.
+  muted?: boolean;
+  onToggleMute?: (id: string) => void;
+  onReplyReact?: (shoutId: string, replyId: string, reaction: string, reactions?: Record<string, any>) => void;
 }
 
 const formatShoutTime = (timestamp: number): string => {
@@ -65,16 +74,26 @@ const formatShoutTime = (timestamp: number): string => {
   return `${days}d ago`;
 };
 
-const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDelete, onPin, onToggleLock, onEdit, onSwipeReply, onBoost }) => {
+const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDelete, onPin, onToggleLock, onEdit, onSwipeReply, onBoost, muted, onToggleMute, onReplyReact }) => {
   const [showReactions, setShowReactions] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showPinMenu, setShowPinMenu] = useState(false);
   const [showReplies, setShowReplies] = useState(false);
   const [replyText, setReplyText] = useState('');
+  const [showAllReplies, setShowAllReplies] = useState(false);
+  const [showReplySmileyPicker, setShowReplySmileyPicker] = useState(false);
+  const [replyReactPickerFor, setReplyReactPickerFor] = useState<string | null>(null);
+  const [replyReactionsOverride, setReplyReactionsOverride] = useState<Record<string, Record<string, any>>>({});
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isDraggedPast, setIsDraggedPast] = useState(false);
   const [timeLabel, setTimeLabel] = useState(() => formatShoutTime(shout.timestamp));
   const [showReactionsModal, setShowReactionsModal] = useState(false);
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  // Who reacted (idea 1): live data from GET /api/shouts/:id/reactions.
+  // Null until fetched; the modal falls back to the local userReactions
+  // map (with the cached user list) when the endpoint is unreachable.
+  const [whoReacted, setWhoReacted] = useState<WhoReactedEntry[] | null>(null);
+  const [whoLoading, setWhoLoading] = useState(false);
   // Saved / boost (47 site features) — saved state is checked lazily
   // when the menu first opens, so the feed doesn't fire one request
   // per card on load.
@@ -137,7 +156,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
   const isSuperAdmin = currentUser.role === 'admin';
   const canDeleteShout = isSuperAdmin || hasPermission(currentUser, 'shout.delete');
   const canPinShout = isSuperAdmin || hasPermission(currentUser, 'shout.pin');
-  const myReaction = shout.userReactions?.[currentUser.id];
+  // userReactions entries are plain strings on legacy rows and
+  // {reaction, at} objects on new rows — always normalise via the helper.
+  const myReaction = getReactionEmoji(shout.userReactions?.[currentUser.id]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -166,20 +187,69 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
         const saved = localStorage.getItem('friends_bd_users');
         if (saved) setAllUsers(JSON.parse(saved));
       } catch (e) {}
+      // Live who-reacted list; on failure whoReacted stays null and the
+      // modal falls back to the local userReactions map below.
+      setWhoLoading(true);
+      shoutNotifApi.whoReacted(shout.id)
+        .then(list => { if (Array.isArray(list)) setWhoReacted(list); })
+        .catch(() => {})
+        .finally(() => setWhoLoading(false));
+    } else {
+      setWhoReacted(null);
     }
-  }, [showReactionsModal]);
+  }, [showReactionsModal, shout.id]);
 
-  const reactionCounts = Object.values(shout.userReactions || {}).reduce((acc: Record<string,number>, type) => {
-    acc[type as string] = (acc[type as string] || 0) + 1;
-    return acc;
-  }, {});
+  // Reply draft autosave (idea 14): restore when the reply composer
+  // opens, save debounced (~300ms) while typing, clear on send.
+  const replyDraftKey = `shout_reply_draft:${shout.id}`;
+  useEffect(() => {
+    if (!showReplies) return;
+    try {
+      const draft = localStorage.getItem(replyDraftKey);
+      if (draft) setReplyText(draft);
+    } catch (e) {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showReplies]);
+
+  const handleReplyTextChange = (value: string) => {
+    setReplyText(value);
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = setTimeout(() => {
+      try {
+        if (value.trim()) localStorage.setItem(replyDraftKey, value);
+        else localStorage.removeItem(replyDraftKey);
+      } catch (e) {}
+    }, 300);
+  };
+
+  // Toggle a reaction on a reply (idea 3): only after res.ok does the
+  // parent state update with the server's reactions map — never a fake
+  // success. Without a parent handler, keep the server map locally.
+  const handleReplyReact = async (replyId: string, type: string) => {
+    setReplyReactPickerFor(null);
+    try {
+      const res = await shoutNotifApi.reactToReply(shout.id, replyId, type);
+      if (res?.reactions) {
+        if (onReplyReact) onReplyReact(shout.id, replyId, type, res.reactions);
+        else setReplyReactionsOverride(prev => ({ ...prev, [replyId]: res.reactions }));
+      }
+    } catch (e: any) {
+      triggerToast({ id: 'reply-react-fail-' + Date.now(), senderId: 'system', senderName: 'Reactions', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    }
+  };
+
+  const reactionCounts = countReactions(shout.userReactions);
 
   const totalReactions = Object.values(reactionCounts).reduce((a, b) => a + b, 0);
 
   const handleSendReply = () => {
     if (!replyText.trim()) return;
-    onReply(shout.id, replyText);
+    // Quote reply (idea 10): the parent shout travels with the reply.
+    onReply(shout.id, replyText, shout.content.slice(0, 120));
+    try { localStorage.removeItem(replyDraftKey); } catch (e) {}
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
     setReplyText('');
+    setShowReplySmileyPicker(false);
   };
 
   return (
@@ -333,6 +403,14 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                       </button>
                     </>
                   )}
+                  {/* Mute notifications (idea 6) — other people's shouts only;
+                      muting your own shout's notifications is meaningless. */}
+                  {!isOwner && onToggleMute && (
+                    <button onClick={() => { onToggleMute(shout.id); setShowMenu(false); }}
+                      className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3">
+                      {muted ? '🔔 Unmute notifications' : '🔕 Mute notifications'}
+                    </button>
+                  )}
                   {(isOwner || canDeleteShout) && (
                     <button onClick={() => { onDelete?.(shout.id); setShowMenu(false); }}
                       className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-rose-400/70 hover:bg-rose-400/10 hover:text-rose-400 rounded-xl transition-all flex flex-wrap items-center gap-3">
@@ -437,35 +515,96 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                   </div>
                 )}
 
-                {/* Existing replies */}
+                {/* Existing replies — reply thread (idea 11): collapse
+                    after the first 3 with a "View all N replies" expander. */}
                 {(() => {
                   const visibleReplies = [...(shout.replies || [])]
                     .filter(reply => !shout.isClosed || isSuperAdmin || reply.userId === currentUser.id)
                     .sort((a, b) => b.timestamp - a.timestamp);
+                  const shownReplies = showAllReplies ? visibleReplies : visibleReplies.slice(0, 3);
 
                   return visibleReplies.length > 0 ? (
-                    <div className="space-y-2 max-h-48 overflow-y-auto">
-                      {visibleReplies.map(reply => (
-                        <div key={reply.id} className="flex flex-wrap items-start gap-2.5">
-                          <Avatar src={reply.userAvatar} name={reply.userName} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0 mt-0.5" />
-                          <div className="flex-1 bg-blue-50 rounded-2xl px-3 py-2 min-w-0">
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
-                              <Link 
-                                to={`/profile/${reply.username}`} 
-                                className="text-xs sm:text-sm font-black text-blue-700 hover:text-blue-800 transition-colors"
-                              >
-                                {reply.userName}
-                              </Link>
-                              <span className="text-sm text-slate-600 font-bold font-mono">
-                                {new Date(reply.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                              </span>
+                    <div>
+                      <div className="space-y-2 max-h-96 overflow-y-auto">
+                        {shownReplies.map(reply => {
+                          const replyReactions = replyReactionsOverride[reply.id] ?? reply.reactions ?? {};
+                          const replyCounts = countReactions(replyReactions as any);
+                          const replyTotal = Object.values(replyCounts).reduce((a, b) => a + b, 0);
+                          const myReplyReaction = getReactionEmoji((replyReactions as any)?.[currentUser.id]);
+                          const stickerCode = singleSmileyCode(reply.content || '');
+                          return (
+                            <div key={reply.id} className="flex flex-wrap items-start gap-2.5">
+                              <Avatar src={reply.userAvatar} name={reply.userName} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0 mt-0.5" />
+                              <div className="flex-1 bg-blue-50 rounded-2xl px-3 py-2 min-w-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
+                                  <Link
+                                    to={`/profile/${reply.username}`}
+                                    className="text-xs sm:text-sm font-black text-blue-700 hover:text-blue-800 transition-colors"
+                                  >
+                                    {reply.userName}
+                                  </Link>
+                                  <span className="text-sm text-slate-600 font-bold font-mono">
+                                    {new Date(reply.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                  </span>
+                                </div>
+                                {/* Quote reply (idea 10): context line above the reply. */}
+                                {reply.quote && (
+                                  <p className="text-xs text-slate-500 border-l-2 border-blue-300 pl-2 mb-1 italic truncate">
+                                    Replying to: {reply.quote}
+                                  </p>
+                                )}
+                                {/* Smiley sticker reply (idea 12): a reply that is a
+                                    single :code: renders big (110px) like Big Sticker
+                                    mode; everything else renders through BBCodeParser,
+                                    which already expands inline :code: smileys. */}
+                                {stickerCode ? (
+                                  <SmileyText text={reply.content} big />
+                                ) : (
+                                  <div className="text-sm leading-snug text-[#0f172a] bbcode-render">
+                                    <BBCodeParser rawText={reply.content} />
+                                  </div>
+                                )}
+                                {/* Reply reactions (idea 3): counts + picker. */}
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                  {Object.entries(replyCounts).map(([type, count]) => (
+                                    <span key={type} className="flex flex-wrap items-center gap-0.5 bg-white border border-blue-100 px-1.5 py-0.5 rounded-full text-xs font-black text-slate-500">
+                                      <span>{REACTION_ICON[type] || '👍'}</span>
+                                      <span>{count}</span>
+                                    </span>
+                                  ))}
+                                  <div className="relative">
+                                    <button
+                                      onClick={() => setReplyReactPickerFor(replyReactPickerFor === reply.id ? null : reply.id)}
+                                      title="React to this reply"
+                                      className={`text-xs font-black px-2 py-0.5 rounded-full border transition-all active:scale-90 ${myReplyReaction ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-500 border-blue-100 hover:bg-blue-100'}`}
+                                    >
+                                      {myReplyReaction ? REACTION_ICON[myReplyReaction] || '👍' : '👍 React'}
+                                    </button>
+                                    {replyReactPickerFor === reply.id && (
+                                      <div className="absolute bottom-full left-0 mb-1 flex flex-wrap gap-1 p-1.5 bg-white border border-blue-100 rounded-2xl shadow-2xl z-50">
+                                        {REACTIONS.map(r => (
+                                          <button key={r.type} onClick={() => handleReplyReact(reply.id, r.type)} title={r.label}
+                                            className={`w-8 h-8 flex items-center justify-center rounded-xl transition-all hover:scale-125 active:scale-90 ${myReplyReaction === r.type ? `bg-gradient-to-br ${r.bg}` : 'hover:bg-blue-100'}`}>
+                                            <span className="text-base">{r.icon}</span>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-sm leading-snug text-[#0f172a] bbcode-render">
-                              <BBCodeParser rawText={reply.content} />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                          );
+                        })}
+                      </div>
+                      {visibleReplies.length > 3 && (
+                        <button
+                          onClick={() => setShowAllReplies(v => !v)}
+                          className="mt-2 text-xs font-black uppercase tracking-widest text-blue-600 hover:text-blue-800 transition-colors"
+                        >
+                          {showAllReplies ? 'Show less' : `View all ${visibleReplies.length} replies`}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <p className="text-center text-xs sm:text-sm text-slate-500 font-bold uppercase tracking-widest py-2">
@@ -474,13 +613,26 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                   );
                 })()}
 
+                {/* Quote of the parent shout above the reply composer (idea 10). */}
+                <div className="bg-white border border-blue-100 rounded-xl px-3 py-2">
+                  <p className="text-xs text-slate-500 truncate">
+                    <span className="font-black text-blue-600">↩️ Replying to {shout.user}:</span>{' '}
+                    {shout.content.slice(0, 120)}
+                  </p>
+                </div>
+
                 {/* Reply input */}
                 <div className="flex flex-wrap items-center gap-2 bg-blue-50 border border-blue-100 rounded-2xl px-3 focus-within:border-blue-500/40 transition-colors">
                   <Avatar src={currentUser.avatar} name={currentUser.name} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" />
-                  <input value={replyText} onChange={e => setReplyText(e.target.value)}
+                  <input value={replyText} onChange={e => handleReplyTextChange(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendReply(); } }}
                     placeholder={shout.isClosed ? "Write your answer..." : "Write a reply..."}
                     className="flex-1 bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 py-3 outline-none font-medium" />
+                  {/* Smiley picker (idea 12): inserts :code: into the reply. */}
+                  <button onClick={() => setShowReplySmileyPicker(v => !v)} title="Smiley picker"
+                    className={`w-8 h-8 shrink-0 rounded-xl flex items-center justify-center text-base active:scale-90 transition-all ${showReplySmileyPicker ? 'bg-[#2563eb] text-white' : 'bg-white hover:bg-blue-100'}`}>
+                    😊
+                  </button>
                   <button onClick={handleSendReply} disabled={!replyText.trim()}
                     className="w-10 h-10 bg-blue-600 disabled:opacity-30 text-white rounded-xl flex items-center justify-center active:scale-90 transition-all shrink-0">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -488,6 +640,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     </svg>
                   </button>
                 </div>
+                {showReplySmileyPicker && (
+                  <SmileyPicker
+                    onInsert={(code) => handleReplyTextChange(replyText + `:${code}: `)}
+                    onSendSticker={(code) => { handleReplyTextChange(`:${code}:`); }}
+                    onClose={() => setShowReplySmileyPicker(false)}
+                  />
+                )}
               </div>
             </motion.div>
           )}
@@ -522,14 +681,41 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
               </div>
 
               <div className="space-y-2">
-                {Object.entries(shout.userReactions || {}).map(([userId, type]) => {
+                {whoLoading && !whoReacted && (
+                  <p className="text-center text-xs font-black text-slate-500 uppercase tracking-widest py-4">Loading reactions…</p>
+                )}
+                {/* Live list from GET /api/shouts/:id/reactions when it
+                    loaded; otherwise the local userReactions map. */}
+                {(whoReacted || []).map((entry) => {
+                  const reactIcon = REACTION_ICON[entry.reaction] || '👍';
+                  return (
+                    <div key={entry.userId} className="flex items-center justify-between p-2.5 bg-blue-50 rounded-2xl hover:bg-blue-100 transition-colors">
+                      <Link
+                        to={`/profile/${entry.username}`}
+                        onClick={() => setShowReactionsModal(false)}
+                        className="flex flex-wrap items-center gap-3 min-w-0"
+                      >
+                        <Avatar src={entry.avatar} name={entry.name} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-black text-slate-900 truncate">{entry.name}</p>
+                          <p className="text-sm text-blue-600 font-bold">@{entry.username}</p>
+                        </div>
+                      </Link>
+                      <span className="text-xl bg-blue-50 w-8 h-8 rounded-full flex items-center justify-center border border-blue-100 shadow-md">
+                        {reactIcon}
+                      </span>
+                    </div>
+                  );
+                })}
+                {!whoReacted && !whoLoading && Object.entries(shout.userReactions || {}).map(([userId, entry]) => {
                   const u = allUsers.find(x => x.id === userId) || {
                     id: userId,
                     name: 'User',
                     username: 'user_' + userId.substring(0, 4),
                     avatar: `https://picsum.photos/seed/${userId}/100`
                   };
-                  const reactIcon = REACTIONS.find(r => r.type === type)?.icon || '👍';
+                  const type = getReactionEmoji(entry);
+                  const reactIcon = REACTION_ICON[type || ''] || '👍';
                   return (
                     <div key={userId} className="flex items-center justify-between p-2.5 bg-blue-50 rounded-2xl hover:bg-blue-100 transition-colors">
                       <Link

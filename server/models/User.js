@@ -189,7 +189,12 @@ const userSchema = new mongoose.Schema({
   spinDay: String, // Asia/Dhaka YYYY-MM-DD of the last spin (daily cap bookkeeping)
   spinsToday: { type: Number, default: 0 },
   anonShoutDay: String, // Asia/Dhaka YYYY-MM-DD of the last anonymous shout (1/day)
-  lastAnonShoutAt: Number
+  lastAnonShoutAt: Number,
+  // ── Shout notifications (2026-12-06) ─────────────────────────────
+  mutedShoutIds: { type: [String], default: [] }, // per-shout mute (idea 6)
+  // Server-enforced notification prefs (idea 7): keys shoutReaction /
+  // shoutReply / shoutMention; each defaults to true when missing.
+  notifPrefs: { type: mongoose.Schema.Types.Mixed, default: {} }
 });
 
 module.exports = mongoose.model('User', userSchema);
