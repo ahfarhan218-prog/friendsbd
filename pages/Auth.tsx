@@ -22,6 +22,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [gender, setGender] = useState('Male');
+  const [dob, setDob] = useState(''); // Birthday at signup (optional, YYYY-MM-DD)
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -153,6 +154,16 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           setLoading(false);
           return;
         }
+        // Birthday (optional): must be a date in the past when provided.
+        let dobMs: number | undefined;
+        if (dob) {
+          dobMs = new Date(dob + 'T00:00:00').getTime();
+          if (!Number.isFinite(dobMs) || dobMs <= 0 || dobMs > Date.now()) {
+            setErrorMsg('Birthday must be a date in the past.');
+            setLoading(false);
+            return;
+          }
+        }
 
         const formattedUsername = username.trim().replace(/\s+/g, '').toLowerCase();
 
@@ -165,7 +176,8 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
             password,
             fullName: fullName.trim(),
             username: formattedUsername,
-            gender
+            gender,
+            ...(dobMs !== undefined ? { dateOfBirth: dobMs } : {})
           })
         });
 
@@ -329,6 +341,19 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
                      <option value="Other">Other</option>
                    </select>
                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">⚧️</span>
+                 </div>
+               </div>
+               <div className="space-y-1">
+                 <label className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-widest px-2">Birthday (Optional)</label>
+                 <div className="relative">
+                   <input
+                     value={dob}
+                     onChange={(e) => setDob(e.target.value)}
+                     type="date"
+                     max={new Date().toISOString().slice(0, 10)}
+                     className="w-full bg-[#eff6ff] border-2 border-[#cfe0f5] rounded-2xl py-3.5 px-12 focus:border-blue-500 text-slate-900 text-sm outline-none transition-all placeholder:text-slate-500"
+                   />
+                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 text-lg">🎂</span>
                  </div>
                </div>
              </>

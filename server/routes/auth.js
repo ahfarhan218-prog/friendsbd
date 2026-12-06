@@ -145,10 +145,23 @@ const SIGNUP_REWARD = { points: 100, silverPoints: 30, goldenCoins: 5 };
 // POST /api/auth/register
 router.post('/register', registerLimiter, async (req, res) => {
   try {
-    const { email, password, fullName, username, gender } = req.body;
+    const { email, password, fullName, username, gender, dateOfBirth } = req.body;
 
     if (!isNonEmptyString(email) || !isNonEmptyString(password) || !isNonEmptyString(fullName) || !isNonEmptyString(username) || !isNonEmptyString(gender)) {
       return res.status(400).json({ error: 'All fields are required.' });
+    }
+    // Birthday at registration (optional): same validation as the
+    // profile PATCH — a finite past epoch-ms timestamp.
+    let dobMs;
+    if (dateOfBirth !== undefined && dateOfBirth !== null && dateOfBirth !== '') {
+      const dob = Number(dateOfBirth);
+      if (!Number.isFinite(dob) || dob <= 0 || dob > Date.now()) {
+        return res.status(400).json({ error: 'dateOfBirth must be a past epoch-ms timestamp.' });
+      }
+      if (dob < Date.parse('1900-01-01')) {
+        return res.status(400).json({ error: 'dateOfBirth is too far in the past.' });
+      }
+      dobMs = dob;
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
       return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
@@ -214,6 +227,7 @@ router.post('/register', registerLimiter, async (req, res) => {
       user_role: 'user',
       bio: 'Hey there! I am using FriendsBD 🇧🇩',
       gender: gender,
+      ...(dobMs !== undefined ? { dateOfBirth: dobMs } : {}),
       createdAt: now,
       userId: serialUserId,
       fromCountry: 'Bangladesh',

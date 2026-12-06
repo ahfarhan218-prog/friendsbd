@@ -46,7 +46,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // the shared presence rule (services/presence.ts — a missing timestamp
 // means "offline"), gender drives the Members Male/Female filters, and
 // isVerified/userId/customStatus/createdAt are what MemberCard renders.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'coverPhoto', 'musicStatus', 'activeCosmetics', 'receivedGifts'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'musicStatus', 'activeCosmetics', 'receivedGifts'];
 
 function publicUser(user) {
   if (!user) return user;
