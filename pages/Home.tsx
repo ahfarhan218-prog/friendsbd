@@ -76,8 +76,10 @@ const Home: React.FC = () => {
   // ── 47 site features: banner, featured member, birthdays, memories ────
   const [siteBanner, setSiteBanner] = useState<SiteBanner | null>(null);
   const [featured, setFeatured] = useState<FeaturedMember | null>(null);
-  const [birthdays, setBirthdays] = useState<BirthdayUser[]>([]);
-  const [memoriesCount, setMemoriesCount] = useState(0);
+  // Hide-when-empty (2026-12-07): null = not loaded yet, so the cards stay
+  // hidden while loading and only appear when loaded AND non-empty.
+  const [birthdays, setBirthdays] = useState<BirthdayUser[] | null>(null);
+  const [memoriesCount, setMemoriesCount] = useState<number | null>(null);
   // Composer extras: anonymous shout, schedule, owned shout styles.
   const [anonMode, setAnonMode] = useState(false);
   const [scheduleAt, setScheduleAt] = useState('');
@@ -683,11 +685,9 @@ const Home: React.FC = () => {
               </button>
             </div>
           )}
-          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm">
-            <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🎂 Birthdays this month</p>
-            {birthdays.length === 0 ? (
-              <p className="text-sm text-slate-500 mt-2">No birthdays this month.</p>
-            ) : (
+          {birthdays !== null && birthdays.length > 0 && (
+            <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm">
+              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🎂 Birthdays this month</p>
               <div className="mt-2 space-y-1">
                 {birthdays.slice(0, 3).map(b => (
                   <button key={b.userId} onClick={() => navigate(`/profile/${b.username}`)} className="block text-sm font-bold text-slate-700 hover:text-blue-700 truncate w-full text-left">
@@ -696,15 +696,17 @@ const Home: React.FC = () => {
                 ))}
                 {birthdays.length > 3 && <p className="text-xs text-slate-400">+{birthdays.length - 3} more</p>}
               </div>
-            )}
-          </div>
-          <button onClick={() => navigate('/memories')} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-left hover:border-blue-300 transition-all">
-            <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🕰️ Memories</p>
-            <p className="text-sm font-bold text-slate-700 mt-2">
-              {memoriesCount > 0 ? `You have ${memoriesCount} ${memoriesCount === 1 ? 'memory' : 'memories'} from this day in past years — take a look!` : 'No memories today — post something to start one!'}
-            </p>
-            <p className="text-xs font-black text-blue-600 mt-1">View memories →</p>
-          </button>
+            </div>
+          )}
+          {memoriesCount !== null && memoriesCount > 0 && (
+            <button onClick={() => navigate('/memories')} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-left hover:border-blue-300 transition-all">
+              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🕰️ Memories</p>
+              <p className="text-sm font-bold text-slate-700 mt-2">
+                {`You have ${memoriesCount} ${memoriesCount === 1 ? 'memory' : 'memories'} from this day in past years — take a look!`}
+              </p>
+              <p className="text-xs font-black text-blue-600 mt-1">View memories →</p>
+            </button>
+          )}
         </div>
 
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
