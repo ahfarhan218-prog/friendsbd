@@ -6,6 +6,12 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { deductBalance } = require('../utils/economy');
+const Notification = require('../models/Notification');
+const {
+  normalizeUserReactions, shouldNotify, sendNotification, resolveNames,
+  reactionGrouped, replyReactionMessage, milestoneMessage, blockedUserIds,
+  notifyForNewReplies,
+} = require('../utils/shoutNotifications');
 
 // Shout boost price (contract): 50 golden, default 6h.
 const SHOUT_BOOST_COST_GOLDEN = 50;
@@ -29,6 +35,21 @@ function pick(source, keys) {
 // label from it at render time (utils/formatTime.ts, and
 // mongoService.listenShouts normalises it on every poll). Stored `time`
 // values on old rows are ignored by every renderer.
+// Delete orphaned reply-reaction notifications when a reply is removed
+// by a later whole-shout re-POST (its id disappears from replies).
+// Best-effort, never throws.
+async function cleanupOrphanReplyReactions(shoutId, oldIds, newIds) {
+  try {
+    const deleted = [...oldIds].filter(id => id && !newIds.has(id));
+    if (!deleted.length) return;
+    const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`^replyreact:${esc(shoutId)}:(${deleted.map(esc).join('|')}):`);
+    await Notification.deleteMany({ id: re });
+  } catch (err) {
+    console.error('cleanupOrphanReplyReactions error:', err.message);
+  }
+}
+
 const SHOUT_FIELDS = ['id', 'displayId', 'content', 'timestamp', 'replies', 'isPremium', 'isQuiz'];
 // Privilege flags: only admins may pin/close a shout or set its pin expiry.
 const SHOUT_ADMIN_FIELDS = ['isPinned', 'isClosed', 'pinExpiry'];
@@ -108,6 +129,10 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
     const body = req.body || {};
     const existing = body.id ? await Shout.findOne({ id: body.id }).lean() : null;
     const author = await User.findOne({ id: req.user.id }).lean();
+    // Reply ids present before this save — a reply is "new" (and may
+    // notify) only if its id is not in this set AND it is actually
+    // stored after the filter pass below.
+    const preSaveReplyIds = new Set((existing?.replies || []).map(r => r && r.id).filter(Boolean));
     const isAdmin = !!author && author.role === 'admin';
     // Power Checklist `shout.pin`: a moderator with this tick may change
     // ONLY the pin/close fields of a shout (handled in the update branch
@@ -293,6 +318,19 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       }
       const shout = { ...pick(body, ['replies']), id: existing.id };
       await Shout.findOneAndUpdate({ id: existing.id }, { $set: shout }, { new: true });
+      // Reply notifications (non-owner replies-only path): only for
+      // replies actually stored — blocked 400s return above and flagged
+      // replies were dropped from body.replies, so they never notify.
+      // Wrapped in the helper's own try/catch: never breaks the save.
+      try {
+        const savedIds = new Set((shout.replies || []).map(r => r && r.id).filter(Boolean));
+        await cleanupOrphanReplyReactions(existing.id, preSaveReplyIds, savedIds);
+        await notifyForNewReplies({
+          shoutId: existing.id, ownerId: existing.userId,
+          savedReplies: shout.replies || [], preSaveIds: preSaveReplyIds,
+          senderId: req.user.id, senderUser: author,
+        });
+      } catch (err) { console.error('shout reply notify error:', err.message); }
       if (global.__socketEmitter) {
         global.__socketEmitter.emitToRoom('shouts', 'shout:updated', { ...existing, ...shout });
       }
@@ -326,6 +364,17 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       await queueModItem('spam-flag', existing.id, `Shout edit held for review (flagged word "${pendingHold.word}")`, { authorId: req.user.id, word: pendingHold.word || '', source: 'shout edit' });
       return res.json({ success: true, status: 'pending', held: true });
     }
+    // Reply notifications (owner full-update path) — same rules as the
+    // non-owner path above. A held edit returns above, so it never notifies.
+    try {
+      const savedIds = new Set((shout.replies || []).map(r => r && r.id).filter(Boolean));
+      await cleanupOrphanReplyReactions(existing.id, preSaveReplyIds, savedIds);
+      await notifyForNewReplies({
+        shoutId: existing.id, ownerId: existing.userId,
+        savedReplies: shout.replies || [], preSaveIds: preSaveReplyIds,
+        senderId: req.user.id, senderUser: author,
+      });
+    } catch (err) { console.error('shout reply notify error:', err.message); }
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('shouts', 'shout:updated', shout);
     }
@@ -454,6 +503,11 @@ router.delete('/:shoutId', authenticateToken, async (req, res) => {
 });
 
 // PATCH reaction — the reacting user is the token holder.
+// New writes store {reaction, at}; legacy string values are read via
+// the normalizer (never rewritten). After the save, the shout owner
+// gets ONE grouped REACTION notification per shout (id react:<shoutId>),
+// recomputed from all current reactors; toggle-off with zero reactors
+// left deletes it. 9 -> 10 reactions fires a once-only milestone.
 router.patch('/:id/react', authenticateToken, async (req, res) => {
   try {
     const { reaction } = req.body;
@@ -463,13 +517,20 @@ router.patch('/:id/react', authenticateToken, async (req, res) => {
     const shout = await Shout.findOne({ id: req.params.id }).lean();
     if (!shout) return res.status(404).json({ error: 'Shout not found' });
 
-    // Work with plain object (Mixed type)
-    const userReactions = { ...(shout.userReactions || {}) };
-    if (userReactions[userId] === reaction) {
+    // Work with plain object (Mixed type). `raw` keeps legacy string
+    // entries untouched in the DB (never rewrite legacy rows); only
+    // the reacting user's entry is written, as {reaction, at}.
+    const raw = { ...(shout.userReactions || {}) };
+    const normalized = normalizeUserReactions(raw, shout.timestamp);
+    const beforeCount = Object.keys(normalized).length;
+    const wasSame = normalized[userId] && normalized[userId].reaction === reaction;
+    const userReactions = { ...raw };
+    if (wasSame) {
       delete userReactions[userId]; // toggle off same reaction
     } else {
-      userReactions[userId] = reaction;
+      userReactions[userId] = { reaction, at: Date.now() };
     }
+    const afterCount = Object.keys(userReactions).length;
 
     // Use findOneAndUpdate — save() does not work with _id:false schema
     await Shout.findOneAndUpdate(
@@ -480,12 +541,243 @@ router.patch('/:id/react', authenticateToken, async (req, res) => {
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('shouts', 'shout:reacted', { id: req.params.id, userReactions });
     }
+
+    // ── Reaction notifications (best-effort; never break the react) ──
+    try {
+      // Final normalized view (handles legacy strings + new objects).
+      const finalNormalized = normalizeUserReactions(userReactions, shout.timestamp);
+      const ownerId = shout.userId;
+      const link = `/shouts?id=${req.params.id}`;
+      if (!wasSame) {
+        // Added or changed reaction.
+        if (await shouldNotify({ ownerId, senderId: userId, shoutId: req.params.id, kind: 'reaction' })) {
+          const resolved = await resolveNames(Object.keys(finalNormalized));
+          const reactors = resolved.map(r => ({
+            name: r.name,
+            reaction: finalNormalized[r.userId] ? finalNormalized[r.userId].reaction : '',
+          }));
+          const me = await User.findOne({ id: userId }).lean();
+          await sendNotification({
+            id: `react:${req.params.id}`,
+            userId: ownerId,
+            senderId: userId,
+            senderName: (me && (me.name || me.username)) || 'Someone',
+            senderAvatar: (me && me.avatar) || '',
+            type: 'REACTION',
+            message: reactionGrouped(reactors),
+            timestamp: Date.now(),
+            link,
+            shoutId: req.params.id,
+          });
+        }
+        // Milestone: exactly at 10 reactions (transition 9 -> 10).
+        if (beforeCount === 9 && afterCount === 10) {
+          await sendNotification({
+            id: `milestone:${req.params.id}:10`,
+            userId: ownerId,
+            senderId: 'system',
+            senderName: 'FriendsBD',
+            senderAvatar: '',
+            type: 'SYSTEM',
+            message: milestoneMessage(10),
+            timestamp: Date.now(),
+            link,
+            shoutId: req.params.id,
+          });
+        }
+      } else if (afterCount === 0) {
+        // Toggle-off left zero reactors: delete the grouped doc + toast.
+        await Notification.findOneAndDelete({ id: `react:${req.params.id}` });
+        if (global.__socketEmitter && typeof global.__socketEmitter.emitToUser === 'function') {
+          try { global.__socketEmitter.emitToUser(ownerId, 'notification:removed', { id: `react:${req.params.id}` }); } catch (_) {}
+        }
+      } else {
+        // Toggle-off with reactors remaining: refresh the grouped text
+        // only if the doc already exists (never create one on toggle-off).
+        const existingDoc = await Notification.findOne({ id: `react:${req.params.id}` }).lean();
+        if (existingDoc) {
+          const resolved = await resolveNames(Object.keys(finalNormalized));
+          const reactors = resolved.map(r => ({
+            name: r.name,
+            reaction: finalNormalized[r.userId] ? finalNormalized[r.userId].reaction : '',
+          }));
+          await sendNotification({
+            ...existingDoc,
+            message: reactionGrouped(reactors),
+            timestamp: Date.now(),
+          });
+        }
+      }
+    } catch (err) { console.error('shout reaction notify error:', err.message); }
+
     res.json({ success: true, userReactions });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// ── Shout notifications: who-reacted / reply reactions / mute / ─────
+// ── top-reacted / leaderboard (2026-12-06) ──────────────────────────
 
+// POST react to a reply — toggle, like the shout react handler.
+// Notifies the REPLY owner only (self-skip applies when the reactor
+// is the reply owner). Toggle-off sends nothing.
+router.post('/:id/replies/:replyId/react', authenticateToken, async (req, res) => {
+  try {
+    const { reaction } = req.body || {};
+    if (!reaction) return res.status(400).json({ error: 'reaction required' });
+    const shout = await Shout.findOne({ id: req.params.id }).lean();
+    if (!shout) return res.status(404).json({ error: 'Shout not found' });
+    const replies = [...(shout.replies || [])];
+    const idx = replies.findIndex(r => r && r.id === req.params.replyId);
+    if (idx === -1) return res.status(404).json({ error: 'Reply not found' });
+    const reply = { ...replies[idx] };
+    const reactions = { ...(reply.reactions || {}) };
+    const wasSame = reactions[req.user.id] === reaction;
+    if (wasSame) delete reactions[req.user.id];
+    else reactions[req.user.id] = reaction;
+    reply.reactions = reactions;
+    replies[idx] = reply;
+    await Shout.findOneAndUpdate({ id: req.params.id }, { $set: { replies } });
+    if (global.__socketEmitter) {
+      global.__socketEmitter.emitToRoom('shouts', 'shout:reply-reacted', { id: req.params.id, replyId: req.params.replyId, reactions });
+    }
+    if (!wasSame) {
+      try {
+        if (await shouldNotify({ ownerId: reply.userId, senderId: req.user.id, shoutId: req.params.id, kind: 'reaction' })) {
+          const me = await User.findOne({ id: req.user.id }).lean();
+          const senderName = (me && (me.name || me.username)) || 'Someone';
+          await sendNotification({
+            id: `replyreact:${req.params.id}:${req.params.replyId}:${req.user.id}`,
+            userId: reply.userId,
+            senderId: req.user.id,
+            senderName,
+            senderAvatar: (me && me.avatar) || '',
+            type: 'REACTION',
+            message: replyReactionMessage(senderName, reaction),
+            timestamp: Date.now(),
+            link: `/shouts?id=${req.params.id}`,
+            shoutId: req.params.id,
+          });
+        }
+      } catch (err) { console.error('reply reaction notify error:', err.message); }
+    }
+    res.json({ success: true, reactions });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Per-shout mute (idea 6): POST adds, DELETE removes, GET lists mine.
+router.post('/:id/mute', authenticateToken, async (req, res) => {
+  try {
+    const shout = await Shout.findOne({ id: req.params.id }).lean();
+    if (!shout) return res.status(404).json({ error: 'Shout not found' });
+    await User.findOneAndUpdate({ id: req.user.id }, { $addToSet: { mutedShoutIds: req.params.id } });
+    res.json({ success: true, muted: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/:id/mute', authenticateToken, async (req, res) => {
+  try {
+    await User.findOneAndUpdate({ id: req.user.id }, { $pull: { mutedShoutIds: req.params.id } });
+    res.json({ success: true, muted: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/muted/mine', authenticateToken, async (req, res) => {
+  try {
+    const me = await User.findOne({ id: req.user.id }).lean();
+    res.json(me?.mutedShoutIds || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET top-reacted shout (idea 8): among live shouts, the one with the
+// most reactions whose LATEST reaction `at` is within the period
+// (day = 24h, week = 7d, default week). Tie -> latest shout timestamp.
+router.get('/top-reacted', optionalAuth, async (req, res) => {
+  try {
+    const period = req.query.period === 'day' ? 'day' : 'week';
+    const cutoff = Date.now() - (period === 'day' ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000);
+    const hidden = await blockedUserIds(req.user && req.user.id);
+    const shouts = await Shout.find({ status: { $ne: 'pending' } }).sort({ timestamp: -1 }).limit(200).lean();
+    let best = null;
+    let bestCount = -1;
+    for (const s of shouts) {
+      if (hidden.has(s.userId)) continue;
+      const normalized = normalizeUserReactions(s.userReactions, s.timestamp);
+      const entries = Object.values(normalized);
+      if (!entries.length) continue;
+      const latestAt = Math.max(...entries.map(e => e.at || 0));
+      if (latestAt < cutoff) continue;
+      const count = entries.length;
+      if (count > bestCount || (count === bestCount && (s.timestamp || 0) > (best?.timestamp || 0))) {
+        best = s; bestCount = count;
+      }
+    }
+    res.json({ shout: best || null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET weekly reaction leaderboard (idea 13): top 10 users by reactions
+// RECEIVED on their live shouts with reaction `at` within the period
+// (default week; also accepts day). Real data only.
+router.get('/leaderboard/reactions', optionalAuth, async (req, res) => {
+  try {
+    const period = req.query.period === 'day' ? 'day' : 'week';
+    const cutoff = Date.now() - (period === 'day' ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000);
+    const hidden = await blockedUserIds(req.user && req.user.id);
+    const shouts = await Shout.find({ status: { $ne: 'pending' } }).sort({ timestamp: -1 }).limit(500).lean();
+    const totals = new Map(); // userId -> count
+    for (const s of shouts) {
+      if (hidden.has(s.userId)) continue;
+      const normalized = normalizeUserReactions(s.userReactions, s.timestamp);
+      const n = Object.values(normalized).filter(e => (e.at || 0) >= cutoff).length;
+      if (n) totals.set(s.userId, (totals.get(s.userId) || 0) + n);
+    }
+    const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const resolved = await resolveNames(ranked.map(([id]) => id));
+    const byId = new Map(resolved.map(r => [r.userId, r]));
+    res.json(ranked.map(([userId, reactions]) => {
+      const r = byId.get(userId) || {};
+      return { userId, name: r.name || 'Someone', username: r.username || undefined, avatar: r.avatar || undefined, reactions };
+    }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+
+// GET who reacted — [{userId, name, username, avatar, reaction, at}],
+// latest reaction first. Users the requester blocked are excluded.
+router.get('/:id/reactions', optionalAuth, async (req, res) => {
+  try {
+    const shout = await Shout.findOne({ id: req.params.id }).lean();
+    if (!shout) return res.status(404).json({ error: 'Shout not found' });
+    const normalized = normalizeUserReactions(shout.userReactions, shout.timestamp);
+    const hidden = await blockedUserIds(req.user && req.user.id);
+    const resolved = await resolveNames(Object.keys(normalized));
+    const list = resolved
+      .filter(r => !hidden.has(r.userId))
+      .map(r => ({
+        userId: r.userId, name: r.name, username: r.username || undefined,
+        avatar: r.avatar || undefined,
+        reaction: normalized[r.userId].reaction, at: normalized[r.userId].at,
+      }))
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 module.exports = router;

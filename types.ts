@@ -250,6 +250,12 @@ export interface ShoutReply {
   userAvatar: string;
   content: string;
   timestamp: number;
+  // Quote reply: snippet of the parent shout this reply answers.
+  quote?: string;
+  // Reply reactions: same shapes as shout userReactions — plain type
+  // strings for legacy rows, {reaction, at} objects for new ones.
+  // Read only via getReactionEmoji() (utils/shoutReactions).
+  reactions?: Record<string, string | { reaction: string; at?: number }>;
 }
 
 export interface ShoutEntry {
@@ -262,7 +268,10 @@ export interface ShoutEntry {
   content: string;
   time: string;
   timestamp: number;
-  userReactions: Record<string, string>; 
+  // userReactions values are plain type strings on legacy rows and
+  // {reaction, at} objects on new rows — read only via
+  // getReactionEmoji() (utils/shoutReactions), never a raw comparison.
+  userReactions: Record<string, string | { reaction: string; at?: number }>;
   replies: ShoutReply[];
   isPremium: boolean;
   isPinned: boolean;

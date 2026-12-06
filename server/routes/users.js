@@ -266,6 +266,54 @@ router.delete('/me/music', authenticateToken, async (req, res) => {
   }
 });
 
+// ── Shout notification prefs (idea 7, server-enforced, 2026-12-06) ──
+// GET /api/users/me/notif-prefs returns the three booleans with
+// defaults (true when missing). PATCH sets only those three booleans —
+// every other body key is ignored. Self only (token holder).
+// Placed above GET /:userId so '/me/...' is never swallowed by it.
+const NOTIF_PREF_KEYS = ['shoutReaction', 'shoutReply', 'shoutMention'];
+function resolveNotifPrefs(user) {
+  const prefs = (user && user.notifPrefs) || {};
+  const out = {};
+  for (const k of NOTIF_PREF_KEYS) out[k] = prefs[k] !== false;
+  return out;
+}
+
+router.get('/me/notif-prefs', authenticateToken, async (req, res) => {
+  try {
+    const me = await User.findOne({ id: req.user.id }).lean();
+    if (!me) return res.status(404).json({ error: 'User not found' });
+    res.json(resolveNotifPrefs(me));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/me/notif-prefs', authenticateToken, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const updates = {};
+    for (const k of NOTIF_PREF_KEYS) {
+      if (body[k] !== undefined) {
+        if (typeof body[k] !== 'boolean') return res.status(400).json({ error: `${k} must be a boolean.` });
+        updates[`notifPrefs.${k}`] = body[k];
+      }
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'Nothing to update.' });
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: updates },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json(resolveNotifPrefs(updated));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/users/:id/restrict {reason, until?} (admin) — restricted
 // users get 403 {error:'restricted'} on shouts + forum posts while
 // restrictedUntil is in the future. POST /:id/unrestrict clears it.

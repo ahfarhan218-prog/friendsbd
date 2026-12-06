@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User } from '../types';
 import ShoutCard from './ShoutCard';
 import { mongoService, API_BASE } from '../services/mongoService';
+import { getReactionEmoji } from '../utils/shoutReactions';
 
 interface ShoutModalProps {
   shoutId: string | null;
@@ -68,7 +69,9 @@ const ShoutModal: React.FC<ShoutModalProps> = ({ shoutId, onClose, currentUser }
                 activeUser={currentUser}
                 onReact={async (id, type) => {
                   const existingReacts = shout.userReactions || {};
-                  const currentReaction = existingReacts[currentUser.id];
+                  // Normalise: legacy rows store plain strings, new rows
+                  // store {reaction, at} objects.
+                  const currentReaction = getReactionEmoji(existingReacts[currentUser.id]);
                   let newReacts = { ...existingReacts };
                   if (currentReaction === type) {
                     delete newReacts[currentUser.id];

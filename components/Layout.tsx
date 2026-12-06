@@ -219,6 +219,36 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
     };
   }, [user.id]);
 
+  // Instant toast for incoming notifications (idea 5): the server emits
+  // 'notification:new' to the recipient (socket) — reuse the existing
+  // 'friends-bd-toast' channel NotificationToast already renders, so
+  // online users see it at once with no second toast system.
+  // 'notification:removed' needs no toast.
+  useEffect(() => {
+    if (!user.id) return;
+    const socket = getSocket();
+    if (!socket) return;
+    const onNotif = (notif: any) => {
+      if (!notif) return;
+      triggerToast({
+        id: notif.id || `notif-${Date.now()}`,
+        senderId: notif.senderId || 'system',
+        senderName: notif.senderName || 'FriendsBD',
+        senderAvatar: notif.senderAvatar || '',
+        type: notif.type || 'SYSTEM',
+        message: notif.message || '',
+        timestamp: notif.timestamp || Date.now(),
+        isRead: false,
+        link: notif.link,
+        shoutId: notif.shoutId,
+      } as unknown as SiteNotification);
+    };
+    socket.on('notification:new', onNotif);
+    return () => {
+      socket.off('notification:new', onNotif);
+    };
+  }, [user.id]);
+
   useEffect(() => {
     // Sidebar "online now" count. Uses the shared presence rule
     // (services/presence.ts) on the RAW /users response — the stored
