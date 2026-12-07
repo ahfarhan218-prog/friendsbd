@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   rpService, RpProfile, RpRewardRow, positionMedal, positionLabel,
 } from '../services/rpService';
+import { safeList, normalizeRpProfile, normalizeRpRewardRow } from '../utils/safeProfile';
 import RpCertificate from './RpCertificate';
 
 interface PublicRewardHistoryTabProps {
@@ -64,8 +65,11 @@ const PublicRewardHistoryTab: React.FC<PublicRewardHistoryTabProps> = ({ profile
       rpService.getRpProfileRewards(profileUserId).catch(() => []),
     ]).then(([p, r]) => {
       if (cancelled) return;
-      setProfile(p);
-      setRewards(Array.isArray(r) ? r : []);
+      // Round 2 (React #310 guard): the server passes the user record's
+      // reputation fields through raw — an object totalRp / non-array
+      // titles / object byCategory value throws in the header render.
+      setProfile(p ? normalizeRpProfile(p) : null);
+      setRewards(safeList(r, normalizeRpRewardRow));
     }).catch(() => { if (!cancelled) setError('Could not load reward history.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
