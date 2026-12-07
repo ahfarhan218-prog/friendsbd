@@ -10,6 +10,9 @@ import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import Avatar from '../components/Avatar';
+// Profile Design 2026-12-07: category cards + Last Show box.
+import ProfileLastShow from '../components/ProfileLastShow';
+import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
 import { visitorsApi, blocksApi, duelsApi, sfErr } from '../services/siteFeatures';
 
 
@@ -365,6 +368,13 @@ const UserProfile: React.FC = () => {
   // FIX-10: shared staff definition (role OR user_role holding a staff tier).
   const viewerRecord: any = currentUser || viewerSession;
   const isStaff = isStaffUser(viewerRecord);
+  // Profile Design 2026-12-07: the Manage link must match the server gate
+  // exactly — the /manage-user route and GET /:id/manage admit only DB
+  // `role` admin/moderator. isStaff (role OR user_role) is broader: a
+  // head_moderator whose role is still 'user' would see the link but be
+  // bounced to /home by the route guard. Gate the link on the role only.
+  // The Admin Panel card itself stays isStaff-gated (pre-existing).
+  const viewerCanManage = viewerRecord?.role === 'admin' || viewerRecord?.role === 'moderator';
   // FIX-09: shared premium definition — flag set and not expired;
   // a missing expiry means "never expires" (seeded premium accounts).
   const premiumActive = isPremiumActive(profile);
@@ -385,6 +395,22 @@ const UserProfile: React.FC = () => {
     setShareCopied(true);
     triggerToast({ id: 'profile-share', type: 'SYSTEM', message: 'Profile link copied!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
     setTimeout(() => setShareCopied(false), 2000);
+  };
+
+  // Profile Design 2026-12-07: Activity Overview stat tiles open the
+  // matching Activity tab and scroll to it (this page has no visitors /
+  // tagged tabs — its activitySubTab is topics/posts/shouts only). The
+  // Achievements tile scrolls to the Achievements block; the Guestbook
+  // row scrolls to the Visitor Messages section.
+  const activityRef = useRef<HTMLDivElement>(null);
+  const achievementsRef = useRef<HTMLDivElement>(null);
+  const guestbookRef = useRef<HTMLDivElement>(null);
+  const openActivityTab = (tab: 'topics' | 'posts' | 'shouts') => {
+    setActivitySubTab(tab);
+    activityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const openGuestbook = () => {
+    guestbookRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const walletItems = [
@@ -408,7 +434,14 @@ const UserProfile: React.FC = () => {
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
     { label: 'Total RP', value: formatReputation(profile.total_rp), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
-  ];
+    // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
+    // see the card with locked tiles. The public projection never carries
+    // wallet fields anyway (server/routes/users.js PUBLIC_FIELDS audit),
+    // so the lock is display honesty, not the security boundary — the
+    // server is. (On another user's profile isOwnProfile is false; if a
+    // user opens their own profile via /profile/:id it is true and the
+    // balances correctly show.)
+  ].map((item) => (isOwnProfile ? item : { ...item, value: '🔒' }));
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-sans pb-4 sm:pb-20 overflow-x-hidden text-slate-900">
@@ -614,81 +647,15 @@ const UserProfile: React.FC = () => {
                 ))}
               </div>
 
-              {/* Total Online Time */}
-              <div className="mt-3 bg-white border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between hover:bg-[#eff6ff] transition-colors cursor-default">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-xl shadow-inner border border-emerald-500/20">
-                    ⏱️
-                  </div>
-                  <div className="text-left">
-                    <p className="text-xs sm:text-sm font-bold text-emerald-600/80 uppercase tracking-wider mb-0.5">Total Online Time</p>
-                    <p className="text-sm font-black text-emerald-700">{formatOnlineTime(profile.totalOnlineTime || 0)}</p>
-                  </div>
-                </div>
-                <div className="text-emerald-500/50">
-                  <svg width="24" height="24" className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                </div>
-              </div>
-
-              {/* About Me */}
-              <div className="mt-5 pt-5 border-t border-[#cfe0f5]">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">About Me</h3>
-                  {isOwnProfile && (
-                    <button onClick={() => setEditingAbout(!editingAbout)} className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-600 transition-colors">
-                      {editingAbout ? 'Cancel' : 'Edit'}
-                    </button>
-                  )}
-                </div>
-                {editingAbout ? (
-                  <div className="space-y-2.5 text-left">
-                    {['Location', 'Gender', 'Education', 'Work'].map((field, i) => (
-                      <div key={field}>
-                        <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider">{field}</label>
-                        {field === 'Gender' ? (
-                          <select className="pf-input w-full mt-1" value={editGen} onChange={e => setEditGen(e.target.value)}>
-                            <option>Male</option><option>Female</option><option>Other</option><option>Not specified</option>
-                          </select>
-                        ) : (
-                          <input type="text" className="pf-input w-full mt-1"
-                            value={[editLoc, editEdu, editWork][i]}
-                            onChange={e => {
-                              const setters = [setEditLoc, setEditEdu, setEditWork];
-                              setters[i](e.target.value);
-                            }}
-                            placeholder={`Enter ${field.toLowerCase()}...`} />
-                        )}
-                      </div>
-                    ))}
-                    <button onClick={saveAboutMe} className="pf-btn pf-btn-primary w-full mt-1">Save Details</button>
-                  </div>
-                ) : (
-                  <div className="space-y-2 text-left">
-                    {[
-                      { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
-                      { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
-                      { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
-                      { icon: '💼', label: 'Work', val: profile.work || 'Not specified' },
-                    ].map((item, i) => (
-                      <div key={i} className="flex flex-wrap items-center gap-2.5 text-sm">
-                        <span className="text-base">{item.icon}</span>
-                        <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">{item.label}</span>
-                        <span className="text-slate-600 font-medium truncate">{item.val}</span>
-                      </div>
-                    ))}
-                    {profile.createdAt && (
-                      <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                        <span className="text-base">📅</span>
-                        <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Joined</span>
-                        <span className="text-slate-600 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
+              {/* Profile Design 2026-12-07: the standalone Total Online Time
+                  box is replaced by the Last Show box — same total, plus
+                  Last Seen + Last Page from real server data. */}
+              <div className="mt-3">
+                <ProfileLastShow profile={profile} />
               </div>
 
               {/* Achievements */}
-              <div className="mt-5 pt-5 border-t border-[#cfe0f5]">
+              <div ref={achievementsRef} className="mt-5 pt-5 border-t border-[#cfe0f5]">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Achievements</h3>
                   <span className="text-xs sm:text-sm font-bold text-blue-600">{earned.length}/{ACHIEVEMENTS.length}</span>
@@ -746,16 +713,19 @@ const UserProfile: React.FC = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 {[
-                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb' },
-                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
-                  { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399' },
-                  { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24' },
+                  // Profile Design 2026-12-07: the stat tiles are links —
+                  // Topics/Posts/Shouts open the matching Activity tab and
+                  // scroll to it; Achievements scrolls to its block.
+                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb', tab: 'topics' as const },
+                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa', tab: 'posts' as const },
+                  { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399', tab: 'shouts' as const },
+                  { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24', tab: null },
                 ].map((s, i) => (
-                  <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] hover:border-blue-500/30 transition-all">
+                  <button key={i} type="button" onClick={() => { if (s.tab) openActivityTab(s.tab); else achievementsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] hover:border-blue-500/30 transition-all text-left">
                     <div className="text-lg mb-1">{s.icon}</div>
                     <div className="text-xl font-black text-slate-900">{s.value}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-1">{s.label}</div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -764,8 +734,15 @@ const UserProfile: React.FC = () => {
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
-                <span className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Live</span>
+                {isOwnProfile ? (
+                  <span className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Live</span>
+                ) : (
+                  <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-[0.15em]">🔒 Private</span>
+                )}
               </div>
+              {!isOwnProfile && (
+                <p className="text-xs text-slate-500 mb-3">Balances are private — only {profile.name} can see them.</p>
+              )}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
                 {walletItems.map((s, i) => (
                   <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-3 border border-[#cfe0f5] flex flex-wrap items-center gap-3 hover:bg-[#eff6ff] transition-all">
@@ -784,8 +761,31 @@ const UserProfile: React.FC = () => {
               </div>
             </div>
 
+            {/* Profile Design 2026-12-07 — 5 category cards; default shows
+                only the categories, tapping one opens its feature list.
+                This page has no visitors/tagged tabs, so onOpenActivityTab
+                is not passed — the Guestbook row scrolls to the Visitor
+                Messages section instead. */}
+            <ProfileFeatureCategories
+              profile={profile}
+              isOwner={!!isOwnProfile}
+              counts={{
+                topics: userThreads.length,
+                posts: userPosts.length,
+                shouts: shouts.length,
+                friends: profile.following?.length || 0,
+                badges: earned.length,
+                guestbook: visitorMessages.length,
+              }}
+              shouts={shouts}
+              posts={userPosts}
+              onOpenShout={(id) => setShowShoutModal(id)}
+              onOpenGuestbook={openGuestbook}
+              onShareProfile={shareProfile}
+            />
+
             {/* Activity Section */}
-            <div className="pf-card p-5">
+            <div className="pf-card p-5" ref={activityRef}>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900">📋 Activity</h2>
                 <div className="flex flex-wrap gap-1 text-xs sm:text-sm text-slate-500">
@@ -893,7 +893,7 @@ const UserProfile: React.FC = () => {
             </div>
 
             {/* Visitor Messages */}
-            <div className="pf-card p-5">
+            <div className="pf-card p-5" ref={guestbookRef}>
               <h2 className="text-lg font-black text-slate-900 mb-4 flex items-center gap-2">💬 Visitor Messages</h2>
               <div className="space-y-3 mb-4 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
                 {visitorMessages.length === 0 ? (
@@ -981,7 +981,7 @@ const UserProfile: React.FC = () => {
                 <p className="text-slate-500 text-sm mb-4">Access site management and moderation tools.</p>
                 <div className="flex flex-col gap-2">
                   <Link to="/admin" className="pf-btn pf-btn-primary inline-block">Go to Admin Panel</Link>
-                  {!isOwnProfile && (
+                  {viewerCanManage && !isOwnProfile && (
                     <Link to={`/manage-user/${profile.id}`} className="pf-btn pf-btn-secondary inline-block text-sm">
                       ✏️ Edit This User
                     </Link>
@@ -995,6 +995,82 @@ const UserProfile: React.FC = () => {
               <PublicRewardHistoryTab profileUserId={profile.id} />
             </div>
           </div>
+        </div>
+
+        {/* Profile Design 2026-12-07 — About Me, full width, 2 columns.
+            Moved out of the narrow left column. Parity fix: this page was
+            missing the Birthday row (PR #78 added it to Profile.tsx only)
+            and the Online Time row — both are public display data
+            (dateOfBirth was already in PUBLIC_FIELDS; totalOnlineTime is
+            added by this build), so other members' profiles now show them
+            like the own profile does. */}
+        <div className="pf-card p-5 mt-6">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">About Me</h3>
+            {isOwnProfile && (
+              <button onClick={() => setEditingAbout(!editingAbout)} className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-600 transition-colors">
+                {editingAbout ? 'Cancel' : 'Edit'}
+              </button>
+            )}
+          </div>
+          {editingAbout ? (
+            <div className="space-y-2.5 text-left">
+              {['Location', 'Gender', 'Education', 'Work'].map((field, i) => (
+                <div key={field}>
+                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider">{field}</label>
+                  {field === 'Gender' ? (
+                    <select className="pf-input w-full mt-1" value={editGen} onChange={e => setEditGen(e.target.value)}>
+                      <option>Male</option><option>Female</option><option>Other</option><option>Not specified</option>
+                    </select>
+                  ) : (
+                    <input type="text" className="pf-input w-full mt-1"
+                      value={[editLoc, editEdu, editWork][i]}
+                      onChange={e => {
+                        const setters = [setEditLoc, setEditEdu, setEditWork];
+                        setters[i](e.target.value);
+                      }}
+                      placeholder={`Enter ${field.toLowerCase()}...`} />
+                  )}
+                </div>
+              ))}
+              <button onClick={saveAboutMe} className="pf-btn pf-btn-primary w-full mt-1">Save Details</button>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-left">
+              {[
+                { icon: '🆔', label: 'User ID', val: `#${profile.id}` },
+                { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
+                { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
+                { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
+                { icon: '💼', label: 'Work', val: profile.work || 'Not specified' },
+              ].map((item, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2.5 text-sm">
+                  <span className="text-base">{item.icon}</span>
+                  <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">{item.label}</span>
+                  <span className="text-slate-600 font-medium truncate">{item.val}</span>
+                </div>
+              ))}
+              {profile.createdAt && (
+                <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                  <span className="text-base">📅</span>
+                  <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Joined</span>
+                  <span className="text-slate-600 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
+                </div>
+              )}
+              {profile.dateOfBirth ? (
+                <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                  <span className="text-base">🎂</span>
+                  <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Birthday</span>
+                  <span className="text-slate-600 font-medium">{new Date(profile.dateOfBirth).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                <span className="text-base">⏱️</span>
+                <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
+                <span className="text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

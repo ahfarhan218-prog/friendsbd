@@ -26,6 +26,12 @@ export interface User {
   fromCountry?: string;
   currentLocation?: string;
   lastActiveTime?: number;
+  // Profile Design 2026-12-07: rendered by Profile/UserProfile (Total
+  // Online Time box, Last Show box, Daily Streak row) and now included in
+  // PUBLIC_FIELDS — the type must carry them too.
+  totalOnlineTime?: number; // seconds, server heartbeat increments
+  todayOnlineTime?: number; // seconds today
+  dailyStreakCount?: number;
   plusses: number;
   goldenCoins: number;
   colorBalls?: number;
@@ -54,6 +60,8 @@ export interface User {
   customStatus?: string;
   balance_taka?: number;
   reputation_points?: number;
+  total_rp?: number; // all-time RP (server field; was read via `any` before)
+  total_plusses?: number; // lifetime plusses (server field)
   sessionToken?: string;     // unique token per login session (single-device enforcement)
   sessionExpiry?: number;    // epoch ms — session expires after 3 hours
   following?: string[];
@@ -135,7 +143,12 @@ export enum AppRoute {
   REMINDERS = 'reminders',
   MISSIONS = 'missions',
   AP_LEADERBOARD = 'ap-leaderboard',
-  MY_PROFILE = 'profile/me',
+  // Profile Design 2026-12-07: was 'profile/me' — no such route exists,
+  // so the Apps Center tile matched /profile/:userId with userId 'me' and
+  // showed "User not found" (Mobile-View-Full-Site-Report #1). /profile is
+  // the real own-profile route; /profile/me is kept as a redirect alias in
+  // App.tsx for old links/bookmarks.
+  MY_PROFILE = 'profile',
   MONSTER_CATCHER = 'monster-catcher'
 }
 

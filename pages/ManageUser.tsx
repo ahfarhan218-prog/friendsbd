@@ -101,6 +101,12 @@ const AdminUserManagement: React.FC = () => {
   const [targetUser, setTargetUser] = useState<any>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('profile');
+  // Profile Design 2026-12-07: moderators may enter the page, but the
+  // admin-only Roles tab (role assignment, trial moderator, permission
+  // editor — all call the admin-only admin-update endpoint) is hidden
+  // for them. isAdmin comes from the live /auth/me check below.
+  const [isAdmin, setIsAdmin] = useState(false);
+  const visibleTabs = isAdmin ? TABS : TABS.filter((t) => t.id !== 'roles');
 
   // Action reason — required by the server for admin-update,
   // adjust-balance, strike and force-logout (audit log).
@@ -159,16 +165,20 @@ const AdminUserManagement: React.FC = () => {
 
   // H-8 (defense in depth, same as AdminPanel): the link to this page is
   // staff-gated in UserProfile, but the route itself must also verify the
-  // role live via /auth/me — a localStorage session proves nothing, and a
-  // moderator (who sees the profile link) cannot use the admin-only
-  // admin-update endpoint the tools below call. The server remains the
-  // real control; this only keeps non-admins out of the UI.
+  // role live via /auth/me — a localStorage session proves nothing. The
+  // server remains the real control; this only keeps non-staff out of
+  // the UI. Profile Design 2026-12-07: moderators may now ENTER the page
+  // (route + GET /:id/manage admit admin/moderator), but the admin-only
+  // tools stay admin-only — the Roles tab and Change Password block are
+  // hidden for moderators, and the admin-update / change-password
+  // endpoints 403 them server-side.
   useEffect(() => {
     fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
       .then(async (res) => {
         if (!res.ok) throw new Error('Not authorized');
         const me = await res.json();
-        if (me?.role !== 'admin') throw new Error('Not an admin');
+        if (me?.role !== 'admin' && me?.role !== 'moderator') throw new Error('Not staff');
+        setIsAdmin(me?.role === 'admin');
       })
       .catch(() => navigate('/home'));
   }, []);
@@ -184,7 +194,12 @@ const AdminUserManagement: React.FC = () => {
       // Send the token (same PR #22 pattern); only a real 404 means the
       // user does not exist. No security fix weakened — the endpoint
       // stays authenticated.
-      const res = await fetch(`${API_BASE}/users/${userId}`, { headers: getAuthHeaders() });
+      // Profile Design 2026-12-07: the full manage record comes from the
+      // new GET /users/:id/manage (admin/moderator only) instead of the
+      // public GET /:id, which withholds wallet/bans/permissions. A
+      // normal user probing this page gets 403 from the endpoint — and
+      // the route guard bounces them first.
+      const res = await fetch(`${API_BASE}/users/${userId}/manage`, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('User not found');
       const userData = await res.json();
 
@@ -200,7 +215,10 @@ const AdminUserManagement: React.FC = () => {
         chatBan: !!userData.chatBan,
         shadowBan: !!userData.isShadowBanned,
       });
-      setActiveSession(!!userData.sessionToken);
+      // Profile Design 2026-12-07: the manage endpoint returns a
+      // hasActiveSession boolean instead of the session token itself —
+      // the token is never sent to the client.
+      setActiveSession(!!userData.hasActiveSession);
 
       // Fetch activities
       const username = userData.username || userData.name;
@@ -636,7 +654,7 @@ const AdminUserManagement: React.FC = () => {
 
         {/* TAB BAR */}
         <div className="flex gap-2 bg-white border border-[#cfe0f5] p-1.5 rounded-2xl relative z-20 overflow-x-auto">
-          {TABS.map((tab) => (
+          {visibleTabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
@@ -730,7 +748,8 @@ const AdminUserManagement: React.FC = () => {
                 </div>
               </div>
 
-              {/* Change Password (admin only — this page is admin-gated) */}
+              {/* Change Password (admin only — moderators see the page but not this block) */}
+              {isAdmin && (
               <div className="bg-white border border-red-500/30 rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🔑 Change Password</h4>
                 <p className="text-sm text-slate-500">
@@ -769,6 +788,7 @@ const AdminUserManagement: React.FC = () => {
                 </button>
                 <p className="text-xs text-slate-400">Requires an Action Reason above (written to the audit log). To change your own password, use Settings instead.</p>
               </div>
+              )}
             </motion.div>
           )}
 
