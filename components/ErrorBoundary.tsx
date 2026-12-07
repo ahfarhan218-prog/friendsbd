@@ -1,7 +1,4 @@
 import React, { ErrorInfo, ReactNode } from 'react';
-// TEMP-DIAG (2026-12-07): display the stored profile field-type map in
-// the fallback (see utils/profileDiag.ts). Remove with the diagnostic.
-import { readDiag, diagLines } from '../utils/profileDiag';
 
 interface Props {
   children?: ReactNode;
@@ -76,22 +73,6 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 </pre>
               </details>
             )}
-            {/* TEMP-DIAG: the stored profile field-type map, captured
-                before the render that threw (window + localStorage).
-                The fallback is outside the crashing tree, so this renders
-                even when the profile does. Remove with the diagnostic. */}
-            {(() => {
-              const lines = diagLines(readDiag());
-              if (!lines.length) return null;
-              return (
-                <details className="text-left pt-2" open>
-                  <summary className="text-xs text-slate-400 font-bold cursor-pointer">TEMP-DIAG field types (temporary diagnostic)</summary>
-                  <pre className="mt-2 overflow-x-auto bg-[#f0f7ff] p-3 rounded-xl text-xs text-slate-600 whitespace-pre-wrap break-words">
-                    {lines.join('\n')}
-                  </pre>
-                </details>
-              );
-            })()}
           </div>
         </div>
       );

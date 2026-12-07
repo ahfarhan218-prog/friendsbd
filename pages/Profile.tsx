@@ -10,8 +10,6 @@ import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeGift, normalizeVisitor, normalizeTaggedPhoto } from '../utils/safeProfile';
-// TEMP-DIAG (2026-12-07): temporary profile-crash diagnostic — see utils/profileDiag.ts. Remove with the diagnostic.
-import { storeDiagSection, describeRecord, describeList } from '../utils/profileDiag';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
@@ -107,6 +105,13 @@ const Profile: React.FC = () => {
   const [giftsLoading, setGiftsLoading] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
+  // Rules of Hooks (live crash 2026-12-07): these scroll-target refs MUST
+  // be declared here, before the early returns below. Declaring a hook
+  // after an early return changes the hook count between the loading
+  // render and the loaded render; production React then misaligns hook
+  // state and throws #310 on load. Never move a hook below a return.
+  const activityRef = useRef<HTMLDivElement>(null);
+  const achievementsRef = useRef<HTMLDivElement>(null);
   const [editingStatus, setEditingStatus] = useState(false);
   const [editStatusText, setEditStatusText] = useState('');
   const [editMood, setEditMood] = useState('');
@@ -176,18 +181,18 @@ const Profile: React.FC = () => {
     if (!targetUid) return;
     setGiftsLoading(true);
     giftsApi.forUser(targetUid)
-      .then(g => { storeDiagSection('own-profile', 'raw.gifts', describeList(g)); setReceivedGifts(safeList(g, normalizeGift)); })
+      .then(g => { setReceivedGifts(safeList(g, normalizeGift)); })
       .catch(() => setReceivedGifts([]))
       .finally(() => setGiftsLoading(false));
     setTaggedLoading(true);
     photoTagsApi.taggedForUser(targetUid)
-      .then(p => { storeDiagSection('own-profile', 'raw.tagged', describeList(p)); setTaggedPhotos(safeList(p, normalizeTaggedPhoto)); })
+      .then(p => { setTaggedPhotos(safeList(p, normalizeTaggedPhoto)); })
       .catch(() => setTaggedPhotos([]))
       .finally(() => setTaggedLoading(false));
     if (isOwnProfile) {
       setVisitorsLoading(true);
       visitorsApi.mine()
-        .then(v => { storeDiagSection('own-profile', 'raw.visitors', describeList(v)); setVisitors(safeList(v, normalizeVisitor)); })
+        .then(v => { setVisitors(safeList(v, normalizeVisitor)); })
         .catch(() => setVisitors([]))
         .finally(() => setVisitorsLoading(false));
       verificationApi.mine().then(m => setVerifyState(m?.status || null)).catch(() => {});
@@ -317,20 +322,14 @@ const Profile: React.FC = () => {
             // value in any of them throws "Objects are not valid as a React
             // child". Coerce the record back to its declared types here,
             // the single point where API/session data enters profile state.
-            // TEMP-DIAG: capture RAW values BEFORE normalisation coerces
-            // them — a coerced object ('') hides the culprit; the raw map
-            // is the evidence. Stored on window + localStorage.
-            storeDiagSection('own-profile', 'raw.userData', describeRecord(userData));
-            storeDiagSection('own-profile', 'raw.session', describeRecord(session));
             const profileData = normalizeProfile(isOwnProfile ? { ...session, ...userData } : userData);
-            storeDiagSection('own-profile', 'profile.normalized', describeRecord(profileData));
             setProfile(profileData);
             setBioText(profileData.bio || '');
             if (profileData.customStatus) setStatusInput(profileData.customStatus);
             if (isOwnProfile) localStorage.setItem('user_session', JSON.stringify(profileData));
             
           } else {
-            if (isOwnProfile) { storeDiagSection('own-profile', 'raw.session', describeRecord(session)); const safeSession = normalizeProfile(session); storeDiagSection('own-profile', 'profile.normalized', describeRecord(safeSession)); setProfile(safeSession); setBioText(safeSession?.bio || ''); }
+            if (isOwnProfile) { const safeSession = normalizeProfile(session); setProfile(safeSession); setBioText(safeSession?.bio || ''); }
             else setAuthErr('User not found.');
           }
           setLoading(false);
@@ -338,7 +337,7 @@ const Profile: React.FC = () => {
 
         // Listen to shouts
         unsubShouts = mongoService.listenShouts((shoutsData) => {
-          if (active) { storeDiagSection('own-profile', 'raw.shouts', describeList(shoutsData)); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === targetUid || s.username === targetUid)); }
+          if (active) { setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === targetUid || s.username === targetUid)); }
         });
 
         // One-off fetch for forum data (no listeners in mongoService)
@@ -349,11 +348,11 @@ const Profile: React.FC = () => {
             ]);
             if (threadsRes.ok) {
               const threadsData = await threadsRes.json();
-              if (active) { storeDiagSection('own-profile', 'raw.threads', describeList(threadsData)); setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === targetUid)); }
+              if (active) { setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === targetUid)); }
             }
             if (postsRes.ok) {
               const postsData = await postsRes.json();
-              if (active) { storeDiagSection('own-profile', 'raw.posts', describeList(postsData)); setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === targetUid && !p.is_deleted)); }
+              if (active) { setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === targetUid && !p.is_deleted)); }
             }
           } catch (e) { }
         }
@@ -451,19 +450,6 @@ const Profile: React.FC = () => {
     </div>
   );
 
-  // TEMP-DIAG: capture the exact state the render below is about to read.
-  // Runs synchronously before the JSX, so it survives a render throw.
-  // Remove with the diagnostic (grep TEMP-DIAG).
-  try {
-    storeDiagSection('own-profile', 'render.profile', describeRecord(profile));
-    storeDiagSection('own-profile', 'render.shouts', describeList(shouts));
-    storeDiagSection('own-profile', 'render.threads', describeList(userThreads));
-    storeDiagSection('own-profile', 'render.posts', describeList(userPosts));
-    storeDiagSection('own-profile', 'render.visitors', describeList(visitors));
-    storeDiagSection('own-profile', 'render.tagged', describeList(taggedPhotos));
-    storeDiagSection('own-profile', 'render.gifts', describeList(receivedGifts));
-  } catch { /* TEMP-DIAG never throws */ }
-
   const role = profile.role || 'user';
   const isStaff = role === 'admin' || role === 'moderator';
   // FIX-09: shared premium definition — flag set and not expired;
@@ -488,8 +474,8 @@ const Profile: React.FC = () => {
   // matching Activity tab and scroll to it — the per-user lists live on
   // this page; there is no separate per-user topics/posts page. The
   // Achievements tile scrolls to the Achievements block instead.
-  const activityRef = useRef<HTMLDivElement>(null);
-  const achievementsRef = useRef<HTMLDivElement>(null);
+  // (activityRef / achievementsRef are declared with the other refs at the
+  // top of the component — Rules of Hooks, see above.)
   const openActivityTab = (tab: 'topics' | 'posts' | 'shouts' | 'visitors' | 'tagged') => {
     setActivitySubTab(tab);
     activityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });

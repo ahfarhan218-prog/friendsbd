@@ -10,8 +10,6 @@ import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeVisitorMessage } from '../utils/safeProfile';
-// TEMP-DIAG (2026-12-07): temporary profile-crash diagnostic — see utils/profileDiag.ts. Remove with the diagnostic.
-import { storeDiagSection, describeRecord, describeList } from '../utils/profileDiag';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
@@ -83,6 +81,14 @@ const UserProfile: React.FC = () => {
   const [activitySubTab, setActivitySubTab] = useState<'topics' | 'posts' | 'shouts'>('topics');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Rules of Hooks (live crash 2026-12-07): these scroll-target refs MUST
+  // be declared here, before the early returns below. Declaring a hook
+  // after an early return changes the hook count between the loading
+  // render and the loaded render; production React then misaligns hook
+  // state and throws #310 on load. Never move a hook below a return.
+  const activityRef = useRef<HTMLDivElement>(null);
+  const achievementsRef = useRef<HTMLDivElement>(null);
+  const guestbookRef = useRef<HTMLDivElement>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [avatarShoutId, setAvatarShoutId] = useState<string | null>(null);
@@ -289,11 +295,7 @@ const UserProfile: React.FC = () => {
         } else if (res.ok) {
           const userData = await res.json();
           if (active) {
-            // TEMP-DIAG: capture RAW values BEFORE normalisation coerces
-            // them — a coerced object ('') hides the culprit.
-            storeDiagSection('other-profile', 'raw.userData', describeRecord(userData));
             const safeProfileData = normalizeProfile(userData);
-            storeDiagSection('other-profile', 'profile.normalized', describeRecord(safeProfileData));
             // React #310 guard (live crash 2026-12-07): see utils/safeProfile.
             // The profile renders many record fields directly; coerce the
             // record back to its declared types here, the single point
@@ -304,16 +306,16 @@ const UserProfile: React.FC = () => {
               const [shoutsRes, usersRes, actRes, threadsRes, postsRes] = await Promise.all([
                 fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`, { headers: getAuthHeaders() }), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
               ]);
-              if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); storeDiagSection('other-profile', 'raw.shouts', describeList(shoutsData)); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === userData.id || s.username === userData.username)); }
+              if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === userData.id || s.username === userData.username)); }
               // Round 2: the raw /users list feeds `currentUser` — the
               // follow effect does currentUser.following?.includes(...),
               // which throws if following is not an array. Normalise
               // every record (role/musicStatus/following included).
-              if (usersRes.ok) { const usersData = await usersRes.json(); storeDiagSection('other-profile', 'raw.allUsers', describeList(usersData)); setAllUsers(safeList(usersData, normalizeProfile)); }
-              if (threadsRes.ok) { const threadsData = await threadsRes.json(); storeDiagSection('other-profile', 'raw.threads', describeList(threadsData)); setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === userData.id)); }
-              if (postsRes.ok) { const postsData = await postsRes.json(); storeDiagSection('other-profile', 'raw.posts', describeList(postsData)); setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === userData.id && !p.is_deleted)); }
+              if (usersRes.ok) { const usersData = await usersRes.json(); setAllUsers(safeList(usersData, normalizeProfile)); }
+              if (threadsRes.ok) { const threadsData = await threadsRes.json(); setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === userData.id)); }
+              if (postsRes.ok) { const postsData = await postsRes.json(); setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === userData.id && !p.is_deleted)); }
               const vmRes = await fetch(`${API_BASE}/visitor-messages/${userData.id}`);
-              if (vmRes.ok) { const vmData = await vmRes.json(); storeDiagSection('other-profile', 'raw.guestbook', describeList(vmData)); setVisitorMessages(safeList(vmData, normalizeVisitorMessage)); }
+              if (vmRes.ok) { const vmData = await vmRes.json(); setVisitorMessages(safeList(vmData, normalizeVisitorMessage)); }
             } catch (e) { console.warn('Failed related fetches'); }
             setLoading(false);
           }
@@ -365,18 +367,6 @@ const UserProfile: React.FC = () => {
       <button onClick={() => navigate('/login')} className="bg-blue-600 text-white font-bold text-sm px-3 sm:px-6 py-3 rounded-xl hover:bg-blue-500">Go to Login</button>
     </div>
   );
-
-  // TEMP-DIAG: capture the exact state the render below is about to read.
-  // Runs synchronously before the JSX, so it survives a render throw.
-  // Remove with the diagnostic (grep TEMP-DIAG).
-  try {
-    storeDiagSection('other-profile', 'render.profile', describeRecord(profile));
-    storeDiagSection('other-profile', 'render.shouts', describeList(shouts));
-    storeDiagSection('other-profile', 'render.allUsers', describeList(allUsers));
-    storeDiagSection('other-profile', 'render.threads', describeList(userThreads));
-    storeDiagSection('other-profile', 'render.posts', describeList(userPosts));
-    storeDiagSection('other-profile', 'render.guestbook', describeList(visitorMessages));
-  } catch { /* TEMP-DIAG never throws */ }
 
   // FIX (2026-12-01, "Edit This User" link missing on user profiles):
   // isStaff used to read `role` from `viewerSession` — a frozen copy of the
@@ -430,9 +420,8 @@ const UserProfile: React.FC = () => {
   // tagged tabs — its activitySubTab is topics/posts/shouts only). The
   // Achievements tile scrolls to the Achievements block; the Guestbook
   // row scrolls to the Visitor Messages section.
-  const activityRef = useRef<HTMLDivElement>(null);
-  const achievementsRef = useRef<HTMLDivElement>(null);
-  const guestbookRef = useRef<HTMLDivElement>(null);
+  // (activityRef / achievementsRef / guestbookRef are declared with the
+  // other refs at the top of the component — Rules of Hooks, see above.)
   const openActivityTab = (tab: 'topics' | 'posts' | 'shouts') => {
     setActivitySubTab(tab);
     activityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
