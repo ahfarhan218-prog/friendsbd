@@ -9,6 +9,7 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
+import { normalizeProfile, safeText } from '../utils/safeProfile';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
@@ -286,7 +287,11 @@ const UserProfile: React.FC = () => {
         } else if (res.ok) {
           const userData = await res.json();
           if (active) {
-            setProfile(userData);
+            // React #310 guard (live crash 2026-12-07): see utils/safeProfile.
+            // The profile renders many record fields directly; coerce the
+            // record back to its declared types here, the single point
+            // where API data enters profile state.
+            setProfile(normalizeProfile(userData));
             setNotFound(false);
             try {
               const [shoutsRes, usersRes, actRes, threadsRes, postsRes] = await Promise.all([
@@ -641,7 +646,7 @@ const UserProfile: React.FC = () => {
                     {/* AUDIT-B: the AP quick-stat rendered the raw value
                         (e.g. 15.700000000000001). All stats go through
                         formatBalance (≤ 2 decimals); counts are unaffected. */}
-                    <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : s.value}</div>
+                    <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : safeText(s.value)}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
                 ))}
@@ -752,7 +757,7 @@ const UserProfile: React.FC = () => {
                         {/* FIX-07: balances always through formatBalance
                             (≤ 2 decimals) — formatLargeNumber passed
                             values < 1000 through raw. */}
-                        {typeof s.value === 'number' ? formatBalance(s.value) : s.value}
+                        {typeof s.value === 'number' ? formatBalance(s.value) : safeText(s.value)}
                       </div>
                       <div className="text-sm font-bold text-slate-500 uppercase tracking-wider truncate">{s.label}</div>
                     </div>
