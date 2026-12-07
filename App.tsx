@@ -461,6 +461,16 @@ const AppContent: React.FC = () => {
     <ProtectedRoute requireAdmin>{element}</ProtectedRoute>
   );
 
+  // Staff pages (Profile Design 2026-12-07): admin OR moderator, verified
+  // live via GET /auth/me (ProtectedRoute allowedRoles checks the DB role,
+  // not the localStorage session). Used by /manage-user — moderators may
+  // VIEW the manage record, but the admin-only tools inside (role
+  // assignment, change password, admin-update) stay admin-only on the
+  // server; the page hides them for moderators.
+  const protectStaff = (element: React.ReactNode) => (
+    <ProtectedRoute allowedRoles={['admin', 'moderator']}>{element}</ProtectedRoute>
+  );
+
   return (
     <>
       <NotificationToast />
@@ -478,6 +488,13 @@ const AppContent: React.FC = () => {
         <Route element={<Layout user={user || GUEST_USER} onLogout={handleLogout} />}>
           <Route path="/home"              element={protect(<Home />)} />
           <Route path="/profile"           element={protect(<ErrorBoundary><Profile /></ErrorBoundary>)} />
+          {/* Profile Design 2026-12-07: the Apps Center "My Profile" tile
+              used to link #/profile/me, which matched /profile/:userId with
+              userId 'me' and showed "User not found" for the signed-in
+              admin (Mobile-View-Full-Site-Report #1). The tile now links to
+              /profile (types.ts MY_PROFILE); this alias keeps any old
+              /profile/me link or bookmark working. */}
+          <Route path="/profile/me"        element={<Navigate to="/profile" replace />} />
           <Route path="/profile/:userId"   element={protect(<UserProfile />)} />
           <Route path="/apps"              element={protect(<Apps />)} />
           <Route path="/friends"           element={protect(<Friends />)} />
@@ -514,7 +531,7 @@ const AppContent: React.FC = () => {
           <Route path="/shouts"            element={protect(<ShoutHistory />)} />
           <Route path="/smiley"            element={protect(<Smiley />)} />
           <Route path="/admin"             element={protectAdmin(<AdminPanel />)} />
-          <Route path="/manage-user/:userId" element={protectAdmin(<ManageUser />)} />
+          <Route path="/manage-user/:userId" element={protectStaff(<ManageUser />)} />
           <Route path="/coin-game"         element={protect(<GoldenCoinGame />)} />
           <Route path="/coin-leaderboard"  element={protect(<GoldenCoinLeaderboard />)} />
           <Route path="/silver-game"       element={protect(<SilverCoinGame />)} />

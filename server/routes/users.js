@@ -8,7 +8,7 @@ const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
+const { requirePermission, requireAdminOrMod, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery } = require('../utils/membership');
@@ -46,7 +46,13 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // the shared presence rule (services/presence.ts — a missing timestamp
 // means "offline"), gender drives the Members Male/Female filters, and
 // isVerified/userId/customStatus/createdAt are what MemberCard renders.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'musicStatus', 'activeCosmetics', 'receivedGifts'];
+// Profile Design (2026-12-07): totalOnlineTime + currentLocation are
+// display data the profile pages already render (Total Online Time box,
+// Last Show box) — other members' profiles showed 0/blank because the
+// projection withheld them. Neither is sensitive: online time is a public
+// activity counter and currentLocation is a page label ('Home Page',
+// 'Wallet', …), never a geographic location.
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'currentLocation'];
 
 function publicUser(user) {
   if (!user) return user;
@@ -413,6 +419,28 @@ router.post('/:id/trial-moderator', authenticateToken, async (req, res) => {
     }).catch(() => {});
     await notifyUser(req.params.id, `You are now a trial moderator for ${days} day(s). Your moderator powers expire on ${new Date(until).toLocaleDateString()}.`);
     res.json({ success: true, role: target.role, trialModeratorUntil: until });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/users/:userId/manage — full manage record for the Manage User
+// page (Profile Design 2026-12-07). Admin/moderator ONLY via
+// requireAdminOrMod (DB-backed role, not the JWT claim). A normal user gets
+// 403 even for their own record — the public GET /:userId is the read path
+// for non-staff. Returns the sanitized full record (wallet, bans, strikes,
+// permissions) plus a hasActiveSession boolean. sessionToken /
+// passwordHash are NEVER sent — sanitizeUser strips them; the page only
+// needs to know IF a session exists, not the token itself.
+router.get('/:userId/manage', authenticateToken, requireAdminOrMod, async (req, res) => {
+  try {
+    const user = await User.findOne({
+      $or: [ { id: req.params.userId }, { username: req.params.userId } ]
+    }).lean();
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const safe = sanitizeUser(user, false, true);
+    safe.hasActiveSession = !!user.sessionToken;
+    res.json(safe);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
