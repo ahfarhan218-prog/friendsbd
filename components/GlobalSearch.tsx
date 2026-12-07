@@ -10,6 +10,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
+import { safeText, safeList } from '../utils/safeProfile';
 
 interface SearchResults {
   users: any[];
@@ -34,7 +35,12 @@ const GlobalSearch: React.FC = () => {
         const r = await fetch(`${API_BASE}/search?q=${encodeURIComponent(q)}`);
         if (r.ok) {
           const data = await r.json();
-          setResults({ users: data.users || [], shouts: data.shouts || [], forum: data.forum || [] });
+          // Round-3 crash fix: results render OUTSIDE every ErrorBoundary
+          // (Layout), so an object in any result field throws React #310
+          // and unmounts the whole app. safeList drops non-array payloads
+          // (an object `users` would break .length/.map); the child
+          // renders below coerce each field with safeText.
+          setResults({ users: safeList(data.users, (x: any) => x), shouts: safeList(data.shouts, (x: any) => x), forum: safeList(data.forum, (x: any) => x) });
           setOpen(true);
         }
       } catch (e) { console.warn('Global search error:', e); }
@@ -92,10 +98,10 @@ const GlobalSearch: React.FC = () => {
                   <p className="text-[11px] font-black uppercase tracking-widest text-[#2563eb] px-4 pt-3 pb-1">Members</p>
                   {results.users.map((u: any) => (
                     <button key={u.id} onClick={() => go(`/profile/${u.id}`)} className="w-full flex items-center gap-3 px-4 py-2 hover:bg-blue-50 text-left">
-                      <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`} alt="" className="w-8 h-8 rounded-xl object-cover border border-[#cfe0f5]" />
+                      <img src={safeText(u.avatar) || `https://picsum.photos/seed/${safeText(u.id)}/100`} alt="" className="w-8 h-8 rounded-xl object-cover border border-[#cfe0f5]" />
                       <span className="min-w-0">
-                        <span className="block text-sm font-bold text-slate-900 truncate">{u.name || u.username}</span>
-                        <span className="block text-xs text-slate-500 truncate">@{u.username}{u.isOnline ? ' · 🟢 Online' : ''}</span>
+                        <span className="block text-sm font-bold text-slate-900 truncate">{safeText(u.name) || safeText(u.username)}</span>
+                        <span className="block text-xs text-slate-500 truncate">@{safeText(u.username)}{u.isOnline ? ' · 🟢 Online' : ''}</span>
                       </span>
                     </button>
                   ))}
@@ -108,8 +114,8 @@ const GlobalSearch: React.FC = () => {
                     <button key={s.id} onClick={() => go('/shouts')} className="w-full flex items-center gap-3 px-4 py-2 hover:bg-blue-50 text-left">
                       <span className="text-lg shrink-0">📣</span>
                       <span className="min-w-0">
-                        <span className="block text-sm font-medium text-slate-900 truncate">{s.content}</span>
-                        <span className="block text-xs text-slate-500 truncate">by {s.authorName || 'Unknown'}</span>
+                        <span className="block text-sm font-medium text-slate-900 truncate">{safeText(s.content)}</span>
+                        <span className="block text-xs text-slate-500 truncate">by {safeText(s.authorName) || 'Unknown'}</span>
                       </span>
                     </button>
                   ))}
@@ -122,8 +128,8 @@ const GlobalSearch: React.FC = () => {
                     <button key={t.id} onClick={() => go(`/forum/thread/${t.id}`)} className="w-full flex items-center gap-3 px-4 py-2 hover:bg-blue-50 text-left">
                       <span className="text-lg shrink-0">💬</span>
                       <span className="min-w-0">
-                        <span className="block text-sm font-bold text-slate-900 truncate">{t.title}</span>
-                        <span className="block text-xs text-slate-500 truncate">by {t.authorName || 'Unknown'}</span>
+                        <span className="block text-sm font-bold text-slate-900 truncate">{safeText(t.title)}</span>
+                        <span className="block text-xs text-slate-500 truncate">by {safeText(t.authorName) || 'Unknown'}</span>
                       </span>
                     </button>
                   ))}

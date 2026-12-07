@@ -495,7 +495,11 @@ const AppContent: React.FC = () => {
               /profile (types.ts MY_PROFILE); this alias keeps any old
               /profile/me link or bookmark working. */}
           <Route path="/profile/me"        element={<Navigate to="/profile" replace />} />
-          <Route path="/profile/:userId"   element={protect(<UserProfile />)} />
+          {/* FIX-03 (round-3 crash fix): /profile/:userId had NO
+              ErrorBoundary, unlike /profile — a render crash there
+              unmounted the whole app (blank white page, no sidebar,
+              no error card). Now it shows the same boundary card. */}
+          <Route path="/profile/:userId"   element={protect(<ErrorBoundary><UserProfile /></ErrorBoundary>)} />
           <Route path="/apps"              element={protect(<Apps />)} />
           <Route path="/friends"           element={protect(<Friends />)} />
           <Route path="/chat"              element={protect(<Chat />)} />
