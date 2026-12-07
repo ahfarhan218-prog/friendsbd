@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
+import { safeText } from '../utils/safeProfile';
 
 export const triggerToast = (notif: SiteNotification) => {
   const event = new CustomEvent('friends-bd-toast', { detail: notif });
@@ -26,12 +27,24 @@ const NotificationToast: React.FC = () => {
 
   if (!activeToast) return null;
 
+  // Round-3 crash fix: this component renders OUTSIDE every
+  // ErrorBoundary (AppContent mounts it next to <Routes/>), so any
+  // throw here unmounts the whole app (blank white page). The toast
+  // payload comes from socket / triggerToast callers with only `||`
+  // fallbacks, which pass objects through unchanged — an object
+  // senderName throws React #310 as a child, and an object message
+  // throws TypeError on .includes/.replace. Coerce once, render safe.
+  const toastMessage = safeText(activeToast.message);
+  const toastName = safeText(activeToast.senderName);
+  const toastAvatar = safeText(activeToast.senderAvatar);
+  const toastKey = safeText(activeToast.id) || 'toast';
+
   return (
     <div className="fixed top-6 left-0 right-0 z-[2000] flex justify-center px-4 pointer-events-none">
       <AnimatePresence>
         {activeToast && (
           <motion.div
-            key={activeToast.id}
+            key={toastKey}
             initial={{ opacity: 0, y: -50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
@@ -57,13 +70,13 @@ const NotificationToast: React.FC = () => {
             <div className="relative shrink-0">
               {activeToast.type === 'SYSTEM' ? (
                 <div className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-xl">
-                  {activeToast.message.includes('🏆') ? '🏆' : activeToast.message.includes('💎') ? '💎' : activeToast.message.includes('🥇') ? '🥇' : '✨'}
+                  {toastMessage.includes('🏆') ? '🏆' : toastMessage.includes('💎') ? '💎' : toastMessage.includes('🥇') ? '🥇' : '✨'}
                 </div>
               ) : (
-                <img 
-                  src={activeToast.senderAvatar} 
-                  className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white" 
-                  alt="" 
+                <img
+                  src={toastAvatar}
+                  className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white"
+                  alt=""
                 />
               )}
               <span className="absolute -bottom-1 -right-1 bg-[#2563eb] text-slate-900 text-xs sm:text-sm w-6 h-6 rounded-full flex items-center justify-center border-2 border-white shadow-lg">
@@ -73,7 +86,7 @@ const NotificationToast: React.FC = () => {
 
             <div className="flex-1 min-w-0">
               <p className="text-[12px] text-slate-700 leading-tight">
-                <span className="font-black text-slate-900">{activeToast.senderName}</span> {activeToast.message.replace(/🏆|💎|🥇|✨/g, '')}
+                <span className="font-black text-slate-900">{toastName}</span> {toastMessage.replace(/🏆|💎|🥇|✨/g, '')}
               </p>
               {activeToast.shoutId && <p className="text-sm font-black text-[#2563eb] uppercase tracking-[0.2em] mt-1">Tap to View</p>}
             </div>
