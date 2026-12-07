@@ -67,8 +67,11 @@ function daysUntilNext(month: number, day: number, now: Date): number {
   return Math.ceil((next - now.getTime()) / 86400000);
 }
 
+import { safeText } from '../utils/safeProfile';
+
 function shoutPreview(s: any): string {
-  const text = (s?.content || '').replace(/\[.*?\]/g, '').trim();
+  // Round 2: an object content throws on .replace — coerce first.
+  const text = safeText(s?.content).replace(/\[.*?\]/g, '').trim();
   return text.length > 60 ? `${text.substring(0, 60)}…` : text || 'Shout';
 }
 

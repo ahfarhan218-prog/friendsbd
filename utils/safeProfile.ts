@@ -14,6 +14,9 @@
 const TEXT_FIELDS = [
   'name', 'username', 'avatar', 'coverPhoto', 'bio', 'fromCountry', 'country',
   'gender', 'education', 'work', 'customStatus', 'status', 'mood', 'currentLocation',
+  // Round 2 (live crash still open 2026-12-07 14:52): Profile.tsx renders
+  // role.charAt(0) (line 585) — an object role throws TypeError.
+  'role',
 ];
 
 const NUMBER_FIELDS = [
@@ -28,7 +31,7 @@ const DATE_FIELDS = ['dateOfBirth', 'createdAt', 'lastActiveTime'];
 const ARRAY_FIELDS = ['followers', 'following', 'badges', 'receivedGifts'];
 
 // Best-effort text from an unknown value: prefer a human label if the
-// value is an object ({label} / {name} / {text}), else String(v).
+// value is an object ({label} / {name} / {text} / {title} / {icon}), else String(v).
 export function safeText(v: unknown): string {
   if (v === undefined || v === null) return '';
   if (typeof v === 'string') return v;
@@ -38,12 +41,14 @@ export function safeText(v: unknown): string {
     if (typeof o.label === 'string') return o.label;
     if (typeof o.name === 'string') return o.name;
     if (typeof o.text === 'string') return o.text;
+    if (typeof o.title === 'string') return o.title;
+    if (typeof o.icon === 'string') return o.icon;
     return '';
   }
   return '';
 }
 
-function safeNumber(v: unknown): number {
+export function safeNum(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   if (v === undefined || v === null) return 0;
   if (typeof v === 'object') {
@@ -79,7 +84,7 @@ export function normalizeProfile<T extends Record<string, any> | null | undefine
   }
   for (const f of NUMBER_FIELDS) {
     if (out[f] !== undefined && out[f] !== null && typeof out[f] !== 'number') {
-      out[f] = safeNumber(out[f]);
+      out[f] = safeNum(out[f]);
     }
   }
   for (const f of DATE_FIELDS) {
@@ -102,5 +107,152 @@ export function normalizeProfile<T extends Record<string, any> | null | undefine
     }
     out.activeCosmetics = ac;
   }
+  // Round 2: the "Listening to" row renders profile.musicStatus.track /
+  // .artist directly (Profile.tsx:659-662, UserProfile.tsx:579) — an
+  // object track/artist throws React #310. musicStatus itself is NOT in
+  // TEXT_FIELDS (it is an object by design); coerce its string leaves.
+  // A non-object musicStatus (bare string) is already safe: .track on a
+  // string is undefined, so the row stays hidden — leave it alone.
+  if (out.musicStatus && typeof out.musicStatus === 'object' && !Array.isArray(out.musicStatus)) {
+    const ms = { ...out.musicStatus };
+    if (ms.track !== undefined && ms.track !== null && typeof ms.track !== 'string') {
+      ms.track = safeText(ms.track);
+    }
+    if (ms.artist !== undefined && ms.artist !== null && typeof ms.artist !== 'string') {
+      ms.artist = safeText(ms.artist);
+    }
+    out.musicStatus = ms;
+  }
+  return out as T;
+}
+
+// ── Round 2 (2026-12-07): sub-resource records the profile pages render ──
+// PR #82 normalised only the top-level user record. The lists below are
+// fetched separately (gifts / visitors / tagged photos / guestbook are
+// auth-gated, so their live values could never be probed) and rendered
+// field-by-field in JSX — an object in any rendered field throws React
+// #310 (or a TypeError on .replace/.includes/.charAt). Each normaliser
+// coerces ONLY the fields its render site touches, leaves everything else
+// (ids, timestamps, reaction maps) alone, and never throws. Apply at the
+// setState call site so every downstream render (tabs, preview rows,
+// FeatureCategories) sees clean data.
+
+/** Array guard + map in one: non-arrays become []. */
+export function safeList<T>(v: unknown, fn: (x: any) => T): T[] {
+  if (!Array.isArray(v)) return [];
+  return v.map((x) => {
+    try { return fn(x); } catch { return x as T; }
+  });
+}
+
+function coerceTextFields(out: any, fields: string[]): void {
+  for (const f of fields) {
+    if (out[f] !== undefined && out[f] !== null && typeof out[f] !== 'string') {
+      out[f] = safeText(out[f]);
+    }
+  }
+}
+
+function coerceNumFields(out: any, fields: string[]): void {
+  for (const f of fields) {
+    if (out[f] !== undefined && out[f] !== null && typeof out[f] !== 'number') {
+      out[f] = safeNum(out[f]);
+    }
+  }
+}
+
+/** Shout rows: ProfileFeatureCategories.shoutPreview does
+ *  (s.content || '').replace(...) and the shouts tab renders the same
+ *  preview — an object content throws TypeError. userReactions is NOT
+ *  touched: profile renders only Object.keys() counts, and ShoutCard
+ *  already normalises the legacy-string / {reaction, at}-object shapes. */
+export function normalizeShout<T extends Record<string, any>>(s: T): T {
+  if (!s || typeof s !== 'object') return s;
+  const out: any = { ...s };
+  coerceTextFields(out, ['content']);
+  return out as T;
+}
+
+/** Forum threads: the topics tab (default) renders {t.title},
+ *  {t.replyCount || 0} and {t.viewCount} directly. */
+export function normalizeThread<T extends Record<string, any>>(t: T): T {
+  if (!t || typeof t !== 'object') return t;
+  const out: any = { ...t };
+  coerceTextFields(out, ['title']);
+  coerceNumFields(out, ['replyCount', 'viewCount']);
+  return out as T;
+}
+
+/** Forum posts: the posts tab does (p.content || '').replace(...). */
+export function normalizePost<T extends Record<string, any>>(p: T): T {
+  if (!p || typeof p !== 'object') return p;
+  const out: any = { ...p };
+  coerceTextFields(out, ['content']);
+  return out as T;
+}
+
+/** Received gifts: the always-rendered card shows {g.emoji} and
+ *  {g.giftName || g.giftId} (Profile.tsx:1035-1036). */
+export function normalizeGift<T extends Record<string, any>>(g: T): T {
+  if (!g || typeof g !== 'object') return g;
+  const out: any = { ...g };
+  coerceTextFields(out, ['giftName', 'giftId', 'emoji', 'fromUsername', 'fromUserId']);
+  return out as T;
+}
+
+/** Profile visitors: the visitors tab renders {v.name || v.username},
+ *  @{v.username} and Avatar name={v.name || v.username}. */
+export function normalizeVisitor<T extends Record<string, any>>(v: T): T {
+  if (!v || typeof v !== 'object') return v;
+  const out: any = { ...v };
+  coerceTextFields(out, ['name', 'username', 'avatar']);
+  return out as T;
+}
+
+/** Tagged photos: the tagged tab renders {p.caption || 'Tagged photo'}. */
+export function normalizeTaggedPhoto<T extends Record<string, any>>(p: T): T {
+  if (!p || typeof p !== 'object') return p;
+  const out: any = { ...p };
+  coerceTextFields(out, ['caption', 'image', 'url']);
+  return out as T;
+}
+
+/** Guestbook: UserProfile renders {vm.authorName} and {vm.message}, and
+ *  Avatar name={vm.authorName} (which calls .trim() when the image fails). */
+export function normalizeVisitorMessage<T extends Record<string, any>>(vm: T): T {
+  if (!vm || typeof vm !== 'object') return vm;
+  const out: any = { ...vm };
+  coerceTextFields(out, ['authorName', 'message', 'authorAvatar']);
+  return out as T;
+}
+
+/** RP profile header (PublicRewardHistoryTab): the server passes
+ *  user.reputation_points / rpSeason / rpStreak / rpWins / rpTitles /
+ *  rpByCategory through raw — an object in any of them throws #310
+ *  ({totalRp}) or TypeError (titles.map). */
+export function normalizeRpProfile<T extends Record<string, any>>(p: T): T {
+  if (!p || typeof p !== 'object') return p;
+  const out: any = { ...p };
+  coerceNumFields(out, ['totalRp', 'seasonRp', 'streak', 'wins']);
+  if (out.titles !== undefined && out.titles !== null) {
+    out.titles = Array.isArray(out.titles) ? out.titles.map((t: any) => safeText(t)) : [];
+  }
+  if (out.byCategory && typeof out.byCategory === 'object' && !Array.isArray(out.byCategory)) {
+    const bc: any = {};
+    for (const [k, v] of Object.entries(out.byCategory)) bc[k] = safeNum(v);
+    out.byCategory = bc;
+  } else if (out.byCategory !== undefined && out.byCategory !== null) {
+    out.byCategory = {};
+  }
+  return out as T;
+}
+
+/** RP reward rows: the tab renders {item.quiz_title}, {status},
+ *  {item.reason}, +{item.rp_amount} RP and positionLabel(item.position). */
+export function normalizeRpRewardRow<T extends Record<string, any>>(r: T): T {
+  if (!r || typeof r !== 'object') return r;
+  const out: any = { ...r };
+  coerceTextFields(out, ['quiz_title', 'reason', 'status', 'approved_by_username', 'requested_by_username', 'target_username', 'quiz_link']);
+  coerceNumFields(out, ['rp_amount', 'position']);
   return out as T;
 }

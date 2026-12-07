@@ -9,7 +9,7 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
-import { normalizeProfile, safeText } from '../utils/safeProfile';
+import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeGift, normalizeVisitor, normalizeTaggedPhoto } from '../utils/safeProfile';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
@@ -174,18 +174,18 @@ const Profile: React.FC = () => {
     if (!targetUid) return;
     setGiftsLoading(true);
     giftsApi.forUser(targetUid)
-      .then(g => setReceivedGifts(Array.isArray(g) ? g : []))
+      .then(g => setReceivedGifts(safeList(g, normalizeGift)))
       .catch(() => setReceivedGifts([]))
       .finally(() => setGiftsLoading(false));
     setTaggedLoading(true);
     photoTagsApi.taggedForUser(targetUid)
-      .then(p => setTaggedPhotos(Array.isArray(p) ? p : []))
+      .then(p => setTaggedPhotos(safeList(p, normalizeTaggedPhoto)))
       .catch(() => setTaggedPhotos([]))
       .finally(() => setTaggedLoading(false));
     if (isOwnProfile) {
       setVisitorsLoading(true);
       visitorsApi.mine()
-        .then(v => setVisitors(Array.isArray(v) ? v : []))
+        .then(v => setVisitors(safeList(v, normalizeVisitor)))
         .catch(() => setVisitors([]))
         .finally(() => setVisitorsLoading(false));
       verificationApi.mine().then(m => setVerifyState(m?.status || null)).catch(() => {});
@@ -330,7 +330,7 @@ const Profile: React.FC = () => {
 
         // Listen to shouts
         unsubShouts = mongoService.listenShouts((shoutsData) => {
-          if (active) setShouts(shoutsData.filter((s: any) => s.userId === targetUid || s.username === targetUid));
+          if (active) setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === targetUid || s.username === targetUid));
         });
 
         // One-off fetch for forum data (no listeners in mongoService)
@@ -341,11 +341,11 @@ const Profile: React.FC = () => {
             ]);
             if (threadsRes.ok) {
               const threadsData = await threadsRes.json();
-              if (active) { setAllForumThreads(threadsData); setUserThreads(threadsData.filter((t: any) => t.authorId === targetUid)); }
+              if (active) { setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === targetUid)); }
             }
             if (postsRes.ok) {
               const postsData = await postsRes.json();
-              if (active) setUserPosts(postsData.filter((p: any) => p.authorId === targetUid && !p.is_deleted));
+              if (active) setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === targetUid && !p.is_deleted));
             }
           } catch (e) { }
         }

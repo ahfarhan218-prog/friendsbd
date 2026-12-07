@@ -9,7 +9,7 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
-import { normalizeProfile, safeText } from '../utils/safeProfile';
+import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeVisitorMessage } from '../utils/safeProfile';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
@@ -297,12 +297,16 @@ const UserProfile: React.FC = () => {
               const [shoutsRes, usersRes, actRes, threadsRes, postsRes] = await Promise.all([
                 fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`, { headers: getAuthHeaders() }), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
               ]);
-              if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(shoutsData.filter((s: any) => s.userId === userData.id || s.username === userData.username)); }
-              if (usersRes.ok) { const usersData = await usersRes.json(); setAllUsers(usersData); }
-              if (threadsRes.ok) { const threadsData = await threadsRes.json(); setAllForumThreads(threadsData); setUserThreads(threadsData.filter((t: any) => t.authorId === userData.id)); }
-              if (postsRes.ok) { const postsData = await postsRes.json(); setUserPosts(postsData.filter((p: any) => p.authorId === userData.id && !p.is_deleted)); }
+              if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === userData.id || s.username === userData.username)); }
+              // Round 2: the raw /users list feeds `currentUser` — the
+              // follow effect does currentUser.following?.includes(...),
+              // which throws if following is not an array. Normalise
+              // every record (role/musicStatus/following included).
+              if (usersRes.ok) { const usersData = await usersRes.json(); setAllUsers(safeList(usersData, normalizeProfile)); }
+              if (threadsRes.ok) { const threadsData = await threadsRes.json(); setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === userData.id)); }
+              if (postsRes.ok) { const postsData = await postsRes.json(); setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === userData.id && !p.is_deleted)); }
               const vmRes = await fetch(`${API_BASE}/visitor-messages/${userData.id}`);
-              if (vmRes.ok) setVisitorMessages(await vmRes.json());
+              if (vmRes.ok) setVisitorMessages(safeList(await vmRes.json(), normalizeVisitorMessage));
             } catch (e) { console.warn('Failed related fetches'); }
             setLoading(false);
           }
@@ -941,7 +945,7 @@ const UserProfile: React.FC = () => {
                           })
                         }).then(() => {
                           input.value = '';
-                          setVisitorMessages(prev => [{ id: `vm_${Date.now()}`, authorId: viewerSession.id, authorName: viewerSession.name, authorAvatar: viewerSession.avatar, message: msg, createdAt: Date.now() }, ...prev]);
+                          setVisitorMessages(prev => [normalizeVisitorMessage({ id: `vm_${Date.now()}`, authorId: viewerSession.id, authorName: viewerSession.name, authorAvatar: viewerSession.avatar, message: msg, createdAt: Date.now() }), ...prev]);
                         }).catch(err => console.warn(err));
                       }
                     }}
