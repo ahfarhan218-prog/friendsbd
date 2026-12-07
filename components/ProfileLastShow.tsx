@@ -68,7 +68,13 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
       : online
         ? 'Online now'
         : (lastSeenLabel(profile) || 'Offline');
-  const lastPage: string | undefined = profile.currentLocation;
+  // Last page the user is on — the `currentLocation` page label (string).
+  // Coerce defensively: a non-string stored value must never reach the
+  // render (React #310 — live crash 2026-12-07). An object with a label
+  // still shows its label; anything else falls back to undefined.
+  const rawLoc: any = profile.currentLocation;
+  const lastPage: string | undefined =
+    typeof rawLoc === 'string' ? rawLoc : (rawLoc && typeof rawLoc.label === 'string' ? rawLoc.label : undefined);
   const lastPageRoute =
     lastPage === 'Viewing Profile'
       ? `/profile/${profile.username || profile.id}`

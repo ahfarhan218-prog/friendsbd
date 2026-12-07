@@ -9,6 +9,7 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
+import { normalizeProfile, safeText } from '../utils/safeProfile';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
@@ -309,14 +310,19 @@ const Profile: React.FC = () => {
         unsubUser = mongoService.listenUser(targetUid, (userData) => {
           if (!active) return;
           if (userData) {
-            const profileData = isOwnProfile ? { ...session, ...userData } : userData;
+            // React #310 guard (live crash 2026-12-07): the profile renders
+            // many record fields directly, and a non-conforming (object)
+            // value in any of them throws "Objects are not valid as a React
+            // child". Coerce the record back to its declared types here,
+            // the single point where API/session data enters profile state.
+            const profileData = normalizeProfile(isOwnProfile ? { ...session, ...userData } : userData);
             setProfile(profileData);
             setBioText(profileData.bio || '');
             if (profileData.customStatus) setStatusInput(profileData.customStatus);
             if (isOwnProfile) localStorage.setItem('user_session', JSON.stringify(profileData));
             
           } else {
-            if (isOwnProfile) { setProfile(session); setBioText(session?.bio || ''); }
+            if (isOwnProfile) { const safeSession = normalizeProfile(session); setProfile(safeSession); setBioText(safeSession?.bio || ''); }
             else setAuthErr('User not found.');
           }
           setLoading(false);
@@ -718,7 +724,7 @@ const Profile: React.FC = () => {
                     {/* FIX-07: the AP quick-stat rendered the raw value —
                         15.700000000000001 AP. All stats go through
                         formatBalance (≤ 2 decimals); counts are unaffected. */}
-                    <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : s.value}</div>
+                    <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : safeText(s.value)}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
                 ))}
@@ -842,7 +848,7 @@ const Profile: React.FC = () => {
                             through raw, so a stored 15.700000000000001 AP
                             rendered verbatim. Balances always go through
                             formatBalance (≤ 2 decimals). */}
-                        {typeof s.value === 'number' ? formatBalance(s.value) : s.value}
+                        {typeof s.value === 'number' ? formatBalance(s.value) : safeText(s.value)}
                       </div>
                       <div className="text-sm font-bold text-slate-500 uppercase tracking-wider truncate">{s.label}</div>
                     </div>
