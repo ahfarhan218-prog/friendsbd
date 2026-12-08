@@ -445,7 +445,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
         {/* CONTENT */}
         <div className="px-4 py-3">
           <div className="text-sm leading-relaxed font-medium text-[#0f172a] bbcode-render">
-            <BBCodeParser rawText={shout.content} />
+            {/* Design A: only the profile-pic auto-shout frames its photo;
+                every other [img] shout keeps the full-width render. */}
+            <BBCodeParser rawText={shout.content} profilePicFrame={shout.content?.includes('Updated their profile picture')} />
           </div>
         </div>
 
