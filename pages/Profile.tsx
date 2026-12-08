@@ -834,6 +834,88 @@ const Profile: React.FC = () => {
                 </button>
               )}
             </div>
+
+            {/* Profile Round 2 (2026-12-09) — About Me in the left column,
+                under the identity card; inner fields are a single column
+                (2 columns would be cramped at 320px). Rows unchanged. */}
+            <div className="pf-card p-5 mt-6">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">About Me</h3>
+                {isOwnProfile && (
+                  <button onClick={() => setEditingAbout(!editingAbout)} className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-600 transition-colors">
+                    {editingAbout ? 'Cancel' : 'Edit'}
+                  </button>
+                )}
+              </div>
+              {editingAbout ? (
+                <div className="space-y-2.5 text-left">
+                  {['Location', 'Gender', 'Education', 'Work'].map((field, i) => (
+                    <div key={field}>
+                      <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider">{field}</label>
+                      {field === 'Gender' ? (
+                        <select className="pf-input w-full mt-1" value={editGen} onChange={e => setEditGen(e.target.value)}>
+                          <option>Male</option><option>Female</option><option>Other</option><option>Not specified</option>
+                        </select>
+                      ) : (
+                        <input type="text" className="pf-input w-full mt-1"
+                          value={[editLoc, editEdu, editWork][i]}
+                          onChange={e => {
+                            const setters = [setEditLoc, setEditEdu, setEditWork];
+                            setters[i](e.target.value);
+                          }}
+                          placeholder={`Enter ${field.toLowerCase()}...`} />
+                      )}
+                    </div>
+                  ))}
+                  <button onClick={saveAboutMe} className="pf-btn pf-btn-primary w-full mt-1">Save Details</button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-y-2 text-left">
+                  {[
+                    // Template-match (2026-12-07): the SERIAL user number
+                    // (#10) via profile.userId — PR #81 used profile.id
+                    // (the internal string, #admin_user) by mistake.
+                    { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
+                    { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
+                    { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
+                    { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
+                    { icon: '💼', label: 'Work', val: profile.work || 'Not specified' },
+                  ].map((item, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2.5 text-sm">
+                      <span className="text-base">{item.icon}</span>
+                      <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">{item.label}</span>
+                      <span className="text-slate-600 font-medium truncate">{item.val}</span>
+                    </div>
+                  ))}
+                  {profile.createdAt && (
+                    <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                      <span className="text-base">📅</span>
+                      <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Joined</span>
+                      <span className="text-slate-600 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  )}
+                  {profile.dateOfBirth ? (
+                    <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                      <span className="text-base">🎂</span>
+                      <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Birthday</span>
+                      <span className="text-slate-600 font-medium">{new Date(profile.dateOfBirth).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                      {/* Template-match (2026-12-07): birthday countdown from
+                          the real dateOfBirth. */}
+                      <BirthdayCountdownTag dateOfBirth={profile.dateOfBirth} />
+                    </div>
+                  ) : null}
+                  {/* Template-match (2026-12-07): Social links + Interests
+                      chips — render only when the record carries the data;
+                      nothing is invented. */}
+                  <ProfileAboutExtras profile={profile} />
+                  <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                    <span className="text-base">⏱️</span>
+                    <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
+                    <span className="text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right Column */}
@@ -1174,87 +1256,7 @@ const Profile: React.FC = () => {
           </div>
         </div>
 
-        {/* Profile Design 2026-12-07 — About Me, full width, 2 columns.
-            Moved out of the narrow left column; the rows and the edit form
-            are unchanged, only the layout. */}
-        <div className="pf-card p-5 mt-6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">About Me</h3>
-            {isOwnProfile && (
-              <button onClick={() => setEditingAbout(!editingAbout)} className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-600 transition-colors">
-                {editingAbout ? 'Cancel' : 'Edit'}
-              </button>
-            )}
-          </div>
-          {editingAbout ? (
-            <div className="space-y-2.5 text-left">
-              {['Location', 'Gender', 'Education', 'Work'].map((field, i) => (
-                <div key={field}>
-                  <label className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider">{field}</label>
-                  {field === 'Gender' ? (
-                    <select className="pf-input w-full mt-1" value={editGen} onChange={e => setEditGen(e.target.value)}>
-                      <option>Male</option><option>Female</option><option>Other</option><option>Not specified</option>
-                    </select>
-                  ) : (
-                    <input type="text" className="pf-input w-full mt-1"
-                      value={[editLoc, editEdu, editWork][i]}
-                      onChange={e => {
-                        const setters = [setEditLoc, setEditEdu, setEditWork];
-                        setters[i](e.target.value);
-                      }}
-                      placeholder={`Enter ${field.toLowerCase()}...`} />
-                  )}
-                </div>
-              ))}
-              <button onClick={saveAboutMe} className="pf-btn pf-btn-primary w-full mt-1">Save Details</button>
-            </div>
-          ) : (
-            <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-left">
-              {[
-                // Template-match (2026-12-07): the SERIAL user number
-                // (#10) via profile.userId — PR #81 used profile.id
-                // (the internal string, #admin_user) by mistake.
-                { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
-                { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
-                { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
-                { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
-                { icon: '💼', label: 'Work', val: profile.work || 'Not specified' },
-              ].map((item, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2.5 text-sm">
-                  <span className="text-base">{item.icon}</span>
-                  <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">{item.label}</span>
-                  <span className="text-slate-600 font-medium truncate">{item.val}</span>
-                </div>
-              ))}
-              {profile.createdAt && (
-                <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                  <span className="text-base">📅</span>
-                  <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Joined</span>
-                  <span className="text-slate-600 font-medium">{new Date(profile.createdAt).toLocaleDateString()}</span>
-                </div>
-              )}
-              {profile.dateOfBirth ? (
-                <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                  <span className="text-base">🎂</span>
-                  <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Birthday</span>
-                  <span className="text-slate-600 font-medium">{new Date(profile.dateOfBirth).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-                  {/* Template-match (2026-12-07): birthday countdown from
-                      the real dateOfBirth. */}
-                  <BirthdayCountdownTag dateOfBirth={profile.dateOfBirth} />
-                </div>
-              ) : null}
-              {/* Template-match (2026-12-07): Social links + Interests
-                  chips — render only when the record carries the data;
-                  nothing is invented. */}
-              <ProfileAboutExtras profile={profile} />
-              <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                <span className="text-base">⏱️</span>
-                <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
-                <span className="text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
-              </div>
-            </div>
-          )}
-        </div>
+
       </div>
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 3px; }
