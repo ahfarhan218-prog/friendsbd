@@ -595,6 +595,10 @@ export const mongoService = {
   // --- Statistics ---
   getStatsOverview: () => get<any>('/stats/overview'),
   getStatsList: (type: string, limit: number = 20, skip: number = 0) => get<any>(`/stats/list?type=${type}&limit=${limit}&skip=${skip}`),
+  // Community activity time series for the Statistics chart:
+  // { range, buckets: [{ start, label, shouts, members }] }.
+  getStatsActivity: (range: 'today' | 'week' | 'month' | 'alltime' = 'today') =>
+    get<any>(`/stats/activity?range=${range}`),
 
   // --- Live TV ---
   getChannels: () => get<any>('/channels'),

@@ -214,4 +214,97 @@ router.get('/list', async (req, res) => {
   }
 });
 
+// --- GET /api/stats/activity ---
+// Community activity time series for the Statistics chart: per-bucket
+// shout counts + new-member counts. range=today (hourly, last 24h) |
+// week (daily, 7d) | month (daily, 30d) | alltime (monthly, 12mo).
+// Buckets are aligned to Asia/Dhaka wall-clock (the site's event clock)
+// and zero-filled, so the chart always renders a full series.
+// Public like /overview — counts only, no user data leaves the server.
+router.get('/activity', async (req, res) => {
+  try {
+    const range = ['today', 'week', 'month', 'alltime'].includes(req.query.range)
+      ? req.query.range : 'today';
+
+    const HOUR = 3600 * 1000;
+    const DAY = 24 * HOUR;
+    // Dhaka is UTC+6 with no DST, so the wall-clock parts of an epoch ms
+    // are the UTC parts of (ms + 6h) — exact, no DST edge cases.
+    const dhakaParts = (ms) => {
+      const d = new Date(ms + 6 * HOUR);
+      return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), da: d.getUTCDate(), h: d.getUTCHours() };
+    };
+    const dhakaMs = (y, mo, da, h = 0) => Date.UTC(y, mo, da, h) - 6 * HOUR;
+    const pad = (n) => String(n).padStart(2, '0');
+
+    const now = Date.now();
+    const p = dhakaParts(now);
+    let buckets = [];
+    let format;
+    if (range === 'today') {
+      format = '%Y-%m-%dT%H';
+      const cur = dhakaMs(p.y, p.mo, p.da, p.h);
+      for (let i = 23; i >= 0; i--) {
+        const start = cur - i * HOUR;
+        const q = dhakaParts(start);
+        buckets.push({ key: `${q.y}-${pad(q.mo + 1)}-${pad(q.da)}T${pad(q.h)}`, start });
+      }
+    } else if (range === 'week' || range === 'month') {
+      format = '%Y-%m-%d';
+      const days = range === 'week' ? 7 : 30;
+      const cur = dhakaMs(p.y, p.mo, p.da);
+      for (let i = days - 1; i >= 0; i--) {
+        const start = cur - i * DAY;
+        const q = dhakaParts(start);
+        buckets.push({ key: `${q.y}-${pad(q.mo + 1)}-${pad(q.da)}`, start });
+      }
+    } else {
+      format = '%Y-%m';
+      for (let i = 11; i >= 0; i--) {
+        let y = p.y, mo = p.mo - i;
+        while (mo < 0) { mo += 12; y -= 1; }
+        buckets.push({ key: `${y}-${pad(mo + 1)}`, start: dhakaMs(y, mo, 1) });
+      }
+    }
+    const startMs = buckets[0].start;
+    const endMs = range === 'today'
+      ? buckets[buckets.length - 1].start + HOUR
+      : range === 'alltime'
+        ? (() => { let y = p.y, mo = p.mo + 1; if (mo > 11) { mo = 0; y += 1; } return dhakaMs(y, mo, 1); })()
+        : buckets[buckets.length - 1].start + DAY;
+
+    const [shoutRows, memberRows] = await Promise.all([
+      Shout.aggregate([
+        { $match: { timestamp: { $gte: startMs, $lt: endMs } } },
+        { $group: { _id: { $dateToString: { format, date: { $toDate: '$timestamp' }, timezone: 'Asia/Dhaka' } }, count: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: { createdAt: { $gte: startMs, $lt: endMs } } },
+        { $group: { _id: { $dateToString: { format, date: { $toDate: '$createdAt' }, timezone: 'Asia/Dhaka' } }, count: { $sum: 1 } } },
+      ]),
+    ]);
+    const shoutMap = new Map(shoutRows.map((r) => [r._id, r.count]));
+    const memberMap = new Map(memberRows.map((r) => [r._id, r.count]));
+
+    const labelFmt = range === 'today'
+      ? new Intl.DateTimeFormat('en', { timeZone: 'Asia/Dhaka', hour: 'numeric' })
+      : range === 'alltime'
+        ? new Intl.DateTimeFormat('en', { timeZone: 'Asia/Dhaka', month: 'short', year: 'numeric' })
+        : new Intl.DateTimeFormat('en', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short' });
+
+    res.json({
+      range,
+      buckets: buckets.map((b) => ({
+        start: b.start,
+        label: labelFmt.format(new Date(b.start)),
+        shouts: shoutMap.get(b.key) || 0,
+        members: memberMap.get(b.key) || 0,
+      })),
+    });
+  } catch (error) {
+    console.error('Error fetching stats activity:', error);
+    res.status(500).json({ error: 'Server error fetching activity.' });
+  }
+});
+
 module.exports = router;
