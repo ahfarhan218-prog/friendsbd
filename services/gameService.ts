@@ -41,7 +41,20 @@ const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       ...options
     });
-    if (!res.ok) throw new Error(`Game API ${path} failed: ${res.status}`);
+    if (!res.ok) {
+      // Surface the server's reason (e.g. { error: 'Outside the spawn
+      // window for this game.' }) instead of a bare status: the Admin
+      // Panel toast shows this message, and a bare "failed: 409" tells
+      // the admin nothing. Non-JSON / empty / reason-less bodies fall
+      // back to the old status-only format.
+      let reason = '';
+      try {
+        const body: any = await res.json();
+        const msg = typeof body === 'string' ? body : (body?.error || body?.message);
+        if (typeof msg === 'string' && msg.trim()) reason = ` — ${msg.trim()}`;
+      } catch { /* keep the status-only format */ }
+      throw new Error(`Game API ${path} failed: ${res.status}${reason}`);
+    }
     return res.json();
   } catch (err: any) {
     throw new Error(`FetchError (${path}): ${err.message}`);
