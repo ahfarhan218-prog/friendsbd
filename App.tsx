@@ -31,6 +31,7 @@ import Statistics from './pages/Statistics';
 import StatsList from './pages/StatsList';
 import Support from './pages/Support';
 import EliteUpgradeDashboard from './pages/EliteUpgradeDashboard';
+import Subscribe from './pages/Subscribe';
 import Settings from './pages/Settings';
 import Shop from './pages/Shop';
 import Notifications from './pages/Notifications';
@@ -527,6 +528,7 @@ const AppContent: React.FC = () => {
           <Route path="/live-tv"           element={protect(<LiveTVDashboard />)} />
           <Route path="/support"           element={protect(<Support />)} />
           <Route path="/elite-upgrade"     element={protect(<EliteUpgradeDashboard />)} />
+          <Route path="/subscribe"         element={protect(<Subscribe />)} />
           <Route path="/settings"          element={protect(<Settings />)} />
           <Route path="/shop"              element={protect(<Shop />)} />
           <Route path="/notifications"     element={protect(<Notifications />)} />
@@ -610,6 +612,10 @@ const AppContent: React.FC = () => {
               `#/elite` is deliberately left out (FIX-18: hidden by design). */}
           <Route path="/messages"    element={<Navigate to="/inbox" replace />} />
           <Route path="/leaderboard"  element={<Navigate to="/ranks" replace />} />
+          {/* Subscribe (2026-12-09): the old /premium page simulated its
+              purchase in localStorage, so it was never routed. It now
+              redirects to the real server-verified /subscribe page. */}
+          <Route path="/premium"      element={<Navigate to="/subscribe" replace />} />
           {/* Most Loved tile (2026-12-07): opens the Ranks page scrolled
               straight to the "Most Loved This Week" section — the tile id
               'most-loved' has no page of its own, so it redirects here. */}
