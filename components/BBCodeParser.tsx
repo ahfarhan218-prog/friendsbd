@@ -6,9 +6,13 @@ import { SmileyImage } from './SmileyText';
 
 interface BBCodeParserProps {
   rawText: string;
+  /** Design A (profile-pic auto-shout): render [img] as a centered ~200px
+      round frame with ring + shadow; tap opens it full size. Default false —
+      every other caller keeps the full-width [img] render below. */
+  profilePicFrame?: boolean;
 }
 
-export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
+export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicFrame = false }) => {
   // M-2: link allow-list. Only http(s) URLs and internal app paths may
   // become links — javascript:/data:/vbscript: and other schemes render
   // as plain text, never as a clickable link (phishing / open redirect).
@@ -66,6 +70,9 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
 
   const [allUsers, setAllUsers] = useState<any[]>([]);
 
+  // Design A lightbox: full-size profile photo opened from the framed [img].
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+
   // Listen to storage changes to update currentUser reactively
   useEffect(() => {
     const handleStorage = () => {
@@ -81,6 +88,14 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
+
+  // Design A lightbox: Escape closes the full-size photo.
+  useEffect(() => {
+    if (!lightboxSrc) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLightboxSrc(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [lightboxSrc]);
 
   // Load all users for mentions resolution
   useEffect(() => {
@@ -416,6 +431,22 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
     if (imgMatch) {
       const src = imgMatch[1].trim();
       if (!isSafeImageSrc(src)) return <span key={index}>[image]</span>;
+      if (profilePicFrame) {
+        // Design A: profile-pic auto-shout only — centered ~200px round
+        // frame with ring + shadow; tap opens the photo full size.
+        // Every other [img] keeps the full-width render below.
+        return (
+          <button
+            key={index}
+            type="button"
+            onClick={() => setLightboxSrc(src)}
+            aria-label="View profile picture full size"
+            className="block mx-auto my-4 cursor-pointer rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400"
+          >
+            <img src={src} alt="Profile picture" className="w-[200px] h-[200px] rounded-full object-cover ring-4 ring-[#2563eb] shadow-xl" />
+          </button>
+        );
+      }
       return (
         <img key={index} src={src} alt="BBCode Attachment" className="max-w-full h-auto rounded-2xl border border-[#cfe0f5] my-3 inline-block shadow-md" />
       );
@@ -623,6 +654,28 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText }) => {
   return (
     <div key={smileyVersion} className="whitespace-pre-wrap leading-relaxed select-text break-words">
       {renderRecursive(rawText)}
+      {/* Design A lightbox: full-size profile photo; backdrop / ✕ / Esc closes */}
+      {lightboxSrc && (
+        <div
+          className="fixed inset-0 bg-[#0f2040]/70 z-[300] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm"
+          onClick={() => setLightboxSrc(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxSrc(null)}
+            aria-label="Close full-size photo"
+            className="absolute top-4 right-4 w-10 h-10 bg-[#f0f7ff]/80 text-slate-900 rounded-full flex items-center justify-center text-sm font-bold z-50 hover:bg-rose-500/20 hover:text-rose-600 border border-[#cfe0f5] hover:border-rose-500/30 transition-all"
+          >
+            ✕
+          </button>
+          <img
+            src={lightboxSrc}
+            alt="Profile picture full size"
+            className="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 };
