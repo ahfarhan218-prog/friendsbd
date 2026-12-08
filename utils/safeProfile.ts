@@ -107,6 +107,26 @@ export function normalizeProfile<T extends Record<string, any> | null | undefine
     }
     out.activeCosmetics = ac;
   }
+  // Template-match (2026-12-07): About Me renders Social links +
+  // Interests chips when the record carries them. No such fields exist
+  // in the User model yet — coerce defensively so a future write can
+  // never crash the render (an object in a mapped array throws #310).
+  if (out.socialLinks !== undefined && out.socialLinks !== null) {
+    if (Array.isArray(out.socialLinks)) {
+      out.socialLinks = out.socialLinks.map((x: any) => {
+        if (typeof x === 'string') return safeText(x);
+        if (x && typeof x === 'object') return { platform: safeText(x.platform), url: safeText(x.url) };
+        return '';
+      }).filter(Boolean);
+    } else {
+      out.socialLinks = [];
+    }
+  }
+  if (out.interests !== undefined && out.interests !== null) {
+    out.interests = Array.isArray(out.interests)
+      ? out.interests.map((x: any) => safeText(x)).filter(Boolean)
+      : [];
+  }
   // Round 2: the "Listening to" row renders profile.musicStatus.track /
   // .artist directly (Profile.tsx:659-662, UserProfile.tsx:579) — an
   // object track/artist throws React #310. musicStatus itself is NOT in

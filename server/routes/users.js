@@ -1061,6 +1061,48 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
   }
 });
 
+// POST /api/users/:userId/equip-frame — Admin only. Template-match
+// (2026-12-07): equip a profile-shop frame for a user for FREE — no
+// points / RP are deducted. The frameId is validated against the
+// profile-shop catalog (server/routes/shop.js) so only real frames can
+// be equipped; ownership (cosmetics[]) and the equipped frame
+// (activeCosmetics.frame) are set in one atomic update, and the grant
+// is written to AdminLog like admin-update. Trigger: the admin's own
+// profile calls this once on load (Profile.tsx, localStorage-flagged)
+// to equip the Golden Frame for @admin, whose live record has no
+// activeCosmetics. This is the ONLY new server write in this build;
+// shop prices and the RP economy are untouched.
+router.post('/:userId/equip-frame', authenticateToken, async (req, res) => {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    const { frameId, reason } = req.body || {};
+    const { SHOP_CATALOG } = require('./shop');
+    const frame = SHOP_CATALOG.find((i) => i.id === frameId && i.kind === 'frame');
+    if (!frame) return res.status(400).json({ error: 'Unknown frame id.' });
+    const updated = await User.findOneAndUpdate(
+      { id: req.params.userId },
+      { $addToSet: { cosmetics: frameId }, $set: { 'activeCosmetics.frame': frameId } },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      action: `Equip Frame: ${frame.name} (${frameId}) — free grant`,
+      targetId: req.params.userId,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: adminUser.name || 'System Admin',
+      details: reason || 'Template-match golden frame grant',
+    });
+    res.json({ success: true, frame: frameId, activeCosmetics: updated.activeCosmetics || {} });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/users/:userId/force-logout
 router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
   try {
