@@ -352,6 +352,12 @@ const TopicThreadDetails: React.FC = () => {
     return () => { cancelled = true; };
   }, [threadId]);
 
+  // FIX (2026-12-09, forum thread blank page): `isStaff` must be declared
+  // BEFORE `canGiveRewardForThread` reads it — both are `const` in the same
+  // scope, so the old order threw `ReferenceError: Cannot access 'isStaff'
+  // before initialization` on every render (TDZ), blanking the whole app.
+  const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
+
   const canGiveRewardForThread =
     isStaff || (currentUser?.id && linkedQuiz?.creatorId === currentUser.id);
 
@@ -379,7 +385,6 @@ const TopicThreadDetails: React.FC = () => {
     setUsersMap(map);
   }, [posts]);
 
-  const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
   const mainPost = posts.length > 0 ? posts[0] : null;
   const replies = mainPost ? posts.filter(p => p.id !== mainPost.id) : [];
 
