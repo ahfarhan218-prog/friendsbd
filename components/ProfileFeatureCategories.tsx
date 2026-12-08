@@ -257,12 +257,8 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
 
   return (
     <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5">
-      {/* Template-match (2026-12-07): heading + intro + search box, from
-          the profile-preview template. */}
+      {/* Profile Round 2 (2026-12-09): heading + intro removed; search box only. */}
       <div className="mb-4">
-        <p className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Profile er Niche</p>
-        <h2 className="text-lg font-black text-slate-900 mt-0.5">Category Onujayi 22 ta Feature</h2>
-        <p className="text-sm text-slate-500 mt-1">21 ta feature + notun Wallet — mot 22 ta feature ke 5 ta category te bhag kora hoyeche. Page khulle sudhu 5 ta category card dekhabe — kono list khola thakbe na. Jekono category te tap korlei tar feature list khulbe, ar back korle abar sudhu category guloi dekhabe.</p>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
