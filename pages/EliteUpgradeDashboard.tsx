@@ -65,6 +65,9 @@ const EliteUpgradeDashboard: React.FC = () => {
   };
 
   // Purchase via Reputation Points (RP)
+  // Server-only: Elite is granted ONLY by POST /api/elite/upgrade-via-rp.
+  // There is no client-side fallback — on any API failure (400/500/network)
+  // nothing is granted and nothing is written; the error is shown instead.
   const handleUpgradeViaRp = async () => {
     const tier = RP_TIERS[selectedRpTier];
     const rpBalance = getRpBalance(user);
@@ -76,43 +79,19 @@ const EliteUpgradeDashboard: React.FC = () => {
 
     setRpLoading(true);
     try {
-      let responseOk = false;
-      let newRpBalance = rpBalance - tier.cost;
-      let newExpiry = Date.now() + tier.days * 24 * 60 * 60 * 1000;
+      const userId = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
+      const res = await fetch(`${API_BASE}/elite/upgrade-via-rp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ userId, days: tier.days, cost: tier.cost })
+      });
 
-      // 1. Try Endpoint Call
-      try {
-        const userId = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
-        const res = await fetch(`${API_BASE}/elite/upgrade-via-rp`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ userId, days: tier.days, cost: tier.cost })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          newRpBalance = data.newRp;
-          newExpiry = data.eliteExpiry;
-          responseOk = true;
-        } else {
-          const errData = await res.json();
-          console.warn('API returned error, using local fallback:', errData);
-        }
-      } catch (apiError) {
-        console.warn('Backend API unreachable. Using local fallback:', apiError);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Upgrade failed (HTTP ${res.status}). Please try again.`);
       }
 
-      // 2. Client-side local fallback (no Firestore)
-      if (!responseOk) {
-        const currentRp = getRpBalance(user);
-        if (currentRp < tier.cost) throw new Error('Insufficient Reputation Points.');
-        const currentExpiryTime = typeof user.elite_active_until === 'number'
-          ? user.elite_active_until
-          : user.elite_active_until ? new Date(user.elite_active_until as any).getTime() : 0;
-        const baseTime = Math.max(Date.now(), currentExpiryTime);
-        newRpBalance = currentRp - tier.cost;
-        newExpiry = baseTime + tier.days * 24 * 60 * 60 * 1000;
-      }
+      const data = await res.json();
 
       // FIX-06: no local +20 AP award. PREMIUM_UPGRADE was deliberately
       // removed from the server's callable AP table (H-3) — premium AP
@@ -121,17 +100,17 @@ const EliteUpgradeDashboard: React.FC = () => {
       // localStorage and made Wallet disagree with Profile (server
       // truth). No page calculates its own AP.
 
-      // 4. Update Local State and storage
-      const updatedUser = { 
-        ...user, 
-        reputation_points: newRpBalance,
-        elite_active_until: newExpiry,
+      // Server truth only: the displayed balance and expiry come from
+      // the server response. Nothing is persisted client-side — the
+      // session record is refreshed from the server on next login.
+      const updatedUser = {
+        ...user,
+        reputation_points: data.newRp,
+        elite_active_until: data.eliteExpiry,
         isPremium: true,
-        premiumExpiry: newExpiry
+        premiumExpiry: data.eliteExpiry
       };
       setUser(updatedUser);
-      localStorage.setItem('user_session', JSON.stringify(updatedUser));
-      window.dispatchEvent(new Event('storage'));
 
       triggerToast({
         id: 'elite-rp-' + Date.now(),
@@ -152,6 +131,9 @@ const EliteUpgradeDashboard: React.FC = () => {
   };
 
   // Purchase via Taka Wallet
+  // Server-only: Elite is granted ONLY by POST /api/elite/upgrade-via-wallet.
+  // There is no client-side fallback — on any API failure (400/500/network)
+  // nothing is granted and nothing is written; the error is shown instead.
   const handleUpgradeViaTaka = async () => {
     const tier = TAKA_TIERS[selectedTakaTier];
     const takaBalance = getTakaBalance(user);
@@ -163,60 +145,36 @@ const EliteUpgradeDashboard: React.FC = () => {
 
     setTakaLoading(true);
     try {
-      let responseOk = false;
-      let newTakaBalance = takaBalance - tier.cost;
-      let newExpiry = Date.now() + tier.days * 24 * 60 * 60 * 1000;
+      const userId = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
+      const res = await fetch(`${API_BASE}/elite/upgrade-via-wallet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ userId, days: tier.days, cost: tier.cost })
+      });
 
-      // 1. Try Endpoint Call
-      try {
-        const userId = JSON.parse(localStorage.getItem('user_session') || '{}').id || 'anonymous';
-        const res = await fetch(`${API_BASE}/elite/upgrade-via-wallet`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ userId, days: tier.days, cost: tier.cost })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          newTakaBalance = data.newTaka;
-          newExpiry = data.eliteExpiry;
-          responseOk = true;
-        } else {
-          const errData = await res.json();
-          console.warn('API returned error, using local fallback:', errData);
-        }
-      } catch (apiError) {
-        console.warn('Backend API unreachable. Using local fallback:', apiError);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Upgrade failed (HTTP ${res.status}). Please try again.`);
       }
 
-      // 2. Client-side local fallback (no Firestore)
-      if (!responseOk) {
-        const currentTaka = getTakaBalance(user);
-        if (currentTaka < tier.cost) throw new Error('Insufficient Account Balance.');
-        const currentExpiryTime = typeof user.elite_active_until === 'number'
-          ? user.elite_active_until
-          : user.elite_active_until ? new Date(user.elite_active_until as any).getTime() : 0;
-        const baseTime = Math.max(Date.now(), currentExpiryTime);
-        newTakaBalance = currentTaka - tier.cost;
-        newExpiry = baseTime + tier.days * 24 * 60 * 60 * 1000;
-      }
+      const data = await res.json();
 
       // FIX-06: no local +20 AP award (see the RP branch above —
       // PREMIUM_UPGRADE is not client-callable per H-3, so the old
       // awardAP(+20) was phantom AP in localStorage only).
 
-      // 4. Update Local State and storage
-      const updatedUser = { 
-        ...user, 
-        balance_taka: newTakaBalance,
-        taka_balance: newTakaBalance,
-        elite_active_until: newExpiry,
+      // Server truth only: the displayed balance and expiry come from
+      // the server response. Nothing is persisted client-side — the
+      // session record is refreshed from the server on next login.
+      const updatedUser = {
+        ...user,
+        balance_taka: data.newTaka,
+        taka_balance: data.newTaka,
+        elite_active_until: data.eliteExpiry,
         isPremium: true,
-        premiumExpiry: newExpiry
+        premiumExpiry: data.eliteExpiry
       };
       setUser(updatedUser);
-      localStorage.setItem('user_session', JSON.stringify(updatedUser));
-      window.dispatchEvent(new Event('storage'));
 
       triggerToast({
         id: 'elite-taka-' + Date.now(),
