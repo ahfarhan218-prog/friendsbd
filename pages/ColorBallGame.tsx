@@ -12,12 +12,26 @@ const getDhakaDate = (): Date => {
   return new Date(utc + 3600000 * 6);
 };
 
+// Relative "Claimed … ago" label from a claim timestamp.
+const formatClaimedAgo = (timestamp?: number): string => {
+  if (!timestamp) return 'Claimed just now';
+  const diffMs = Date.now() - timestamp;
+  if (diffMs < 60 * 1000) return 'Claimed just now';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `Claimed ${mins} minute${mins === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Claimed ${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hours / 24);
+  return `Claimed ${days} day${days === 1 ? '' : 's'} ago`;
+};
+
 const ColorBallGame: React.FC = () => {
   const navigate = useNavigate();
   const [isActive, setIsActive] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
   const [winners, setWinners] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [now, setNow] = useState(new Date());
   // AUDIT-D: window state, refreshed every second like GoldenCoinGame.
   // The old code computed `isGameTime` once per render with no timer,
   // so it went stale — and the `isActive` branch below took priority
@@ -36,6 +50,21 @@ const ColorBallGame: React.FC = () => {
     const day = next.getDate() === bdNow.getDate() ? 'Today' : 'Tomorrow';
     return `Next opening: ${day}, 5:00 PM BDT (${next.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })})`;
   };
+
+  // Countdown to the next 5:00 PM BDT opening (closed state).
+  // `now` ticks every second, so the countdown stays live.
+  const nextOpeningCountdown = (() => {
+    const bd = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 3600000 * 6);
+    const target = new Date(bd);
+    if (bd.getHours() >= 17) target.setDate(target.getDate() + 1);
+    target.setHours(17, 0, 0, 0);
+    const diffMs = target.getTime() - bd.getTime();
+    if (diffMs <= 0) return '00:00:00';
+    const h = Math.floor(diffMs / 3600000);
+    const m = Math.floor((diffMs % 3600000) / 60000);
+    const s = Math.floor((diffMs % 60000) / 1000);
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  })();
 
   const loadWinners = () => {
     const logs = JSON.parse(localStorage.getItem('friends_bd_color_logs') || '[]');
@@ -61,6 +90,7 @@ const ColorBallGame: React.FC = () => {
     const clock = setInterval(() => {
       const h = getDhakaDate().getHours();
       setIsOpen(h >= 17 && h < 24);
+      setNow(new Date());
     }, 1000);
 
     const onDrop = (e: any) => { if (e.detail.type === 'color') setIsActive(true); };
@@ -140,11 +170,12 @@ const ColorBallGame: React.FC = () => {
         .color-card:hover { border-color:rgba(37, 99, 235,0.3); }
       `}</style>
 
-      {/* HEADER */}
+      {/* HEADER — rainbow canvas */}
       <header className="relative pt-6 sm:pt-12 pb-16 sm:pb-28 px-3 sm:px-6 overflow-hidden shrink-0">
         <div className="absolute inset-0 bg-gradient-to-b from-blue-100/60 via-transparent to-transparent" />
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-[100px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-blue-500/10 rounded-full blur-[80px] pointer-events-none" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-rose-400/10 rounded-full blur-[100px] pointer-events-none" />
+        <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-violet-400/10 rounded-full blur-[80px] pointer-events-none" />
+        <div className="absolute top-10 right-1/3 w-56 h-56 bg-amber-400/10 rounded-full blur-[90px] pointer-events-none" />
 
         <div className="relative z-10 flex justify-between items-center mb-8 max-w-4xl mx-auto">
           <button onClick={() => navigate('/apps')} className="p-3 bg-blue-50 rounded-2xl active:scale-90 border border-[#cfe0f5] hover:bg-blue-100 hover:border-blue-500/30 transition-all">
@@ -172,19 +203,51 @@ const ColorBallGame: React.FC = () => {
                   <div className="inline-block bg-blue-500/10 border border-blue-500/20 rounded-2xl px-4 py-2">
                     <p className="text-xs sm:text-sm font-bold text-blue-700 uppercase tracking-widest">Active 5:00 PM — 12:00 AM</p>
                   </div>
-                  <p className="text-xs sm:text-sm font-bold text-slate-600">{nextOpeningLabel()}</p>
+                  <div className="p-4 bg-blue-50 rounded-2xl border border-[#cfe0f5]">
+                    <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-blue-700 mb-1">Opens In</p>
+                    <p className="text-xl sm:text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">{nextOpeningCountdown}</p>
+                    <p className="text-xs sm:text-sm font-bold text-slate-600 mt-2">{nextOpeningLabel()}</p>
+                  </div>
                 </motion.div>
               ) : isActive ? (
                 <motion.div
                   key="active" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }}
                   className="space-y-3 sm:space-y-6"
                 >
-                  <motion.div
-                    animate={{ rotateZ: 360, scale: [1, 1.15, 1] }} transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-                    className="text-7xl drop-shadow-[0_0_30px_rgba(37, 99, 235,0.6)]"
-                  >
-                    🎨
-                  </motion.div>
+                  {/* Glossy rainbow ball with orbiting mini balls */}
+                  <div className="relative mx-auto w-28 h-28 flex items-center justify-center">
+                    <motion.div
+                      animate={{ rotate: 360 }} transition={{ duration: 6, repeat: Infinity, ease: 'linear' }}
+                      className="absolute inset-0"
+                    >
+                      {[
+                        { color: '#f43f5e', angle: 0 },
+                        { color: '#f59e0b', angle: 120 },
+                        { color: '#22c55e', angle: 240 },
+                      ].map((b, i) => (
+                        <span
+                          key={i}
+                          className="absolute w-3.5 h-3.5 rounded-full shadow-md"
+                          style={{
+                            background: b.color,
+                            top: '50%',
+                            left: '50%',
+                            transform: `rotate(${b.angle}deg) translateX(52px) translate(-50%, -50%)`,
+                          }}
+                        />
+                      ))}
+                    </motion.div>
+                    <motion.div
+                      animate={{ y: [0, -8, 0], rotateZ: [0, 360] }} transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+                      className="relative w-20 h-20 rounded-full"
+                      style={{
+                        background: 'conic-gradient(from 0deg, #f43f5e, #f59e0b, #22c55e, #06b6d4, #8b5cf6, #f43f5e)',
+                        boxShadow: '0 0 30px rgba(139, 92, 246, 0.5), inset 0 0 0 4px rgba(255,255,255,0.4), inset -8px -10px 18px rgba(0,0,0,0.25)',
+                      }}
+                    >
+                      <span className="absolute top-2 left-3 w-6 h-4 rounded-full bg-white/70 blur-[2px]" />
+                    </motion.div>
+                  </div>
                   <h3 className="text-xl sm:text-2xl font-black text-blue-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(37, 99, 235,0.5)]">BALL DETECTED!</h3>
                   <motion.div animate={{ scale: [1, 1.02, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="text-sm font-bold text-blue-700 uppercase tracking-widest">Tap to claim your color</motion.div>
                   <button
@@ -205,7 +268,32 @@ const ColorBallGame: React.FC = () => {
                 // branch — now unreachable as a separate case, since the
                 // closed branch above already handled out-of-window).
                 <motion.div key="waiting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-3 sm:py-6">
-                  <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 2.5, repeat: Infinity }} className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.2)]">🖼️</motion.div>
+                  <div className="relative mx-auto w-24 h-24 flex items-center justify-center mb-2">
+                    <motion.div
+                      animate={{ rotate: 360 }} transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
+                      className="absolute inset-0"
+                    >
+                      {[
+                        { color: '#f43f5e', angle: 0 },
+                        { color: '#f59e0b', angle: 120 },
+                        { color: '#22c55e', angle: 240 },
+                      ].map((b, i) => (
+                        <span
+                          key={i}
+                          className="absolute w-3 h-3 rounded-full shadow opacity-70"
+                          style={{
+                            background: b.color,
+                            top: '50%',
+                            left: '50%',
+                            transform: `rotate(${b.angle}deg) translateX(44px) translate(-50%, -50%)`,
+                          }}
+                        />
+                      ))}
+                    </motion.div>
+                    <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 2.5, repeat: Infinity }} className="relative w-14 h-14 rounded-full" style={{ background: 'conic-gradient(from 0deg, #f43f5e, #f59e0b, #22c55e, #06b6d4, #8b5cf6, #f43f5e)', boxShadow: '0 0 20px rgba(139, 92, 246, 0.4), inset 0 0 0 3px rgba(255,255,255,0.4)' }}>
+                      <span className="absolute top-1.5 left-2 w-4 h-3 rounded-full bg-white/70 blur-[2px]" />
+                    </motion.div>
+                  </div>
                   <p className="text-lg font-black text-blue-700 uppercase tracking-widest">Awaiting inspiration...</p>
                   <div className="flex flex-wrap justify-center gap-1.5 mt-4">
                     {[1,2,3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2], scale: [0.8, 1.2, 0.8] }} transition={{ repeat: Infinity, duration: 1.5, delay: i*0.3 }} className="w-2 h-2 bg-blue-400 rounded-full shadow-[0_0_8px_#f43f5e]" />)}
@@ -254,8 +342,10 @@ const ColorBallGame: React.FC = () => {
                     <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-[#ffffff] rounded-full" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-black text-slate-900 group-hover:text-blue-700 transition-colors truncate">{w.username}</p>
-                    <p className="text-xs font-bold text-slate-500 uppercase">Claimed in {(w.grabTime/1000).toFixed(2)}s</p>
+                    <p className="text-sm font-black text-slate-900 group-hover:text-blue-700 transition-colors truncate">
+                      {w.userId === currentUser?.id ? 'You' : w.username}
+                    </p>
+                    <p className="text-xs font-bold text-slate-500">{formatClaimedAgo(w.timestamp)}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
