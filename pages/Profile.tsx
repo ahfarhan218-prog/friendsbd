@@ -15,6 +15,15 @@ import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
 import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
+// Template-match (2026-12-07): slideshow header, golden avatar frame,
+// profile-complete meter, About Me extras (social/interests + birthday
+// countdown) and the 1 Year Member chip — all from the profile-preview
+// template, all values from the real member record.
+import ProfileCoverSlideshow from '../components/ProfileCoverSlideshow';
+import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
+import ProfileCompleteMeter from '../components/ProfileCompleteMeter';
+import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileAboutExtras';
+import { membershipYears } from '../utils/profileComplete';
 import {
   profileApi, visitorsApi, photoTagsApi, giftsApi, verificationApi,
   achievementsApi, sfErr, Visitor, TaggedPhoto, ReceivedGift,
@@ -61,17 +70,6 @@ const GAMIFIED_BADGES: Record<string, { label: string; icon: string; color: stri
   coin_tycoon:       { label: 'Coin Tycoon',       icon: '💎', color: 'text-cyan-700', bg: 'bg-cyan-50 border-cyan-200' },
   verified_merchant: { label: 'Verified Merchant', icon: '🛡️', color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' }
 };
-const BANNER_THEMES: Record<string, string> = {
-  default: 'from-blue-700 via-blue-600 to-blue-600',
-  sunset: 'from-orange-400 to-rose-500',
-  ocean: 'from-cyan-400 to-blue-600',
-  forest: 'from-emerald-400 to-teal-600',
-  cosmic: 'from-indigo-500 via-blue-500 to-blue-500',
-  midnight: 'from-slate-800 to-slate-900',
-  ember: 'from-red-500 to-orange-600',
-  amethyst: 'from-blue-600 to-blue-600',
-};
-
 const Profile: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -138,13 +136,6 @@ const Profile: React.FC = () => {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarShoutId, setAvatarShoutId] = useState<string | null>(null);
   const [showShoutModal, setShowShoutModal] = useState<string | null>(null);
-  const [bannerTheme] = useState<string>(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
-      const prefs = JSON.parse(localStorage.getItem(`settings_prefs_${s.id}`) || '{}');
-      return BANNER_THEMES[prefs.profileBanner] ? prefs.profileBanner : 'default';
-    } catch { return 'default'; }
-  });
   const [shareCopied, setShareCopied] = useState(false);
 
 
@@ -380,6 +371,36 @@ const Profile: React.FC = () => {
     }
   }, [shouts, profile]);
 
+  // Template-match (2026-12-07): the admin's live record has NO
+  // activeCosmetics (proved by the TEMP-DIAG), so the golden frame
+  // would never render. One-time free grant: when an admin views their
+  // OWN profile, equip the shop's Golden Frame (frame_gold, 500 points
+  // in the shop — NO points are deducted, this is a free admin grant
+  // via POST /api/users/:userId/equip-frame) and set a localStorage
+  // flag only on success, so failures retry on the next visit and the
+  // grant never repeats. Runs only for the admin's own profile.
+  useEffect(() => {
+    if (!profile || !isOwnProfile || profile.role !== 'admin') return;
+    if (profile.activeCosmetics?.frame) return;
+    if (localStorage.getItem('fbd_frame_granted_gold') === '1') return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/users/${profile.id}/equip-frame`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({ frameId: 'frame_gold', reason: 'Template-match golden frame grant' }),
+        });
+        if (!res.ok) return;
+        if (!cancelled) {
+          localStorage.setItem('fbd_frame_granted_gold', '1');
+          setProfile((p: any) => (p ? { ...p, activeCosmetics: { ...(p.activeCosmetics || {}), frame: 'frame_gold' } } : p));
+        }
+      } catch { /* offline / old server: retry on next visit */ }
+    })();
+    return () => { cancelled = true; };
+  }, [profile?.id, profile?.role, profile?.activeCosmetics?.frame, isOwnProfile]);
+
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
@@ -539,26 +560,20 @@ const Profile: React.FC = () => {
         ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:#bfdbfe; border-radius:4px; }
       `}</style>
 
-      {/* Header — cover photo (uploadable) or banner theme gradient */}
-      <div className="relative overflow-hidden">
-        {profile.coverPhoto ? (
-          <img src={profile.coverPhoto} alt="Cover" className="h-44 sm:h-48 w-full object-cover" />
-        ) : (
-          <div className={`h-44 sm:h-48 bg-gradient-to-br ${BANNER_THEMES[bannerTheme]}`} style={{ animation: 'gradient-shift 8s ease infinite', backgroundSize: '200% 200%' }} />
-        )}
-        <input type="file" accept="image/*" ref={coverInputRef} onChange={handleCoverUpload} hidden />
-        {isOwnProfile && (
-          <button onClick={() => coverInputRef.current?.click()} disabled={coverUploading}
-            className="absolute top-16 right-4 px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all disabled:opacity-50">
-            {coverUploading ? 'Uploading…' : '🖼️ Change Cover'}
-          </button>
-        )}
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-          <button onClick={() => navigate(-1)} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">← Back</button>
-          <button onClick={shareProfile} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">{shareCopied ? '✓ Copied!' : '🔗 Share'}</button>
-        </div>
-      </div>
+      {/* Header — template-match (2026-12-07): 3-slide cover slideshow
+          from the profile-preview template. The member's own cover photo
+          is slide 1 when set; otherwise the template's 3 illustrations.
+          Back / Share / Change Cover live inside the component. */}
+      <input type="file" accept="image/*" ref={coverInputRef} onChange={handleCoverUpload} hidden />
+      <ProfileCoverSlideshow
+        coverPhoto={profile.coverPhoto}
+        isOwner={!!isOwnProfile}
+        coverUploading={coverUploading}
+        shareCopied={shareCopied}
+        onBack={() => navigate(-1)}
+        onShare={shareProfile}
+        onChangeCover={() => coverInputRef.current?.click()}
+      />
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 -mt-16 relative z-10">
         <div className="flex flex-col lg:flex-row gap-6">
@@ -570,7 +585,11 @@ const Profile: React.FC = () => {
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
-                  <Avatar src={profile.avatar} name={profile.name} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
+                  {/* Template-match (2026-12-07): golden frame ring from the
+                      member's equipped cosmetics (activeCosmetics.frame). */}
+                  <ProfileAvatarFrame frame={profile.activeCosmetics?.frame}>
+                    <Avatar src={profile.avatar} name={profile.name} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
+                  </ProfileAvatarFrame>
                   {uploadingAvatar && <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
                   {isOwnProfile && (
                     <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="absolute -bottom-1 -right-1 w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
@@ -598,7 +617,13 @@ const Profile: React.FC = () => {
                   <span className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                   {onlineLabel}
                 </span>
-                {premiumActive && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">💎 Elite</span>}
+                {/* Template-match (2026-12-07): the template has NO Elite
+                    chip in the header — premium stays visible in the
+                    Wallet card and Admin panel. 1 Year Member chip from
+                    the real createdAt. */}
+                {membershipYears(profile.createdAt) >= 1 && (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">🎖️ {membershipYears(profile.createdAt)} Year Member</span>
+                )}
               </div>
 
               {/* Profile Design 2026-12-07 — identity quick links. Edit +
@@ -744,6 +769,15 @@ const Profile: React.FC = () => {
                 <ProfileLastShow profile={profile} />
               </div>
 
+              {/* Template-match (2026-12-07): profile-complete meter,
+                  owner-only, below the Last Show box. Display only — no
+                  points or bonus are granted. */}
+              {isOwnProfile && (
+                <div className="mt-1">
+                  <ProfileCompleteMeter profile={profile} />
+                </div>
+              )}
+
               {/* Achievements */}
               <div ref={achievementsRef} className="mt-5 pt-5 border-t border-[#cfe0f5]">
                 <div className="flex items-center justify-between mb-2">
@@ -811,7 +845,15 @@ const Profile: React.FC = () => {
                   <p className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Activity Overview</p>
                   <h2 className="text-lg font-black text-slate-900 mt-0.5">Profile Activity</h2>
                 </div>
-                {premiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Template-match (2026-12-07): streak chip from the real
+                      dailyStreakCount — same source as the Daily Streak
+                      category row. Shows only when the streak is > 0. */}
+                  {(profile.dailyStreakCount || 0) > 0 && (
+                    <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">🔥 {profile.dailyStreakCount}-day streak</span>
+                  )}
+                  {premiumActive && <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">🔥 Rising</span>}
+                </div>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
@@ -830,14 +872,29 @@ const Profile: React.FC = () => {
                   </button>
                 ))}
               </div>
+              {/* Template-match (2026-12-07): level progress bar from the
+                  real XP data — same formula as the identity card's Level
+                  Bar (lvl * 150 cap). */}
+              <div className="mt-4">
+                <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
+                  <span>Level {lvl} · {formatBalance(profile.points || 0)} RP</span>
+                  <span>Level {lvl + 1} e aro {formatBalance(Math.max(0, lvl * 150 - (profile.points || 0)))} RP baki</span>
+                </div>
+                <div className="h-2 bg-[#eff6ff] rounded-full overflow-hidden">
+                  <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500" style={{ width: `${progress}%` }} />
+                </div>
+              </div>
             </div>
 
             {/* Wallet */}
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
+                {/* Template-match (2026-12-07): LIVE badge from the
+                    template; the Puro Wallet button below opens the real
+                    wallet page. */}
                 {isOwnProfile ? (
-                  <span className="text-xs sm:text-sm font-bold text-blue-600 uppercase tracking-[0.15em]">Live</span>
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">LIVE</span>
                 ) : (
                   <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-[0.15em]">🔒 Private</span>
                 )}
@@ -862,6 +919,9 @@ const Profile: React.FC = () => {
                   </div>
                 ))}
               </div>
+              {isOwnProfile && (
+                <Link to="/wallet" className="pf-btn pf-btn-primary w-full mt-4 inline-block text-center">👛 Puro Wallet page khulo →</Link>
+              )}
             </div>
 
             {/* Profile Design 2026-12-07 — 5 category cards; default shows
@@ -1151,7 +1211,10 @@ const Profile: React.FC = () => {
           ) : (
             <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-left">
               {[
-                { icon: '🆔', label: 'User ID', val: `#${profile.id}` },
+                // Template-match (2026-12-07): the SERIAL user number
+                // (#10) via profile.userId — PR #81 used profile.id
+                // (the internal string, #admin_user) by mistake.
+                { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
                 { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
                 { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
                 { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
@@ -1175,8 +1238,15 @@ const Profile: React.FC = () => {
                   <span className="text-base">🎂</span>
                   <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Birthday</span>
                   <span className="text-slate-600 font-medium">{new Date(profile.dateOfBirth).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                  {/* Template-match (2026-12-07): birthday countdown from
+                      the real dateOfBirth. */}
+                  <BirthdayCountdownTag dateOfBirth={profile.dateOfBirth} />
                 </div>
               ) : null}
+              {/* Template-match (2026-12-07): Social links + Interests
+                  chips — render only when the record carries the data;
+                  nothing is invented. */}
+              <ProfileAboutExtras profile={profile} />
               <div className="flex flex-wrap items-center gap-2.5 text-sm">
                 <span className="text-base">⏱️</span>
                 <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
