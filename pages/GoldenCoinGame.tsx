@@ -553,7 +553,7 @@ const GoldenCoinGame: React.FC = () => {
                       <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-5 py-2.5 rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
                          🎁 Subscribe w/ Plusses
                       </button>
-                      <button onClick={() => navigate('/premium')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-white bg-blue-600 px-5 py-2.5 rounded-xl hover:bg-blue-500 transition-colors shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-400">
+                      <button onClick={() => navigate('/subscribe')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-white bg-blue-600 px-5 py-2.5 rounded-xl hover:bg-blue-500 transition-colors shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-400">
                          👑 Get Premium
                       </button>
                     </div>

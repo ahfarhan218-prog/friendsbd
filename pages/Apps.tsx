@@ -119,6 +119,10 @@ const Apps: React.FC = () => {
     // (same class of problem as Elite, FIX-18), so it must stay unrouted
     // until the purchase flow is a real verified one. The one live link
     // to /premium (GoldenCoinGame.tsx) is outside this fix's file scope.
+    // Subscribe (2026-12-09): the real server-verified flow lives at
+    // /subscribe now; /premium redirects there, and the GoldenCoinGame
+    // link points at /subscribe.
+    'subscribe',
     'shop',
     'staff',
     'support',
