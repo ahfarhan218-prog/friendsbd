@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { mongoService } from '../services/mongoService';
 import { shoutNotifApi } from '../services/siteFeatures';
+import { countOnline } from '../services/presence';
 import { formatLargeNumber } from '../utils/formatNumber';
 
 type ChartRange = 'today' | 'week' | 'month' | 'alltime';
@@ -37,10 +38,14 @@ interface ActivityBucket {
   members: number;
 }
 
-// Animated number: counts up from the previous value to `value` on change.
+// Animated number: counts up from 0 to `value` on first load ONLY.
+// Later refreshes show the new value directly. The old version
+// re-animated on every 30s online refresh, so the numbers visibly
+// danced up and down while the page sat open.
 const CountUp = ({ value }: { value: number }) => {
   const [display, setDisplay] = useState(0);
   const prevRef = useRef(0);
+  const animatedRef = useRef(false);
   useEffect(() => {
     const from = prevRef.current;
     const to = typeof value === 'number' ? value : 0;
@@ -49,6 +54,12 @@ const CountUp = ({ value }: { value: number }) => {
       setDisplay(to);
       return;
     }
+    // First change only (page load): animate. After that, show directly.
+    if (animatedRef.current) {
+      setDisplay(to);
+      return;
+    }
+    animatedRef.current = true;
     const start = Date.now();
     const dur = 800;
     let raf = 0;
@@ -62,6 +73,34 @@ const CountUp = ({ value }: { value: number }) => {
   }, [value]);
   return <>{formatLargeNumber(display)}</>;
 };
+
+// KPI card with an animated count-up number (General Stats).
+// MODULE LEVEL on purpose: when this was defined inside Statistics, a
+// new component identity was created on every parent render, so React
+// unmounted and remounted the whole card (and its CountUp) on every
+// 30s online refresh — the numbers replayed the count-up from 0 each
+// time. At module level the CountUp state survives parent re-renders.
+const KpiCard = ({ label, value, icon, color, onClick }: any) => (
+  <div
+    onClick={onClick}
+    className={`bg-white border border-[#cfe0f5] rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${onClick ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-500/30 hover:-translate-y-1' : ''}`}
+  >
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-lg" style={{ backgroundColor: `${color}15`, color }}>
+        {icon}
+      </div>
+      <span className="text-sm font-bold text-slate-700 uppercase tracking-widest">{label}</span>
+    </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="text-lg font-black text-slate-900"><CountUp value={typeof value === 'number' ? value : 0} /></span>
+      {onClick && (
+        <span className="text-slate-500 group-hover:text-blue-600 group-hover:translate-x-1 transition-all">
+          ➜
+        </span>
+      )}
+    </div>
+  </div>
+);
 
 const Statistics: React.FC = () => {
   const navigate = useNavigate();
@@ -95,11 +134,20 @@ const Statistics: React.FC = () => {
   }, []);
 
   // Online-now count, refreshed every 30s while the page is open.
+  // Same presence rule as Home (services/presence.ts countOnline):
+  // socket-connected OR isOnline + lastActiveTime within 5 min, and
+  // the Chatgirl bot is always online. Previously this page counted
+  // GET /users/online only (the socket set), which disagreed with Home
+  // (live: stats strip 0 while sidebar/home said 2) and fluctuated as
+  // sockets connected/dropped.
   useEffect(() => {
     let cancelled = false;
     const loadOnline = () => {
-      mongoService.getOnlineUserIds()
-        .then(ids => { if (!cancelled) setOnlineCount(ids.length); })
+      Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()])
+        .then(([users, ids]) => {
+          if (cancelled) return;
+          setOnlineCount(countOnline(users, Date.now(), new Set(ids.map(String))));
+        })
         .catch(() => {});
     };
     loadOnline();
@@ -184,29 +232,6 @@ const Statistics: React.FC = () => {
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-lg font-black text-slate-900">{typeof value === 'number' ? formatLargeNumber(value) : value}</span>
-        {onClick && (
-          <span className="text-slate-500 group-hover:text-blue-600 group-hover:translate-x-1 transition-all">
-            ➜
-          </span>
-        )}
-      </div>
-    </div>
-  );
-
-  // KPI card with an animated count-up number (General Stats).
-  const KpiCard = ({ label, value, icon, color, onClick }: any) => (
-    <div
-      onClick={onClick}
-      className={`bg-white border border-[#cfe0f5] rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${onClick ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-500/30 hover:-translate-y-1' : ''}`}
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-lg" style={{ backgroundColor: `${color}15`, color }}>
-          {icon}
-        </div>
-        <span className="text-sm font-bold text-slate-700 uppercase tracking-widest">{label}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-lg font-black text-slate-900"><CountUp value={typeof value === 'number' ? value : 0} /></span>
         {onClick && (
           <span className="text-slate-500 group-hover:text-blue-600 group-hover:translate-x-1 transition-all">
             ➜
