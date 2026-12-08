@@ -569,7 +569,7 @@ const AppContent: React.FC = () => {
           <Route path="/challenges"        element={protect(<Challenges />)} />
           <Route path="/forum"             element={protect(<ForumHome />)} />
           <Route path="/forum/cat/:slug"   element={protect(<TopicListView />)} />
-          <Route path="/forum/thread/:threadId" element={protect(<TopicThreadDetails />)} />
+          <Route path="/forum/thread/:threadId" element={protect(<ErrorBoundary><TopicThreadDetails /></ErrorBoundary>)} />
           <Route path="/forum/create"      element={protect(<ForumCreateThread />)} />
           <Route path="/timeline"          element={protect(<Timeline />)} />
           <Route path="/requests"          element={protect(<Requests />)} />
