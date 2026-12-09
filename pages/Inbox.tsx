@@ -12,7 +12,8 @@ import { isUserOnline, lastSeenLabel } from '../services/presence';
 import { SmileyText } from '../components/SmileyText';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
-import { duelsApi, sfErr } from '../services/siteFeatures';
+import { duelsApi, sfErr, sessionUser } from '../services/siteFeatures';
+import { isPremiumActive } from '../services/membership';
 
 interface InboxLetter {
   id: string;
@@ -83,14 +84,19 @@ const ChatPane: React.FC<ChatPaneProps> = ({
   const [duelGame, setDuelGame] = useState<'ludo' | 'cricket' | 'colorball'>('ludo');
   const [duelBusy, setDuelBusy] = useState(false);
   const [duelSent, setDuelSent] = useState(false);
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite arena: double prizes (+40 RP + 20 golden). Both duelists
+  // must be active Elite — the server 403s otherwise.
+  const viewerElite = isPremiumActive(sessionUser());
+  const [eliteDuel, setEliteDuel] = useState(false);
 
   const challengeDuel = async () => {
     if (!partner?.id || duelBusy) return;
     setDuelBusy(true);
     try {
-      await duelsApi.challenge(String(partner.id), duelGame);
+      await duelsApi.challenge(String(partner.id), duelGame, eliteDuel);
       setDuelSent(true);
-      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: `⚔️ ${duelGame} duel challenge sent to ${chatName}!`, timestamp: Date.now(), isRead: false } as any);
+      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: `${eliteDuel ? '👑 Elite ' : ''}⚔️ ${duelGame} duel challenge sent to ${chatName}!`, timestamp: Date.now(), isRead: false } as any);
     } catch (e: any) {
       triggerToast({ id: 'duel-fail-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
     } finally {
@@ -166,6 +172,13 @@ const ChatPane: React.FC<ChatPaneProps> = ({
               <option value="cricket">🏏</option>
               <option value="colorball">🎨</option>
             </select>
+            {viewerElite && (
+              <button onClick={() => setEliteDuel(v => !v)} disabled={duelSent} aria-label="Elite duel arena"
+                className={`h-11 px-2 shrink-0 rounded-full text-xs font-black uppercase tracking-wider transition-all disabled:opacity-50 ${eliteDuel ? 'bg-amber-400 text-amber-950' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'}`}
+                title="Elite arena — both duelists must be Elite, winner gets +40 RP + 20 golden">
+                👑
+              </button>
+            )}
             <button onClick={challengeDuel} disabled={duelBusy || duelSent} aria-label="Challenge to a duel"
               className="h-11 px-3 shrink-0 rounded-full bg-blue-600 text-white text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition-all disabled:opacity-50">
               {duelSent ? '⚔️ Sent' : '⚔️ Duel'}

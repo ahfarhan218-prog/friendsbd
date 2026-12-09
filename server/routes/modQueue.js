@@ -1,6 +1,8 @@
 // Unified moderation queue (site-features build, 2026-12-06).
 // GET /api/mod-queue — moderator+ (requirePermission('report.review')
-// or admin), filter by ?kind= & ?status=. POST /:kind/:refId/action
+// or admin), filter by ?kind= & ?status=. Items filed by active Elite
+// members carry priority=true and sort first (priority desc, then
+// newest first — Phase 4). POST /:kind/:refId/action
 // executes the underlying action (delete content, warn, approve an
 // anonymous shout, resolve a report/appeal, …) + AdminLog.
 const express = require('express');
@@ -34,7 +36,7 @@ router.get('/', authenticateToken, requirePermission('report.review'), async (re
       }
       filter.status = req.query.status;
     }
-    const items = await ModQueue.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+    const items = await ModQueue.find(filter).sort({ priority: -1, createdAt: -1 }).limit(200).lean();
     res.json(items);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -160,8 +162,13 @@ router.post('/:kind/:refId/action', authenticateToken, requirePermission('report
           return res.status(400).json({ error: 'winnerId (one of the two duelists) is required to settle a dispute.' });
         }
         await Duel.findOneAndUpdate({ id: refId }, { $set: { status: 'completed', winnerId, completedAt: Date.now() } });
-        await User.findOneAndUpdate({ id: winnerId }, { $inc: { reputation_points: 20, goldenCoins: 10 } });
-        await notifyUser(winnerId, 'A moderator settled your disputed duel in your favour: +20 RP, +10 golden. 🏆');
+        // Elite duels pay double on settlement too (Phase 4: +40 RP +
+        // 20 golden vs the normal +20 RP + 10 golden).
+        const eliteDuel = duel.eliteOnly === true;
+        const settleRp = eliteDuel ? 40 : 20;
+        const settleGolden = eliteDuel ? 20 : 10;
+        await User.findOneAndUpdate({ id: winnerId }, { $inc: { reputation_points: settleRp, goldenCoins: settleGolden } });
+        await notifyUser(winnerId, `A moderator settled your disputed${eliteDuel ? ' 👑 Elite' : ''} duel in your favour: +${settleRp} RP, +${settleGolden} golden. 🏆`);
         const loserId = winnerId === duel.challengerId ? duel.opponentId : duel.challengerId;
         await notifyUser(loserId, 'A moderator settled your disputed duel. Better luck next time!');
       } else if (action === 'reject' || action === 'delete') {

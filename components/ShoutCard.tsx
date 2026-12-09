@@ -255,6 +255,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
 
   const reactionCounts = countReactions(shout.userReactions);
 
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite shout style: a gold border + crown, rendered ONLY when the
+  // server stored eliteStyle AND the author is STILL active Elite
+  // (isPremium is live-enriched on every feed read). A lapsed Elite
+  // member's old gold shouts render as normal shouts.
+  const isEliteStyle = shout.eliteStyle === true && shout.isPremium === true;
+
   const totalReactions = Object.values(reactionCounts).reduce((a, b) => a + b, 0);
 
   const handleSendReply = () => {
@@ -273,12 +280,25 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
       animate={{ opacity: 1, y: 0 }}
       className={`relative rounded-[1.75rem] overflow-visible ${showMenu || showPinMenu ? 'z-50' : 'z-0'} ${shout.isPinned
         ? 'ring-2 ring-amber-400/40 shadow-xl shadow-amber-900/20'
-        : 'shadow-lg shadow-black/20'}`}>
-
+        : isEliteStyle
+          ? 'ring-2 ring-amber-400/70 shadow-xl shadow-amber-500/25'
+          : 'shadow-lg shadow-black/20'}`}>
       {/* Pinned badge */}
       {shout.isPinned && (
         <div className="absolute -top-3 -right-2 z-20 bg-gradient-to-r from-amber-400 to-orange-500 text-white text-sm font-black uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg shadow-amber-500/30 flex flex-wrap items-center gap-1">
           📌 Pinned
+        </div>
+      )}
+
+      {/* Elite shout-style badge — gold border + crown (Phase 4) */}
+      {isEliteStyle && !shout.isPinned && (
+        <div className="absolute -top-3 -right-2 z-20 bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950 text-sm font-black uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg shadow-amber-500/30 flex flex-wrap items-center gap-1">
+          👑 Elite
+        </div>
+      )}
+      {isEliteStyle && shout.isPinned && (
+        <div className="absolute -top-3 left-3 z-20 bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950 text-sm font-black uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg shadow-amber-500/30 flex flex-wrap items-center gap-1">
+          👑 Elite
         </div>
       )}
 
@@ -326,7 +346,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
         }}
         className={`rounded-[1.75rem] border overflow-visible relative z-10 ${SHOUT_STYLE_CLASS(shout.shoutStyle)} ${shout.isPinned
           ? 'bg-gradient-to-br from-amber-50 to-white border-amber-300'
-          : 'bg-white border-blue-100'}`}
+          : isEliteStyle
+            ? 'bg-gradient-to-br from-amber-50 via-yellow-50/60 to-white border-amber-400'
+            : 'bg-white border-blue-100'}`}
         style={{ x: 0 }}
       >
         {/* Shout-style CSS (owned cosmetics from the Profile Shop) */}

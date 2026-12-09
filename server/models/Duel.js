@@ -11,6 +11,11 @@ const duelSchema = new mongoose.Schema({
   challengerId: { type: String, required: true, index: true },
   opponentId: { type: String, required: true, index: true },
   game: { type: String, enum: ['ludo', 'cricket', 'colorball'], required: true },
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite duel arena: both duelists must be active Elite (enforced in
+  // server/routes/duels.js). The winner of an Elite duel gets double
+  // prizes (+40 RP + 20 golden vs the normal +20 RP + 10 golden).
+  eliteOnly: { type: Boolean, default: false },
   status: { type: String, enum: ['pending', 'accepted', 'declined', 'completed', 'disputed'], default: 'pending', index: true },
   winnerId: String,
   reports: [{

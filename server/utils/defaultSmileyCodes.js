@@ -17,3 +17,18 @@ const DEFAULT_SMILEY_CODES = [
 ];
 
 module.exports = { DEFAULT_SMILEY_CODES };
+
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// The Elite smiley pack: 10 extra system smileys, usable ONLY by
+// active Elite members. Their faces live in the client
+// (utils/defaultSmileys.ts ELITE_SMILEYS, same codes, same order);
+// the server uses this list ONLY to gate usage — POST /smileys/use
+// and POST /smileys/favourites/:code 403 a non-Elite caller that
+// tries an Elite code, and GET /smileys/elite-pack lists the pack for
+// Elite callers. The harness verifies both files carry the same codes.
+const ELITE_SMILEY_CODES = [
+  'crown', 'gold', 'vip', 'royal', 'gem',
+  'champ', 'legend', 'elite', 'diamond', 'trophy',
+];
+
+module.exports.ELITE_SMILEY_CODES = ELITE_SMILEY_CODES;

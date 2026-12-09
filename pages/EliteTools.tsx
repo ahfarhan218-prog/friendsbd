@@ -2,23 +2,24 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
-import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor, EliteStatus } from '../services/siteFeatures';
+import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor, EliteStatus, roomsApi, leaderboardApi, smileysApi, EliteLeaderboard, EliteSmileyPackEntry } from '../services/siteFeatures';
+import { useFeatureFlag } from '../services/featureFlags';
 import { EliteName, EliteBadge, PROFILE_THEMES, PROFILE_THEME_IDS, ProfileThemeId, isVideoCoverUrl } from '../components/EliteIdentity';
 import { triggerToast } from '../components/NotificationToast';
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 
-// ── Elite Member Tools (Phase 3: ECONOMY) ───────────────────────────────
-// Phase 1 built the page shell (31 tool cards: 11 live, 20 coming soon).
-// Phase 2 made the IDENTITY tools live: the custom-status editor, the
-// nickname-colour picker, frame equip, profile themes, the animated
-// nickname + Elite badge everywhere, the animated (video) cover, and
-// profile visitor insights. 16 tools were live then.
-// Phase 3 makes the ECONOMY tools live: double AP on coin grabs, extra
-// daily grabs (7/day), double daily spin rewards, the 10% shop discount,
-// the Elite avatar frame shop, the monthly Elite gift, and the Elite
-// anniversary reward. 22 tools are live now; 9 stay coming soon for
-// Phase 4 (social).
+// ── Elite Member Tools (Phase 4: SOCIAL) ─────────────────────────────
+// Phase 4 makes the SOCIAL tools live: the Elite Lounge (private
+// Elite-only room), Elite-only quizzes (1st 200 / 2nd 140 / 3rd 100 RP
+// via the existing RP pool), the Elite Duel Arena (double prizes:
+// +40 RP + 20 golden), the Elite-only shout style (gold border +
+// crown), the Elite smiley pack (10 codes), the Elite leaderboard +
+// Hall of Fame, priority mod queue, and early-access feature flags
+// (the Lounge itself ships behind the 'elite-lounge' flag). 30 tools
+// are live now; 1 stays coming soon (Bigger Inbox & Storage — no
+// per-user inbox limit exists on the server to raise, so there is
+// nothing honest to wire it to yet).
 //
 // Server is the source of truth: this page only DISPLAYS server state.
 // It never grants Elite, never computes rewards, and never writes
@@ -67,8 +68,8 @@ interface ToolDef {
 
 const CATEGORIES: { id: string; label: string }[] = [
   { id: 'all', label: 'All (31)' },
-  { id: 'existing', label: 'Live now (22)' },
-  { id: 'new', label: 'Coming soon (9)' },
+  { id: 'existing', label: 'Live now (30)' },
+  { id: 'new', label: 'Coming soon (1)' },
   { id: 'coin', label: '🪙 Coin & Games' },
   { id: 'profile', label: '🎨 Profile & Style' },
   { id: 'community', label: '💬 Community' },
@@ -110,20 +111,23 @@ const EXISTING_TOOLS: ToolDef[] = [
   { id: 'monthly-gift', icon: '🎁', name: 'Monthly Elite Gift', desc: 'A free gift every month — coins, RP or a special smiley.', cat: 'rewards', kind: 'existing' },
   { id: 'shop-discount', icon: '🛍️', name: 'Shop Discount 10%', desc: '10% off everything in the Shop for Elite members.', cat: 'rewards', kind: 'existing' },
   { id: 'anniversary', icon: '🎂', name: 'Elite Anniversary Reward', desc: 'A special badge and gift on your first Elite anniversary.', cat: 'rewards', kind: 'existing' },
+  // Phase 4 (SOCIAL): the eight social tools, now live.
+  { id: 'elite-shout-style', icon: '💛', name: 'Elite-Only Shout Style', desc: 'Elite shouts stand out with a gold border and crown.', cat: 'profile', kind: 'existing' },
+  { id: 'elite-lounge', icon: '🛋️', name: 'Elite Lounge', desc: 'A private chat room only for Elite members.', cat: 'community', kind: 'existing' },
+  { id: 'elite-quiz', icon: '❓', name: 'Elite-Only Quiz', desc: 'Quizzes only for Elite members, with bigger RP prizes.', cat: 'coin', kind: 'existing' },
+  { id: 'early-access', icon: '🚀', name: 'Early Access', desc: 'Try new features and games before everyone else.', cat: 'rewards', kind: 'existing' },
+  { id: 'elite-leaderboard', icon: '🥇', name: 'Elite Leaderboard & Hall of Fame', desc: 'A separate Elite ranking with a Hall of Fame.', cat: 'rewards', kind: 'existing' },
+  { id: 'elite-duels', icon: '⚔️', name: 'Elite Duel Arena', desc: 'Duels only for Elite members, with bigger prizes.', cat: 'coin', kind: 'existing' },
+  { id: 'elite-smileys', icon: '😎', name: 'Elite Smiley Pack', desc: 'A special smiley set only for Elite members.', cat: 'community', kind: 'existing' },
+  { id: 'priority-mod', icon: '🛡️', name: 'Priority Mod Queue', desc: 'Reports and appeals from Elite members are reviewed first.', cat: 'privacy', kind: 'existing' },
 ];
 
-// The 9 new tools still to come — names/descs from the approved
-// elite-member-tools preview. Coming soon only: never presented as working.
+// The 1 tool still to come — Bigger Inbox & Storage. There is no
+// per-user inbox limit on the server to raise (conversations list the
+// latest 50 for everyone; there is no quota), so this stays honestly
+// coming soon instead of a fake toggle.
 const NEW_TOOLS: ToolDef[] = [
-  { id: 'elite-shout-style', icon: '💛', name: 'Elite-Only Shout Style', desc: 'Elite shouts stand out with a gold border and crown.', cat: 'profile', kind: 'new' },
-  { id: 'elite-lounge', icon: '🛋️', name: 'Elite Lounge', desc: 'A private chat room only for Elite members.', cat: 'community', kind: 'new' },
-  { id: 'elite-quiz', icon: '❓', name: 'Elite-Only Quiz', desc: 'Quizzes only for Elite members, with bigger RP prizes.', cat: 'coin', kind: 'new' },
-  { id: 'early-access', icon: '🚀', name: 'Early Access', desc: 'Try new features and games before everyone else.', cat: 'rewards', kind: 'new' },
-  { id: 'elite-leaderboard', icon: '🥇', name: 'Elite Leaderboard & Hall of Fame', desc: 'A separate Elite ranking with a Hall of Fame.', cat: 'rewards', kind: 'new' },
-  { id: 'elite-duels', icon: '⚔️', name: 'Elite Duel Arena', desc: 'Duels only for Elite members, with bigger prizes.', cat: 'coin', kind: 'new' },
   { id: 'bigger-inbox', icon: '📬', name: 'Bigger Inbox & Storage', desc: 'Higher inbox limits and more photo uploads.', cat: 'privacy', kind: 'new' },
-  { id: 'elite-smileys', icon: '😎', name: 'Elite Smiley Pack', desc: 'A special smiley set only for Elite members.', cat: 'community', kind: 'new' },
-  { id: 'priority-mod', icon: '🛡️', name: 'Priority Mod Queue', desc: 'Reports and appeals from Elite members are reviewed first.', cat: 'privacy', kind: 'new' },
 ];
 
 const ALL_TOOLS: ToolDef[] = [...EXISTING_TOOLS, ...NEW_TOOLS];
@@ -226,6 +230,13 @@ const EliteTools: React.FC = () => {
   const [eliteStatus, setEliteStatus] = useState<EliteStatus | null>(null);
   const [claimingGift, setClaimingGift] = useState(false);
   const [claimingAnniversary, setClaimingAnniversary] = useState(false);
+  // Phase 4 social state (server data only; the page never computes it).
+  const [eliteBoard, setEliteBoard] = useState<EliteLeaderboard | null>(null);
+  const [eliteBoardLoaded, setEliteBoardLoaded] = useState(false);
+  const [elitePack, setElitePack] = useState<EliteSmileyPackEntry[]>([]);
+  const [enteringLounge, setEnteringLounge] = useState(false);
+  // Early-access flag for the Elite Lounge itself (null = still loading).
+  const loungeFlag = useFeatureFlag('elite-lounge');
   const coverVideoInputRef = React.useRef<HTMLInputElement>(null);
 
   const userId: string | null = sessionUser?.id || null;
@@ -296,6 +307,23 @@ const EliteTools: React.FC = () => {
     visitorsApi.mine().then((v) => { if (!cancelled) setVisitors(Array.isArray(v) ? v : []); })
       .catch((e: any) => { if (!cancelled && e?.status === 403) setVisitorsLocked(true); })
       .finally(() => { if (!cancelled) setVisitorsLoading(false); });
+    return () => { cancelled = true; };
+  }, [userId, isElite]);
+
+  // Phase 4 — Elite leaderboard + Elite smiley pack load only for
+  // active Elite (the server returns only Elite rows / 403s the pack
+  // for everyone else — a locked card, never an error toast).
+  useEffect(() => {
+    if (!userId || !isElite) { setEliteBoard(null); setEliteBoardLoaded(true); setElitePack([]); return; }
+    let cancelled = false;
+    setEliteBoardLoaded(false);
+    leaderboardApi.elite()
+      .then((b) => { if (!cancelled) setEliteBoard(b); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setEliteBoardLoaded(true); });
+    smileysApi.elitePack()
+      .then((p) => { if (!cancelled && Array.isArray(p?.smileys)) setElitePack(p.smileys); })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [userId, isElite]);
 
@@ -506,6 +534,23 @@ const EliteTools: React.FC = () => {
     }
   }, [userId, claimingAnniversary, isElite]);
 
+  // Phase 4 — enter the Elite Lounge (GET /api/rooms/elite-lounge
+  // finds-or-creates the room server-side, Elite-only and behind the
+  // 'elite-lounge' early-access flag; a 403 here means the flag is
+  // off or Elite has lapsed — the room view itself re-checks).
+  const handleEnterLounge = useCallback(async () => {
+    if (!userId || enteringLounge || !isElite) return;
+    setEnteringLounge(true);
+    try {
+      await roomsApi.eliteLounge();
+      navigate('/rooms/elite_lounge');
+    } catch (e: any) {
+      toast(e?.message || 'Could not open the Elite Lounge.');
+    } finally {
+      setEnteringLounge(false);
+    }
+  }, [userId, enteringLounge, isElite, navigate]);
+
   const filteredTools = useMemo(() => {
     const q = search.trim().toLowerCase();
     return ALL_TOOLS.filter((t) => {
@@ -525,8 +570,198 @@ const EliteTools: React.FC = () => {
       ? `Next drop: ${new Date(dropTarget).toLocaleString('en-GB', { weekday: 'long', hour: 'numeric', minute: '2-digit' })} BDT`
       : 'Next drop time unavailable';
 
+  // ── Per-tool live state (Phase 4: SOCIAL) ────────────────────────────
+  // The eight social tools. Every number here comes from the server;
+  // non-Elite visitors get the subscribe prompt, never the live data.
+  const renderSocialBody = (tool: ToolDef) => {
+    switch (tool.id) {
+      case 'elite-lounge': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">A private chat room only for Elite members — non-Elite members cannot join, read or post in it.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        if (loungeFlag === false) {
+          return (
+            <>
+              <p className="text-sm text-slate-600 leading-relaxed flex-1">🛋️ <span className="font-black text-amber-700">The Lounge is rolling out.</span> Its early-access flag is off right now — check back soon.</p>
+              <button disabled className="pf-btn w-full bg-slate-100 border border-slate-200 text-slate-500 cursor-not-allowed">Opening soon</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">🛋️ <span className="font-black text-amber-700">Your private room is open.</span> Only active Elite members are inside — the server checks every join, read and post.</p>
+            <button disabled={enteringLounge} onClick={handleEnterLounge} className="pf-btn pf-btn-primary w-full disabled:opacity-50">
+              {enteringLounge ? 'Opening…' : 'Enter Elite Lounge'}
+            </button>
+          </>
+        );
+      }
+      case 'elite-quiz': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite-only quizzes with bigger RP prizes — non-Elite members cannot see them, join them or see the answers.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              ❓ <span className="font-black text-amber-700">Elite quizzes pay double RP:</span> 1st 200 RP · 2nd 140 RP · 3rd 100 RP (normal quizzes pay 100 / 70 / 50). Awarded through the normal RP approval flow when the quiz closes.
+            </p>
+            <button onClick={() => navigate('/quiz')} className="pf-btn pf-btn-primary w-full">Open quizzes</button>
+          </>
+        );
+      }
+      case 'elite-duels': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Duels only for Elite members, with bigger prizes — both duelists must be Elite.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              ⚔️ <span className="font-black text-amber-700">Elite duels pay double:</span> the winner gets +40 RP + 20 golden (normal duels pay +20 RP + 10 golden). Challenge an Elite friend from their profile or inbox and tick “Elite arena”.
+            </p>
+            <button onClick={() => navigate('/duels')} className="pf-btn pf-btn-primary w-full">Open duel arena</button>
+          </>
+        );
+      }
+      case 'elite-shout-style': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite shouts stand out with a gold border and crown in the feed.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">💛 <span className="font-black text-amber-700">Your gold shouts are live.</span> Turn “Elite style” on in the Home composer before posting — the server only stores the gold style for active Elite authors.</p>
+            <button onClick={() => navigate('/home')} className="pf-btn pf-btn-primary w-full">Post a gold shout</button>
+          </>
+        );
+      }
+      case 'elite-smileys': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">A special smiley set only for Elite members — it never appears in the picker for anyone else.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            {elitePack.length === 0 ? (
+              <p className="text-sm text-slate-500 flex-1">Loading your Elite smiley pack…</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 flex-1">
+                {elitePack.map((s) => (
+                  <span key={s.code} className="text-xs font-black px-2 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-800">:{s.code}:</span>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-slate-500">Use them from the smiley picker — a 👑 Elite tab appears for you in every composer. The server refuses them for non-Elite users.</p>
+            <button onClick={() => navigate('/smiley')} className="pf-btn pf-btn-primary w-full">Open smiley picker</button>
+          </>
+        );
+      }
+      case 'elite-leaderboard': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">A separate Elite ranking with a Hall of Fame — active Elite members only.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        const top = (eliteBoard?.users || []).slice(0, 5);
+        const champions = eliteBoard?.hallOfFame?.champions || [];
+        const veterans = eliteBoard?.hallOfFame?.veterans || [];
+        return (
+          <>
+            {!eliteBoardLoaded ? (
+              <p className="text-sm text-slate-500 flex-1">Loading the Elite board…</p>
+            ) : top.length === 0 ? (
+              <p className="text-sm text-slate-500 flex-1">No Elite members on the board yet — be the first.</p>
+            ) : (
+              <div className="space-y-1.5 flex-1">
+                {top.map((u) => (
+                  <div key={u.id} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#eff6ff]">
+                    <span className="text-sm font-bold text-slate-700 min-w-0 truncate">#{u.rank} {u.name || u.username || 'Member'}</span>
+                    <span className="text-xs font-black text-blue-700 shrink-0">{(u.points || 0).toLocaleString()} pts</span>
+                  </div>
+                ))}
+                {champions.length > 0 && (
+                  <p className="text-xs text-slate-500 pt-1">🏆 Hall of Fame: {champions.map((c) => c.name || c.username).join(', ')}{veterans.length > 0 ? ` · 🎖️ ${veterans.length} anniversary veteran${veterans.length === 1 ? '' : 's'}` : ''}</p>
+                )}
+              </div>
+            )}
+            <button onClick={() => navigate('/ranks?section=elite')} className="pf-btn pf-btn-primary w-full">View full Elite board</button>
+          </>
+        );
+      }
+      case 'early-access': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Try new features and games before everyone else — Elite members get them first.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              {loungeFlag === null
+                ? '🚀 Checking which early-access features are open for you…'
+                : loungeFlag
+                  ? <>🚀 <span className="font-black text-amber-700">Early access is live for you:</span> the Elite Lounge is open to Elite members before everyone else. New features appear here first.</>
+                  : '🚀 No early-access feature is open right now — the next one appears here first for Elite members.'}
+            </p>
+            <button disabled={!loungeFlag} onClick={handleEnterLounge} className="pf-btn pf-btn-primary w-full disabled:opacity-50">
+              {loungeFlag ? 'Enter Elite Lounge' : 'No early access open'}
+            </button>
+          </>
+        );
+      }
+      case 'priority-mod': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Reports and appeals from Elite members are reviewed first by moderators.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">🛡️ <span className="font-black text-amber-700">Your reports and appeals are 👑 Elite priority.</span> The server flags them priority and sorts them first in the moderation queue — moderators see them before every other item. The flag is set by the server from your Elite status; it cannot be set — or faked — in a report.</p>
+            <p className="text-xs text-slate-500">File a report from any shout, post or profile — your Elite priority travels with it.</p>
+          </>
+        );
+      }
+      default:
+        return null;
+    }
+  };
+
   // ── Per-tool live state (existing 11) ────────────────────────────────────
   const renderExistingBody = (tool: ToolDef) => {
+    const socialBody = renderSocialBody(tool);
+    if (socialBody !== null) return socialBody;
     switch (tool.id) {
       case 'radar':
         if (!isElite) {
@@ -1044,7 +1279,7 @@ const EliteTools: React.FC = () => {
         <div className="rounded-3xl overflow-hidden text-white border border-[#2b4a8f] shadow-sm" style={{ background: 'radial-gradient(700px 260px at 90% -50%, rgba(245,179,1,.6), transparent 60%), linear-gradient(120deg, #081638, #0b1e4b 55%, #173a7d)' }}>
           <div className="p-5 sm:p-7">
             <h1 className="text-2xl sm:text-4xl font-black tracking-tight">👑 Elite <span className="text-amber-300">Member Tools</span></h1>
-            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Every Elite tool on one page — 22 live tools plus the 9 new tools still coming next.</p>
+            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Every Elite tool on one page — 30 live tools plus the 1 new tool still coming next.</p>
             <div className="flex flex-wrap gap-2 mt-4 items-center">
               {profile === null && !profileError ? (
                 <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/30">Loading your Elite status…</span>
@@ -1073,8 +1308,8 @@ const EliteTools: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { value: '31', label: 'Total tools' },
-            { value: '22', label: 'Live now' },
-            { value: '9', label: 'Coming soon' },
+            { value: '30', label: 'Live now' },
+            { value: '1', label: 'Coming soon' },
             { value: `${dailyGrabLimit}/day`, label: 'Coin grabs today' },
           ].map((s) => (
             <div key={s.label} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center shadow-sm">
@@ -1108,7 +1343,7 @@ const EliteTools: React.FC = () => {
         {/* Search + category filter (from the preview) */}
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">All Elite Tools <span className="text-slate-500 text-base font-bold">({filteredTools.length} showing)</span></h2>
-          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 9 tools Phase 4 builds next.</p>
+          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 1 tool still to come (Bigger Inbox &amp; Storage).</p>
           <input
             type="search"
             value={search}

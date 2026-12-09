@@ -6,7 +6,7 @@
 // back to plain :code: text — nothing breaks.
 import { useSyncExternalStore } from 'react';
 import { API_BASE, getAuthHeaders } from './mongoService';
-import { DEFAULT_SMILEYS, SEASONAL_EID_CODES } from '../utils/defaultSmileys';
+import { DEFAULT_SMILEYS, ELITE_SMILEYS, SEASONAL_EID_CODES } from '../utils/defaultSmileys';
 import type { DefaultSmiley, FaceSpec } from '../utils/defaultSmileys';
 
 export interface SmileyItem {
@@ -17,6 +17,8 @@ export interface SmileyItem {
   /** data: URL for uploads; undefined for defaults. */
   src?: string;
   isSystem: boolean;
+  /** Elite pack smiley — usable only by active Elite members. */
+  eliteOnly?: boolean;
   uploadedByUsername?: string;
   status?: string;
   rejectReason?: string;
@@ -34,6 +36,18 @@ const LS_KEY = 'friends_bd_smileys_cache_v1';
 function defaultsAsItems(): SmileyItem[] {
   return DEFAULT_SMILEYS.map((d) => ({
     code: d.code, name: d.name, faceSpec: d.face, isSystem: true, season: d.season,
+  }));
+}
+
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// The Elite smiley pack as items. Everyone can RENDER them (they are
+// part of allItems() below, so an Elite smiley in someone else's post
+// still shows); only active Elite members may USE them — the picker
+// only offers this list to Elite users (SmileyPicker 'elite' tab) and
+// the server 403s a non-Elite POST /smileys/use with an Elite code.
+export function eliteDefaultsAsItems(): SmileyItem[] {
+  return ELITE_SMILEYS.map((d) => ({
+    code: d.code, name: d.name, faceSpec: d.face, isSystem: true, eliteOnly: true,
   }));
 }
 
@@ -69,7 +83,7 @@ function subscribe(fn: () => void): () => void {
 }
 
 function allItems(): SmileyItem[] {
-  return [...defaultsAsItems(), ...uploads];
+  return [...defaultsAsItems(), ...eliteDefaultsAsItems(), ...uploads];
 }
 
 function byCodeMap(): Map<string, SmileyItem> {
@@ -172,6 +186,7 @@ function getVersion(): number {
 export function useSmileys(): {
   items: SmileyItem[];
   defaults: SmileyItem[];
+  elite: SmileyItem[];
   uploads: SmileyItem[];
   favourites: SmileyItem[];
   version: number;
@@ -184,6 +199,7 @@ export function useSmileys(): {
   return {
     items,
     defaults,
+    elite: eliteDefaultsAsItems(),
     uploads,
     favourites: items.filter((i) => favSet.has(i.code)),
     version: v,
