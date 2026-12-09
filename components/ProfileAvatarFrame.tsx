@@ -15,6 +15,11 @@ const FRAME_RINGS: Record<string, string> = {
   royal: 'conic-gradient(from 120deg, #7c3aed, #c4b5fd, #4c1d95, #a78bfa, #7c3aed)',
   sapphire: 'conic-gradient(from 120deg, #2563eb, #bfdbfe, #1e40af, #60a5fa, #2563eb)',
   emerald: 'conic-gradient(from 120deg, #059669, #a7f3d0, #065f46, #34d399, #059669)',
+  // Phase 3 (Elite economy): the Elite-only shop frames. The ring key is
+  // matched by substring against the frame id (frame_elite_crown etc.).
+  crown: 'conic-gradient(from 120deg, #fbbf24, #fff7d6, #b45309, #fde68a, #fbbf24)',
+  phoenix: 'conic-gradient(from 120deg, #f97316, #fca5a5, #dc2626, #fdba74, #f97316)',
+  diamond: 'conic-gradient(from 120deg, #e0f2fe, #ffffff, #38bdf8, #bae6fd, #e0f2fe)',
 };
 
 export function frameRingStyle(frame?: string | null): string | null {

@@ -4,15 +4,25 @@
 // (frame), 1% jackpot 500 points. Daily cap 10 spins/user, enforced
 // atomically on the User doc (spinDay/spinsToday). Deduction is atomic
 // with a balance guard; a failed cap claim refunds the deduction.
+//
+// Phase 3 (Elite economy): active Elite members get DOUBLE the numeric
+// prize (silver +10 -> +20, points +50 -> +100, golden +5 -> +10,
+// jackpot 500 -> 1000). The multiplier is applied server-side from the
+// claimant's Elite status; the cosmetic prize is unchanged (one random
+// frame — doubling a unique cosmetic is meaningless). The response
+// carries eliteMultiplier (2 or 1) so the client only displays the
+// server's result. Cost (20 silver) and daily cap (10) are unchanged.
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const SpinRecord = require('../models/SpinRecord');
 const { authenticateToken } = require('../middleware/auth');
+const { isPremiumActive } = require('../utils/membership');
 const { SHOP_CATALOG } = require('./shop');
 
 const SPIN_COST_SILVER = 20;
 const DAILY_CAP = 10;
+const ELITE_SPIN_MULTIPLIER = 2;
 
 // Pure weight table — exported for the harness (weights must sum to 1).
 const SPIN_PRIZES = [
@@ -63,27 +73,35 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(409).json({ error: `Daily spin limit reached (${DAILY_CAP}/day).` });
     }
 
-    // 3) Roll the prize server-side.
+    // 3) Roll the prize server-side. Active Elite members get double
+    // the numeric prize (Phase 3); the cosmetic prize stays one frame.
     const prizeDef = rollPrize();
+    const isElite = isPremiumActive(claimed);
+    const multiplier = isElite ? ELITE_SPIN_MULTIPLIER : 1;
+    const amount = prizeDef.amount * multiplier;
     const prize = { type: prizeDef.type, label: prizeDef.label };
     const frames = SHOP_CATALOG.filter(i => i.kind === 'frame');
     if (prizeDef.type === 'silver') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { silverPoints: prizeDef.amount } });
-      prize.amount = prizeDef.amount;
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { silverPoints: amount } });
+      prize.amount = amount;
+      prize.label = `+${amount} silver`;
     } else if (prizeDef.type === 'points') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: prizeDef.amount } });
-      prize.amount = prizeDef.amount;
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
+      prize.amount = amount;
+      prize.label = `+${amount} points`;
     } else if (prizeDef.type === 'golden') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: prizeDef.amount } });
-      prize.amount = prizeDef.amount;
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: amount } });
+      prize.amount = amount;
+      prize.label = `+${amount} golden`;
     } else if (prizeDef.type === 'cosmetic') {
       const frame = frames[Math.floor(Math.random() * frames.length)];
       await User.findOneAndUpdate({ id: req.user.id }, { $addToSet: { cosmetics: frame.id } });
       prize.itemId = frame.id;
       prize.name = frame.name;
     } else if (prizeDef.type === 'jackpot') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: prizeDef.amount } });
-      prize.amount = prizeDef.amount;
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
+      prize.amount = amount;
+      prize.label = `Jackpot! +${amount} points`;
     }
 
     const recordId = `spin_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
@@ -96,6 +114,8 @@ router.post('/', authenticateToken, async (req, res) => {
     res.json({
       success: true,
       prize,
+      eliteMultiplier: multiplier,
+      isElite,
       spinsToday: claimed.spinsToday,
       spinsLeft: DAILY_CAP - claimed.spinsToday,
       balances: { silverPoints: me?.silverPoints ?? 0, points: me?.points ?? 0, goldenCoins: me?.goldenCoins ?? 0 },
@@ -108,3 +128,6 @@ router.post('/', authenticateToken, async (req, res) => {
 module.exports = router;
 module.exports.SPIN_PRIZES = SPIN_PRIZES;
 module.exports.rollPrize = rollPrize;
+module.exports.ELITE_SPIN_MULTIPLIER = ELITE_SPIN_MULTIPLIER;
+module.exports.SPIN_COST_SILVER = SPIN_COST_SILVER;
+module.exports.DAILY_CAP = DAILY_CAP;

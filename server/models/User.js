@@ -160,6 +160,21 @@ const userSchema = new mongoose.Schema({
   // (animated cover, Elite-only — server-enforced in PATCH /me/profile).
   // The video itself is the coverPhoto URL (uploaded mp4/webm).
   coverType: { type: String, enum: ['image', 'video'], default: 'image' },
+  // ── Elite Member Tools (Phase 3: ECONOMY) ────────────────────────────
+  // eliteSince: epoch ms when the CURRENT continuous Elite tenure began.
+  // Set on first upgrade, preserved across renewals while Elite stays
+  // unexpired, reset to now if the tenure lapsed before re-upgrading
+  // (server/routes/elite.js applyUpgrade). Drives the 1-year Elite
+  // anniversary reward — never set from the client.
+  eliteSince: Number,
+  // eliteMonthlyGiftClaimed: Asia/Dhaka YYYY-MM of the last monthly Elite
+  // gift claimed (POST /api/elite/monthly-gift). One gift per Elite user
+  // per calendar month; the claim filter is atomic ($ne current month).
+  eliteMonthlyGiftClaimed: String,
+  // eliteAnniversaryClaimed: the one-time 1-year Elite anniversary gift
+  // (POST /api/elite/anniversary) was granted. Set atomically with the
+  // grant so it can never re-grant. The badge itself lives in `badges`.
+  eliteAnniversaryClaimed: { type: Boolean, default: false },
   premiumUntil: Number, // VIP day pass: effective premium while in future (see utils/membership.isPremiumActive)
   twoFactorSecret: String, // TOTP base32 secret (stored only after verify)
   twoFactorEnabled: { type: Boolean, default: false },
