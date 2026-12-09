@@ -172,11 +172,13 @@ router.get('/premium', authenticateToken, requireAdmin, async (req, res) => {
 // user id.
 
 // GET /api/users/birthdays — users with a birthday this month
-// (Asia/Dhaka calendar month). Returns [{userId, username, day}].
+// (Asia/Dhaka calendar month). Returns [{userId, username, name, avatar,
+// day}]. The Home birthday wish card filters this list to TODAY's day
+// client-side and needs name + avatar for the card.
 router.get('/birthdays', authenticateToken, async (req, res) => {
   try {
     const nowMonth = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(5, 7));
-    const users = await User.find({ dateOfBirth: { $ne: null } }).lean().select('id username name dateOfBirth');
+    const users = await User.find({ dateOfBirth: { $ne: null } }).lean().select('id username name avatar dateOfBirth');
     const out = [];
     for (const u of users) {
       if (!u.dateOfBirth) continue;
@@ -184,7 +186,7 @@ router.get('/birthdays', authenticateToken, async (req, res) => {
       const month = Number(parts[1]);
       const day = Number(parts[2]);
       if (month === nowMonth) {
-        out.push({ userId: u.id, username: u.username || u.name || '', day });
+        out.push({ userId: u.id, username: u.username || u.name || '', name: u.name || '', avatar: u.avatar || '', day });
       }
     }
     out.sort((a, b) => a.day - b.day);
