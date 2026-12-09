@@ -8,8 +8,9 @@ const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, requireAdminOrMod, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
+const { requirePermission, requireAdminOrMod, requireModTool, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
 const { computeLinkedAccounts, ipForRole } = require('../utils/fakeId');
+const { MOD_TOOL_KEYS, visibleModToolsFor } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
@@ -36,9 +37,12 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
   // Permissions are only ever visible to the user themselves or to an
   // admin (who assigns them) — never to other users. viewOf() passes
   // includePermissions for self/admin views only; the public projection
-  // never contains the field at all.
+  // never contains the field at all. The same rule covers the Moderator
+  // Tools list (modToolPermissions): another member must never learn
+  // which tools a moderator can see.
   if (!includePermissions) {
     delete safe.permissions;
+    delete safe.modToolPermissions;
   }
   return safe;
 }
@@ -1146,6 +1150,61 @@ router.get('/:id/suggested', authenticateToken, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// ── Moderator Tools permissions (P1) ─────────────────────────────────────
+// PATCH /api/users/:id/mod-tool-permissions — admin only. Replaces the
+// target's per-tool visibility list (validated against the 26-key
+// registry; an unknown key or a non-array is rejected, never silently
+// stored). Takes effect on the target's next GET /api/mod-tools fetch —
+// the list endpoint reads the DB fresh every time, so no re-login is
+// needed. Admins never need entries (they see every implemented tool);
+// assigning tools to a plain member stores the list but changes nothing
+// until the account is made a moderator. Demoting to role 'user' clears
+// the list (see the admin-update route below).
+router.patch('/:id/mod-tool-permissions', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { tools } = req.body || {};
+    if (!Array.isArray(tools) || tools.some((t) => typeof t !== 'string' || !MOD_TOOL_KEYS.includes(t))) {
+      return res.status(400).json({ error: `tools must be an array of known tool keys: ${MOD_TOOL_KEYS.join(', ')}.` });
+    }
+    const deduped = [...new Set(tools)];
+    const updated = await User.findOneAndUpdate(
+      { id: req.params.id },
+      { $set: { modToolPermissions: deduped } },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    await AdminLog.create({
+      id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      action: `Mod Tool Permissions: ${deduped.join(', ') || '(none)'}`,
+      targetId: req.params.id,
+      targetType: 'user',
+      deletedBy: req.user.id,
+      deletedByName: adminUser?.name || 'Admin',
+      details: 'Moderator Tools permissions updated',
+    });
+    res.json({ id: updated.id, modToolPermissions: updated.modToolPermissions || [] });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/users/:id/mod-tools-preview — admin only (Moderator Tools
+// P3). The tools the target would see on /mod-tools (implemented ∩
+// permitted, via the same visibleModToolsFor() the list endpoint uses),
+// so the admin ticking permissions sees the resulting visible set
+// without logging in as that moderator.
+router.get('/:id/mod-tools-preview', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const target = await User.findOne({ id: req.params.id }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    res.json({ id: target.id, username: target.username || '', name: target.name || '', role: target.role, tools: visibleModToolsFor(target) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/users/:userId/admin-update - Admin only update
 router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
   try {
@@ -1191,8 +1250,11 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
     }
     // Demoting to a plain user clears the checklist — powers must never
     // silently reappear if the person is made a moderator again later.
+    // Same for the Moderator Tools list: a demoted account keeps no tool
+    // visibility to regain on re-promotion.
     if (safeUpdates.role === 'user') {
       safeUpdates.permissions = [];
+      safeUpdates.modToolPermissions = [];
     }
 
     const updated = await User.findOneAndUpdate(
@@ -1439,7 +1501,7 @@ router.post('/:userId/strike', authenticateToken, requirePermission('user.strike
 // POST /api/users/:userId/warn — Power Checklist `user.warn`: send a
 // system warning to a user (no strike, no ban). Admins hold every power;
 // a moderator needs the `user.warn` tick. { reason }
-router.post('/:userId/warn', authenticateToken, requirePermission('user.warn'), async (req, res) => {
+router.post('/:userId/warn', authenticateToken, requireModTool('warning-system', ['user.warn']), async (req, res) => {
   try {
     const { reason } = req.body;
     if (!reason || typeof reason !== 'string' || !reason.trim()) {

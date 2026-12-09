@@ -53,7 +53,7 @@
 // POST /users/:id/admin-update, POST /users/:id/force-logout,
 // GET /auth/me, GET /admin-logs, GET /users/:id/audit.
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User, ForumCategory, ForumThread } from '../types';
 import { syncContextWithSession } from '../constants';
@@ -304,6 +304,11 @@ interface HistoryData {
 
 const AdminPanel: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // ?tab= deep-link (Moderator Tools cards link to a specific tab, e.g.
+  // /admin?tab=modqueue). Validated against the tab list; anything else
+  // falls back to 'dashboard', exactly as before.
+  const requestedTab = searchParams.get('tab');
   const sessionUserId = (() => {
     try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; } catch { return null; }
   })();
@@ -347,7 +352,9 @@ const AdminPanel: React.FC = () => {
   const [leaderboardRanks, setLeaderboardRanks] = useState<Record<string, number>>({});
 
   // ── UI state ─────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(
+    requestedTab && TABS.some((t) => t.id === requestedTab) ? requestedTab : 'dashboard'
+  );
   const [clock, setClock] = useState(new Date());
   const [busy, setBusy] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -586,10 +593,18 @@ const AdminPanel: React.FC = () => {
         if (meData?.role !== 'admin' && meData?.role !== 'moderator') throw new Error('Not staff');
         setMe(meData);
         setAdminVerified(true);
-        // Moderators land on their first visible tab instead of a hidden
-        // Dashboard.
-        const first = TABS.find(t => tabVisibleFor(meData, t.id));
-        if (first && !tabVisibleFor(meData, 'dashboard')) setActiveTab(first.id);
+        // ?tab= deep-link: honour it only when this staff member may
+        // actually see the tab; otherwise fall back to the first visible
+        // tab (moderators) or Dashboard (admins). Without ?tab= the old
+        // behaviour is unchanged: moderators land on their first visible
+        // tab instead of a hidden Dashboard.
+        if (requestedTab && TABS.some((t) => t.id === requestedTab) && tabVisibleFor(meData, requestedTab)) {
+          setActiveTab(requestedTab);
+        } else {
+          const first = TABS.find(t => tabVisibleFor(meData, t.id));
+          if (first && !tabVisibleFor(meData, 'dashboard')) setActiveTab(first.id);
+          else if (requestedTab) setActiveTab('dashboard');
+        }
         // Loads gated by the staff member's own powers — a 403 load must
         // never toast an error at a moderator who simply lacks the power.
         if (meData.role === 'admin') loadAdminLogs();

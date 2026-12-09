@@ -42,6 +42,10 @@ import ShoutHistory from './pages/ShoutHistory';
 import Smiley from './pages/Smiley';
 import AdminPanel from './pages/AdminPanel';
 import ManageUser from './pages/ManageUser';
+import ModTools from './pages/ModTools';
+import ModToolRunner from './pages/ModToolRunner';
+import ModTasks from './pages/ModTasks';
+import ModToolPermissions from './pages/ModToolPermissions';
 import GoldenCoinGame from './pages/GoldenCoinGame';
 import GoldenCoinLeaderboard from './pages/GoldenCoinLeaderboard';
 import SilverCoinGame from './pages/SilverCoinGame';
@@ -540,6 +544,14 @@ const AppContent: React.FC = () => {
           <Route path="/smiley"            element={protect(<Smiley />)} />
           <Route path="/admin"             element={protectAdmin(<AdminPanel />)} />
           <Route path="/manage-user/:userId" element={protectStaff(<ManageUser />)} />
+          <Route path="/mod-tools"         element={protectStaff(<ModTools />)} />
+          {/* P3: tasks (staff) + permission tick-list (admin only) are
+              not registry tools — static routes, ranked above :tool. */}
+          <Route path="/mod-tools/tasks"   element={protectStaff(<ModTasks />)} />
+          <Route path="/mod-tools/permissions" element={protectAdmin(<ModToolPermissions />)} />
+          {/* P2: dedicated mod-accessible tool pages — the destination-gap
+              fix for the P1 cards that pointed at admin-only /admin. */}
+          <Route path="/mod-tools/:tool"   element={protectStaff(<ModToolRunner />)} />
           <Route path="/coin-game"         element={protect(<GoldenCoinGame />)} />
           <Route path="/coin-leaderboard"  element={protect(<GoldenCoinLeaderboard />)} />
           <Route path="/silver-game"       element={protect(<SilverCoinGame />)} />

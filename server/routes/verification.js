@@ -8,7 +8,7 @@ const router = express.Router();
 const Verification = require('../models/Verification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requireAdmin, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const { queueModItem } = require('../utils/moderation');
 
 router.post('/apply', authenticateToken, async (req, res) => {
@@ -44,7 +44,7 @@ router.get('/mine', authenticateToken, async (req, res) => {
   }
 });
 
-router.get('/queue', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/queue', authenticateToken, requireModTool('verified-review'), async (req, res) => {
   try {
     const apps = await Verification.find({ status: 'pending' }).sort({ createdAt: -1 }).lean();
     res.json(apps);
@@ -53,7 +53,7 @@ router.get('/queue', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/approve', authenticateToken, requireModTool('verified-review'), async (req, res) => {
   try {
     const app = await Verification.findOne({ id: req.params.id }).lean();
     if (!app) return res.status(404).json({ error: 'Application not found.' });
@@ -80,7 +80,7 @@ router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) =>
   }
 });
 
-router.post('/:id/reject', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/reject', authenticateToken, requireModTool('verified-review'), async (req, res) => {
   try {
     const { note } = req.body || {};
     const app = await Verification.findOne({ id: req.params.id }).lean();

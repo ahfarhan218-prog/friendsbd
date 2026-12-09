@@ -11,6 +11,7 @@ const { sendVerificationEmail, sendPasswordResetEmail } = require('../mailServic
 const { generateToken, authenticateToken, JWT_SECRET } = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/admin');
 const { logAdminAction, notifyUser } = require('../middleware/admin');
+const { requireModTool } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const { loadSiteConfig } = require('./siteConfig');
 // Fake-ID detection (2026-12-09): recording + enforcement.
@@ -524,7 +525,7 @@ router.get('/me', async (req, res) => {
 // GET /api/auth/pending — users awaiting join approval.
 // POST /api/auth/:id/approve | /reject — approve (login allowed) or
 // reject (account stays, login stays blocked).
-router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/pending', authenticateToken, requireModTool('member-join-approval'), async (req, res) => {
   try {
     const pending = await User.find({ approvalStatus: 'pending-approval' }).sort({ createdAt: -1 }).lean();
     res.json(pending.map(u => sanitizeUser(u, true, false)));
@@ -533,7 +534,7 @@ router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/approve', authenticateToken, requireModTool('member-join-approval'), async (req, res) => {
   try {
     const user = await User.findOneAndUpdate(
       { id: req.params.id, approvalStatus: 'pending-approval' },
@@ -553,7 +554,7 @@ router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) =>
   }
 });
 
-router.post('/:id/reject', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/reject', authenticateToken, requireModTool('member-join-approval'), async (req, res) => {
   try {
     const { note } = req.body || {};
     const user = await User.findOneAndUpdate(

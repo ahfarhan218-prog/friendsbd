@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const WalletTransaction = require('../models/WalletTransaction');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requirePermission, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
+const WalletTransaction = require('../models/WalletTransaction');
 
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
@@ -122,6 +122,23 @@ router.post('/convert', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/wallet/deposits — Moderator Tools P2 (`deposit-approve`):
+// pending deposits first, then decided ones, so staff can verify the
+// bkash/nagad/rocket payment out of band before deciding. The caller
+// only ever sees deposit rows, never other users' balances.
+router.get('/deposits', authenticateToken, requireModTool('deposit-approve', ['deposit.approve']), async (req, res) => {
+  try {
+    const status = req.query.status;
+    const filter = { type: 'deposit' };
+    if (status) {
+      if (!['pending', 'completed', 'failed'].includes(status)) return res.status(400).json({ error: 'Unknown status.' });
+      filter.status = status;
+    }
+    const txns = await WalletTransaction.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+    res.json({ deposits: txns });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // PATCH /api/wallet/deposits/:id — admin only: decide a pending deposit.
 // { status: 'approved' | 'rejected', note? }
 // Approving credits the user's balance_taka by the deposit amount. The
@@ -132,7 +149,7 @@ router.post('/convert', authenticateToken, async (req, res) => {
 // This is a manual admin decision (the admin verified the bkash/nagad/
 // rocket payment out of band), NOT a payment-gateway webhook — no gateway
 // is invented here.
-router.patch('/deposits/:id', authenticateToken, requirePermission('deposit.approve'), async (req, res) => {
+router.patch('/deposits/:id', authenticateToken, requireModTool('deposit-approve', ['deposit.approve']), async (req, res) => {
   try {
     const { status, note } = req.body;
     if (!['approved', 'rejected'].includes(status)) {

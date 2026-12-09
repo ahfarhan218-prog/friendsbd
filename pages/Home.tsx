@@ -736,6 +736,19 @@ const Home: React.FC = () => {
           </div>
         </div>
 
+        {/* Moderator Tools tile — standalone, directly under the gold
+            Elite banner (2026-12-10, user pick: the quick-row grid is
+            gone, so the tile lives here instead). Staff only (same role
+            check as the shout-type buttons below: DB `role`
+            admin/moderator from the /auth/me session user). Members never
+            see this tile, not even locked. The /mod-tools page itself
+            re-checks staff server-side. */}
+        {['admin', 'moderator'].includes(activeUser.role || '') && (
+          <button onClick={() => navigate('/mod-tools')} className="w-full bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-[#1e3a8a] font-black text-sm min-h-[84px] flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform">
+            <span className="text-2xl">🛡️</span>Moderator Tools
+          </button>
+        )}
+
         {/* Quick tiles removed (2026-12-10, user pick): Elite Tools,
             Golden Coin, Quiz and Shop no longer appear on Home. The gold
             Elite banner above stays — it was not asked to be removed. */}

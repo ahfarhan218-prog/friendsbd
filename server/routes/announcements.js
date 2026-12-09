@@ -4,7 +4,7 @@ const Announcement = require('../models/Announcement');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, requireAdmin, logAdminAction } = require('../middleware/admin');
+const { requirePermission, requireModTool, requireAdmin, logAdminAction } = require('../middleware/admin');
 
 // Security (C-2): announcements are site-wide official posts, so creating
 // or deactivating one needs the Power Checklist `announcement.post` tick
@@ -24,7 +24,7 @@ router.get('/', async (req, res) => {
 });
 
 // POST /api/announcements - Create an announcement (Power Checklist `announcement.post`)
-router.post('/', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
+router.post('/', authenticateToken, requireModTool('announcement', ['announcement.post']), async (req, res) => {
   try {
     const { title, content, type, expiresAt } = req.body;
     if (!title || !content) return res.status(400).json({ error: 'title and content required.' });
@@ -82,7 +82,7 @@ router.post('/mass', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // DELETE /api/announcements/:id - Deactivate an announcement (Power Checklist `announcement.post`)
-router.delete('/:id', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
+router.delete('/:id', authenticateToken, requireModTool('announcement', ['announcement.post']), async (req, res) => {
   try {
     const updated = await Announcement.findByIdAndUpdate(req.params.id, { $set: { active: false } }, { new: true });
     if (!updated) return res.status(404).json({ error: 'Announcement not found.' });

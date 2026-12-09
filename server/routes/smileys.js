@@ -31,7 +31,7 @@ const SmileyUsage = require('../models/SmileyUsage');
 const SmileyRequest = require('../models/SmileyRequest');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, requireAdminOrMod, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requireAdmin, requireAdminOrMod, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const { validateSmileyImage } = require('../utils/smileyImage');
 const { DEFAULT_SMILEY_CODES, ELITE_SMILEY_CODES } = require('../utils/defaultSmileyCodes');
@@ -115,7 +115,7 @@ router.get('/mine', authenticateToken, async (req, res) => {
 });
 
 // GET /api/smileys/pending — Admin Approval Queue.
-router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/pending', authenticateToken, requireModTool('smiley-review'), async (req, res) => {
   try {
     const docs = await Smiley.find({ status: 'Pending' }).sort({ createdAt: 1 }).lean();
     res.json({ smileys: docs.map(publicSmiley) });
@@ -286,7 +286,7 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // PATCH /api/smileys/:id/approve — Admin approves a pending upload.
-router.patch('/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/approve', authenticateToken, requireModTool('smiley-review'), async (req, res) => {
   try {
     const doc = await Smiley.findOneAndUpdate(
       { id: req.params.id, status: 'Pending' },
@@ -307,7 +307,7 @@ router.patch('/:id/approve', authenticateToken, requireAdmin, async (req, res) =
 });
 
 // PATCH /api/smileys/:id/reject — Admin rejects a pending upload (reason required).
-router.patch('/:id/reject', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/reject', authenticateToken, requireModTool('smiley-review'), async (req, res) => {
   try {
     const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
     if (!reason) return res.status(400).json({ error: 'A reason is required to reject.' });

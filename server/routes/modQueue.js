@@ -1,6 +1,6 @@
 // Unified moderation queue (site-features build, 2026-12-06).
-// GET /api/mod-queue — moderator+ (requirePermission('report.review')
-// or admin), filter by ?kind= & ?status=. Items filed by active Elite
+// GET /api/mod-queue — moderator+ (kind-aware guard, P2 — see
+// requireModQueueAccess below), filter by ?kind= & ?status=. Items filed by active Elite
 // members carry priority=true and sort first (priority desc, then
 // newest first — Phase 4). POST /:kind/:refId/action
 // executes the underlying action (delete content, warn, approve an
@@ -15,15 +15,54 @@ const Appeal = require('../models/Appeal');
 const RewardApproval = require('../models/RewardApproval');
 const Verification = require('../models/Verification');
 const Duel = require('../models/Duel');
+const RpChallenge = require('../models/RpChallenge');
+const Quiz = require('../models/Quiz');
+const QuizSubmission = require('../models/QuizSubmission');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
+const { hasModTool, hasPermission, logAdminAction, notifyUser } = require('../middleware/admin');
+const { isActiveModerator } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
-const { approveApproval, rejectApproval } = require('../utils/approveReward');
+const { approveApproval, rejectApproval, createBonusApproval } = require('../utils/approveReward');
 
 const MOD_KINDS = ['report', 'appeal', 'reward-approval', 'anon-shout', 'spam-flag', 'verification', 'dispute'];
 
-router.get('/', authenticateToken, requirePermission('report.review'), async (req, res) => {
+// Tool key that opens one kind for a moderator without the legacy
+// `report.review` power or the umbrella `mod-queue` tool. Disputes have
+// two tools (duels vs challenges) — see DISPUTE_TOOLS below.
+const KIND_TOOLS = { report: ['report-dashboard'], verification: ['verified-review'] };
+const DISPUTE_TOOLS = { duel: 'duel-dispute-settlement', challenge: 'challenge-dispute-review' };
+
+function modQueueUserCan(user, kind) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (!isActiveModerator(user)) return false;
+  if (hasPermission(user, 'report.review')) return true;
+  if (hasModTool(user, 'mod-queue')) return true;
+  if (kind === 'dispute') {
+    return hasModTool(user, DISPUTE_TOOLS.duel) || hasModTool(user, DISPUTE_TOOLS.challenge);
+  }
+  const tools = KIND_TOOLS[kind];
+  return !!tools && tools.some((t) => hasModTool(user, t));
+}
+
+function requireModQueueAccess(req, res, next) {
+  (async () => {
+    try {
+      const user = await User.findOne({ id: req.user.id }).lean();
+      const kind = req.params.kind || req.query.kind;
+      if (!user || !modQueueUserCan(user, kind)) {
+        return res.status(403).json({ error: 'This tool has not been assigned to you.' });
+      }
+      req.adminUser = user;
+      next();
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  })();
+}
+
+router.get('/', authenticateToken, requireModQueueAccess, async (req, res) => {
   try {
     const filter = {};
     if (req.query.kind) {
@@ -36,7 +75,20 @@ router.get('/', authenticateToken, requirePermission('report.review'), async (re
       }
       filter.status = req.query.status;
     }
-    const items = await ModQueue.find(filter).sort({ priority: -1, createdAt: -1 }).limit(200).lean();
+    let items = await ModQueue.find(filter).sort({ priority: -1, createdAt: -1 }).limit(200).lean();
+    // A moderator holding only one dispute tool must not see the other
+    // tool's disputes: filter kind=dispute rows to the sources they hold.
+    // Admins, `report.review` holders and `mod-queue` holders see all.
+    if (filter.kind === 'dispute') {
+      const me = req.adminUser;
+      const canAll = me.role === 'admin' || hasPermission(me, 'report.review') || hasModTool(me, 'mod-queue');
+      if (!canAll) {
+        const allowed = new Set();
+        if (hasModTool(me, DISPUTE_TOOLS.duel)) allowed.add('duel');
+        if (hasModTool(me, DISPUTE_TOOLS.challenge)) allowed.add('challenge');
+        items = items.filter((it) => allowed.has((it.meta && it.meta.source) || 'duel'));
+      }
+    }
     res.json(items);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -59,7 +111,7 @@ async function resolveQueueItem(item, actor, action, note) {
 //   appeal, reward approval, verification, or dispute.
 // - delete: delete the underlying content outright.
 // - warn: send the author a system warning (+ strike for spam-flag).
-router.post('/:kind/:refId/action', authenticateToken, requirePermission('report.review'), async (req, res) => {
+router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, async (req, res) => {
   try {
     const { kind, refId } = req.params;
     const { action, note, winnerId } = req.body || {};
@@ -155,6 +207,61 @@ router.post('/:kind/:refId/action', authenticateToken, requirePermission('report
         await notifyUser(ver.userId, `Warning from a moderator: ${note || 'Please follow the community guidelines.'}`);
       }
     } else if (kind === 'dispute') {
+      // Per-item re-check: the gate above admits either dispute tool for
+      // kind=dispute, but a duel-only moderator must not settle a
+      // challenge dispute (and vice versa).
+      const source = (meta && meta.source) || 'duel';
+      const canSettle = req.adminUser.role === 'admin'
+        || hasPermission(req.adminUser, 'report.review')
+        || hasModTool(req.adminUser, 'mod-queue')
+        || hasModTool(req.adminUser, DISPUTE_TOOLS[source]);
+      if (!canSettle) {
+        return res.status(403).json({ error: 'This tool has not been assigned to you.' });
+      }
+      if (source === 'challenge') {
+        // Challenge dispute (P2): filed via POST /api/mod-tools/
+        // challenge-disputes. Approve = force-complete the challenge and
+        // grant the +10 RP bonus approval to each party who submitted
+        // (same createBonusApproval as the normal complete flow in
+        // routes/rp.js); reject = dismiss, challenge unchanged.
+        const challenge = await RpChallenge.findOne({ id: refId }).lean();
+        if (!challenge) return res.status(404).json({ error: 'Challenge not found.' });
+        if (action === 'approve') {
+          const [subA, subB] = await Promise.all([
+            QuizSubmission.findOne({ userId: challenge.challengerId, quizId: challenge.quizId }).lean(),
+            QuizSubmission.findOne({ userId: challenge.friendId, quizId: challenge.quizId }).lean(),
+          ]);
+          const quiz = await Quiz.findOne({ id: challenge.quizId }).lean();
+          let granted = 0;
+          for (const [userId, sub] of [[challenge.challengerId, subA], [challenge.friendId, subB]]) {
+            if (!sub) continue;
+            const target = await User.findOne({ id: userId }).lean();
+            if (!target) continue;
+            try {
+              const bonus = await createBonusApproval({
+                target, quiz, groupId: null, bonusType: 'challenge', rpAmount: 10,
+                reason: `Friend challenge completed (dispute settled) — ${quiz?.title || challenge.quizId}`,
+                requesterId: 'system', requesterName: 'System',
+              });
+              if (bonus) granted += 1;
+            } catch (e) { /* dup/pool failure: the challenge still completes */ }
+          }
+          await RpChallenge.findOneAndUpdate({ id: refId }, { $set: { status: 'Completed', bonusGranted: granted === 2, completed_at: Date.now() } });
+          await notifyUser(challenge.challengerId, 'A moderator settled your challenge dispute: the challenge is marked completed.');
+          await notifyUser(challenge.friendId, 'A moderator settled your challenge dispute: the challenge is marked completed.');
+        } else if (action === 'warn') {
+          const targetId = meta.reportedBy || meta.authorId || challenge.challengerId;
+          await notifyUser(targetId, `Warning from a moderator: ${note || 'Please follow the community guidelines.'}`);
+        }
+        await resolveQueueItem(item, actor, action, note);
+        await logAdminAction({
+          byId: actor.id, byName: actor.name,
+          action: `Mod Queue ${action}: dispute (challenge)`,
+          targetId: refId, targetType: 'mod-queue:dispute',
+          details: note || '',
+        });
+        return res.json({ success: true, kind, refId, action });
+      }
       const duel = await Duel.findOne({ id: refId }).lean();
       if (!duel) return res.status(404).json({ error: 'Duel not found.' });
       if (action === 'approve') {

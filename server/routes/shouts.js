@@ -3,6 +3,7 @@ const router = express.Router();
 const Shout = require('../models/Shout');
 const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
+const { hasModTool } = require('../middleware/admin');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { deductBalance } = require('../utils/economy');
@@ -527,13 +528,17 @@ router.post('/:id/boost', authenticateToken, async (req, res) => {
 
 // DELETE shout — H-1: only the shout author, an admin, or a moderator
 // with the Power Checklist `shout.delete` tick may delete it.
+// P3 (Moderator Tools): a moderator holding the `shout-moderation` tool
+// key may delete too — same action, same audit trail as the power.
 router.delete('/:shoutId', authenticateToken, async (req, res) => {
   try {
     const shout = await Shout.findOne({ id: req.params.shoutId }).lean();
     if (!shout) return res.status(404).json({ error: 'Shout not found' });
     const author = await User.findOne({ id: req.user.id }).lean();
     const isAdmin = !!author && author.role === 'admin';
-    const canDelete = isAdmin || (!!author && author.role === 'moderator' && Array.isArray(author.permissions) && author.permissions.includes('shout.delete'));
+    const hasDeletePower = !!author && author.role === 'moderator' && Array.isArray(author.permissions) && author.permissions.includes('shout.delete');
+    const hasShoutTool = hasModTool(author, 'shout-moderation');
+    const canDelete = isAdmin || hasDeletePower || hasShoutTool;
     if (shout.userId !== req.user.id && !canDelete) {
       return res.status(403).json({ error: 'Only the shout author, an admin, or a moderator with delete power can delete this shout.' });
     }

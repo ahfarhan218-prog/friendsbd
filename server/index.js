@@ -223,6 +223,7 @@ app.use('/api/appeals',          require('./routes/appeals'));
 app.use('/api/admin',            require('./routes/admin'));
 // ── Site features (2026-12-06) ──────────────────────────────────────
 app.use('/api/mod-queue',        require('./routes/modQueue'));
+app.use('/api/mod-tools',        require('./routes/modTools'));
 app.use('/api/keyword-alerts',   require('./routes/keywordAlerts'));
 app.use('/api/scheduled',        require('./routes/scheduled'));
 app.use('/api/scheduled-shouts', require('./routes/scheduledShouts'));

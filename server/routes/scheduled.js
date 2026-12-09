@@ -7,9 +7,9 @@ const express = require('express');
 const router = express.Router();
 const ScheduledItem = require('../models/ScheduledItem');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, logAdminAction } = require('../middleware/admin');
+const { requirePermission, requireModTool, logAdminAction } = require('../middleware/admin');
 
-router.post('/', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
+router.post('/', authenticateToken, requireModTool('announcement', ['announcement.post']), async (req, res) => {
   try {
     const { text, publishAt, kind } = req.body || {};
     if (!text || typeof text !== 'string' || !text.trim()) {
@@ -39,7 +39,7 @@ router.post('/', authenticateToken, requirePermission('announcement.post'), asyn
   }
 });
 
-router.get('/', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
+router.get('/', authenticateToken, requireModTool('announcement', ['announcement.post']), async (req, res) => {
   try {
     const items = await ScheduledItem.find({}).sort({ publishAt: -1 }).limit(200).lean();
     res.json(items);
@@ -48,7 +48,7 @@ router.get('/', authenticateToken, requirePermission('announcement.post'), async
   }
 });
 
-router.delete('/:id', authenticateToken, requirePermission('announcement.post'), async (req, res) => {
+router.delete('/:id', authenticateToken, requireModTool('announcement', ['announcement.post']), async (req, res) => {
   try {
     const item = await ScheduledItem.findOne({ id: req.params.id }).lean();
     if (!item) return res.status(404).json({ error: 'Scheduled item not found.' });
