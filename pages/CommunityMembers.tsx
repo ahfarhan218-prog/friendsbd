@@ -116,7 +116,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
   const isSelf = u.id === activeUser?.id;
   return (
     <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.2 }}
-      className="bg-white border border-[#dbeafe] rounded-3xl p-5 flex flex-col gap-4 shadow-sm shadow-blue-900/5 hover:shadow-xl hover:shadow-blue-900/10 hover:-translate-y-1 hover:border-[#93c5fd] transition-all duration-300">
+      className="bg-white border border-[#dbeafe] rounded-none sm:rounded-3xl p-5 flex flex-col gap-4 shadow-sm shadow-blue-900/5 hover:shadow-xl hover:shadow-blue-900/10 hover:-translate-y-1 hover:border-[#93c5fd] transition-all duration-300">
       <div className="flex items-start gap-3.5 min-w-0">
         <div className="relative shrink-0">
           <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`}
@@ -538,13 +538,21 @@ const CommunityMembers: React.FC = () => {
             // THE single render site for member cards on this page:
             // filteredUsers grouped by category (Staff / Premium /
             // Members). Each online user object is rendered exactly once.
-            <div className="flex flex-col gap-6">
+            // MOBILE FULL-WIDTH CARDS (2026-12-09): below sm each member
+            // card spans the full viewport width, one per row, scrolling
+            // down. The groups wrapper breaks out of the page's px-4 with
+            // -mx-4, the category box drops its padding / border /
+            // background on mobile (sm: restores them), and the card loses
+            // its rounding below sm. The grid is already 1 column on
+            // mobile; sm+ keeps the 2/3-column grid exactly as before.
+            // Data, filters and actions are unchanged.
+            <div className="flex flex-col gap-6 -mx-4 sm:mx-0">
               {CATEGORY_META.map(cat => {
                 const list = filteredByCategory[cat.id];
                 if (list.length === 0) return null;
                 return (
-                  <div key={cat.id} className="bg-white border border-[#dbeafe] rounded-3xl shadow-sm shadow-blue-900/5 p-4 sm:p-5">
-                    <div className="mb-4"><GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} /></div>
+                  <div key={cat.id} className="bg-transparent sm:bg-white border-0 sm:border border-[#dbeafe] rounded-none sm:rounded-3xl shadow-none sm:shadow-sm shadow-blue-900/5 p-0 sm:p-5">
+                    <div className="mb-4 px-4 sm:px-0"><GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} /></div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                       {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} blockKind={blocks[u.id] || null} onToggleBlock={toggleBlock} />)}
                     </div>
