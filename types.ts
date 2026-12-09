@@ -38,6 +38,10 @@ export interface User {
   fromCountry?: string;
   currentLocation?: string;
   lastActiveTime?: number;
+  // Fake-ID detection (2026-12-09): account creation time (epoch ms),
+  // returned by the server for users — drives the NEW badge (created
+  // within 7 days) on member cards and profile headers.
+  createdAt?: number;
   // Profile Design 2026-12-07: rendered by Profile/UserProfile (Total
   // Online Time box, Last Show box, Daily Streak row) and now included in
   // PUBLIC_FIELDS — the type must carry them too.

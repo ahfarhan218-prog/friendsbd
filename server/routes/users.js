@@ -9,12 +9,15 @@ const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
 const { requirePermission, requireAdminOrMod, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
+const { computeLinkedAccounts, ipForRole } = require('../utils/fakeId');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
 const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl } = require('../utils/validation');
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
+// Fake-ID detection: server-side only — never sent to any client.
+'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks'];
 
 // Password rules shared with the self-service routes (server/routes/auth.js):
 // bcryptjs, 12 salt rounds, minimum 10 characters (M-3).
@@ -1484,6 +1487,143 @@ router.post('/:userId/ban', authenticateToken, requirePermission('user.ban'), as
       details: reason.trim(),
     });
     res.json({ success: true, userId: req.params.userId, isBanned });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Fake-ID detection: Linked Accounts (2026-12-09) ─────────────────
+// A match is a suspicion, never proof — these endpoints only surface
+// candidates for an admin/moderator to review. No raw IP is ever in a
+// response (login-history IPs are full for admins, masked for mods).
+// GET /api/users/:userId/linked-accounts — candidates across all users,
+// excluding self and dismissed targets, cap 20, strongest first.
+router.get('/:userId/linked-accounts', authenticateToken, requireAdminOrMod, async (req, res) => {
+  try {
+    const target = await User.findOne({ id: req.params.userId }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const all = await User.find({}).lean();
+    const links = computeLinkedAccounts(target, all);
+    res.json({
+      user: { id: target.id, userId: target.userId, username: target.username },
+      links: links.map((l) => ({
+        user: {
+          id: l.user.id,
+          userId: l.user.userId,
+          username: l.user.username,
+          avatar: l.user.avatar || '',
+          createdAt: l.user.createdAt,
+          lastActiveTime: l.user.lastActiveTime,
+          isBanned: !!l.user.isBanned,
+          isVerified: !!l.user.isVerified,
+        },
+        reasons: l.reasons,
+        strength: l.strength,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/users/:userId/login-history — newest first, cap 20.
+// IP is full for admins, masked for moderators.
+router.get('/:userId/login-history', authenticateToken, requireAdminOrMod, async (req, res) => {
+  try {
+    const target = await User.findOne({ id: req.params.userId }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const isAdmin = req.adminUser && req.adminUser.role === 'admin';
+    const history = [...(target.loginHistory || [])]
+      .sort((a, b) => (b.at || 0) - (a.at || 0))
+      .slice(0, 20)
+      .map((h) => ({
+        at: h.at,
+        ip: ipForRole(h.ip || '', isAdmin),
+        device: h.device || '',
+        userAgent: h.userAgent || '',
+      }));
+    res.json({ userId: target.id, loginHistory: history });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/dismiss-link {targetUserId} — the target
+// never appears as a linked candidate for this account again.
+router.post('/:userId/dismiss-link', authenticateToken, requireAdminOrMod, async (req, res) => {
+  try {
+    const { targetUserId } = req.body;
+    if (!targetUserId || typeof targetUserId !== 'string') {
+      return res.status(400).json({ error: 'targetUserId is required.' });
+    }
+    const target = await User.findOne({ id: req.params.userId }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const other = await User.findOne({ id: targetUserId }).lean();
+    if (!other) return res.status(404).json({ error: 'Target user not found.' });
+    if (targetUserId === req.params.userId) {
+      return res.status(400).json({ error: 'A user cannot dismiss a link to themself.' });
+    }
+    // Atomic dedupe: push only when this target is not already dismissed.
+    await User.updateOne(
+      { id: req.params.userId, 'dismissedLinks.userId': { $ne: targetUserId } },
+      { $push: { dismissedLinks: { userId: targetUserId, at: Date.now() } } }
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/bulk-ban {reason?} — admin only. Bans the
+// target AND all its current linked accounts (same computation as
+// linked-accounts, excluding dismissed). Reuses the existing ban
+// implementation exactly: isBanned=true + tokenVersion +1 (revokes
+// sessions), SYSTEM notification, one AdminLog 'Ban User' entry per
+// banned user. Staff/admin accounts are skipped, never banned; the
+// requesting admin themself is never banned.
+router.post('/:userId/bulk-ban', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    if (req.params.userId === req.user.id) {
+      return res.status(400).json({ error: 'You cannot bulk-ban yourself.' });
+    }
+    const reason = (typeof req.body.reason === 'string' && req.body.reason.trim())
+      ? req.body.reason.trim()
+      : 'Bulk ban: linked accounts';
+    const target = await User.findOne({ id: req.params.userId }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const all = await User.find({}).lean();
+    const linked = computeLinkedAccounts(target, all);
+    const candidates = [target, ...linked.map((l) => l.user)];
+    const banned = [];
+    const skipped = [];
+    // The local requireAdmin above does not set req.adminUser (unlike
+    // requirePermission), so fetch the admin record for the log name.
+    const admin = await User.findOne({ id: req.user.id }).lean();
+    const byName = admin?.name || admin?.username || 'Admin';
+    for (const c of candidates) {
+      // Staff/admin accounts are never banned; neither is an account
+      // that is already banned (no duplicate notice / log entry).
+      if (c.role === 'admin' || c.role === 'moderator' || c.id === req.user.id || c.isBanned) {
+        if (!skipped.includes(c.id)) skipped.push(c.id);
+        continue;
+      }
+      await User.findOneAndUpdate(
+        { id: c.id },
+        { $set: { isBanned: true }, $inc: { tokenVersion: 1 } }
+      );
+      await notifyUser(c.id, `⛔ Your FriendsBD account has been banned. Reason: ${reason}`);
+      await AdminLog.create({
+        id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        action: 'Ban User',
+        targetId: c.id,
+        targetType: 'user',
+        deletedBy: req.user.id,
+        deletedByName: byName,
+        details: reason,
+      });
+      banned.push(c.id);
+    }
+    res.json({ banned, skipped });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
