@@ -27,19 +27,11 @@ import ProfileCompleteMeter from '../components/ProfileCompleteMeter';
 import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileAboutExtras';
 import { membershipYears } from '../utils/profileComplete';
 
+// 2026-12-09 cleanup: formatOnlineTime lived here only for the About Me
+// Online Time row, which is removed (the Last Show box shows today's
+// time instead) — the helper goes with it; ProfileLastShow keeps its
+// own copy.
 
-
-
-function formatOnlineTime(seconds?: number): string {
-  if (!seconds) return '0s';
-  if (seconds < 60) return `${seconds}s`;
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  if (mins < 60) return `${mins}m ${secs}s`;
-  const hrs = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  return `${hrs}h ${remMins}m`;
-}
 
 function xpProgress(points: number, level: number) {
   const base = (level - 1) * 150;
@@ -472,22 +464,23 @@ const UserProfile: React.FC = () => {
     setTimeout(() => setShareCopied(false), 2000);
   };
 
-  // Profile Design 2026-12-07: Activity Overview stat tiles open the
-  // matching Activity tab and scroll to it (this page has no visitors /
-  // tagged tabs — its activitySubTab is topics/posts/shouts only). The
-  // Achievements tile scrolls to the Achievements block; the Guestbook
-  // row scrolls to the Visitor Messages section.
+  // Profile Design 2026-12-07: the Guestbook row scrolls to the
+  // Visitor Messages section.
   // (activityRef / achievementsRef / guestbookRef are declared with the
   // other refs at the top of the component — Rules of Hooks, see above.)
-  const openActivityTab = (tab: 'topics' | 'posts' | 'shouts') => {
-    setActivitySubTab(tab);
-    activityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  // 2026-12-09 cleanup: the Activity Overview tiles are display-only
+  // now (no tab-switching onClick), so openActivityTab is gone — the
+  // Activity tabs below do the switching.
   const openGuestbook = () => {
     guestbookRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const walletItems = [
+    // 2026-12-09 cleanup (AP check): ACTIVE POINTS (`ap`) and TOTAL AP
+    // (`totalAp`) are genuinely DIFFERENT fields, so both rows stay.
+    // `ap` is the spendable balance (server/routes/ap.js: decreased by
+    // deductions/spending); `totalAp` is lifetime AP earned (only ever
+    // increased, never decreased). Same source family, different values.
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
     { label: 'Total AP', value: profile.totalAp || profile.ap || 0, icon: '📊', color: '#c084fc' },
     // FIX-06: "AP Balance" read the legacy balance_ap mirror, which
@@ -506,7 +499,13 @@ const UserProfile: React.FC = () => {
     // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
-    { label: 'Total RP', value: formatReputation(profile.total_rp), icon: '🏅', color: '#ea580c' },
+    // 2026-12-09 cleanup: "Total RP" used to read `total_rp` (5) while
+    // the RP card below read `reputation_points` via GET /api/rp/profile
+    // (6) — a real contradiction. `reputation_points` is the canonical
+    // all-time RP (every RP credit $incs it; the RP leaderboard sorts by
+    // it); `total_rp` is a legacy mirror $inc'd only by /reputation/award
+    // and lotto, so it lags. Both tiles now read `reputation_points`.
+    { label: 'Total RP', value: formatReputation(profile.reputation_points), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
     // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
     // see the card with locked tiles. The public projection never carries
@@ -765,8 +764,9 @@ const UserProfile: React.FC = () => {
               </div>
 
               {/* Profile Design 2026-12-07: the standalone Total Online Time
-                  box is replaced by the Last Show box — same total, plus
-                  Last Seen + Last Page from real server data. */}
+                  box is replaced by the Last Show box — Last Seen + Last
+                  Page from real server data, and Online Time showing
+                  TODAY's total (2026-12-09 cleanup), not the cumulative. */}
               <div className="mt-3">
                 <ProfileLastShow profile={profile} />
               </div>
@@ -898,11 +898,9 @@ const UserProfile: React.FC = () => {
                       chips — render only when the record carries the data;
                       nothing is invented. */}
                   <ProfileAboutExtras profile={profile} />
-                  <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                    <span className="text-base">⏱️</span>
-                    <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
-                    <span className="text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
-                  </div>
+                  {/* 2026-12-09 cleanup: the Online Time row lived here AND
+                      in the Last Show box — kept the Last Show one, which
+                      now shows TODAY's online time (see ProfileLastShow). */}
                 </div>
               )}
             </div>
@@ -929,19 +927,18 @@ const UserProfile: React.FC = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 {[
-                  // Profile Design 2026-12-07: the stat tiles are links —
-                  // Topics/Posts/Shouts open the matching Activity tab and
-                  // scroll to it; Achievements scrolls to its block.
-                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb', tab: 'topics' as const },
-                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa', tab: 'posts' as const },
-                  { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399', tab: 'shouts' as const },
-                  { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24', tab: null },
+                  // 2026-12-09 cleanup: display-only tiles — no onClick,
+                  // no tab-switching; the Activity tabs below do that.
+                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb' },
+                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
+                  { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399' },
+                  { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24' },
                 ].map((s, i) => (
-                  <button key={i} type="button" onClick={() => { if (s.tab) openActivityTab(s.tab); else achievementsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] hover:border-blue-500/30 transition-all text-left">
+                  <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] text-left">
                     <div className="text-lg mb-1">{s.icon}</div>
                     <div className="text-xl font-black text-slate-900">{s.value}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-1">{s.label}</div>
-                  </button>
+                  </div>
                 ))}
               </div>
               {/* Template-match (2026-12-07): level progress bar from the
@@ -963,8 +960,9 @@ const UserProfile: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
                 {/* Template-match (2026-12-07): LIVE badge from the
-                    template; the Puro Wallet button below opens the real
-                    wallet page. */}
+                    template. (2026-12-09 cleanup: the Puro Wallet button
+                    that used to sit below this card is removed — the
+                    sidebar Wallet link and the Wallet category card stay.) */}
                 {isOwnProfile ? (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">LIVE</span>
                 ) : (
@@ -990,9 +988,9 @@ const UserProfile: React.FC = () => {
                   </div>
                 ))}
               </div>
-              {isOwnProfile && (
-                <Link to="/wallet" className="pf-btn pf-btn-primary w-full mt-4 inline-block text-center">👛 Puro Wallet page khulo →</Link>
-              )}
+              {/* 2026-12-09 cleanup: the "👛 Puro Wallet page khulo →"
+                  link duplicated the sidebar Wallet link and the Wallet
+                  category card below — removed; both stay. */}
             </div>
 
             {/* Profile Design 2026-12-07 — 5 category cards; default shows
@@ -1022,11 +1020,10 @@ const UserProfile: React.FC = () => {
             <div className="pf-card p-5" ref={activityRef}>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900">📋 Activity</h2>
-                <div className="flex flex-wrap gap-1 text-xs sm:text-sm text-slate-500">
-                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">🧵 {userThreads.length}</span>
-                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">💬 {userPosts.length}</span>
-                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">📣 {shouts.length}</span>
-                </div>
+                {/* 2026-12-09 cleanup: the 🧵/💬/📣 summary count chips
+                    lived here, above the tabs — same numbers as the
+                    Activity Overview tiles above and the tabs below.
+                    Removed; the tabs still switch the lists. */}
               </div>
 
               <div className="flex flex-wrap gap-1.5 mb-4 overflow-x-auto pb-1">
@@ -1126,7 +1123,16 @@ const UserProfile: React.FC = () => {
               )}
             </div>
 
-            {/* Visitor Messages */}
+            {/* Visitor Messages — 2026-12-09 cleanup: on another
+                person's profile, when there are NO visitor messages the
+                whole section is hidden (empty state AND composer both go
+                away). Consequence: a first message cannot be left from
+                this profile while it is hidden. When messages DO exist
+                they show normally. (The own profile, pages/Profile.tsx,
+                has no Visitor Messages section — visitors live in its
+                Activity tab instead — so this page is the only place the
+                rule applies.) */}
+            {visitorMessages.length > 0 && (
             <div className="pf-card p-5" ref={guestbookRef}>
               <h2 className="text-lg font-black text-slate-900 mb-4 flex items-center gap-2">💬 Visitor Messages</h2>
               <div className="space-y-3 mb-4 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
@@ -1178,6 +1184,7 @@ const UserProfile: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
 
             {/* Premium Tools */}
             {premiumActive && (
@@ -1212,10 +1219,10 @@ const UserProfile: React.FC = () => {
               <div className="pf-card p-4 sm:p-6 text-center">
                 <span className="text-4xl block mb-3">🛡️</span>
                 <h3 className="text-slate-900 font-black text-lg mb-1">Admin Control Panel</h3>
-                <p className="text-slate-500 text-sm mb-4">Access site management and moderation tools.</p>
-                <div className="flex flex-col gap-2">
-                  <Link to="/admin" className="pf-btn pf-btn-primary inline-block">Go to Admin Panel</Link>
-                </div>
+                {/* 2026-12-09 cleanup: the "Go to Admin Panel" button
+                    duplicated the identity-card 🛡️ Manage link (same
+                    admin tools, one tap away) — removed; Manage stays. */}
+                <p className="text-slate-500 text-sm">Access site management and moderation tools.</p>
               </div>
             )}
 

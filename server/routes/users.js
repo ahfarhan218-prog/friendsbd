@@ -52,7 +52,13 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // projection withheld them. Neither is sensitive: online time is a public
 // activity counter and currentLocation is a page label ('Home Page',
 // 'Wallet', …), never a geographic location.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'currentLocation'];
+// 2026-12-09 cleanup: the Last Show box now shows TODAY's online time,
+// so todayOnlineTime + lastOnlineDate join the projection — same
+// reasoning (public activity counter + the Dhaka date the server
+// heartbeat stamps; the client needs the date to tell a stale
+// todayOnlineTime from today's). totalOnlineTime stays: the stats
+// leaderboard and Manage User still read it.
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
 
 function publicUser(user) {
   if (!user) return user;

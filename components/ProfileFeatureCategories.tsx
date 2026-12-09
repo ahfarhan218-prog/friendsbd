@@ -83,9 +83,6 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
   onOpenShout, onOpenActivityTab, onOpenGuestbook, onShareProfile,
 }) => {
   const [active, setActive] = useState<string | null>(null);
-  // Template-match (2026-12-07): search box filters across all
-  // categories (template wording, no filter chips).
-  const [query, setQuery] = useState('');
   const now = new Date();
   const lvl = profile.level || 1;
   const progress = xpProgress(profile.points || 0, lvl);
@@ -204,12 +201,6 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
     rows: c.rows.filter((r) => !r.ownerOnly || isOwner),
   }));
   const activeCat = active ? visibleCategories.find((c) => c.id === active) : null;
-  const q = query.trim().toLowerCase();
-  const searchResults = q
-    ? visibleCategories
-        .map((c) => ({ ...c, rows: c.rows.filter((r) => `${r.label} ${r.desc}`.toLowerCase().includes(q)) }))
-        .filter((c) => c.rows.length > 0)
-    : [];
 
   const renderFeatureRows = (rows: FeatureRow[]) => (
     <div className="space-y-2">
@@ -257,16 +248,9 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
 
   return (
     <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5">
-      {/* Profile Round 2 (2026-12-09): heading + intro removed; search box only. */}
-      <div className="mb-4">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Feature khujo…"
-          aria-label="Search features"
-          className="pf-input w-full mt-3"
-        />
-      </div>
+      {/* 2026-12-09 cleanup: the "Search features" box is removed — it
+          duplicated the top site search (Layout GlobalSearch). Only the
+          5 category cards remain; tap one to open its feature list. */}
       {activeCat && (
         <div className="mb-3">
           <button onClick={() => setActive(null)} className="px-3 py-2 rounded-xl bg-[#eff6ff] border border-[#cfe0f5] text-blue-700 text-sm font-bold hover:bg-[#dbeafe]">
@@ -275,22 +259,7 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
         </div>
       )}
 
-      {q ? (
-        <div className="space-y-4">
-          {searchResults.length === 0 && (
-            <p className="text-sm text-slate-500 py-2">Kono feature pawa jay ni — onno kichu khujo.</p>
-          )}
-          {searchResults.map((c) => (
-            <div key={c.id}>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-xl">{c.icon}</span>
-                <h3 className="text-sm font-black text-slate-900">{c.name}</h3>
-              </div>
-              {renderFeatureRows(c.rows)}
-            </div>
-          ))}
-        </div>
-      ) : !activeCat ? (
+      {!activeCat ? (
         <div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
             {visibleCategories.map((c) => (

@@ -418,7 +418,16 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 {!sidebarCollapsed && item.id === 'chat' && unreadMsgs > 0 && (
                   <span className="nav-badge">{unreadMsgs}</span>
                 )}
+                {/* 2026-12-09 cleanup: the bottom "Notifications" button
+                    (same /notifications destination) is removed, so the
+                    unread count lives on this one nav entry instead. */}
+                {!sidebarCollapsed && item.id === 'notifications' && unreadNotifs > 0 && (
+                  <span className="nav-badge">{unreadNotifs > 9 ? '9+' : unreadNotifs}</span>
+                )}
                 {sidebarCollapsed && item.id === 'chat' && unreadMsgs > 0 && (
+                  <span className="nav-badge-dot" />
+                )}
+                {sidebarCollapsed && item.id === 'notifications' && unreadNotifs > 0 && (
                   <span className="nav-badge-dot" />
                 )}
               </button>
@@ -444,11 +453,10 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         {/* Bottom actions */}
         <div className="sidebar-bottom">
-          <button className="sidebar-action-btn" onClick={() => navigate('/notifications')}>
-            <span className="action-icon">🔔</span>
-            {!sidebarCollapsed && <span className="action-label">Notifications</span>}
-            {unreadNotifs > 0 && <span className={`notif-indicator ${sidebarCollapsed ? 'notif-dot' : 'notif-pill'}`}>{sidebarCollapsed ? '' : unreadNotifs}</span>}
-          </button>
+          {/* 2026-12-09 cleanup: the "Notifications" button lived here AND
+              as "Alerts" in the nav above — same /notifications
+              destination. Kept the nav entry (it is also the mobile
+              bottom-nav bell); the unread count moved onto it. */}
           <button className="sidebar-action-btn" onClick={() => navigate('/settings')}>
             <span className="action-icon">⚙️</span>
             {!sidebarCollapsed && <span className="action-label">Settings</span>}
