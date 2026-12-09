@@ -3,6 +3,10 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { profileApi } from '../services/siteFeatures';
+// Template Shop (2026-12-10): admin grant — add a template category or
+// the All Package to this user free, 30 days. Admin-only, server-enforced.
+import { templateApi } from '../services/siteFeatures';
+import { TEMPLATE_ALL_PACKAGE, TEMPLATE_CATEGORY_PRICES, TemplateCategory } from '../utils/templates';
 import { PERMISSION_GROUPS } from '../services/permissions';
 import { isPremiumActive } from '../services/membership';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
@@ -109,6 +113,24 @@ const AdminUserManagement: React.FC = () => {
   // buttons and restriction toggles from moderators. isAdmin comes
   // from the live /auth/me check below.
   const [isAdmin, setIsAdmin] = useState(false);
+  // Template Shop (2026-12-10): admin grant — free template category /
+  // All Package for this user, 30 days. Admin-only, server-enforced.
+  const [grantBusy, setGrantBusy] = useState<string | null>(null);
+  const [grantMsg, setGrantMsg] = useState('');
+  const handleGrantTemplate = async (item: TemplateCategory) => {
+    if (!targetUser?.id) return;
+    setGrantBusy(item);
+    setGrantMsg('');
+    try {
+      const res = await templateApi.grant(targetUser.id, item);
+      setGrantMsg(`${item === 'all' ? 'All Package' : TEMPLATE_CATEGORY_PRICES[item as Exclude<TemplateCategory, 'all'>]?.label || item} granted free until ${new Date(res.expiresAt).toLocaleDateString('en-GB')}.`);
+      triggerToast({ id: `tpl-grant-${Date.now()}`, senderId: 'system', senderName: 'Templates', senderAvatar: '', type: 'SYSTEM', message: `Template granted to ${targetUser.name || targetUser.username}.`, timestamp: Date.now(), isRead: false });
+    } catch (e: any) {
+      setGrantMsg(e?.message || 'Grant failed.');
+    } finally {
+      setGrantBusy(null);
+    }
+  };
   const visibleTabs = isAdmin ? TABS : TABS.filter((t) => t.id !== 'roles');
 
   // Action reason — required by the server for admin-update,
@@ -1001,6 +1023,37 @@ const AdminUserManagement: React.FC = () => {
                 </div>
                 <p className="text-xs text-slate-400">Premium ON grants 30 days by default. Use +30 days to extend an active Premium.</p>
               </div>
+              )}
+
+              {/* Template Shop (2026-12-10): admin grant — add a template
+                  category or the All Package to this user, FREE (no RP/GC),
+                  valid 30 days. Admin-only: moderators never see this card,
+                  and the server 403s non-admin grant calls. */}
+              {isAdmin && (
+                <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-3">
+                  <h4 className="text-sm sm:text-base font-black text-[#1e3a8a] uppercase tracking-widest">🎨 Grant Templates</h4>
+                  <p className="text-xs text-slate-500">Free for this user — no RP or GC charged. Valid 30 days from the grant; you can grant again after expiry. Logged in the Admin Log.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(TEMPLATE_CATEGORY_PRICES) as Exclude<TemplateCategory, 'all'>[]).map((cat) => (
+                      <button
+                        key={cat}
+                        disabled={grantBusy !== null}
+                        onClick={() => handleGrantTemplate(cat)}
+                        className="px-3.5 py-2.5 rounded-xl bg-[#2563eb] text-white text-xs font-black disabled:opacity-50"
+                      >
+                        {grantBusy === cat ? 'Granting…' : `Grant ${TEMPLATE_CATEGORY_PRICES[cat].label}`}
+                      </button>
+                    ))}
+                    <button
+                      disabled={grantBusy !== null}
+                      onClick={() => handleGrantTemplate('all')}
+                      className="px-3.5 py-2.5 rounded-xl bg-amber-400 text-amber-900 text-xs font-black disabled:opacity-50"
+                    >
+                      {grantBusy === 'all' ? 'Granting…' : `Grant All Package (${TEMPLATE_ALL_PACKAGE.rp} RP value)`}
+                    </button>
+                  </div>
+                  {grantMsg && <p className="text-xs font-bold text-emerald-700">{grantMsg}</p>}
+                </div>
               )}
 
               {/* Gamified badges — admin only (2026-12-10): badge toggles

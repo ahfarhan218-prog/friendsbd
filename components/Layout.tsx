@@ -11,6 +11,9 @@ import GlobalSearch from './GlobalSearch';
 import { countOnline } from '../services/presence';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
+// Template Shop (2026-12-10): sidebar + mobile nav variants.
+import TemplateProvider, { useTemplates } from './TemplateContext';
+import { sidebarTplClass, mobileNavTplClass } from './TemplateStyles';
 
 
 
@@ -77,9 +80,12 @@ const getPageLocationLabel = (pathname: string): string => {
   return 'Browsing';
 };
 
-const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
+const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  // Template Shop: the sidebar + mobile nav variants (server-resolved
+  // active templates, preview override applied).
+  const { effective: tpl } = useTemplates();
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [goldActive, setGoldActive] = useState(false);
@@ -344,7 +350,7 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
       {/* ═══════════════════════════════════════════
           DESKTOP SIDEBAR
       ═══════════════════════════════════════════ */}
-      <aside className={`layout-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      <aside className={`layout-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarTplClass(tpl.sidebar)}`}>
 
         {/* Sidebar glow */}
         <div className="sidebar-glow" />
@@ -480,7 +486,7 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
             <GlobalSearch />
           </div>
           <PageWrapper>
-            <Outlet context={{ user }} />
+            <Outlet context={{ user, onLogout }} />
           </PageWrapper>
 
           {/* Coin alerts */}
@@ -503,7 +509,7 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
         {/* ═══════════════════════════════════════════
             MOBILE BOTTOM NAV
         ═══════════════════════════════════════════ */}
-        <nav className="mobile-nav">
+        <nav className={`mobile-nav ${mobileNavTplClass(tpl.mobileNav)}`}>
           <div className="mobile-nav-inner">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.path);
@@ -511,7 +517,7 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 <button
                   key={item.id}
                   onClick={() => navigate(item.path)}
-                  className={`mobile-nav-item ${active ? 'mobile-item-active' : ''}`}
+                  className={`mobile-nav-item ${active ? 'mobile-item-active' : ''} ${item.id === 'apps' ? 'mobile-nav-centre' : ''}`}
                 >
                   {active && (
                     <motion.div
@@ -739,5 +745,14 @@ const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => {
     </div>
   );
 };
+
+// Template Shop: the provider wraps the whole layout — the sidebar /
+// mobile nav above and every page rendered through <Outlet/> — so all
+// of them read the same active templates and preview state.
+const Layout: React.FC<LayoutProps> = ({ user, onLogout }) => (
+  <TemplateProvider user={user}>
+    <LayoutInner user={user} onLogout={onLogout} />
+  </TemplateProvider>
+);
 
 export default Layout;

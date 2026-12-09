@@ -21,6 +21,9 @@ import {
 } from '../utils/shoutFeedSync';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
+// Template Shop (2026-12-10): Home title + main card variants.
+import { useTemplates } from '../components/TemplateContext';
+import { homeTitleTplClass, homeCardTplClass } from '../components/TemplateStyles';
 import {
   bannerApi, featuredApi, profileApi, memoriesApi, shoutsApi, shoutNotifApi,
   scheduledShoutsApi, shopApi, sfErr, SiteBanner, FeaturedMember, BirthdayUser,
@@ -47,6 +50,10 @@ const dhakaDayOfMonth = (): number =>
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
+  // Template Shop: the Home title + main card variants (server-resolved
+  // active templates, preview override applied). Hooks stay at the top —
+  // above the maintenance early return below.
+  const { effective: tpl } = useTemplates();
   const [shoutText, setShoutText] = useState('');
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
@@ -616,7 +623,7 @@ const Home: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-4 sm:pb-28 font-inter w-full overflow-x-hidden">
-      <header className="relative overflow-hidden pt-6 pb-16 sm:pt-10 sm:pb-28 px-4 sm:px-6" style={{ background: 'linear-gradient(125deg, #172f6e 0%, #1e3a8a 38%, #2563eb 78%, #0ea5e9 115%)' }}>
+      <header className={`relative overflow-hidden pt-6 pb-16 sm:pt-10 sm:pb-28 px-4 sm:px-6 ${homeTitleTplClass(tpl.homeTitle)} tpl-hc-${tpl.homeCard || 'royal-navy'}`} style={{ background: 'linear-gradient(125deg, #172f6e 0%, #1e3a8a 38%, #2563eb 78%, #0ea5e9 115%)' }}>
         {/* Option 1 "Royal Gradient" title bar decorations — translucent white circles */}
         <div aria-hidden className="absolute w-[150px] h-[150px] rounded-full bg-white/10 -right-[45px] -top-[80px] pointer-events-none" />
         <div aria-hidden className="absolute w-[90px] h-[90px] rounded-full bg-white/[0.07] left-[34%] -bottom-[62px] pointer-events-none" />
@@ -626,27 +633,27 @@ const Home: React.FC = () => {
           <div className="flex items-center justify-between mb-5">
             {/* Option 1 "Royal Gradient" brand bar: F logo tile + FriendsBD (BD gold) + tagline */}
             <div className="flex items-center gap-[9px] sm:gap-[11px] min-w-0">
-              <div aria-hidden className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-[14px] bg-white/[0.16] border border-white/[0.35] flex items-center justify-center text-white text-[20px] sm:text-[22px] font-extrabold backdrop-blur-[2px]" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>F</div>
+              <div aria-hidden className="tpl-title-logo w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-[14px] bg-white/[0.16] border border-white/[0.35] flex items-center justify-center text-white text-[20px] sm:text-[22px] font-extrabold backdrop-blur-[2px]" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>F</div>
               <div className="min-w-0">
-                <h1 className="text-[22px] sm:text-[25px] font-extrabold text-white tracking-[-0.01em] leading-[1.05] whitespace-nowrap" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>
+                <h1 className="tpl-title-wordmark text-[22px] sm:text-[25px] font-extrabold text-white tracking-[-0.01em] leading-[1.05] whitespace-nowrap" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>
                   Friends<span className="text-[#fbbf24]">BD</span>
                 </h1>
-                <p className="text-[11.5px] font-semibold text-white/80 leading-tight">Bondhuder adda, protidin</p>
+                <p className="tpl-title-tagline text-[11.5px] font-semibold text-white/80 leading-tight">Bondhuder adda, protidin</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               {isAdmin && (
                 <button onClick={() => navigate('/admin')} aria-label="Admin panel"
-                  className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
+                  className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                   ⚙️
                 </button>
               )}
               <button onClick={() => navigate('/notifications')} aria-label="Notifications"
-                className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
+                className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
               </button>
               <button onClick={() => navigate('/inbox')} aria-label="Messages"
-                className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
+                className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
               </button>
             </div>
@@ -664,20 +671,20 @@ const Home: React.FC = () => {
             const g = greetings.find(x => h >= x.range[0] && h < x.range[1])!;
             const displayName = activeUser.name?.split(' ')[0] || activeUser.username || 'Friend';
             return (
-              <div className={`relative mb-4 rounded-2xl bg-gradient-to-br ${g.bg} border ${g.border} backdrop-blur-sm overflow-hidden`}>
+              <div className={`tpl-homecard relative mb-4 rounded-2xl bg-gradient-to-br ${g.bg} border ${g.border} backdrop-blur-sm overflow-hidden ${homeCardTplClass(tpl.homeCard)}`}>
                 <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-blue-100 uppercase tracking-[0.15em] mb-0.5 truncate">{displayName}</p>
-                    <p className="text-lg sm:text-xl font-black text-white leading-tight tracking-tight">
+                    <p className="tpl-card-eyebrow text-sm font-bold text-blue-100 uppercase tracking-[0.15em] mb-0.5 truncate">{displayName}</p>
+                    <p className="tpl-card-greeting text-lg sm:text-xl font-black text-white leading-tight tracking-tight">
                       {g.msg} <span className="inline-block">{g.emoji}</span>
                     </p>
-                    <p className="text-xs sm:text-sm text-blue-100/90 font-medium mt-0.5">{g.sub}</p>
+                    <p className="tpl-card-sub text-xs sm:text-sm text-blue-100/90 font-medium mt-0.5">{g.sub}</p>
                   </div>
                   <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t border-white/15 sm:border-none pt-2 sm:pt-0 shrink-0">
-                    <p className="text-base sm:text-lg font-black text-white font-mono tabular-nums tracking-tight">{formattedTime}</p>
+                    <p className="tpl-card-clock text-base sm:text-lg font-black text-white font-mono tabular-nums tracking-tight">{formattedTime}</p>
                     <div className="text-right sm:mt-0.5">
-                      <p className="text-sm text-blue-100 font-bold hidden sm:block">{formattedDate}</p>
-                      <span className="inline-flex items-center gap-1 text-sm font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20 text-white">
+                      <p className="tpl-card-date text-sm text-blue-100 font-bold hidden sm:block">{formattedDate}</p>
+                      <span className="tpl-card-live inline-flex items-center gap-1 text-sm font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20 text-white">
                         <span className={`inline-block w-1.5 h-1.5 rounded-full ${g.dot} animate-pulse`} />
                         Live
                       </span>
@@ -689,8 +696,8 @@ const Home: React.FC = () => {
           })()}
 
           {announcement && (
-            <div className="bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
-              <span className="text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">📢 News</span>
+            <div className="tpl-card-ticker bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
+              <span className="tpl-card-ticker-tag text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">📢 News</span>
               <div className="flex-1 overflow-hidden">
                 <div className="whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">{announcement}</div>
               </div>
@@ -702,7 +709,7 @@ const Home: React.FC = () => {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
             </span>
-            <span className="text-sm text-blue-100 font-bold uppercase tracking-widest">{totalOnline} online now</span>
+            <span className="tpl-card-online text-sm text-blue-100 font-bold uppercase tracking-widest">{totalOnline} online now</span>
           </div>
         </div>
       </header>

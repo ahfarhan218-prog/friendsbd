@@ -198,6 +198,7 @@ app.use('/api/smileys',          require('./routes/smileys'));
 app.use('/api/admin-logs',       require('./routes/adminLogs'));
 app.use('/api/admin/banned-devices', require('./routes/bannedDevices'));
 app.use('/api/elite',            require('./routes/elite'));
+app.use('/api/templates',        require('./routes/templates'));
 app.use('/api/reminders',        require('./routes/reminders'));
 app.use('/api/challenges',       require('./routes/challenges'));
 app.use('/api/achievements',     require('./routes/achievements'));

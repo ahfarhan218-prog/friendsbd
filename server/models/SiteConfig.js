@@ -23,6 +23,18 @@ const siteConfigSchema = new mongoose.Schema({
   bannerText: { type: String, default: '' },
   bannerEnabled: { type: Boolean, default: false },
   joinApprovalRequired: { type: Boolean, default: false },
+  // ── Template Shop (2026-12-10) ──────────────────────────────────────
+  // templateDefaults: the site-wide default template per slot, set by an
+  // admin with PATCH /api/templates/defaults (Admin Panel "Default Set").
+  // Users who own nothing see these. Missing keys fall back to the
+  // built-in picks in server/utils/templates.js DEFAULT_TEMPLATES.
+  templateDefaults: {
+    sidebar: String,
+    mobileNav: String,
+    homeTitle: String,
+    homeCard: String,
+    identityCard: String,
+  },
   updatedBy: String,
   updatedAt: { type: Number, default: () => Date.now() },
   // ── Browser push scheduler (2026-12-10) ────────────────────────────
