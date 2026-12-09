@@ -2,19 +2,23 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
-import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor } from '../services/siteFeatures';
+import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor, EliteStatus } from '../services/siteFeatures';
 import { EliteName, EliteBadge, PROFILE_THEMES, PROFILE_THEME_IDS, ProfileThemeId, isVideoCoverUrl } from '../components/EliteIdentity';
 import { triggerToast } from '../components/NotificationToast';
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 
-// ── Elite Member Tools (Phase 2: IDENTITY) ───────────────────────────────
+// ── Elite Member Tools (Phase 3: ECONOMY) ───────────────────────────────
 // Phase 1 built the page shell (31 tool cards: 11 live, 20 coming soon).
-// Phase 2 makes the IDENTITY tools live: the custom-status editor, the
+// Phase 2 made the IDENTITY tools live: the custom-status editor, the
 // nickname-colour picker, frame equip, profile themes, the animated
 // nickname + Elite badge everywhere, the animated (video) cover, and
-// profile visitor insights. 16 tools are live now; 15 stay coming soon
-// for Phases 3–4.
+// profile visitor insights. 16 tools were live then.
+// Phase 3 makes the ECONOMY tools live: double AP on coin grabs, extra
+// daily grabs (7/day), double daily spin rewards, the 10% shop discount,
+// the Elite avatar frame shop, the monthly Elite gift, and the Elite
+// anniversary reward. 22 tools are live now; 9 stay coming soon for
+// Phase 4 (social).
 //
 // Server is the source of truth: this page only DISPLAYS server state.
 // It never grants Elite, never computes rewards, and never writes
@@ -22,9 +26,13 @@ import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 // the session cache (the same pattern Profile.tsx uses).
 //
 // Honest-state notes (verified against server/routes, 2026-12-09):
-// - Double AP is NOT live server-side: POST /users/:id/claim-coin grants
-//   a flat +10 AP (Golden) / +5 AP (Silver, Color) to everyone. The card
-//   says so and marks it Phase 3 — it must not be faked as working.
+// - Double AP IS live server-side (Phase 3): POST /users/:id/claim-coin
+//   grants +20 AP (Golden) / +10 AP (Silver, Color) to active Elite,
+//   +10 / +5 to everyone else. The card shows the live values.
+// - Extra grabs IS live server-side (Phase 3): the claim-coin daily
+//   limit is 7 for active Elite, 5 for everyone else, enforced on every
+//   claim from the claimant's server doc. The coin pages render 7 pips
+//   for Elite from the fresh server profile.
 // - Forum edit is author-or-moderator server-side (forum.js), not an
 //   Elite-only power. The card says exactly that.
 // - Custom status stays settable from Settings for every member
@@ -35,6 +43,15 @@ import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 //   rule in POST /users/me/name-color). Frames equip only when owned.
 // - Animated covers are real uploaded videos (mp4/webm, max 5 MB)
 //   through POST /api/upload — the same pipeline as photos.
+// - Shop discount IS live server-side (Phase 3): POST /shop/buy charges
+//   active Elite 90% of the list price (rounded to the nearest whole
+//   unit); GET /shop/catalog returns each item's discountedCost for the
+//   caller. The Shop UI never computes a price itself.
+// - Monthly gift / anniversary: POST /api/elite/monthly-gift
+//   (+5 Golden Coins + 50 RP, once per Dhaka calendar month) and
+//   POST /api/elite/anniversary (+10 Golden Coins + 100 RP + the
+//   elite_anniversary badge, once at 1 year of continuous Elite tenure)
+//   are atomic server-side grants — re-claims get 409, non-Elite 403.
 
 type Category = 'coin' | 'profile' | 'community' | 'rewards' | 'privacy';
 type ToolKind = 'existing' | 'new';
@@ -50,8 +67,8 @@ interface ToolDef {
 
 const CATEGORIES: { id: string; label: string }[] = [
   { id: 'all', label: 'All (31)' },
-  { id: 'existing', label: 'Live now (16)' },
-  { id: 'new', label: 'Coming soon (15)' },
+  { id: 'existing', label: 'Live now (22)' },
+  { id: 'new', label: 'Coming soon (9)' },
   { id: 'coin', label: '🪙 Coin & Games' },
   { id: 'profile', label: '🎨 Profile & Style' },
   { id: 'community', label: '💬 Community' },
@@ -86,35 +103,41 @@ const EXISTING_TOOLS: ToolDef[] = [
   { id: 'animated-cover', icon: '🎬', name: 'Animated Cover', desc: 'Video or animated covers for your profile.', cat: 'profile', kind: 'existing' },
   { id: 'badge-everywhere', icon: '🏅', name: 'Elite Badge Everywhere', desc: 'An Elite mark next to your name on comments, reactions and shouts.', cat: 'profile', kind: 'existing' },
   { id: 'visitor-insights', icon: '👀', name: 'Profile Visitor Insights', desc: 'See who visited your profile.', cat: 'privacy', kind: 'existing' },
+  // Phase 3 (ECONOMY): the six economy tools, now live.
+  { id: 'extra-grabs', icon: '🪙', name: 'Extra Daily Grabs (7/day)', desc: 'Free members grab 5 coins a day; Elite members grab 7.', cat: 'coin', kind: 'existing' },
+  { id: 'double-bonus', icon: '🎡', name: 'Double Daily Bonus & Spin', desc: 'Double daily bonus and spin rewards.', cat: 'coin', kind: 'existing' },
+  { id: 'frame-shop', icon: '🛒', name: 'Avatar Frame Shop', desc: 'More frames for Elite members, bought with RP.', cat: 'profile', kind: 'existing' },
+  { id: 'monthly-gift', icon: '🎁', name: 'Monthly Elite Gift', desc: 'A free gift every month — coins, RP or a special smiley.', cat: 'rewards', kind: 'existing' },
+  { id: 'shop-discount', icon: '🛍️', name: 'Shop Discount 10%', desc: '10% off everything in the Shop for Elite members.', cat: 'rewards', kind: 'existing' },
+  { id: 'anniversary', icon: '🎂', name: 'Elite Anniversary Reward', desc: 'A special badge and gift on your first Elite anniversary.', cat: 'rewards', kind: 'existing' },
 ];
 
-// The 15 new tools still to come — names/descs from the approved
+// The 9 new tools still to come — names/descs from the approved
 // elite-member-tools preview. Coming soon only: never presented as working.
 const NEW_TOOLS: ToolDef[] = [
   { id: 'elite-shout-style', icon: '💛', name: 'Elite-Only Shout Style', desc: 'Elite shouts stand out with a gold border and crown.', cat: 'profile', kind: 'new' },
   { id: 'elite-lounge', icon: '🛋️', name: 'Elite Lounge', desc: 'A private chat room only for Elite members.', cat: 'community', kind: 'new' },
-  { id: 'monthly-gift', icon: '🎁', name: 'Monthly Elite Gift', desc: 'A free gift every month — coins, RP or a special smiley.', cat: 'rewards', kind: 'new' },
   { id: 'elite-quiz', icon: '❓', name: 'Elite-Only Quiz', desc: 'Quizzes only for Elite members, with bigger RP prizes.', cat: 'coin', kind: 'new' },
-  { id: 'extra-grabs', icon: '🪙', name: 'Extra Daily Grabs (7/day)', desc: 'Free members grab 5 coins a day; Elite members will grab 7.', cat: 'coin', kind: 'new' },
-  { id: 'frame-shop', icon: '🛒', name: 'Avatar Frame Shop', desc: 'More frames for Elite members, bought with RP.', cat: 'profile', kind: 'new' },
   { id: 'early-access', icon: '🚀', name: 'Early Access', desc: 'Try new features and games before everyone else.', cat: 'rewards', kind: 'new' },
   { id: 'elite-leaderboard', icon: '🥇', name: 'Elite Leaderboard & Hall of Fame', desc: 'A separate Elite ranking with a Hall of Fame.', cat: 'rewards', kind: 'new' },
   { id: 'elite-duels', icon: '⚔️', name: 'Elite Duel Arena', desc: 'Duels only for Elite members, with bigger prizes.', cat: 'coin', kind: 'new' },
   { id: 'bigger-inbox', icon: '📬', name: 'Bigger Inbox & Storage', desc: 'Higher inbox limits and more photo uploads.', cat: 'privacy', kind: 'new' },
   { id: 'elite-smileys', icon: '😎', name: 'Elite Smiley Pack', desc: 'A special smiley set only for Elite members.', cat: 'community', kind: 'new' },
-  { id: 'double-bonus', icon: '🎡', name: 'Double Daily Bonus & Spin', desc: 'Double daily bonus and spin rewards.', cat: 'coin', kind: 'new' },
   { id: 'priority-mod', icon: '🛡️', name: 'Priority Mod Queue', desc: 'Reports and appeals from Elite members are reviewed first.', cat: 'privacy', kind: 'new' },
-  { id: 'shop-discount', icon: '🛍️', name: 'Shop Discount 10%', desc: '10% off everything in the Shop for Elite members.', cat: 'rewards', kind: 'new' },
-  { id: 'anniversary', icon: '🎂', name: 'Elite Anniversary Reward', desc: 'A special badge and gift on your first Elite anniversary.', cat: 'rewards', kind: 'new' },
 ];
 
 const ALL_TOOLS: ToolDef[] = [...EXISTING_TOOLS, ...NEW_TOOLS];
 
-// Real server values (claim-coin, server/routes/users.js): flat AP per grab.
+// Real server values (claim-coin, server/routes/users.js): AP per grab.
+// Free members get the base award; active Elite get double (Phase 3).
 const AP_GOLDEN = 10;
 const AP_SILVER_COLOR = 5;
-// Real server value (claim-coin DAILY_GOLDEN_LIMIT / DAILY_COIN_LIMIT).
-const DAILY_GRAB_LIMIT = 5;
+const AP_GOLDEN_ELITE = 20;
+const AP_SILVER_COLOR_ELITE = 10;
+// Real server values (claim-coin daily limit): 5 for free members,
+// 7 for active Elite (Phase 3).
+const DAILY_GRAB_LIMIT_FREE = 5;
+const DAILY_GRAB_LIMIT_ELITE = 7;
 
 // Phase 2: custom status is plain text, at most 80 characters, no HTML —
 // mirrors server/utils/validation.js CUSTOM_STATUS_MAX_LENGTH.
@@ -198,6 +221,11 @@ const EliteTools: React.FC = () => {
   const [visitors, setVisitors] = useState<Visitor[]>([]);
   const [visitorsLoading, setVisitorsLoading] = useState(false);
   const [visitorsLocked, setVisitorsLocked] = useState(false);
+  // Phase 3 economy state (GET /api/elite/status — server decides all
+  // of it; the page only displays it and POSTs the two claim calls).
+  const [eliteStatus, setEliteStatus] = useState<EliteStatus | null>(null);
+  const [claimingGift, setClaimingGift] = useState(false);
+  const [claimingAnniversary, setClaimingAnniversary] = useState(false);
   const coverVideoInputRef = React.useRef<HTMLInputElement>(null);
 
   const userId: string | null = sessionUser?.id || null;
@@ -217,6 +245,10 @@ const EliteTools: React.FC = () => {
   const hasVideoCover = isElite && coverType === 'video' && isVideoCoverUrl(me?.coverPhoto);
   const nameColors = catalog.filter((c) => c.kind === 'nameColor');
   const ownedFrames = catalog.filter((c) => c.kind === 'frame' && ownedCosmetics.includes(c.id));
+  const eliteFrames = catalog.filter((c) => c.kind === 'frame' && (c as any).eliteOnly);
+  const dailyGrabLimit = isElite ? DAILY_GRAB_LIMIT_ELITE : DAILY_GRAB_LIMIT_FREE;
+  const monthlyGift = eliteStatus?.monthlyGift || null;
+  const anniversary = eliteStatus?.anniversary || null;
 
   const fetchGameState = useCallback(async () => {
     try {
@@ -241,6 +273,7 @@ const EliteTools: React.FC = () => {
       if (mine) setMyRank({ rank: mine.rank, points: mine.points });
     }).catch(() => {});
     shopApi.catalog().then((items) => { if (!cancelled) setCatalog(Array.isArray(items) ? items : []); }).catch(() => {});
+    eliteApi.status().then((s) => { if (!cancelled) setEliteStatus(s); }).catch(() => {});
     shopApi.mine().then((m) => {
       if (cancelled) return;
       const owned = Array.isArray((m as any)?.cosmetics) ? (m as any).cosmetics : (Array.isArray((m as any)?.owned) ? (m as any).owned : []);
@@ -434,6 +467,45 @@ const EliteTools: React.FC = () => {
     }
   }, [userId, coverVideoUploading, isElite, mirrorProfileChange]);
 
+  // Phase 3 — monthly Elite gift (POST /api/elite/monthly-gift). The
+  // server grants atomically (+5 Golden Coins + 50 RP) or answers 409
+  // (already claimed this month) / 403 (not Elite) — this page only
+  // shows the answer and refreshes the server state.
+  const handleClaimMonthlyGift = useCallback(async () => {
+    if (!userId || claimingGift || !isElite) return;
+    setClaimingGift(true);
+    try {
+      const res = await eliteApi.claimMonthlyGift();
+      const g = res?.gift || { goldenCoins: 5, reputation_points: 50 };
+      toast(`Monthly Elite gift claimed: +${g.goldenCoins} Golden Coins, +${g.reputation_points} RP!`);
+      const s = await eliteApi.status().catch(() => null);
+      if (s) setEliteStatus(s);
+    } catch (e: any) {
+      toast(e?.message || 'Could not claim your monthly gift.');
+    } finally {
+      setClaimingGift(false);
+    }
+  }, [userId, claimingGift, isElite]);
+
+  // Phase 3 — Elite anniversary reward (POST /api/elite/anniversary).
+  // Same pattern: the server grants atomically (+10 Golden Coins,
+  // +100 RP, elite_anniversary badge) or answers 409 / 403.
+  const handleClaimAnniversary = useCallback(async () => {
+    if (!userId || claimingAnniversary || !isElite) return;
+    setClaimingAnniversary(true);
+    try {
+      const res = await eliteApi.claimAnniversary();
+      const g = res?.gift || { goldenCoins: 10, reputation_points: 100, badge: 'elite_anniversary' };
+      toast(`Happy Elite anniversary! +${g.goldenCoins} Golden Coins, +${g.reputation_points} RP and the Elite Anniversary badge are yours.`);
+      const s = await eliteApi.status().catch(() => null);
+      if (s) setEliteStatus(s);
+    } catch (e: any) {
+      toast(e?.message || 'Could not claim your anniversary reward.');
+    } finally {
+      setClaimingAnniversary(false);
+    }
+  }, [userId, claimingAnniversary, isElite]);
+
   const filteredTools = useMemo(() => {
     const q = search.trim().toLowerCase();
     return ALL_TOOLS.filter((t) => {
@@ -521,12 +593,141 @@ const EliteTools: React.FC = () => {
         return (
           <>
             <p className="text-sm text-slate-600 leading-relaxed flex-1">
-              {`Today the server grants +${AP_GOLDEN} AP per Golden grab and +${AP_SILVER_COLOR} AP per Silver / Color grab to everyone. `}
-              <span className="font-bold text-amber-700">Double AP for Elite is not live yet — it lands with the Phase 3 economy work.</span>
+              {isElite ? (
+                <>⚡ <span className="font-black text-amber-700">LIVE — double AP for you:</span> +{AP_GOLDEN_ELITE} AP per Golden grab and +{AP_SILVER_COLOR_ELITE} AP per Silver / Color grab. The server awards it on every claim.</>
+              ) : (
+                <>Free members earn +{AP_GOLDEN} AP per Golden grab and +{AP_SILVER_COLOR} AP per Silver / Color grab. <span className="font-black text-amber-700">Elite members earn double: +{AP_GOLDEN_ELITE} / +{AP_SILVER_COLOR_ELITE} AP.</span></>
+              )}
             </p>
             <button onClick={() => navigate('/coin-game')} className="pf-btn pf-btn-primary w-full">Open coin games</button>
           </>
         );
+      case 'extra-grabs':
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              {isElite ? (
+                <>🪙 <span className="font-black text-amber-700">LIVE — you grab {DAILY_GRAB_LIMIT_ELITE} coins a day.</span> The server enforces your 7/day limit on every claim; the coin pages show 7 pips for you.</>
+              ) : (
+                <>You grab {DAILY_GRAB_LIMIT_FREE} coins a day. <span className="font-black text-amber-700">Elite members grab {DAILY_GRAB_LIMIT_ELITE} a day</span> — the server enforces it on every claim.</>
+              )}
+            </p>
+            <button onClick={() => navigate(isElite ? '/coin-game' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open coin games' : 'Subscribe to unlock'}</button>
+          </>
+        );
+      case 'double-bonus':
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              {isElite ? (
+                <>🎡 <span className="font-black text-amber-700">LIVE — your spins pay double:</span> +20 silver, +100 points, +10 golden or a 1000-point jackpot (the cosmetic frame stays one frame). The server doubles the prize on every spin.</>
+              ) : (
+                <>Spins pay +10 silver, +50 points, +5 golden or a 500-point jackpot. <span className="font-black text-amber-700">Elite members get double numeric prizes (×2) on every spin.</span></>
+              )}
+            </p>
+            <button onClick={() => navigate(isElite ? '/spin' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Spin the wheel' : 'Subscribe to unlock'}</button>
+          </>
+        );
+      case 'shop-discount':
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              {isElite ? (
+                <>🛍️ <span className="font-black text-amber-700">LIVE — 10% off everything in the Shop for you.</span> The server charges 90% of the list price on every purchase (rounded to the nearest whole unit); the Shop already shows your discounted prices.</>
+              ) : (
+                <>Elite members save 10% on everything in the Shop — the server charges 90% of the list price on every purchase.</>
+              )}
+            </p>
+            <button onClick={() => navigate(isElite ? '/shop' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open the Shop' : 'Subscribe to unlock'}</button>
+          </>
+        );
+      case 'frame-shop': {
+        const eliteFrameItems = eliteFrames;
+        return (
+          <>
+            {eliteFrameItems.length > 0 ? (
+              <div className="space-y-1.5 flex-1">
+                {eliteFrameItems.map((f) => (
+                  <div key={f.id} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#eff6ff]">
+                    <span className="text-sm font-bold text-slate-700 min-w-0 truncate">{f.name}</span>
+                    <span className="text-xs font-black text-blue-700 shrink-0">
+                      {ownedCosmetics.includes(f.id) ? '✓ Owned' : `${f.cost} RP${isElite && typeof f.discountedCost === 'number' && f.discountedCost < f.cost ? ` → ${f.discountedCost} RP` : ''}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">The Elite frame shop is loading…</p>
+            )}
+            <p className="text-xs text-slate-500">
+              {isElite ? 'Elite-only frames, bought with RP in the Shop (your 10% Elite discount applies). Equip them from the Premium Avatar Frame card or the Shop.' : 'Three Elite-only frames — Crown (400 RP), Phoenix (600 RP), Diamond (1000 RP) — for active Elite members.'}
+            </p>
+            <button onClick={() => navigate(isElite ? '/shop' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open the frame shop' : 'Subscribe to unlock'}</button>
+          </>
+        );
+      }
+      case 'monthly-gift':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite members claim a free gift every month: +5 Golden Coins and +50 RP, once per calendar month.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        if (monthlyGift?.claimed) {
+          return (
+            <>
+              <p className="text-sm text-slate-600 leading-relaxed flex-1">🎁 <span className="font-black text-emerald-700">Claimed for {monthlyGift.month}.</span> Your next monthly gift (+5 Golden Coins, +50 RP) is available next month.</p>
+              <button disabled className="pf-btn w-full bg-emerald-100 border border-emerald-300 text-emerald-800 cursor-not-allowed">Claimed this month ✓</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">🎁 <span className="font-black text-amber-700">Your gift for {monthlyGift?.month || 'this month'} is ready:</span> +5 Golden Coins and +50 RP, once per month. The server grants it atomically — it can never be claimed twice.</p>
+            <button disabled={claimingGift} onClick={handleClaimMonthlyGift} className="pf-btn pf-btn-primary w-full disabled:opacity-50">
+              {claimingGift ? 'Claiming…' : 'Claim my monthly gift'}
+            </button>
+          </>
+        );
+      case 'anniversary': {
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">One year of continuous Elite earns a special badge and a gift: +10 Golden Coins, +100 RP and the Elite Anniversary badge.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        if (anniversary?.claimed) {
+          return (
+            <>
+              <p className="text-sm text-slate-600 leading-relaxed flex-1">🎂 <span className="font-black text-emerald-700">Anniversary reward claimed.</span> Your Elite Anniversary badge is on your profile, with +10 Golden Coins and +100 RP already granted.</p>
+              <button onClick={() => navigate('/profile')} className="pf-btn pf-btn-primary w-full">View my profile</button>
+            </>
+          );
+        }
+        if (anniversary?.eligible) {
+          return (
+            <>
+              <p className="text-sm text-slate-600 leading-relaxed flex-1">🎂 <span className="font-black text-amber-700">Your 1-year Elite anniversary is here!</span> Claim +10 Golden Coins, +100 RP and the Elite Anniversary badge.</p>
+              <button disabled={claimingAnniversary} onClick={handleClaimAnniversary} className="pf-btn pf-btn-primary w-full disabled:opacity-50">
+                {claimingAnniversary ? 'Claiming…' : 'Claim my anniversary reward'}
+              </button>
+            </>
+          );
+        }
+        const nextDate = anniversary?.anniversaryAt ? formatDate(anniversary.anniversaryAt) : null;
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              {nextDate ? <>🎂 Your Elite anniversary arrives on <span className="font-black text-slate-800">{nextDate}</span> — one year of continuous Elite earns +10 Golden Coins, +100 RP and the Elite Anniversary badge.</> : '🎂 Your Elite anniversary is counted from your first Elite upgrade — one year of continuous Elite earns +10 Golden Coins, +100 RP and the Elite Anniversary badge.'}
+            </p>
+            <button onClick={() => navigate('/profile')} className="pf-btn pf-btn-primary w-full">View my profile</button>
+          </>
+        );
+      }
       case 'frame':
         return (
           <>
@@ -843,7 +1044,7 @@ const EliteTools: React.FC = () => {
         <div className="rounded-3xl overflow-hidden text-white border border-[#2b4a8f] shadow-sm" style={{ background: 'radial-gradient(700px 260px at 90% -50%, rgba(245,179,1,.6), transparent 60%), linear-gradient(120deg, #081638, #0b1e4b 55%, #173a7d)' }}>
           <div className="p-5 sm:p-7">
             <h1 className="text-2xl sm:text-4xl font-black tracking-tight">👑 Elite <span className="text-amber-300">Member Tools</span></h1>
-            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Every Elite tool on one page — 16 live tools plus the 15 new tools still coming next.</p>
+            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Every Elite tool on one page — 22 live tools plus the 9 new tools still coming next.</p>
             <div className="flex flex-wrap gap-2 mt-4 items-center">
               {profile === null && !profileError ? (
                 <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/30">Loading your Elite status…</span>
@@ -868,13 +1069,13 @@ const EliteTools: React.FC = () => {
           </div>
         </div>
 
-        {/* Stats strip — real numbers only: 5 grabs/day is the live server limit */}
+        {/* Stats strip — real numbers only: the grab limit is the viewer's own (5/day free, 7/day Elite) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { value: '31', label: 'Total tools' },
-            { value: '16', label: 'Live now' },
-            { value: '15', label: 'Coming soon' },
-            { value: `${DAILY_GRAB_LIMIT}/day`, label: 'Coin grabs today' },
+            { value: '22', label: 'Live now' },
+            { value: '9', label: 'Coming soon' },
+            { value: `${dailyGrabLimit}/day`, label: 'Coin grabs today' },
           ].map((s) => (
             <div key={s.label} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center shadow-sm">
               <p className="text-2xl font-black text-[#1e3a8a]">{s.value}</p>
@@ -907,7 +1108,7 @@ const EliteTools: React.FC = () => {
         {/* Search + category filter (from the preview) */}
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">All Elite Tools <span className="text-slate-500 text-base font-bold">({filteredTools.length} showing)</span></h2>
-          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 15 tools Phases 3–4 build next.</p>
+          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 9 tools Phase 4 builds next.</p>
           <input
             type="search"
             value={search}

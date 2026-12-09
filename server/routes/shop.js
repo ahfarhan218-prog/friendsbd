@@ -15,6 +15,13 @@ const SHOP_CATALOG = [
   { id: 'frame_gold', kind: 'frame', name: 'Golden Frame', cost: 500, costCurrency: 'points', preview: 'gold' },
   { id: 'frame_neon', kind: 'frame', name: 'Neon Frame', cost: 300, costCurrency: 'points', preview: 'neon' },
   { id: 'frame_royal', kind: 'frame', name: 'Royal Frame', cost: 800, costCurrency: 'points', preview: 'royal' },
+  // Phase 3 (Elite economy): Elite-only frames, bought with RP. The
+  // purchase is gated server-side in POST /buy (eliteOnly + active
+  // Elite) — a non-Elite caller gets 403 even when calling the endpoint
+  // directly. Equipping uses the existing POST /activate flow.
+  { id: 'frame_elite_crown', kind: 'frame', name: 'Elite Crown Frame', cost: 400, costCurrency: 'reputation_points', preview: 'crown', eliteOnly: true },
+  { id: 'frame_elite_phoenix', kind: 'frame', name: 'Elite Phoenix Frame', cost: 600, costCurrency: 'reputation_points', preview: 'phoenix', eliteOnly: true },
+  { id: 'frame_elite_diamond', kind: 'frame', name: 'Elite Diamond Frame', cost: 1000, costCurrency: 'reputation_points', preview: 'diamond', eliteOnly: true },
   { id: 'badge_red', kind: 'badgeColor', name: 'Red Badge', cost: 200, costCurrency: 'points', preview: '#ef4444' },
   { id: 'badge_blue', kind: 'badgeColor', name: 'Blue Badge', cost: 200, costCurrency: 'points', preview: '#2563eb' },
   { id: 'badge_gold', kind: 'badgeColor', name: 'Gold Badge', cost: 400, costCurrency: 'reputation_points', preview: '#f59e0b' },
@@ -26,10 +33,29 @@ const SHOP_CATALOG = [
   { id: 'style_neon', kind: 'shoutStyle', name: 'Neon Shout Style', cost: 150, costCurrency: 'reputation_points', preview: 'neon' },
 ];
 
+// Phase 3 (Elite economy): active Elite members pay 10% less for every
+// shop item. Rounding rule: round to the nearest whole unit
+// (Math.round on list price x 0.9). Every current catalog price is a
+// multiple of 10, so the discount is exact today; the rule only matters
+// for future prices. The discount is computed HERE, server-side, at
+// purchase time from the buyer's Elite status — never from a
+// client-sent price. The VIP day pass is not a catalog item, so it is
+// not discounted.
+const ELITE_SHOP_DISCOUNT_PCT = 10;
+function discountedCost(item, isElite) {
+  if (!isElite) return item.cost;
+  return Math.round((item.cost * (100 - ELITE_SHOP_DISCOUNT_PCT)) / 100);
+}
+
 const VIP_DAY_PASS_COST_GOLDEN = 100;
 
 router.get('/catalog', authenticateToken, async (req, res) => {
-  res.json(SHOP_CATALOG);
+  // Each item carries its list price (`cost`) AND the price this caller
+  // actually pays (`discountedCost`, 10% off for active Elite). The Shop
+  // UI shows discountedCost — it never computes a price itself.
+  const me = await User.findOne({ id: req.user.id }).lean();
+  const isElite = isPremiumActive(me);
+  res.json(SHOP_CATALOG.map((item) => ({ ...item, discountedCost: discountedCost(item, isElite) })));
 });
 
 router.post('/buy', authenticateToken, async (req, res) => {
@@ -37,23 +63,43 @@ router.post('/buy', authenticateToken, async (req, res) => {
     const { itemId } = req.body || {};
     const item = SHOP_CATALOG.find(i => i.id === itemId);
     if (!item) return res.status(400).json({ error: 'Unknown shop item.' });
-    // Atomic: deduct only when the balance covers the cost AND the item
-    // is not already owned — one update, no check-then-act race.
+    // Phase 3: Elite-only items (the Elite frames) can only be bought by
+    // active Elite members — checked here, server-side, before any debit.
+    // The price charged is the Elite-discounted price (10% off) for
+    // active Elite, the list price for everyone else.
+    const me = await User.findOne({ id: req.user.id }).lean();
+    if (!me) return res.status(404).json({ error: 'User not found.' });
+    const isElite = isPremiumActive(me);
+    if (item.eliteOnly && !isElite) {
+      return res.status(403).json({ error: `${item.name} is for active Elite members only.` });
+    }
+    const chargedCost = discountedCost(item, isElite);
+    // Atomic: deduct only when the balance covers the CHARGED cost AND
+    // the item is not already owned — one update, no check-then-act race.
     const updated = await User.findOneAndUpdate(
-      { id: req.user.id, [item.costCurrency]: { $gte: item.cost }, cosmetics: { $ne: itemId } },
-      { $inc: { [item.costCurrency]: -item.cost }, $addToSet: { cosmetics: itemId } },
+      { id: req.user.id, [item.costCurrency]: { $gte: chargedCost }, cosmetics: { $ne: itemId } },
+      { $inc: { [item.costCurrency]: -chargedCost }, $addToSet: { cosmetics: itemId } },
       { new: true }
     ).lean();
     if (!updated) {
-      const me = await User.findOne({ id: req.user.id }).lean();
-      if (!me) return res.status(404).json({ error: 'User not found.' });
-      if ((me.cosmetics || []).includes(itemId)) {
+      const mine = await User.findOne({ id: req.user.id }).lean();
+      if (!mine) return res.status(404).json({ error: 'User not found.' });
+      if ((mine.cosmetics || []).includes(itemId)) {
         return res.status(409).json({ error: 'You already own this item.' });
       }
       return res.status(400).json({ error: 'Not enough balance to buy this item.' });
     }
-    await logSpend(req.user.id, item.costCurrency, item.cost, `Profile shop: ${item.name}`);
-    res.json({ success: true, item, cosmetics: updated.cosmetics || [] });
+    await logSpend(req.user.id, item.costCurrency, chargedCost, `Profile shop: ${item.name}`);
+    res.json({
+      success: true,
+      item,
+      cosmetics: updated.cosmetics || [],
+      listCost: item.cost,
+      chargedCost,
+      discountApplied: isElite,
+      points: updated.points,
+      reputation_points: updated.reputation_points,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -115,3 +161,5 @@ router.post('/vip-day-pass', authenticateToken, async (req, res) => {
 
 module.exports = router;
 module.exports.SHOP_CATALOG = SHOP_CATALOG;
+module.exports.ELITE_SHOP_DISCOUNT_PCT = ELITE_SHOP_DISCOUNT_PCT;
+module.exports.discountedCost = discountedCost;
