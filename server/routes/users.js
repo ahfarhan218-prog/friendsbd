@@ -11,7 +11,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requirePermission, requireAdminOrMod, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
-const { premiumQuery } = require('../utils/membership');
+const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
 const { isValidStatus, isValidMood, isValidCoverPhoto } = require('../utils/validation');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes'];
@@ -536,6 +536,19 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
     for (const f of BOOLEAN_FIELDS) {
       if (req.body[f] !== undefined && typeof req.body[f] !== 'boolean') {
         return res.status(400).json({ error: `Invalid ${f}: must be a boolean.` });
+      }
+    }
+    // Elite Tools (Phase 1): Ghost Mode / Hidden Visits are Elite
+    // benefits (advertised on Subscribe; Profile's Elite Tools section
+    // already gates its toggles by premiumActive). Turning them ON is
+    // Elite-or-staff only — the server enforces it here, not the UI.
+    // Turning them OFF is always allowed, so nobody can get stuck in
+    // Ghost Mode after their Elite expires.
+    if (req.body.ghostMode === true || req.body.hiddenVisit === true) {
+      const me = await User.findOne({ id: req.params.userId }).lean();
+      if (!me) return res.status(404).json({ error: 'User not found' });
+      if (!isPremiumActive(me) && !isStaffUser(me)) {
+        return res.status(403).json({ error: 'Ghost Mode and Hidden Visits are Elite benefits. Subscribe to unlock them.' });
       }
     }
     // Username changes are NOT allowed here — they go through the paid

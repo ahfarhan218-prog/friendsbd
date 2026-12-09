@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE } from '../services/mongoService';
+import { isPremiumActive } from '../services/membership';
 import { usernameChangeApi, shoutNotifApi, NotifPrefs, sfErr } from '../services/siteFeatures';
 import { invalidateSession } from '../services/sessionService';
 import SecuritySettings from '../components/siteFeatures/SecuritySettings';
@@ -67,6 +68,12 @@ const Settings: React.FC = () => {
   const [showOnlineStatus, setShowOnlineStatus] = useState(true);
   const [ghostMode, setGhostMode] = useState(false);
   const [hiddenVisit, setHiddenVisit] = useState(false);
+  // Elite Tools (Phase 1): Ghost Mode / Hidden Visits turn-ON is
+  // server-gated to Elite-or-staff in PATCH /users/:id, so the toggles
+  // below lock for free members (tapping them goes to Subscribe) instead
+  // of silently failing. Turning them OFF stays allowed for everyone,
+  // including legacy free members who had them on.
+  const isElite = isPremiumActive(currentUser);
   const [activeBanner, setActiveBanner] = useState('default');
   const [notifPrefs, setNotifPrefs] = useState<Record<NotifKey, boolean>>({
     notifReactions: true,
@@ -431,8 +438,8 @@ const Settings: React.FC = () => {
           <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Public Profile" desc="Allow others to view your profile" value={publicProfile} onChange={(v) => { setPublicProfile(v); savePreferences('publicProfile', v); }} />
             <ToggleRow label="Show Online Status" desc="Let others see when you're active — turning it on switches Ghost Mode off" value={showOnlineStatus} onChange={handleShowOnlineChange} />
-            <ToggleRow label="Ghost Mode" desc="Appear offline to others — turning it on hides your online status" value={ghostMode} onChange={handleGhostChange} />
-            <ToggleRow label="Hidden Visits" desc="Don't show profile visits — saved right away" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); persistProfileFlag({ hiddenVisit: v }); }} />
+            <ToggleRow label="Ghost Mode" desc="Appear offline to others — turning it on hides your online status" value={ghostMode} onChange={handleGhostChange} locked={!isElite} onLocked={() => navigate('/subscribe')} />
+            <ToggleRow label="Hidden Visits" desc="Don't show profile visits — saved right away" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); persistProfileFlag({ hiddenVisit: v }); }} locked={!isElite} onLocked={() => navigate('/subscribe')} />
             <button onClick={() => setActiveModal('sessions')} className="w-full bg-white p-4 rounded-xl flex justify-between items-center border border-[#cfe0f5] hover:bg-blue-50/50 transition-colors">
               <div className="text-left"><p className="text-sm font-black text-slate-700">Sessions</p><p className="text-xs sm:text-sm text-slate-500">Manage active sessions</p></div>
               <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
@@ -728,12 +735,20 @@ const ToggleSwitch: React.FC<{ value: boolean; onChange: (v: boolean) => void }>
   </button>
 );
 
-const ToggleRow: React.FC<{ label: string; desc: string; value: boolean; onChange: (v: boolean) => void }> = ({ label, desc, value, onChange }) => (
-  <div className="flex justify-between items-center gap-3 cursor-pointer" onClick={() => onChange(!value)}>
-    <div className="min-w-0"><p className="text-sm font-black text-slate-700">{label}</p><p className="text-xs sm:text-sm text-slate-500">{desc}</p></div>
-    <ToggleSwitch value={value} onChange={onChange} />
+const ToggleRow: React.FC<{ label: string; desc: string; value: boolean; onChange: (v: boolean) => void; locked?: boolean; onLocked?: () => void }> = ({ label, desc, value, onChange, locked, onLocked }) => {
+  // Locked rows (Elite-only toggles): turning ON goes to Subscribe;
+  // turning OFF is always allowed, so legacy users can exit Ghost Mode.
+  const handleToggle = (v: boolean) => {
+    if (locked && v === true) { onLocked?.(); return; }
+    onChange(v);
+  };
+  return (
+  <div className="flex justify-between items-center gap-3 cursor-pointer" onClick={() => handleToggle(!value)}>
+    <div className="min-w-0"><p className="text-sm font-black text-slate-700">{label}{locked && !value ? <span className="ml-2 text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-full">Elite only</span> : null}</p><p className="text-xs sm:text-sm text-slate-500">{desc}</p></div>
+    <ToggleSwitch value={value} onChange={handleToggle} />
   </div>
-);
+  );
+};
 
 const Field: React.FC<{ label: string; value: string; onChange: (v: string) => void; textarea?: boolean; type?: string; placeholder?: string }> = ({ label, value, onChange, textarea, type = 'text', placeholder }) => (
   <div>
