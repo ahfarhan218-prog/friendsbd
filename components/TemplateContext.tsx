@@ -166,7 +166,7 @@ const TemplatePreviewBar: React.FC = () => {
   const [busy, setBusy] = useState<'buy-rp' | 'buy-gc' | 'apply' | null>(null);
   if (!preview) return null;
   const slotCategory = (catalog?.slotCategory?.[preview.slot] || '') as TemplateCategory | '';
-  const category = slotCategory === 'home' || slotCategory === 'nav' || slotCategory === 'identity' ? slotCategory : null;
+  const category = slotCategory === 'home' || slotCategory === 'nav' ? slotCategory : null;
   const owned = category
     ? (catalog?.purchases || []).some((p) => Date.now() < p.expiresAt && (p.item === category || p.item === 'all'))
     : false;

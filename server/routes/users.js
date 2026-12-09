@@ -385,15 +385,13 @@ router.patch('/me/notif-prefs', authenticateToken, async (req, res) => {
 // PATCH /api/users/me/profile-theme {theme} — Elite-only profile theme.
 // The theme id is validated against the fixed set (validation.js
 // PROFILE_THEMES); an unknown id is 400, a non-Elite / expired Elite
-// caller is 403. The client renders the theme only while the profile
-// owner is active Elite, so an expired Elite falls back to 'default'
-// without any extra write.
-// Template Shop (2026-12-10): a non-default theme also requires an
-// unexpired Identity-category (or All Package) purchase — themes are
-// Identity-category templates. Without one the apply is 403 even for
-// an active Elite member (the theme they already own from before the
-// shop stays usable only while it is the site default — 'default'
-// itself is always allowed).
+// caller is 403. Themes are an Elite benefit, not a purchase — any
+// active Elite member may apply any theme, no category purchase needed.
+// (Until 2026-12-10 a non-default theme also required an unexpired
+// Identity-category purchase; the Identity category no longer exists.)
+// The client renders the theme only while the profile owner is active
+// Elite, so an expired Elite falls back to 'default' without any extra
+// write.
 router.patch('/me/profile-theme', authenticateToken, async (req, res) => {
   try {
     const { theme } = req.body || {};
@@ -404,12 +402,6 @@ router.patch('/me/profile-theme', authenticateToken, async (req, res) => {
     if (!me) return res.status(404).json({ error: 'User not found' });
     if (!isPremiumActive(me)) {
       return res.status(403).json({ error: 'Profile themes are an Elite benefit. Subscribe to unlock them.' });
-    }
-    if (theme !== 'default') {
-      const purchases = await TemplatePurchase.find({ userId: req.user.id, expiresAt: { $gt: Date.now() } }).lean();
-      if (!tpl.ownsCategory(purchases, 'identity')) {
-        return res.status(403).json({ error: 'This theme is not owned. Buy the Identity Card category or the All Package first.' });
-      }
     }
     const updated = await User.findOneAndUpdate(
       { id: req.user.id },
@@ -590,11 +582,11 @@ router.get('/:userId/manage', authenticateToken, requireAdminOrMod, async (req, 
 
 // Template Shop (2026-12-10): resolve a profile's EFFECTIVE templates
 // for a single-profile response. A stored non-default profileTheme is
-// overridden to 'default' when the owner lacks an unexpired Identity /
-// All Package purchase, and stored uiTemplates choices are resolved to
-// the site defaults where they are unowned or expired. List endpoints
-// (GET /) do not pay this cost — profiles are the only place the theme
-// and the identity card render.
+// validated (unknown ids fall back to 'default'; themes are Elite-only
+// with no purchase gate), and stored uiTemplates choices are resolved
+// to the site defaults where they are unowned or expired. List
+// endpoints (GET /) do not pay this cost — profiles are the only place
+// the theme renders (the identity card itself has no template variants).
 async function applyEffectiveTemplates(view, user) {
   if (!view || !user) return view;
   try {
@@ -603,7 +595,7 @@ async function applyEffectiveTemplates(view, user) {
     const cfg = await SiteConfig.findOne({ id: 'site' }).lean();
     const defaults = tpl.resolveDefaults(cfg && cfg.templateDefaults);
     if (view.profileTheme !== undefined) {
-      view.profileTheme = tpl.effectiveProfileTheme(user, purchases, now);
+      view.profileTheme = tpl.effectiveProfileTheme(user);
     }
     view.uiTemplates = tpl.effectiveTemplates(user, purchases, defaults, now);
   } catch (err) {
@@ -1117,8 +1109,10 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       );
       return res.status(429).json({ error: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} coins today.`, dailyGrabs: dailyLimit, dailyGrabLimit: dailyLimit });
     }
-    // Template Shop: track AP earned today (Dhaka day) for the identity
-    // card's "Today Active Point" box. Best-effort — never breaks the claim.
+    // Track AP earned today (Dhaka day). Nothing displays todayAp any
+    // more (the identity card's "Today Active Point" box is gone since
+    // 2026-12-10) — kept because it is harmless and may be used later.
+    // Best-effort — never breaks the claim.
     await recordApEarned(req.params.userId, apAward);
     // Today's count for this coin type, from the post-update doc — the
     // coin pages render their "Today's Grabs" pips from this, never from

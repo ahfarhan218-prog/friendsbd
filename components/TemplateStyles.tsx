@@ -2,8 +2,7 @@
 // The visual systems of every purchasable template, ported from the
 // preview artifacts (see preview_to_live_port skill: port the LOOK, not
 // just the text). Each design is a `tpl-*` class applied by the owning
-// component (Layout sidebar / mobile nav, Home title / card, profile
-// identity card). Rules are scoped under `.layout-root` / `.tpl-scope`
+// component (Layout sidebar / mobile nav, Home title / card). Rules are scoped under `.layout-root` / `.tpl-scope`
 // with higher specificity than the components' own <style> blocks so the
 // template wins without touching the base styles. The default design of
 // each slot is the base look — no class needed for it.
@@ -17,8 +16,6 @@ export const homeTitleTplClass = (design?: string | null) =>
   design && design !== 'royal-gradient' ? `tpl-hometitle-${design}` : 'tpl-hometitle-royal-gradient';
 export const homeCardTplClass = (design?: string | null) =>
   design && design !== 'royal-navy' ? `tpl-homecard-${design}` : 'tpl-homecard-royal-navy';
-export const identityTplClass = (design?: string | null) =>
-  design && design !== 'royal-navy' ? `tpl-identity-${design}` : 'tpl-identity-royal-navy';
 
 const TemplateStyles: React.FC = () => (
   <style>{`
@@ -335,30 +332,6 @@ const TemplateStyles: React.FC = () => (
 
 .tpl-hc-royal-navy .tpl-card-online { color: #bcd4ff !important; }
 
-/* ═══════════ PROFILE IDENTITY CARD ═══════════
-   The identity card is its own component (ProfileIdentityCard) — the
-   variants live there as inline styles + these two helpers. */
-.tpl-identity-royal-navy .tpl-identity-session { background: rgba(255,255,255,.13); color: #bbf7d0; }
-.tpl-identity-royal-navy .tpl-identity-today { background: rgba(245,185,33,.18); }
-.tpl-identity-royal-navy .tpl-identity-today-label { color: #fde68a; }
-.tpl-identity-royal-navy .tpl-identity-signout { background: #fff; color: #b91c1c; }
-.tpl-identity-royal-navy .tpl-identity-mini-btn { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.25); color: #fff; }
-.tpl-identity-clean-light .tpl-identity-session { background: #dcfce7; color: #15803d; }
-.tpl-identity-clean-light .tpl-identity-today { background: #f0f7ff; border: 1px solid #d3e3f8; }
-.tpl-identity-clean-light .tpl-identity-today:nth-child(2) { background: #fffbeb; border-color: #fde68a; }
-.tpl-identity-clean-light .tpl-identity-today-label { color: #5b7194; }
-.tpl-identity-clean-light .tpl-identity-signout { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
-.tpl-identity-clean-light .tpl-identity-mini-btn { background: #eff6ff; border-color: #cfe0f5; color: #1d4ed8; }
-.tpl-identity-compact .tpl-identity-session { background: rgba(255,255,255,.13); color: #bbf7d0; }
-.tpl-identity-compact .tpl-identity-today { background: rgba(245,185,33,.16); }
-.tpl-identity-compact .tpl-identity-today-label { color: #fde68a; }
-.tpl-identity-compact .tpl-identity-signout { background: rgba(255,255,255,.12); color: #fecaca; }
-.tpl-identity-compact .tpl-identity-mini-btn { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.25); color: #fff; }
-@media (max-width: 540px) {
-  .tpl-identity-card { padding: 14px !important; border-radius: 20px !important; }
-  .tpl-identity-card h1 { font-size: .94rem !important; white-space: nowrap; }
-  .tpl-identity-card .grid-cols-2 { gap: 6px !important; }
-}
 `}</style>
 );
 

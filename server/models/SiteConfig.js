@@ -33,7 +33,6 @@ const siteConfigSchema = new mongoose.Schema({
     mobileNav: String,
     homeTitle: String,
     homeCard: String,
-    identityCard: String,
   },
   updatedBy: String,
   updatedAt: { type: Number, default: () => Date.now() },

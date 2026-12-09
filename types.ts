@@ -52,7 +52,7 @@ export interface User {
   // active template choices per slot (server-resolved).
   todayAp?: number;
   todayApDate?: string;
-  uiTemplates?: { sidebar?: string; mobileNav?: string; homeTitle?: string; homeCard?: string; identityCard?: string };
+  uiTemplates?: { sidebar?: string; mobileNav?: string; homeTitle?: string; homeCard?: string };
   dailyStreakCount?: number;
   plusses: number;
   goldenCoins: number;
