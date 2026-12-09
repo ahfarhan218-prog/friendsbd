@@ -4,7 +4,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { gameService } from '../services/gameService';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
+import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
+
+// Phase 3 (Elite economy): the daily grab limit is the viewer's own —
+// 7/day for active Elite, 5/day for everyone else — read from the fresh
+// SERVER profile (isPremiumActive), never from a client constant. The
+// server enforces the same limit on every claim; this only renders the
+// "Today's Grabs" pips and the count.
+const DAILY_LIMIT_FREE = 5;
+const DAILY_LIMIT_ELITE = 7;
 
 const getDhakaDate = (): Date => {
   const now = new Date();
@@ -32,6 +41,8 @@ const ColorBallGame: React.FC = () => {
   const [winners, setWinners] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [now, setNow] = useState(new Date());
+  const [dailyLimit, setDailyLimit] = useState(DAILY_LIMIT_FREE);
+  const [todayCount, setTodayCount] = useState(0);
   // AUDIT-D: window state, refreshed every second like GoldenCoinGame.
   // The old code computed `isGameTime` once per render with no timer,
   // so it went stale — and the `isActive` branch below took priority
@@ -78,6 +89,19 @@ const ColorBallGame: React.FC = () => {
         const u = JSON.parse(saved);
         setCurrentUser(u);
         checkMissionCompletion(u, 'play_game').catch(() => {});
+        setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+        // Fresh server profile wins for the limit + today's count (an
+        // expired Elite falls back to 5; the counter resets daily
+        // server-side, so a stale lastDailyReset means 0 today).
+        if (u.id) {
+          mongoService.getUser(u.id).then((fresh) => {
+            if (!fresh) return;
+            setDailyLimit(isPremiumActive(fresh) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+            const bd = getDhakaDate();
+            const bdKey = `${bd.getFullYear()}-${String(bd.getMonth() + 1).padStart(2, '0')}-${String(bd.getDate()).padStart(2, '0')}`;
+            setTodayCount(fresh.lastDailyReset === bdKey ? (fresh.dailyColorBalls || 0) : 0);
+          }).catch(() => {});
+        }
       }
     } catch (e) {}
 
@@ -139,6 +163,9 @@ const ColorBallGame: React.FC = () => {
     const claimer = currentUser;
     const result = await gameService.claimColorBall(claimer.id, claimer.username || claimer.name, claimer.avatar);
     if (result.success) {
+      // Today's count + limit come from the server claim response.
+      if (typeof result.dailyCount === 'number') setTodayCount(result.dailyCount);
+      if (typeof result.dailyGrabLimit === 'number') setDailyLimit(result.dailyGrabLimit);
       triggerToast({
         id: 'color-win-' + Date.now(), senderId: 'system', senderName: 'System',
         senderAvatar: 'https://picsum.photos/seed/sys/100', type: 'REWARD',
@@ -306,6 +333,30 @@ const ColorBallGame: React.FC = () => {
       </header>
 
       <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+        {/* TODAY'S GRABS — Phase 3: pip count is the viewer's own daily
+            limit (7 for active Elite, 5 otherwise) from the server
+            profile; filled pips are today's server-confirmed grabs. */}
+        <div className="color-card p-4 text-center">
+          <p className="text-xs font-black uppercase tracking-[0.25em] text-blue-700 mb-2">Today's Grabs</p>
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-2">
+            {Array.from({ length: dailyLimit }).map((_, i) => (
+              <div
+                key={i}
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border-2 ${
+                  i < todayCount
+                    ? 'bg-blue-500 border-blue-400 text-white shadow-[0_0_12px_rgba(37,99,235,0.5)]'
+                    : 'bg-blue-50 border-[#cfe0f5] text-slate-400'
+                }`}
+              >
+                {i < todayCount ? '🎨' : '○'}
+              </div>
+            ))}
+          </div>
+          <p className="text-xs font-black uppercase tracking-widest text-slate-500">
+            {todayCount >= dailyLimit ? '⛔ Daily Limit Reached' : `${dailyLimit - todayCount} grab${dailyLimit - todayCount !== 1 ? 's' : ''} remaining today`}
+          </p>
+        </div>
+
         {/* STATS ROW */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[

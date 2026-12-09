@@ -17,6 +17,13 @@ export interface User {
   // activeCosmetics already exist further down this interface).
   coverType?: 'image' | 'video';
   profileTheme?: string;
+  // Elite Tools (Phase 3: ECONOMY): daily coin counters, read from the
+  // fresh server profile by the coin pages (Today's Grabs pips).
+  // lastDailyReset is the Asia/Dhaka date the counters were last reset.
+  dailyGrabs?: Record<string, number>;
+  dailySilverPoints?: number;
+  dailyColorBalls?: number;
+  lastDailyReset?: string;
   isVerified?: boolean;
   isShadowBanned?: boolean;
   isBanned?: boolean;

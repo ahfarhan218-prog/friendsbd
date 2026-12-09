@@ -22,20 +22,28 @@ const LuckySpin: React.FC = () => {
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [result, setResult] = useState<string | null>(null);
+  const [eliteDoubled, setEliteDoubled] = useState(false);
   const [spinsToday, setSpinsToday] = useState(0);
 
   const handleSpin = async () => {
     if (spinning) return;
     setSpinning(true);
     setResult(null);
+    setEliteDoubled(false);
     // Wheel animation (visual only — the prize is decided server-side).
     const target = rotation + 720 + Math.floor(Math.random() * 360);
     setRotation(target);
     try {
-      const prize: any = await spinApi.spin();
-      setSpinsToday(n => n + 1);
-      const label = prize?.label || prize?.prize || 'You won a prize!';
-      setResult(typeof label === 'string' ? label : JSON.stringify(label));
+      // The response is { success, prize: { type, label, amount },
+      // eliteMultiplier, isElite, spinsToday, spinsLeft, balances } —
+      // the label already carries the Elite-doubled amount (Phase 3:
+      // active Elite get x2 numeric prizes, server-side).
+      const resp: any = await spinApi.spin();
+      setSpinsToday(resp?.spinsToday ?? spinsToday + 1);
+      const prize = resp?.prize || {};
+      const label = typeof prize.label === 'string' ? prize.label : 'You won a prize!';
+      setResult(label);
+      setEliteDoubled(resp?.eliteMultiplier === 2);
       // Refresh session balances from the server's canonical user record.
       if (me?.id) {
         const fresh = await mongoService.getUser(me.id);
@@ -96,10 +104,13 @@ const LuckySpin: React.FC = () => {
             <div className="mt-5 bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
               <p className="text-2xl mb-1">🎉</p>
               <p className="text-base font-black text-emerald-700">{result}</p>
+              {eliteDoubled && (
+                <p className="text-sm font-black text-amber-700 mt-1">👑 Elite ×2 reward applied — your prize was doubled!</p>
+              )}
               <p className="text-sm text-slate-500 mt-1">Spins this session: {spinsToday} / 10 daily max</p>
             </div>
           )}
-          <p className="text-xs text-slate-500 mt-4">Prizes are drawn server-side: 60% +10 silver, 25% +50 points, 10% +5 golden, 4% random cosmetic frame, 1% jackpot 500 points.</p>
+          <p className="text-xs text-slate-500 mt-4">Prizes are drawn server-side: 60% +10 silver, 25% +50 points, 10% +5 golden, 4% random cosmetic frame, 1% jackpot 500 points. Active Elite members get double numeric prizes (×2).</p>
         </div>
       </div>
     </div>

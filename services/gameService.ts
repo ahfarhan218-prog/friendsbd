@@ -1,6 +1,7 @@
 import { triggerToast } from '../components/NotificationToast';
 import { GameLog, CoinStats } from '../types';
 import { mongoService, API_BASE, getAuthHeaders } from './mongoService';
+import { isPremiumActive } from './membership';
 
 /**
  * Real-time Multi-Tier Coin Service (v4.0 — MongoDB Backend)
@@ -196,10 +197,16 @@ export const gameService = {
     }
   },
 
-  claimCoin: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string, dailyGrabs?: number }> => {
+  claimCoin: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string, dailyGrabs?: number, apAwarded?: number, dailyGrabLimit?: number }> => {
     const bdNow = getDhakaDate();
     const bdDateKey = `${bdNow.getFullYear()}-${String(bdNow.getMonth()+1).padStart(2,'0')}-${String(bdNow.getDate()).padStart(2,'0')}`;
-    const DAILY_LIMIT = 5;
+    // Phase 3 (Elite economy): the daily grab limit is the claimant's
+    // own — 7/day for active Elite, 5/day for everyone else — read from
+    // the fresh server profile (isPremiumActive). This is only a UX
+    // guard; the server enforces the same limit on every claim. The
+    // hardcoded 5 here used to block an Elite member's 6th/7th grab
+    // before the server was even reached.
+    const eliteLimit = (u: any) => isPremiumActive(u) ? 7 : 5;
 
     try {
       // Fetch current game state and user data
@@ -215,20 +222,22 @@ export const gameService = {
       // Check daily limit
       const dailyGrabData = userData.dailyGrabs || {};
       const todayGrabs = dailyGrabData[bdDateKey] || 0;
+      const DAILY_LIMIT = eliteLimit(userData);
       if (todayGrabs >= DAILY_LIMIT) {
-        return { success: false, msg: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_LIMIT} coins today.`, dailyGrabs: todayGrabs };
+        return { success: false, msg: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_LIMIT} coins today.`, dailyGrabs: todayGrabs, dailyGrabLimit: DAILY_LIMIT };
       }
 
       // Claim the coin — claim-coin verifies the spawn against the Game
       // doc and claims it atomically (active -> false, claimedBy = caller);
       // no PATCH /games claim happens here anymore (H-4).
 
-      // Update user rewards — M6: the server enforces the 5/day limit and
-      // grants the +10 AP atomically in this single call. The client-side
-      // limit check above remains only as a UX guard; no separate /ap/adjust
-      // call is made for golden claims anymore.
+      // Update user rewards — M6: the server enforces the daily limit
+      // (7 for Elite, 5 otherwise) and grants the AP atomically in this
+      // single call (+20 AP for Elite, +10 otherwise). The client-side
+      // limit check above remains only as a UX guard; no separate
+      // /ap/adjust call is made for golden claims anymore.
       const newDailyGrabs = todayGrabs + 1;
-      const claimRes = await apiFetch<{ success: boolean; updated?: any; dailyGrabs?: number }>(`/users/${userId}/claim-coin`, {
+      const claimRes = await apiFetch<{ success: boolean; updated?: any; dailyGrabs?: number; apAwarded?: number; dailyGrabLimit?: number }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
           type: 'golden',
@@ -236,13 +245,17 @@ export const gameService = {
         })
       });
 
+      // The awarded AP comes from the server response (double for Elite)
+      // — never a hardcoded +10 here.
+      const apAwarded = claimRes.apAwarded ?? 10;
+
       // Send reward notification
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         senderId: 'system', senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'REWARD',
-        message: '🪙 You grabbed a Golden Coin! +1 Coin & +10 AP added to your profile.',
+        message: `🪙 You grabbed a Golden Coin! +1 Coin & +${apAwarded} AP added to your profile.`,
         timestamp: Date.now(), isRead: false, link: '/coin-game'
       });
 
@@ -258,12 +271,12 @@ export const gameService = {
         window.dispatchEvent(new Event('storage'));
       }
 
-      // FIX-06: the +10 AP was already granted atomically by claim-coin
+      // FIX-06: the AP was already granted atomically by claim-coin
       // on the server (and the session above was synced from its
       // response). The old apService.awardAP(+10) here added +10 AGAIN
       // to localStorage only — phantom AP that Profile (server truth)
       // never showed. No local AP math: the server is the only writer.
-      return { success: true, msg: `LEGENDARY! +1 Golden Coin & +10 AP 🌟`, dailyGrabs: claimRes.dailyGrabs ?? newDailyGrabs };
+      return { success: true, msg: `LEGENDARY! +1 Golden Coin & +${apAwarded} AP 🌟`, dailyGrabs: claimRes.dailyGrabs ?? newDailyGrabs, apAwarded, dailyGrabLimit: claimRes.dailyGrabLimit ?? DAILY_LIMIT };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim coin.' };
@@ -282,7 +295,7 @@ export const gameService = {
     }
   },
 
-  claimSilverCoin: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string }> => {
+  claimSilverCoin: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string, apAwarded?: number, dailyCount?: number, dailyGrabLimit?: number }> => {
     try {
       const [gameData, userData] = await Promise.all([
         getGameState('silver_coin'),
@@ -296,25 +309,27 @@ export const gameService = {
       // Claim-coin verifies the spawn and claims the Game doc atomically
       // (H-4); no PATCH /games claim happens here anymore.
 
-      // +5 AP is granted atomically by claim-coin itself (SILVER_COIN_COLOR_BALL);
-      // no separate /ap/adjust call — the server response carries the new balance.
-      const claim = await apiFetch<{ updated?: any }>(`/users/${userId}/claim-coin`, {
+      // AP is granted atomically by claim-coin itself — doubled for
+      // active Elite (Phase 3, +10 instead of +5); no separate
+      // /ap/adjust call — the server response carries the new balance.
+      const claim = await apiFetch<{ updated?: any; apAwarded?: number; dailyCount?: number; dailyGrabLimit?: number }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
           type: 'silver',
           spawnTime: gameData.spawnTime
         })
       });
+      const apAwarded = claim.apAwarded ?? 5;
       const newBalanceAp = (claim.updated && typeof claim.updated.ap === 'number')
         ? claim.updated.ap
-        : (userData.balance_ap || 0) + 5;
+        : (userData.balance_ap || 0) + apAwarded;
 
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         senderId: 'system', senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'REWARD',
-        message: 'You successfully claimed a Silver Coin! +5 AP 🔘',
+        message: `You successfully claimed a Silver Coin! +${apAwarded} AP 🔘`,
         timestamp: Date.now(), isRead: false, link: '/apps'
       });
 
@@ -332,14 +347,14 @@ export const gameService = {
         window.dispatchEvent(new Event('storage'));
       }
 
-      return { success: true, msg: `BOOM! +1 Silver Coin & +5 AP 🔘` };
+      return { success: true, msg: `BOOM! +1 Silver Coin & +${apAwarded} AP 🔘`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim silver coin.' };
     }
   },
 
-  claimColorBall: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string }> => {
+  claimColorBall: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string, apAwarded?: number, dailyCount?: number, dailyGrabLimit?: number }> => {
     try {
       const [gameData, userData] = await Promise.all([
         getGameState('color_ball'),
@@ -353,25 +368,27 @@ export const gameService = {
       // Claim-coin verifies the spawn and claims the Game doc atomically
       // (H-4); no PATCH /games claim happens here anymore.
 
-      // +5 AP is granted atomically by claim-coin itself (SILVER_COIN_COLOR_BALL);
-      // no separate /ap/adjust call — the server response carries the new balance.
-      const claim = await apiFetch<{ updated?: any }>(`/users/${userId}/claim-coin`, {
+      // AP is granted atomically by claim-coin itself — doubled for
+      // active Elite (Phase 3, +10 instead of +5); no separate
+      // /ap/adjust call — the server response carries the new balance.
+      const claim = await apiFetch<{ updated?: any; apAwarded?: number; dailyCount?: number; dailyGrabLimit?: number }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
           type: 'color',
           spawnTime: gameData.spawnTime
         })
       });
+      const apAwarded = claim.apAwarded ?? 5;
       const newBalanceAp = (claim.updated && typeof claim.updated.ap === 'number')
         ? claim.updated.ap
-        : (userData.balance_ap || 0) + 5;
+        : (userData.balance_ap || 0) + apAwarded;
 
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         senderId: 'system', senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'REWARD',
-        message: 'You successfully claimed a Color Ball! +5 AP 🎨',
+        message: `You successfully claimed a Color Ball! +${apAwarded} AP 🎨`,
         timestamp: Date.now(), isRead: false, link: '/apps'
       });
 
@@ -387,7 +404,7 @@ export const gameService = {
         window.dispatchEvent(new Event('storage'));
       }
 
-      return { success: true, msg: `BOOM! +1 Color Ball & +5 AP 🎨` };
+      return { success: true, msg: `BOOM! +1 Color Ball & +${apAwarded} AP 🎨`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim color ball.' };

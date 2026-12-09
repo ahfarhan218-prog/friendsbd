@@ -848,8 +848,19 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
 // (active -> false, claimedBy = token holder) before any credit is
 // applied, so a coin that never spawned (or was already claimed) pays
 // nothing, no matter what spawnTime the client sends.
-const DAILY_GOLDEN_LIMIT = 5;
-const DAILY_COIN_LIMIT = 5;
+//
+// Phase 3 (Elite economy): active Elite members (isPremiumActive —
+// isPremium + unexpired, incl. the VIP day pass) get DOUBLE AP per grab
+// (Golden +20, Silver/Color +10) and a HIGHER daily limit (7/day instead
+// of 5/day). Both are read from the claimant's server-side User doc on
+// every claim — never from the client — and the awarded AP / limit are
+// returned so the client only ever DISPLAYS the server's numbers.
+const DAILY_COIN_LIMIT = 5;   // free members (Elite: ELITE_DAILY_LIMIT)
+const ELITE_DAILY_LIMIT = 7;
+const AP_GOLDEN = 10;
+const AP_SILVER_COLOR = 5;
+const AP_GOLDEN_ELITE = 20;
+const AP_SILVER_COLOR_ELITE = 10;
 const COIN_GAME_IDS = { golden: 'golden_coin', silver: 'silver_coin', color: 'color_ball' };
 
 router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
@@ -884,6 +895,14 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    // Phase 3: the claimant's Elite status decides BOTH the AP award and
+    // the daily limit for this claim. Read once, from the server doc.
+    const isElite = isPremiumActive(user);
+    const dailyLimit = isElite ? ELITE_DAILY_LIMIT : DAILY_COIN_LIMIT;
+    const apAward = type === 'golden'
+      ? (isElite ? AP_GOLDEN_ELITE : AP_GOLDEN)
+      : (isElite ? AP_SILVER_COLOR_ELITE : AP_SILVER_COLOR);
+
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
 
@@ -891,14 +910,14 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     // below is the backstop against concurrent claims).
     const todayGrabs = (user.dailyGrabs && user.dailyGrabs[bd]) || 0;
     const dayRolledOver = user.lastDailyReset !== bd;
-    if (type === 'golden' && todayGrabs >= DAILY_GOLDEN_LIMIT) {
-      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_GOLDEN_LIMIT} coins today.`, dailyGrabs: todayGrabs });
+    if (type === 'golden' && todayGrabs >= dailyLimit) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${todayGrabs}/${dailyLimit} coins today.`, dailyGrabs: todayGrabs, dailyGrabLimit: dailyLimit });
     }
-    if (type === 'silver' && !dayRolledOver && (user.dailySilverPoints || 0) >= DAILY_COIN_LIMIT) {
-      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_COIN_LIMIT}/${DAILY_COIN_LIMIT} silver coins today.` });
+    if (type === 'silver' && !dayRolledOver && (user.dailySilverPoints || 0) >= dailyLimit) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} silver coins today.`, dailyGrabLimit: dailyLimit });
     }
-    if (type === 'color' && !dayRolledOver && (user.dailyColorBalls || 0) >= DAILY_COIN_LIMIT) {
-      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_COIN_LIMIT}/${DAILY_COIN_LIMIT} color balls today.` });
+    if (type === 'color' && !dayRolledOver && (user.dailyColorBalls || 0) >= dailyLimit) {
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} color balls today.`, dailyGrabLimit: dailyLimit });
     }
 
     // H-4: verify the spawn against the Game doc and atomically claim it.
@@ -939,30 +958,33 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         update.$inc.weeklyGoldenCoins = 1;
         // Atomic daily-grab counter, keyed by the server-computed Dhaka date.
         update.$inc[`dailyGrabs.${bd}`] = 1;
-        // +10 AP granted atomically with the coin (same update).
-        update.$inc.ap = 10;
-        update.$inc.balance_ap = 10; // M11 mirror of canonical `ap`
-        update.$inc.totalAp = 10;
-        update.$inc.weeklyAp = 10;
+        // AP granted atomically with the coin (same update) — doubled
+        // for active Elite (Phase 3).
+        update.$inc.ap = apAward;
+        update.$inc.balance_ap = apAward; // M11 mirror of canonical `ap`
+        update.$inc.totalAp = apAward;
+        update.$inc.weeklyAp = apAward;
     } else if (type === 'silver') {
         update.$inc.silverPoints = 1;
         update.$inc.dailySilverPoints = 1;
         update.$inc.weeklySilverPoints = 1;
-        // +5 AP (SILVER_COIN_COLOR_BALL) granted atomically with the coin,
-        // so the client needs no separate /ap/adjust call.
-        update.$inc.ap = 5;
-        update.$inc.balance_ap = 5;
-        update.$inc.totalAp = 5;
-        update.$inc.weeklyAp = 5;
+        // AP (SILVER_COIN_COLOR_BALL) granted atomically with the coin,
+        // so the client needs no separate /ap/adjust call — doubled for
+        // active Elite (Phase 3).
+        update.$inc.ap = apAward;
+        update.$inc.balance_ap = apAward;
+        update.$inc.totalAp = apAward;
+        update.$inc.weeklyAp = apAward;
     } else if (type === 'color') {
         update.$inc.colorBalls = 1;
         update.$inc.dailyColorBalls = 1;
         update.$inc.weeklyColorBalls = 1;
-        // +5 AP (SILVER_COIN_COLOR_BALL) granted atomically with the ball.
-        update.$inc.ap = 5;
-        update.$inc.balance_ap = 5;
-        update.$inc.totalAp = 5;
-        update.$inc.weeklyAp = 5;
+        // AP (SILVER_COIN_COLOR_BALL) granted atomically with the ball —
+        // doubled for active Elite (Phase 3).
+        update.$inc.ap = apAward;
+        update.$inc.balance_ap = apAward;
+        update.$inc.totalAp = apAward;
+        update.$inc.weeklyAp = apAward;
     }
 
     if (spawnTime) {
@@ -974,27 +996,28 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
 
     // Atomic guard: the update only applies while today's count is still
     // below the limit, so two concurrent claims cannot both slip through.
+    // The limit is the claimant's own (7 for active Elite, 5 otherwise).
     const filter = { id: req.params.userId };
     if (type === 'golden') {
       filter.$or = [
         { [`dailyGrabs.${bd}`]: { $exists: false } },
-        { [`dailyGrabs.${bd}`]: { $lt: DAILY_GOLDEN_LIMIT } },
+        { [`dailyGrabs.${bd}`]: { $lt: dailyLimit } },
       ];
     } else if (type === 'silver') {
       // Day rolled over: the $set above zeroes the counter, so no guard
-      // is needed; otherwise the stored counter must still be below 5
-      // (a missing counter counts as 0).
+      // is needed; otherwise the stored counter must still be below the
+      // claimant's limit (a missing counter counts as 0).
       if (!dayRolledOver) {
         filter.$or = [
           { dailySilverPoints: { $exists: false } },
-          { dailySilverPoints: { $lt: DAILY_COIN_LIMIT } },
+          { dailySilverPoints: { $lt: dailyLimit } },
         ];
       }
     } else if (type === 'color') {
       if (!dayRolledOver) {
         filter.$or = [
           { dailyColorBalls: { $exists: false } },
-          { dailyColorBalls: { $lt: DAILY_COIN_LIMIT } },
+          { dailyColorBalls: { $lt: dailyLimit } },
         ];
       }
     }
@@ -1007,9 +1030,15 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         { id: gameId, claimedBy: req.user.id, spawnTime: spawnMs },
         { $set: { active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0 } }
       );
-      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${DAILY_COIN_LIMIT}/${DAILY_COIN_LIMIT} coins today.`, dailyGrabs: DAILY_COIN_LIMIT });
+      return res.status(429).json({ error: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} coins today.`, dailyGrabs: dailyLimit, dailyGrabLimit: dailyLimit });
     }
-    res.json({ success: true, updated, dailyGrabs: (updated.dailyGrabs && updated.dailyGrabs[bd]) || 0 });
+    // Today's count for this coin type, from the post-update doc — the
+    // coin pages render their "Today's Grabs" pips from this, never from
+    // a client-side count.
+    const dailyCount = type === 'golden'
+      ? ((updated.dailyGrabs && updated.dailyGrabs[bd]) || 0)
+      : type === 'silver' ? (updated.dailySilverPoints || 0) : (updated.dailyColorBalls || 0);
+    res.json({ success: true, updated, dailyGrabs: (updated.dailyGrabs && updated.dailyGrabs[bd]) || 0, dailyCount, dailyGrabLimit: dailyLimit, apAwarded: apAward, isElite });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

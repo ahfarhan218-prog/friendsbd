@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { shopApi, sfErr, ShopItem, sessionUser } from '../services/siteFeatures';
+import { isPremiumActive } from '../services/membership';
 
 // Profile Shop — server-backed cosmetics catalog (GET /shop/catalog).
 // Buy deducts server-side (atomic, 409 when insufficient/already owned);
@@ -123,7 +124,7 @@ const Shop: React.FC = () => {
         setActiveUser(s);
         window.dispatchEvent(new Event('storage'));
       }
-      triggerToast({ id: 'shop-success-' + Date.now(), senderId: 'shop', senderName: 'Profile Shop', senderAvatar: '', type: 'REWARD', message: `Purchased ${item.name}!`, timestamp: Date.now(), isRead: false } as any);
+      triggerToast({ id: 'shop-success-' + Date.now(), senderId: 'shop', senderName: 'Profile Shop', senderAvatar: '', type: 'REWARD', message: `Purchased ${item.name}!${typeof res?.chargedCost === 'number' ? ` Charged ${res.chargedCost} ${item.costCurrency === 'reputation_points' ? 'RP' : 'pts'}${res?.discountApplied ? ' (Elite 10% off)' : ''}.` : ''}`, timestamp: Date.now(), isRead: false } as any);
     } catch (e: any) {
       triggerToast({ id: 'shop-fail-' + Date.now(), senderId: 'system', senderName: 'Shop Manager', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
     } finally { setBusyId(null); }
@@ -162,7 +163,13 @@ const Shop: React.FC = () => {
   });
   const isOwned = (item: ShopItem) => owned.includes(item.id);
   const isActive = (item: ShopItem) => activeCosmetics[item.kind] === item.id;
-  const costLabel = (item: ShopItem) => item.costCurrency === 'reputation_points' ? `${item.cost} RP` : `${item.cost} pts`;
+  // Phase 3 (Elite economy): the price shown is the server's
+  // `discountedCost` (10% off for active Elite) — never computed here.
+  // `cost` stays the list price, shown struck through when discounted.
+  const isElite = isPremiumActive(activeUser);
+  const payPrice = (item: ShopItem) => typeof item.discountedCost === 'number' ? item.discountedCost : item.cost;
+  const costLabel = (item: ShopItem) => item.costCurrency === 'reputation_points' ? `${payPrice(item)} RP` : `${payPrice(item)} pts`;
+  const listLabel = (item: ShopItem) => item.costCurrency === 'reputation_points' ? `${item.cost} RP` : `${item.cost} pts`;
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 overflow-x-hidden">
@@ -269,6 +276,15 @@ const Shop: React.FC = () => {
           </div>
         </div>
 
+        {/* ELITE DISCOUNT — Phase 3: prices below already include your
+            10% Elite discount (the server's discountedCost per item). */}
+        {isElite && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-center gap-3">
+            <span className="text-2xl">👑</span>
+            <p className="text-sm font-bold text-amber-800">Elite discount active — you save 10% on everything in this shop. Prices below already show your discounted price.</p>
+          </div>
+        )}
+
         {/* SEARCH + CATEGORIES */}
         <div className="space-y-3">
           <div className="relative">
@@ -312,6 +328,15 @@ const Shop: React.FC = () => {
                 <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest mb-1">{KIND_META[item.kind]?.label || item.kind}</span>
                 <h4 className="font-black text-sm text-slate-900 leading-tight mb-0.5">{item.name}</h4>
                 {item.preview && <p className="text-[11px] text-slate-500 font-medium leading-tight mb-2 line-clamp-2">{item.preview}</p>}
+                {/* Phase 3: Elite-only items are locked for non-Elite; the
+                    discounted price (server's discountedCost) shows with
+                    the list price struck through. */}
+                {item.eliteOnly && (
+                  <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 mb-2">👑 Elite only</span>
+                )}
+                {payPrice(item) < item.cost && (
+                  <p className="text-[11px] font-bold text-slate-500 mb-1"><span className="line-through">{listLabel(item)}</span> <span className="text-emerald-700">Elite −10%</span></p>
+                )}
                 {isOwned(item) ? (
                   isActive(item) ? (
                     <span className="w-full bg-emerald-500/10 text-emerald-700 text-xs font-black py-2.5 rounded-xl mt-auto border border-emerald-200">✓ Active</span>
@@ -321,6 +346,11 @@ const Shop: React.FC = () => {
                       {busyId === item.id ? '…' : 'Activate'}
                     </button>
                   )
+                ) : item.eliteOnly && !isElite ? (
+                  <button onClick={() => navigate('/subscribe')} disabled={busyId !== null}
+                    className="w-full bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 border border-amber-300 disabled:opacity-50 flex items-center justify-center gap-1.5 mt-auto">
+                    🔒 Elite only · {costLabel(item)}
+                  </button>
                 ) : (
                   <button onClick={() => handleBuy(item)} disabled={busyId !== null}
                     className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5 mt-auto">

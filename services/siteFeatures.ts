@@ -83,10 +83,17 @@ export interface Digest { weekStart: number; newMembers: number; reportsOpened: 
 export interface VerificationRequest { id: string; userId: string; username?: string; name?: string; avatar?: string; reason: string; createdAt: number; status?: string; }
 export interface ScheduledAnnouncement { id: string; text: string; publishAt: number; kind: 'announcement' | 'shout'; published?: boolean; createdAt?: number; }
 export interface KeywordAlert { id: string; keyword: string; createdAt?: number; }
-export interface ShopItem { id: string; kind: 'frame' | 'badgeColor' | 'nameColor' | 'theme' | 'shoutStyle'; name: string; cost: number; costCurrency: 'points' | 'reputation_points'; preview?: string; }
+export interface ShopItem { id: string; kind: 'frame' | 'badgeColor' | 'nameColor' | 'theme' | 'shoutStyle'; name: string; cost: number; costCurrency: 'points' | 'reputation_points'; preview?: string; eliteOnly?: boolean; discountedCost?: number; }
 export interface GiftItem { id: string; name: string; emoji: string; costGolden: number; }
 export interface ReceivedGift { giftId: string; giftName?: string; emoji?: string; fromUserId: string; fromUsername?: string; at: number; }
-export interface SpinPrize { prize: string; label?: string; amount?: number; kind?: string; }
+export interface SpinPrize { prize: { type: string; label: string; amount?: number; itemId?: string; name?: string }; label?: string; amount?: number; kind?: string; eliteMultiplier?: number; isElite?: boolean; spinsToday?: number; spinsLeft?: number; balances?: { silverPoints: number; points: number; goldenCoins: number }; }
+export interface EliteStatus {
+  isElite: boolean;
+  premiumExpiry: number | null;
+  eliteSince: number | null;
+  monthlyGift: { month: string; claimed: boolean; gift: { goldenCoins: number; reputation_points: number } };
+  anniversary: { anniversaryAt: number | null; claimed: boolean; eligible: boolean; gift: { goldenCoins: number; reputation_points: number; badge: string } };
+}
 export interface FeaturedMember { user: any; weekStart: number; }
 export interface SiteBanner { text: string; enabled: boolean; }
 
@@ -342,6 +349,13 @@ export const shopApi = {
 export const eliteApi = {
   setProfileTheme: (theme: string) => patch<{ success: boolean; profileTheme: string }>('/users/me/profile-theme', { theme }),
   setNameColor: (colorId: string) => post<{ success: boolean; activeCosmetics: Record<string, string> }>('/users/me/name-color', { colorId }),
+  // ── Phase 3: ECONOMY ───────────────────────────────────────────────
+  // Elite economy state (monthly gift + anniversary) — read-only, the
+  // server decides everything. The claim calls only ever POST with an
+  // empty body; the server grants (or 403s / 409s) atomically.
+  status: () => get<EliteStatus>('/elite/status'),
+  claimMonthlyGift: () => post<{ success: boolean; gift: { goldenCoins: number; reputation_points: number }; month: string; goldenCoins: number; reputation_points: number }>('/elite/monthly-gift', {}),
+  claimAnniversary: () => post<{ success: boolean; gift: { goldenCoins: number; reputation_points: number; badge: string }; goldenCoins: number; reputation_points: number; badges: string[] }>('/elite/anniversary', {}),
   // Upload a short animated-cover video (mp4/webm, max 5 MB) through
   // the same authenticated /api/upload pipeline as photos (magic-byte
   // checked server-side). Returns the stored video URL.
