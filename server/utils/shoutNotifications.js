@@ -7,6 +7,7 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Block = require('../models/Block');
+const { isPremiumActive } = require('./membership');
 
 // Pref key on User.notifPrefs per notification kind. Missing key (or
 // missing notifPrefs entirely) defaults to true — notifications on
@@ -84,11 +85,14 @@ async function sendNotification(doc) {
 // Resolve display names for a list of user ids. Unknown / deleted
 // users fall back to 'Someone' (no fake data, no avatar).
 async function resolveNames(userIds) {
-  const users = await User.find({ id: { $in: userIds } }).lean().select('id name username avatar');
+  const users = await User.find({ id: { $in: userIds } }).lean().select('id name username avatar isPremium premiumExpiry premiumUntil');
   const byId = new Map(users.map(u => [u.id, u]));
   return userIds.map(id => {
     const u = byId.get(id);
-    return { userId: id, name: (u && (u.name || u.username)) || 'Someone', username: u ? u.username : undefined, avatar: u ? u.avatar : undefined };
+    // Elite Tools (Phase 2): live Elite status rides along so the
+    // who-reacted list can show the crown badge (active Elite only —
+    // an expired Elite's flag alone is not enough).
+    return { userId: id, name: (u && (u.name || u.username)) || 'Someone', username: u ? u.username : undefined, avatar: u ? u.avatar : undefined, isPremium: isPremiumActive(u) };
   });
 }
 

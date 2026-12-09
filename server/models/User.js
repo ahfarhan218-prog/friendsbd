@@ -150,6 +150,16 @@ const userSchema = new mongoose.Schema({
   status: { type: String, maxlength: 120 }, // profile status line
   mood: String,
   coverPhoto: String, // uploaded URL only (validated string)
+  // ── Elite Member Tools (Phase 2: IDENTITY) ─────────────────────────
+  // profileTheme: fixed Elite theme set (validation.js PROFILE_THEMES);
+  // 'default' for everyone, the other four Elite-only (server-enforced
+  // in PATCH /me/profile-theme). Rendering gates on active Elite too,
+  // so an expired Elite falls back to 'default' without a DB write.
+  profileTheme: { type: String, default: 'default' },
+  // coverType: 'image' (static photo / slideshow, everyone) or 'video'
+  // (animated cover, Elite-only — server-enforced in PATCH /me/profile).
+  // The video itself is the coverPhoto URL (uploaded mp4/webm).
+  coverType: { type: String, enum: ['image', 'video'], default: 'image' },
   premiumUntil: Number, // VIP day pass: effective premium while in future (see utils/membership.isPremiumActive)
   twoFactorSecret: String, // TOTP base32 secret (stored only after verify)
   twoFactorEnabled: { type: Boolean, default: false },

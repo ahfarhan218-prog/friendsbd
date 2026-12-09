@@ -5,6 +5,8 @@ import { User } from '../types';
 import { mongoService } from '../services/mongoService';
 import { isUserOnline, isBotUser, lastSeenLabel } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
+// Elite Tools (Phase 2): animated nickname on the members list.
+import { EliteName } from '../components/EliteIdentity';
 import { connectSocket, getSocket } from '../services/socketService';
 import { suggestionsApi, blocksApi, sfErr, Suggestion, BlockEntry } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
@@ -126,7 +128,10 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex items-center gap-1.5 flex-wrap">
             <Link to={u.id === activeUser?.id ? '/profile' : `/profile/${u.username}`} className="hover:underline min-w-0">
-              <span className="text-[15px] font-extrabold text-slate-900 truncate block">{u.name}</span>
+              {/* Elite Tools (Phase 2): Elite names glow + use their shop
+                  name colour. The 👑 Premium chip below already marks
+                  Elite members, so no extra badge is added here. */}
+              <span className="text-[15px] font-extrabold text-slate-900 truncate block"><EliteName user={u} name={u.name} className="text-[15px] font-extrabold" /></span>
             </Link>
             {u.isVerified && <span className="text-blue-600 text-xs shrink-0" title="Verified">✓</span>}
           </div>

@@ -45,7 +45,7 @@ const Shop: React.FC = () => {
     try {
       const [cat, mine] = await Promise.all([shopApi.catalog(), shopApi.mine()]);
       setCatalog(Array.isArray(cat) ? cat : []);
-      setOwned(Array.isArray((mine as any)?.owned) ? (mine as any).owned : []);
+      setOwned(Array.isArray((mine as any)?.cosmetics) ? (mine as any).cosmetics : (Array.isArray((mine as any)?.owned) ? (mine as any).owned : []));
       setActiveCosmetics((mine as any)?.activeCosmetics || {});
     } catch (e: any) {
       setError(sfErr(e));

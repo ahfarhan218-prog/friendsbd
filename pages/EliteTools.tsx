@@ -2,16 +2,19 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
-import { shopApi, ShopItem } from '../services/siteFeatures';
+import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor } from '../services/siteFeatures';
+import { EliteName, EliteBadge, PROFILE_THEMES, PROFILE_THEME_IDS, ProfileThemeId, isVideoCoverUrl } from '../components/EliteIdentity';
 import { triggerToast } from '../components/NotificationToast';
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 
-// ── Elite Member Tools (Phase 1: FOUNDATION) ─────────────────────────────
-// The single source of truth for Elite tools: the 11 existing benefits
-// (Subscribe's 8 + /elite-upgrade's 3 privileges, unified here) wired to
-// real server data, plus the 20 new tools as clearly-marked coming-soon
-// cards that Phases 2–4 fill in.
+// ── Elite Member Tools (Phase 2: IDENTITY) ───────────────────────────────
+// Phase 1 built the page shell (31 tool cards: 11 live, 20 coming soon).
+// Phase 2 makes the IDENTITY tools live: the custom-status editor, the
+// nickname-colour picker, frame equip, profile themes, the animated
+// nickname + Elite badge everywhere, the animated (video) cover, and
+// profile visitor insights. 16 tools are live now; 15 stay coming soon
+// for Phases 3–4.
 //
 // Server is the source of truth: this page only DISPLAYS server state.
 // It never grants Elite, never computes rewards, and never writes
@@ -24,10 +27,14 @@ import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 //   says so and marks it Phase 3 — it must not be faked as working.
 // - Forum edit is author-or-moderator server-side (forum.js), not an
 //   Elite-only power. The card says exactly that.
-// - Custom status / nickname colour are display-only here; their editors
-//   land in Phase 2 (status) and the Shop already sells name colours.
-// - Ghost Mode / Hidden Visits turn-ON is server-gated to Elite-or-staff
-//   in PATCH /users/:id (this phase); turning them OFF is always allowed.
+// - Custom status stays settable from Settings for every member
+//   (pre-existing behaviour); the inline editor HERE is the Elite
+//   showcase — non-Elite see it locked and are pointed to Settings.
+// - Name colours: owned colours equip for everyone via the Shop flow;
+//   active Elite may also equip any shop name colour free (server
+//   rule in POST /users/me/name-color). Frames equip only when owned.
+// - Animated covers are real uploaded videos (mp4/webm, max 5 MB)
+//   through POST /api/upload — the same pipeline as photos.
 
 type Category = 'coin' | 'profile' | 'community' | 'rewards' | 'privacy';
 type ToolKind = 'existing' | 'new';
@@ -43,8 +50,8 @@ interface ToolDef {
 
 const CATEGORIES: { id: string; label: string }[] = [
   { id: 'all', label: 'All (31)' },
-  { id: 'existing', label: 'Live now (11)' },
-  { id: 'new', label: 'Coming soon (20)' },
+  { id: 'existing', label: 'Live now (16)' },
+  { id: 'new', label: 'Coming soon (15)' },
   { id: 'coin', label: '🪙 Coin & Games' },
   { id: 'profile', label: '🎨 Profile & Style' },
   { id: 'community', label: '💬 Community' },
@@ -73,30 +80,31 @@ const EXISTING_TOOLS: ToolDef[] = [
   { id: 'forum-edit', icon: '📝', name: 'Edit Topics, Posts & Shouts', desc: 'Edit your forum topics, posts and shouts after posting.', cat: 'community', kind: 'existing' },
   { id: 'smiley', icon: '😀', name: 'Upload Custom Smilies', desc: 'Upload your own smileys and use them in shouts and chat.', cat: 'community', kind: 'existing' },
   { id: 'nickname-color', icon: '🎨', name: 'Nickname Color', desc: 'Change your nickname colour.', cat: 'profile', kind: 'existing' },
+  // Phase 2 (IDENTITY): the five identity tools, now live.
+  { id: 'profile-theme', icon: '🌈', name: 'Profile Theme', desc: 'Exclusive Elite profile colours and themes.', cat: 'profile', kind: 'existing' },
+  { id: 'animated-nickname', icon: '✨', name: 'Animated Nickname', desc: 'Your name glows in every list.', cat: 'profile', kind: 'existing' },
+  { id: 'animated-cover', icon: '🎬', name: 'Animated Cover', desc: 'Video or animated covers for your profile.', cat: 'profile', kind: 'existing' },
+  { id: 'badge-everywhere', icon: '🏅', name: 'Elite Badge Everywhere', desc: 'An Elite mark next to your name on comments, reactions and shouts.', cat: 'profile', kind: 'existing' },
+  { id: 'visitor-insights', icon: '👀', name: 'Profile Visitor Insights', desc: 'See who visited your profile.', cat: 'privacy', kind: 'existing' },
 ];
 
-// The 20 new tools — names/descs from the approved elite-member-tools
-// preview. Coming soon only: never presented as working.
+// The 15 new tools still to come — names/descs from the approved
+// elite-member-tools preview. Coming soon only: never presented as working.
 const NEW_TOOLS: ToolDef[] = [
   { id: 'elite-shout-style', icon: '💛', name: 'Elite-Only Shout Style', desc: 'Elite shouts stand out with a gold border and crown.', cat: 'profile', kind: 'new' },
   { id: 'elite-lounge', icon: '🛋️', name: 'Elite Lounge', desc: 'A private chat room only for Elite members.', cat: 'community', kind: 'new' },
   { id: 'monthly-gift', icon: '🎁', name: 'Monthly Elite Gift', desc: 'A free gift every month — coins, RP or a special smiley.', cat: 'rewards', kind: 'new' },
   { id: 'elite-quiz', icon: '❓', name: 'Elite-Only Quiz', desc: 'Quizzes only for Elite members, with bigger RP prizes.', cat: 'coin', kind: 'new' },
-  { id: 'profile-theme', icon: '🌈', name: 'Profile Theme', desc: 'Exclusive Elite profile colours and themes.', cat: 'profile', kind: 'new' },
   { id: 'extra-grabs', icon: '🪙', name: 'Extra Daily Grabs (7/day)', desc: 'Free members grab 5 coins a day; Elite members will grab 7.', cat: 'coin', kind: 'new' },
   { id: 'frame-shop', icon: '🛒', name: 'Avatar Frame Shop', desc: 'More frames for Elite members, bought with RP.', cat: 'profile', kind: 'new' },
   { id: 'early-access', icon: '🚀', name: 'Early Access', desc: 'Try new features and games before everyone else.', cat: 'rewards', kind: 'new' },
   { id: 'elite-leaderboard', icon: '🥇', name: 'Elite Leaderboard & Hall of Fame', desc: 'A separate Elite ranking with a Hall of Fame.', cat: 'rewards', kind: 'new' },
-  { id: 'animated-nickname', icon: '✨', name: 'Animated Nickname', desc: 'Your name glows in every list.', cat: 'profile', kind: 'new' },
   { id: 'elite-duels', icon: '⚔️', name: 'Elite Duel Arena', desc: 'Duels only for Elite members, with bigger prizes.', cat: 'coin', kind: 'new' },
   { id: 'bigger-inbox', icon: '📬', name: 'Bigger Inbox & Storage', desc: 'Higher inbox limits and more photo uploads.', cat: 'privacy', kind: 'new' },
-  { id: 'animated-cover', icon: '🎬', name: 'Animated Cover', desc: 'Video or animated covers for your profile.', cat: 'profile', kind: 'new' },
   { id: 'elite-smileys', icon: '😎', name: 'Elite Smiley Pack', desc: 'A special smiley set only for Elite members.', cat: 'community', kind: 'new' },
   { id: 'double-bonus', icon: '🎡', name: 'Double Daily Bonus & Spin', desc: 'Double daily bonus and spin rewards.', cat: 'coin', kind: 'new' },
-  { id: 'badge-everywhere', icon: '🏅', name: 'Elite Badge Everywhere', desc: 'An Elite mark next to your name on comments, reactions and shouts.', cat: 'profile', kind: 'new' },
   { id: 'priority-mod', icon: '🛡️', name: 'Priority Mod Queue', desc: 'Reports and appeals from Elite members are reviewed first.', cat: 'privacy', kind: 'new' },
   { id: 'shop-discount', icon: '🛍️', name: 'Shop Discount 10%', desc: '10% off everything in the Shop for Elite members.', cat: 'rewards', kind: 'new' },
-  { id: 'visitor-insights', icon: '👀', name: 'Profile Visitor Insights', desc: 'See who visited your profile.', cat: 'privacy', kind: 'new' },
   { id: 'anniversary', icon: '🎂', name: 'Elite Anniversary Reward', desc: 'A special badge and gift on your first Elite anniversary.', cat: 'rewards', kind: 'new' },
 ];
 
@@ -107,6 +115,12 @@ const AP_GOLDEN = 10;
 const AP_SILVER_COLOR = 5;
 // Real server value (claim-coin DAILY_GOLDEN_LIMIT / DAILY_COIN_LIMIT).
 const DAILY_GRAB_LIMIT = 5;
+
+// Phase 2: custom status is plain text, at most 80 characters, no HTML —
+// mirrors server/utils/validation.js CUSTOM_STATUS_MAX_LENGTH.
+const CUSTOM_STATUS_MAX = 80;
+// Animated cover videos go through POST /api/upload (max 5 MB).
+const MAX_COVER_VIDEO_BYTES = 5 * 1024 * 1024;
 
 // ── Dhaka time helpers (coin windows are Dhaka, UTC+6, no DST) ────────────
 function getDhakaNow(): Date {
@@ -169,10 +183,22 @@ const EliteTools: React.FC = () => {
   const [gameState, setGameState] = useState<any>(null);
   const [myRank, setMyRank] = useState<{ rank: number; points: number } | null>(null);
   const [catalog, setCatalog] = useState<ShopItem[]>([]);
+  const [ownedCosmetics, setOwnedCosmetics] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [now, setNow] = useState(() => Date.now());
   const [savingGhost, setSavingGhost] = useState(false);
+  // Phase 2 identity editors.
+  const [statusDraft, setStatusDraft] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [savingColor, setSavingColor] = useState(false);
+  const [savingFrame, setSavingFrame] = useState(false);
+  const [savingTheme, setSavingTheme] = useState(false);
+  const [coverVideoUploading, setCoverVideoUploading] = useState(false);
+  const [visitors, setVisitors] = useState<Visitor[]>([]);
+  const [visitorsLoading, setVisitorsLoading] = useState(false);
+  const [visitorsLocked, setVisitorsLocked] = useState(false);
+  const coverVideoInputRef = React.useRef<HTMLInputElement>(null);
 
   const userId: string | null = sessionUser?.id || null;
   // Fresh server profile wins; the session cache is only a fallback while
@@ -186,6 +212,11 @@ const EliteTools: React.FC = () => {
   const customStatus: string = typeof me?.customStatus === 'string' ? me.customStatus : '';
   const equippedFrame: string = me?.activeCosmetics?.frame || '';
   const nicknameColorId: string = me?.activeCosmetics?.nameColor || '';
+  const profileTheme: ProfileThemeId = (PROFILE_THEMES as Record<string, unknown>)[me?.profileTheme] ? (me.profileTheme as ProfileThemeId) : 'default';
+  const coverType: string = typeof me?.coverType === 'string' ? me.coverType : 'image';
+  const hasVideoCover = isElite && coverType === 'video' && isVideoCoverUrl(me?.coverPhoto);
+  const nameColors = catalog.filter((c) => c.kind === 'nameColor');
+  const ownedFrames = catalog.filter((c) => c.kind === 'frame' && ownedCosmetics.includes(c.id));
 
   const fetchGameState = useCallback(async () => {
     try {
@@ -210,9 +241,30 @@ const EliteTools: React.FC = () => {
       if (mine) setMyRank({ rank: mine.rank, points: mine.points });
     }).catch(() => {});
     shopApi.catalog().then((items) => { if (!cancelled) setCatalog(Array.isArray(items) ? items : []); }).catch(() => {});
+    shopApi.mine().then((m) => {
+      if (cancelled) return;
+      const owned = Array.isArray((m as any)?.cosmetics) ? (m as any).cosmetics : (Array.isArray((m as any)?.owned) ? (m as any).owned : []);
+      setOwnedCosmetics(owned);
+    }).catch(() => {});
     fetchGameState();
     return () => { cancelled = true; };
   }, [userId, fetchGameState]);
+
+  // Keep the status draft in sync with the server value until edited.
+  useEffect(() => { setStatusDraft(customStatus); }, [customStatus]);
+
+  // Visitor insights load only for active Elite (the server 403s the
+  // list for everyone else — a locked card, never an error toast).
+  useEffect(() => {
+    if (!userId || !isElite) { setVisitors([]); setVisitorsLocked(!isElite); return; }
+    let cancelled = false;
+    setVisitorsLoading(true);
+    setVisitorsLocked(false);
+    visitorsApi.mine().then((v) => { if (!cancelled) setVisitors(Array.isArray(v) ? v : []); })
+      .catch((e: any) => { if (!cancelled && e?.status === 403) setVisitorsLocked(true); })
+      .finally(() => { if (!cancelled) setVisitorsLoading(false); });
+    return () => { cancelled = true; };
+  }, [userId, isElite]);
 
   // Live radar refresh (same 30s cadence the coin pages poll on).
   useEffect(() => {
@@ -267,6 +319,120 @@ const EliteTools: React.FC = () => {
     });
     toast(value ? (field === 'ghostMode' ? 'Ghost Mode is ON — you appear offline.' : 'Hidden Visits is ON.') : (field === 'ghostMode' ? 'Ghost Mode is OFF — you appear online.' : 'Hidden Visits is OFF.'));
   }, [userId, savingGhost, isElite, navigate]);
+
+  // Mirror a server-confirmed profile change into the page state and
+  // the session cache (Profile.tsx pattern) — never a source of grants.
+  const mirrorProfileChange = useCallback((patch: any) => {
+    setProfile((p: any) => (p ? { ...p, ...patch } : p));
+    setSessionUser((s: any) => {
+      if (!s) return s;
+      const next = { ...s, ...patch };
+      try { localStorage.setItem('user_session', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  // Phase 2 — custom status (PATCH /users/:id; server validates ≤80
+  // plain-text chars, no HTML). Editor is Elite-only on this page.
+  const handleSaveStatus = useCallback(async () => {
+    if (!userId || savingStatus || !isElite) return;
+    const next = statusDraft.trim();
+    if (next.length > CUSTOM_STATUS_MAX || /[<>]/.test(next)) {
+      toast(`Status must be plain text of at most ${CUSTOM_STATUS_MAX} characters (no HTML).`);
+      return;
+    }
+    setSavingStatus(true);
+    const ok = await mongoService.updateUser(userId, { customStatus: next } as any);
+    setSavingStatus(false);
+    if (!ok) { toast('Could not save your status. Please try again.'); return; }
+    mirrorProfileChange({ customStatus: next });
+    toast('Custom status saved.');
+  }, [userId, savingStatus, isElite, statusDraft, mirrorProfileChange]);
+
+  // Phase 2 — nickname colour (POST /users/me/name-color; the server
+  // checks the id is a real shop name colour and that you own it — or
+  // are active Elite, for whom it is free).
+  const handleNameColor = useCallback(async (colorId: string) => {
+    if (!userId || savingColor) return;
+    setSavingColor(true);
+    try {
+      const res = await eliteApi.setNameColor(colorId);
+      mirrorProfileChange({ activeCosmetics: { ...(me?.activeCosmetics || {}), ...(res?.activeCosmetics || {}), nameColor: colorId === 'default' ? '' : colorId } });
+      toast(colorId === 'default' ? 'Nickname colour cleared.' : 'Nickname colour equipped.');
+    } catch (e: any) {
+      toast(e?.message || 'Could not equip that nickname colour.');
+    } finally {
+      setSavingColor(false);
+    }
+  }, [userId, savingColor, me?.activeCosmetics, mirrorProfileChange]);
+
+  // Phase 2 — avatar frame (existing POST /shop/activate flow: equips
+  // an item you OWN; the server 403s anything unowned).
+  const handleFrameEquip = useCallback(async (frameId: string) => {
+    if (!userId || savingFrame) return;
+    setSavingFrame(true);
+    try {
+      const res = await shopApi.activate(frameId);
+      mirrorProfileChange({ activeCosmetics: { ...(me?.activeCosmetics || {}), ...(res?.activeCosmetics || {}), frame: frameId } });
+      toast('Frame equipped.');
+    } catch (e: any) {
+      toast(e?.message || 'Could not equip that frame.');
+    } finally {
+      setSavingFrame(false);
+    }
+  }, [userId, savingFrame, me?.activeCosmetics, mirrorProfileChange]);
+
+  // Phase 2 — profile theme (PATCH /users/me/profile-theme; Elite-only,
+  // fixed set — the server 403s non-Elite and 400s unknown ids).
+  const handleTheme = useCallback(async (themeId: ProfileThemeId) => {
+    if (!userId || savingTheme || !isElite) return;
+    setSavingTheme(true);
+    try {
+      const res = await eliteApi.setProfileTheme(themeId);
+      mirrorProfileChange({ profileTheme: res?.profileTheme || themeId });
+      toast(`Profile theme: ${PROFILE_THEMES[themeId].label}.`);
+    } catch (e: any) {
+      toast(e?.message || 'Could not set that theme.');
+    } finally {
+      setSavingTheme(false);
+    }
+  }, [userId, savingTheme, isElite, mirrorProfileChange]);
+
+  // Phase 2 — animated cover: a short video (mp4/webm, max 5 MB) via
+  // POST /api/upload, then PATCH /me/profile {coverPhoto, coverType}.
+  // The server 403s non-Elite and 400s non-video URLs.
+  const handleCoverVideoChange = useCallback(async (file: File | undefined) => {
+    if (!file || !userId || coverVideoUploading || !isElite) return;
+    const isVideoType = file.type === 'video/mp4' || file.type === 'video/webm' || /\.mp4$/i.test(file.name) || /\.webm$/i.test(file.name);
+    if (!isVideoType) { toast('Animated covers need an mp4 or webm video.'); return; }
+    if (file.size > MAX_COVER_VIDEO_BYTES) { toast('Video cover must be at most 5 MB.'); return; }
+    setCoverVideoUploading(true);
+    try {
+      const url = await eliteApi.uploadCoverVideo(file);
+      await profileApi.updateMe({ coverPhoto: url, coverType: 'video' });
+      mirrorProfileChange({ coverPhoto: url, coverType: 'video' });
+      toast('Animated cover is live on your profile.');
+    } catch (e: any) {
+      toast(e?.message || 'Could not set the animated cover.');
+    } finally {
+      setCoverVideoUploading(false);
+      if (coverVideoInputRef.current) coverVideoInputRef.current.value = '';
+    }
+  }, [userId, coverVideoUploading, isElite, mirrorProfileChange]);
+
+  const handleRemoveAnimatedCover = useCallback(async () => {
+    if (!userId || coverVideoUploading || !isElite) return;
+    setCoverVideoUploading(true);
+    try {
+      await profileApi.updateMe({ coverType: 'image' });
+      mirrorProfileChange({ coverType: 'image' });
+      toast('Animated cover removed — your static cover is back.');
+    } catch (e: any) {
+      toast(e?.message || 'Could not remove the animated cover.');
+    } finally {
+      setCoverVideoUploading(false);
+    }
+  }, [userId, coverVideoUploading, isElite, mirrorProfileChange]);
 
   const filteredTools = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -372,17 +538,52 @@ const EliteTools: React.FC = () => {
                 {equippedFrame && equippedFrame !== 'none' ? `Equipped frame: ${cosmeticName(equippedFrame)}.` : 'No frame equipped yet.'}
               </p>
             </div>
+            {ownedFrames.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {ownedFrames.map((f) => (
+                  <button
+                    key={f.id}
+                    disabled={savingFrame || equippedFrame === f.id}
+                    onClick={() => handleFrameEquip(f.id)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border min-h-[36px] disabled:opacity-50 ${equippedFrame === f.id ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-[#cfe0f5] text-[#1e3a8a] hover:bg-blue-50'}`}
+                  >
+                    {equippedFrame === f.id ? `✓ ${f.name}` : f.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">You do not own a frame yet — buy one in the Shop or the RP Cosmetics page, then equip it here.</p>
+            )}
             <button onClick={() => navigate('/rp/cosmetics')} className="pf-btn pf-btn-primary w-full">Choose a frame</button>
           </>
         );
       case 'status':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">
+                {customStatus ? `Your status: “${customStatus}”` : 'Elite members edit their status right here.'}
+                {' '}You can also set a status in Settings today.
+              </p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
         return (
           <>
-            <p className="text-sm text-slate-600 leading-relaxed flex-1">
-              {customStatus ? `Your status: “${customStatus}”` : 'No custom status set yet.'}
-              {' '}The inline editor lands in Phase 2 — you can set it in Settings today.
-            </p>
-            <button onClick={() => navigate('/settings')} className="pf-btn pf-btn-primary w-full">Edit in Settings</button>
+            <input
+              type="text"
+              value={statusDraft}
+              maxLength={CUSTOM_STATUS_MAX}
+              onChange={(e) => setStatusDraft(e.target.value)}
+              placeholder="Your custom status…"
+              aria-label="Custom status"
+              className="w-full bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+            />
+            <p className="text-xs text-slate-500 flex-1">Plain text, up to {CUSTOM_STATUS_MAX} characters, no HTML. Saved on the server and shown on your profile.</p>
+            <button disabled={savingStatus || statusDraft.trim() === customStatus} onClick={handleSaveStatus} className="pf-btn pf-btn-primary w-full disabled:opacity-50">
+              {savingStatus ? 'Saving…' : 'Save status'}
+            </button>
           </>
         );
       case 'ghost':
@@ -449,16 +650,174 @@ const EliteTools: React.FC = () => {
             <button onClick={() => navigate('/smiley')} className="pf-btn pf-btn-primary w-full">Upload a smiley</button>
           </>
         );
-      case 'nickname-color':
+      case 'nickname-color': {
+        const options = [{ id: 'default', name: 'Default', cost: 0, costCurrency: 'points' as const }, ...nameColors];
         return (
           <>
-            <p className="text-sm text-slate-600 leading-relaxed flex-1">
-              {nicknameColorId && nicknameColorId !== 'none'
-                ? `Your nickname colour: ${cosmeticName(nicknameColorId)}.`
-                : 'Your nickname uses the default colour.'}
-              {' '}Name colours live in the Shop today; the full picker lands in Phase 2.
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <span className="text-sm text-slate-600">Preview:</span>
+              <EliteName user={me} name={me?.name || me?.username || 'You'} showBadge={isElite} className="text-base font-black truncate" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {options.map((opt) => {
+                const isCurrent = (opt.id === 'default' ? '' : opt.id) === (nicknameColorId || '');
+                const owns = opt.id === 'default' || ownedCosmetics.includes(opt.id);
+                const canEquip = owns || isElite;
+                return (
+                  <button
+                    key={opt.id}
+                    disabled={savingColor || isCurrent || !canEquip}
+                    onClick={() => handleNameColor(opt.id)}
+                    title={canEquip ? `Equip ${opt.name}` : `Buy ${opt.name} in the Shop (${opt.cost} ${opt.costCurrency === 'points' ? 'points' : 'RP'})`}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border min-h-[36px] disabled:opacity-50 ${isCurrent ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-[#cfe0f5] text-[#1e3a8a] hover:bg-blue-50'}`}
+                  >
+                    {isCurrent ? `✓ ${opt.name}` : canEquip ? opt.name : `${opt.name} · 🔒 ${opt.cost} ${opt.costCurrency === 'points' ? 'pts' : 'RP'}`}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-500">
+              {isElite
+                ? 'Elite members equip any name colour free — everyone else equips colours they own from the Shop.'
+                : 'Equip a colour you own, or subscribe to Elite to use any name colour free.'}
             </p>
             <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Browse name colours</button>
+          </>
+        );
+      }
+      case 'profile-theme':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Exclusive Elite profile colours — your profile header and accents in Ocean, Midnight, Sunset or Royal.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <div className="flex flex-wrap gap-2 flex-1">
+              {PROFILE_THEME_IDS.map((tid) => {
+                const t = PROFILE_THEMES[tid];
+                const isCurrent = profileTheme === tid;
+                return (
+                  <button
+                    key={tid}
+                    disabled={savingTheme || isCurrent}
+                    onClick={() => handleTheme(tid)}
+                    title={`${t.label} — ${t.desc}`}
+                    className={`flex-1 min-w-[84px] rounded-xl border-2 overflow-hidden disabled:opacity-60 ${isCurrent ? 'border-amber-400 ring-2 ring-amber-200' : 'border-[#cfe0f5] hover:border-blue-300'}`}
+                  >
+                    <span className="block h-8" style={{ background: t.gradient }} />
+                    <span className="block px-2 py-1.5 text-xs font-black text-slate-700">{isCurrent ? `✓ ${t.label}` : t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-500">Saved on the server — your profile renders this theme while your Elite is active.</p>
+            <button onClick={() => navigate('/profile')} className="pf-btn pf-btn-primary w-full">View my profile</button>
+          </>
+        );
+      case 'animated-nickname':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite names glow in the leaderboard, the members list, shouts, comments and reactions.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <div className="flex items-center gap-2 flex-1 min-w-0 bg-[#eff6ff] rounded-xl px-3 py-2.5">
+              <span className="text-sm text-slate-500 shrink-0">Live preview:</span>
+              <EliteName user={me} name={me?.name || me?.username || 'You'} showBadge className="text-base font-black truncate" />
+            </div>
+            <p className="text-xs text-slate-500">Your name glows everywhere it appears — leaderboard, members, shouts, comments and reactions. The glow pauses if you prefer reduced motion.</p>
+            <button onClick={() => navigate('/ranks')} className="pf-btn pf-btn-primary w-full">See it on the leaderboard</button>
+          </>
+        );
+      case 'animated-cover':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Set a short video as your profile cover — mp4 or webm, up to 5 MB. Elite only.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <input
+              type="file"
+              accept="video/mp4,video/webm"
+              ref={coverVideoInputRef}
+              onChange={(e) => handleCoverVideoChange(e.target.files?.[0])}
+              hidden
+            />
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              {hasVideoCover ? '🎬 Your animated video cover is live on your profile.' : 'No animated cover yet — your static cover / slideshow shows instead.'}
+            </p>
+            <div className="flex gap-2">
+              <button disabled={coverVideoUploading} onClick={() => coverVideoInputRef.current?.click()} className="pf-btn pf-btn-primary flex-1 disabled:opacity-50">
+                {coverVideoUploading ? 'Uploading…' : hasVideoCover ? 'Change video cover' : 'Upload video cover'}
+              </button>
+              {hasVideoCover && (
+                <button disabled={coverVideoUploading} onClick={handleRemoveAnimatedCover} className="pf-btn pf-btn-ghost flex-1 disabled:opacity-50">Remove</button>
+              )}
+            </div>
+            <p className="text-xs text-slate-500">mp4 or webm, max 5 MB, uploaded through the same checked pipeline as photos.</p>
+          </>
+        );
+      case 'badge-everywhere':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Your crown badge shows next to your name on shouts, comments and reactions — not just your profile.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <div className="flex items-center gap-2 flex-1 min-w-0 bg-[#eff6ff] rounded-xl px-3 py-2.5">
+              <span className="text-sm text-slate-500 shrink-0">How you appear:</span>
+              <EliteName user={me} name={me?.name || me?.username || 'You'} showBadge className="text-base font-black truncate" />
+            </div>
+            <p className="text-xs text-slate-500">The crown is live on your shouts, your replies and the who-reacted list — it only ever shows while your Elite is active.</p>
+            <button onClick={() => navigate('/shouts')} className="pf-btn pf-btn-primary w-full">See my shouts</button>
+          </>
+        );
+      case 'visitor-insights':
+        if (!isElite || visitorsLocked) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">See who visited your profile. Ghost-mode visits are never recorded, and visitors are only ever shown to you.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            {visitorsLoading ? (
+              <p className="text-sm text-slate-500 flex-1">Loading recent visitors…</p>
+            ) : visitors.length === 0 ? (
+              <p className="text-sm text-slate-500 flex-1">No one has visited your profile yet.</p>
+            ) : (
+              <div className="space-y-2 flex-1 max-h-48 overflow-y-auto pr-1">
+                {visitors.slice(0, 8).map((v) => (
+                  <div key={`${v.userId}-${v.visitedAt}`} className="flex items-center gap-2.5 p-2 rounded-xl bg-[#eff6ff]">
+                    <Avatar src={v.avatar} name={v.username} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-slate-700 truncate">{v.username}</p>
+                      <p className="text-xs text-slate-500">{v.visitedAt ? new Date(v.visitedAt).toLocaleString() : ''}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-slate-500">Only you can see this list. Ghost-mode visits are never recorded.</p>
+            <button onClick={() => navigate('/profile')} className="pf-btn pf-btn-primary w-full">View full list on my profile</button>
           </>
         );
       default:
@@ -484,7 +843,7 @@ const EliteTools: React.FC = () => {
         <div className="rounded-3xl overflow-hidden text-white border border-[#2b4a8f] shadow-sm" style={{ background: 'radial-gradient(700px 260px at 90% -50%, rgba(245,179,1,.6), transparent 60%), linear-gradient(120deg, #081638, #0b1e4b 55%, #173a7d)' }}>
           <div className="p-5 sm:p-7">
             <h1 className="text-2xl sm:text-4xl font-black tracking-tight">👑 Elite <span className="text-amber-300">Member Tools</span></h1>
-            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Every Elite tool on one page — the 11 live benefits plus the 20 new tools coming next.</p>
+            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Every Elite tool on one page — 16 live tools plus the 15 new tools still coming next.</p>
             <div className="flex flex-wrap gap-2 mt-4 items-center">
               {profile === null && !profileError ? (
                 <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/30">Loading your Elite status…</span>
@@ -513,8 +872,8 @@ const EliteTools: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { value: '31', label: 'Total tools' },
-            { value: '11', label: 'Live now' },
-            { value: '20', label: 'Coming soon' },
+            { value: '16', label: 'Live now' },
+            { value: '15', label: 'Coming soon' },
             { value: `${DAILY_GRAB_LIMIT}/day`, label: 'Coin grabs today' },
           ].map((s) => (
             <div key={s.label} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center shadow-sm">
@@ -548,7 +907,7 @@ const EliteTools: React.FC = () => {
         {/* Search + category filter (from the preview) */}
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">All Elite Tools <span className="text-slate-500 text-base font-bold">({filteredTools.length} showing)</span></h2>
-          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 20 new tools Phases 2–4 build next.</p>
+          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 15 tools Phases 3–4 build next.</p>
           <input
             type="search"
             value={search}

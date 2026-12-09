@@ -7,6 +7,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 // illustrations (public/covers/, copied from the preview — never
 // hotlinked from the artifact); the member's own cover photo, when set,
 // becomes slide 1. Auto-advance pauses under prefers-reduced-motion.
+//
+// Elite Tools (Phase 2: IDENTITY): when coverType is 'video' and the
+// cover URL is a video, slide 1 renders as a muted looping <video>
+// (autoplay off under prefers-reduced-motion — the first frame shows
+// instead). Non-Elite profiles never get here: the server only stores
+// coverType 'video' for active Elite, and hasAnimatedCover() gates the
+// render on live Elite status too.
+import { isVideoCoverUrl } from './EliteIdentity';
+
 export const DEFAULT_COVERS = [
   '/covers/cover-dhaka.webp',
   '/covers/cover-tea.webp',
@@ -15,6 +24,8 @@ export const DEFAULT_COVERS = [
 
 interface Props {
   coverPhoto?: string | null;
+  coverType?: string | null;
+  isElite?: boolean;
   isOwner?: boolean;
   coverUploading?: boolean;
   shareCopied?: boolean;
@@ -24,8 +35,9 @@ interface Props {
 }
 
 export const ProfileCoverSlideshow: React.FC<Props> = ({
-  coverPhoto, isOwner, coverUploading, shareCopied, onBack, onShare, onChangeCover,
+  coverPhoto, coverType, isElite, isOwner, coverUploading, shareCopied, onBack, onShare, onChangeCover,
 }) => {
+  const isVideo = coverType === 'video' && !!isElite && isVideoCoverUrl(coverPhoto);
   const slides = useMemo(
     () => (coverPhoto ? [coverPhoto, ...DEFAULT_COVERS] : DEFAULT_COVERS),
     [coverPhoto],
@@ -46,15 +58,33 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
 
   return (
     <div className="relative overflow-hidden h-[180px] sm:h-[230px]">
-      {slides.map((src, i) => (
-        <img
-          key={`${src}-${i}`}
-          src={src}
-          alt={i === 0 && coverPhoto ? 'Cover photo' : `Cover photo ${i + 1}`}
-          className="absolute inset-0 h-full w-full object-cover transition-opacity"
-          style={{ opacity: i === safeIndex ? 1 : 0, transitionDuration: '0.9s' }}
-        />
-      ))}
+      {slides.map((src, i) => {
+        // Slide 1 is the member's own cover: a <video> when it is an
+        // Elite animated cover, an <img> otherwise.
+        if (i === 0 && isVideo && coverPhoto) {
+          return (
+            <video
+              key={`${src}-${i}`}
+              src={src}
+              className="absolute inset-0 h-full w-full object-cover transition-opacity"
+              style={{ opacity: safeIndex === 0 ? 1 : 0, transitionDuration: '0.9s' }}
+              autoPlay={!reducedMotion}
+              muted
+              loop
+              playsInline
+            />
+          );
+        }
+        return (
+          <img
+            key={`${src}-${i}`}
+            src={src}
+            alt={i === 0 && coverPhoto ? 'Cover photo' : `Cover photo ${i + 1}`}
+            className="absolute inset-0 h-full w-full object-cover transition-opacity"
+            style={{ opacity: i === safeIndex ? 1 : 0, transitionDuration: '0.9s' }}
+          />
+        );
+      })}
       {/* dark gradient shade (template) */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent pointer-events-none" />
       <div className="absolute top-4 left-4 right-4 flex items-center justify-between">

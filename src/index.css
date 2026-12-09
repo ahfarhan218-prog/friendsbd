@@ -1,3 +1,34 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ── Elite Member Tools (Phase 2: IDENTITY) — animated nickname ──────────
+   Subtle gold glow for Elite names, plus the animated rainbow name
+   colour. Both are disabled under prefers-reduced-motion. */
+.elite-name-glow {
+  animation: elite-glow 2.4s ease-in-out infinite;
+}
+@keyframes elite-glow {
+  0%, 100% { text-shadow: 0 0 6px rgba(245, 179, 1, 0.45); }
+  50% { text-shadow: 0 0 14px rgba(245, 179, 1, 0.85); }
+}
+.elite-name-gold {
+  /* Gold gradient text is set inline (nameColorStyle); the class only
+     marks the element for the glow animation pairing. */
+}
+.elite-name-rainbow {
+  background-size: 200% 100%;
+  animation: elite-rainbow 4s linear infinite;
+}
+@keyframes elite-rainbow {
+  to { background-position: 200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .elite-name-glow,
+  .elite-name-rainbow {
+    animation: none;
+  }
+  .elite-name-rainbow {
+    background-position: 0 0;
+  }
+}

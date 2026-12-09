@@ -14,7 +14,10 @@ import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
 import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
-import { visitorsApi, blocksApi, duelsApi, profileApi, sfErr } from '../services/siteFeatures';
+import { visitorsApi, blocksApi, duelsApi, profileApi, eliteApi, sfErr } from '../services/siteFeatures';
+// Elite Tools (Phase 2: IDENTITY): animated nickname + badge, profile
+// theme treatment, animated-cover detection.
+import { EliteName, effectiveProfileTheme } from '../components/EliteIdentity';
 // Template-match (2026-12-07): slideshow header, golden avatar frame,
 // profile-complete meter, About Me extras (social/interests + birthday
 // countdown) and the 1 Year Member chip — same treatment as Profile.tsx.
@@ -272,18 +275,30 @@ const UserProfile: React.FC = () => {
   // Template-match (2026-12-07): cover upload for the owner's own
   // profile — mirrors Profile.tsx's handler (same imgbb upload, same
   // PATCH, same toasts). No cover handler existed here before.
+  // Elite Tools (Phase 2): a video file is an animated cover — Elite
+  // only, mp4/webm, max 5 MB, through POST /api/upload.
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
+    const isVideoFile = file.type === 'video/mp4' || file.type === 'video/webm' || /\.mp4$/i.test(file.name) || /\.webm$/i.test(file.name);
     setCoverUploading(true);
     try {
-      const imageUrl = await uploadImageToImgBB(file);
-      const saved = await profileApi.updateMe({ coverPhoto: imageUrl });
+      let imageUrl: string;
+      let coverType: 'image' | 'video' = 'image';
+      if (isVideoFile) {
+        if (!isPremiumActive(profile)) throw new Error('Animated covers are an Elite benefit. Subscribe to unlock them.');
+        if (file.size > 5 * 1024 * 1024) throw new Error('Video cover must be at most 5 MB.');
+        imageUrl = await eliteApi.uploadCoverVideo(file);
+        coverType = 'video';
+      } else {
+        imageUrl = await uploadImageToImgBB(file);
+      }
+      const saved = await profileApi.updateMe({ coverPhoto: imageUrl, coverType });
       if (!saved) throw new Error('Cover uploaded but could not be saved to your profile. Please try again.');
-      triggerToast({ id: 'cover-update', type: 'SYSTEM', message: 'Cover photo updated!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
-      setProfile({ ...profile, coverPhoto: imageUrl });
+      triggerToast({ id: 'cover-update', type: 'SYSTEM', message: coverType === 'video' ? 'Animated cover is live!' : 'Cover photo updated!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+      setProfile({ ...profile, coverPhoto: imageUrl, coverType });
       const s = JSON.parse(localStorage.getItem('user_session') || '{}');
-      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, coverPhoto: imageUrl }));
+      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, coverPhoto: imageUrl, coverType }));
     } catch (err: any) {
       triggerToast({ id: 'cover-fail', type: 'SYSTEM', message: 'Failed to upload cover: ' + sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
     }
@@ -431,6 +446,9 @@ const UserProfile: React.FC = () => {
   // FIX-09: shared premium definition — flag set and not expired;
   // a missing expiry means "never expires" (seeded premium accounts).
   const premiumActive = isPremiumActive(profile);
+  // Elite Tools (Phase 2): the profile theme the owner actually renders
+  // — the stored id, but only while the owner is active Elite.
+  const profileTheme = effectiveProfileTheme(profile);
   const isOwnProfile = viewerSession?.id === profile?.id;
 
   const roleMeta = ROLE_META[profile.role || 'user'] || ROLE_META.user;
@@ -534,9 +552,11 @@ const UserProfile: React.FC = () => {
           when set; otherwise the template's 3 illustrations. This page
           previously rendered only a static gradient — no cover photo
           at all. */}
-      <input type="file" accept="image/*" ref={coverInputRef} onChange={handleCoverUpload} hidden />
+      <input type="file" accept="image/*,video/mp4,video/webm" ref={coverInputRef} onChange={handleCoverUpload} hidden />
       <ProfileCoverSlideshow
         coverPhoto={profile.coverPhoto}
+        coverType={profile.coverType}
+        isElite={premiumActive}
         isOwner={!!isOwnProfile}
         coverUploading={coverUploading}
         shareCopied={shareCopied}
@@ -550,8 +570,13 @@ const UserProfile: React.FC = () => {
 
           {/* Left Column */}
           <div className="lg:w-80 shrink-0">
-            {/* Profile Card */}
-            <div className="pf-card p-4 sm:p-6 text-center">
+            {/* Profile Card — Elite Tools (Phase 2): the owner's Elite
+                theme tints the card's top border and adds a gradient
+                strip + theme chip; non-Elite renders the default. */}
+            <div className="pf-card p-4 sm:p-6 text-center" style={profileTheme.id !== 'default' ? { borderTop: `4px solid ${profileTheme.accent}` } : undefined}>
+              {profileTheme.id !== 'default' && (
+                <div className="h-2 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-4 rounded-t-2xl" style={{ background: profileTheme.gradient }} />
+              )}
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
@@ -571,7 +596,7 @@ const UserProfile: React.FC = () => {
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
-                {profile.name} {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
               </h1>
 
               <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
@@ -593,6 +618,9 @@ const UserProfile: React.FC = () => {
                     the real createdAt. */}
                 {membershipYears(profile.createdAt) >= 1 && (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">🎖️ {membershipYears(profile.createdAt)} Year Member</span>
+                )}
+                {profileTheme.id !== 'default' && (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold border" style={{ background: profileTheme.soft, color: profileTheme.accent, borderColor: profileTheme.accent + '55' }}>🌈 {profileTheme.label} Theme</span>
                 )}
               </div>
 

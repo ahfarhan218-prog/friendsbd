@@ -26,8 +26,11 @@ import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileA
 import { membershipYears } from '../utils/profileComplete';
 import {
   profileApi, visitorsApi, photoTagsApi, giftsApi, verificationApi,
-  achievementsApi, sfErr, Visitor, TaggedPhoto, ReceivedGift,
+  achievementsApi, eliteApi, sfErr, Visitor, TaggedPhoto, ReceivedGift,
 } from '../services/siteFeatures';
+// Elite Tools (Phase 2: IDENTITY): animated nickname + badge, profile
+// theme treatment, animated-cover detection.
+import { EliteName, effectiveProfileTheme } from '../components/EliteIdentity';
 
 function timeAgo(ts: number) {
   const s = Math.floor((Date.now() - ts) / 1000);
@@ -181,27 +184,46 @@ const Profile: React.FC = () => {
       .catch(() => setTaggedPhotos([]))
       .finally(() => setTaggedLoading(false));
     if (isOwnProfile) {
-      setVisitorsLoading(true);
-      visitorsApi.mine()
-        .then(v => { setVisitors(safeList(v, normalizeVisitor)); })
-        .catch(() => setVisitors([]))
-        .finally(() => setVisitorsLoading(false));
+      // Elite Tools (Phase 2): visitor insights are Elite-only — the
+      // server 403s the list for non-Elite owners, so do not even ask.
+      if (isPremiumActive(profile)) {
+        setVisitorsLoading(true);
+        visitorsApi.mine()
+          .then(v => { setVisitors(safeList(v, normalizeVisitor)); })
+          .catch(() => setVisitors([]))
+          .finally(() => setVisitorsLoading(false));
+      } else {
+        setVisitors([]);
+      }
       verificationApi.mine().then(m => setVerifyState(m?.status || null)).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetUid, isOwnProfile]);
+  }, [targetUid, isOwnProfile, profile?.isPremium, profile?.premiumExpiry]);
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
+    // Elite Tools (Phase 2): a video file is an animated cover — Elite
+    // only, mp4/webm, max 5 MB, through POST /api/upload (the same
+    // checked pipeline as photos). Images keep the imgbb path.
+    const isVideoFile = file.type === 'video/mp4' || file.type === 'video/webm' || /\.mp4$/i.test(file.name) || /\.webm$/i.test(file.name);
     setCoverUploading(true);
     try {
-      const imageUrl = await uploadImageToImgBB(file);
-      await profileApi.updateMe({ coverPhoto: imageUrl });
-      setProfile({ ...profile, coverPhoto: imageUrl });
+      let imageUrl: string;
+      let coverType: 'image' | 'video' = 'image';
+      if (isVideoFile) {
+        if (!isPremiumActive(profile)) throw new Error('Animated covers are an Elite benefit. Subscribe to unlock them.');
+        if (file.size > 5 * 1024 * 1024) throw new Error('Video cover must be at most 5 MB.');
+        imageUrl = await eliteApi.uploadCoverVideo(file);
+        coverType = 'video';
+      } else {
+        imageUrl = await uploadImageToImgBB(file);
+      }
+      await profileApi.updateMe({ coverPhoto: imageUrl, coverType });
+      setProfile({ ...profile, coverPhoto: imageUrl, coverType });
       const s = JSON.parse(localStorage.getItem('user_session') || '{}');
-      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, coverPhoto: imageUrl }));
-      triggerToast({ id: 'cover-ok', type: 'SYSTEM', message: 'Cover photo updated!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
+      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, coverPhoto: imageUrl, coverType }));
+      triggerToast({ id: 'cover-ok', type: 'SYSTEM', message: coverType === 'video' ? 'Animated cover is live!' : 'Cover photo updated!', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
     } catch (err: any) {
       triggerToast({ id: 'cover-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
     } finally {
@@ -476,6 +498,9 @@ const Profile: React.FC = () => {
   // FIX-09: shared premium definition — flag set and not expired;
   // a missing expiry means "never expires" (seeded premium accounts).
   const premiumActive = isPremiumActive(profile);
+  // Elite Tools (Phase 2): the profile theme the owner actually renders
+  // — the stored id, but only while the owner is active Elite.
+  const profileTheme = effectiveProfileTheme(profile);
   const earned = ACHIEVEMENTS.filter(a => a.check(profile));
   const lvl = profile.level || 1;
   const progress = xpProgress(profile.points || 0, lvl);
@@ -563,10 +588,14 @@ const Profile: React.FC = () => {
       {/* Header — template-match (2026-12-07): 3-slide cover slideshow
           from the profile-preview template. The member's own cover photo
           is slide 1 when set; otherwise the template's 3 illustrations.
-          Back / Share / Change Cover live inside the component. */}
-      <input type="file" accept="image/*" ref={coverInputRef} onChange={handleCoverUpload} hidden />
+          Back / Share / Change Cover live inside the component.
+          Elite Tools (Phase 2): Elite owners may also pick a video file
+          for an animated cover. */}
+      <input type="file" accept="image/*,video/mp4,video/webm" ref={coverInputRef} onChange={handleCoverUpload} hidden />
       <ProfileCoverSlideshow
         coverPhoto={profile.coverPhoto}
+        coverType={profile.coverType}
+        isElite={premiumActive}
         isOwner={!!isOwnProfile}
         coverUploading={coverUploading}
         shareCopied={shareCopied}
@@ -580,8 +609,13 @@ const Profile: React.FC = () => {
 
           {/* Left Column */}
           <div className="lg:w-80 shrink-0">
-            {/* Profile Card */}
-            <div className="pf-card p-4 sm:p-6 text-center">
+            {/* Profile Card — Elite Tools (Phase 2): the owner's Elite
+                theme tints the card's top border and adds a gradient
+                strip + theme chip; non-Elite renders the default. */}
+            <div className="pf-card p-4 sm:p-6 text-center" style={profileTheme.id !== 'default' ? { borderTop: `4px solid ${profileTheme.accent}` } : undefined}>
+              {profileTheme.id !== 'default' && (
+                <div className="h-2 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-4 rounded-t-2xl" style={{ background: profileTheme.gradient }} />
+              )}
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
@@ -601,7 +635,7 @@ const Profile: React.FC = () => {
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
-                {profile.name} {isBirthdayToday && <span title="Birthday today!">🎂</span>} {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> {isBirthdayToday && <span title="Birthday today!">🎂</span>} {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
               </h1>
 
               <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
@@ -623,6 +657,9 @@ const Profile: React.FC = () => {
                     the real createdAt. */}
                 {membershipYears(profile.createdAt) >= 1 && (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">🎖️ {membershipYears(profile.createdAt)} Year Member</span>
+                )}
+                {profileTheme.id !== 'default' && (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold border" style={{ background: profileTheme.soft, color: profileTheme.accent, borderColor: profileTheme.accent + '55' }}>🌈 {profileTheme.label} Theme</span>
                 )}
               </div>
 
@@ -1136,7 +1173,13 @@ const Profile: React.FC = () => {
               )}
 
               {activitySubTab === 'visitors' && isOwnProfile && (
-                visitorsLoading ? <p className="text-slate-500 text-sm text-center py-8">Loading visitors…</p>
+                !premiumActive ? (
+                  <div className="text-center py-8">
+                    <p className="text-slate-500 text-sm">👀 Profile Visitor Insights is an Elite benefit.</p>
+                    <p className="text-slate-400 text-xs mt-1">Subscribe to Elite to see who visited your profile. Ghost-mode visits are never recorded.</p>
+                    <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary mt-3">Subscribe to unlock</button>
+                  </div>
+                ) : visitorsLoading ? <p className="text-slate-500 text-sm text-center py-8">Loading visitors…</p>
                   : visitors.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No one has visited your profile yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {visitors.map((v, i) => (
@@ -1217,7 +1260,7 @@ const Profile: React.FC = () => {
                 <h2 className="text-lg font-black text-slate-900 mb-4">💎 Elite Tools</h2>
                 <div className="space-y-3">
                   <div className="flex flex-wrap gap-2">
-                    <input type="text" maxLength={30} value={statusInput} onChange={e => setStatusInput(e.target.value)} placeholder="Custom status..." className="pf-input flex-1" />
+                    <input type="text" maxLength={80} value={statusInput} onChange={e => setStatusInput(e.target.value)} placeholder="Custom status..." className="pf-input flex-1" />
                     <button onClick={() => updatePremiumSettings({ customStatus: statusInput })} className="pf-btn pf-btn-primary">Set</button>
                   </div>
                   {[

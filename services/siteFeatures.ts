@@ -104,7 +104,7 @@ export const suggestionsApi = {
 
 // ── Birthday / status / cover / music (users.js) ─────────────────────────────
 export const profileApi = {
-  updateMe: (body: { dateOfBirth?: number; status?: string; mood?: string; coverPhoto?: string }) =>
+  updateMe: (body: { dateOfBirth?: number; status?: string; mood?: string; coverPhoto?: string; coverType?: 'image' | 'video' }) =>
     patch<any>('/users/me/profile', body),
   birthdays: () => get<BirthdayUser[]>('/users/birthdays'),
   updateMusic: (track: string, artist: string) => patch<any>('/users/me/music', { track, artist }),
@@ -169,6 +169,9 @@ export interface WhoReactedEntry {
   avatar: string;
   reaction: string;
   at?: number;
+  // Elite Tools (Phase 2): live Elite status, enriched server-side in
+  // GET /shouts/:id/reactions — drives the crown badge.
+  isPremium?: boolean;
 }
 
 export interface NotifPrefs {
@@ -183,6 +186,9 @@ export interface ReactionLeaderEntry {
   username: string;
   avatar: string;
   reactions: number;
+  // Elite Tools (Phase 2): live Elite status, enriched server-side in
+  // GET /shouts/leaderboard/reactions — drives the crown badge.
+  isPremium?: boolean;
 }
 
 export const shoutNotifApi = {
@@ -321,9 +327,41 @@ export const digestApi = {
 export const shopApi = {
   catalog: () => get<ShopItem[]>('/shop/catalog'),
   buy: (itemId: string) => post<any>('/shop/buy', { itemId }),
-  mine: () => get<{ owned: string[]; activeCosmetics?: Record<string, string> }>('/shop/mine'),
+  // NOTE: the server returns { cosmetics, activeCosmetics } — the old
+  // type said `owned` and every reader got [] (owned styles never
+  // showed on Home). Read `cosmetics` (fall back to `owned`).
+  mine: () => get<{ cosmetics: string[]; owned?: string[]; activeCosmetics?: Record<string, string> }>('/shop/mine'),
   activate: (itemId: string) => post<any>('/shop/activate', { itemId }),
   vipDayPass: () => post<any>('/shop/vip-day-pass', {}),
+};
+
+// ── Elite Member Tools (Phase 2: IDENTITY) ───────────────────────────────
+// Profile theme + nickname colour setters. Both are server-enforced
+// (Elite-only theme; colour needs ownership or active Elite) — the
+// client only sends the id and surfaces the server's answer.
+export const eliteApi = {
+  setProfileTheme: (theme: string) => patch<{ success: boolean; profileTheme: string }>('/users/me/profile-theme', { theme }),
+  setNameColor: (colorId: string) => post<{ success: boolean; activeCosmetics: Record<string, string> }>('/users/me/name-color', { colorId }),
+  // Upload a short animated-cover video (mp4/webm, max 5 MB) through
+  // the same authenticated /api/upload pipeline as photos (magic-byte
+  // checked server-side). Returns the stored video URL.
+  uploadCoverVideo: async (file: File): Promise<string> => {
+    const form = new FormData();
+    form.append('image', file);
+    const token = localStorage.getItem('auth_token');
+    const res = await fetch(`${API_BASE}/upload`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    const text = await res.text();
+    let body: any = {};
+    try { body = text ? JSON.parse(text) : {}; } catch { /* keep raw */ }
+    if (!res.ok) throw new Error(body.message || body.error || `Upload failed (${res.status}).`);
+    const url = body?.data?.url;
+    if (!url) throw new Error('Upload succeeded but returned no URL.');
+    return url;
+  },
 };
 
 // ── Username change ──────────────────────────────────────────────────────────

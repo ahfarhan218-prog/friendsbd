@@ -30,7 +30,7 @@ router.get('/', async (req, res) => {
     const users = await User.find({})
       .sort({ [sortField]: -1, createdAt: 1, id: 1 })
       .limit(100)
-      .select('id name username avatar level points dailyPoints weeklyPoints role isVerified isBot createdAt')
+      .select('id name username avatar level points dailyPoints weeklyPoints role isVerified isBot createdAt isPremium premiumExpiry activeCosmetics')
       .lean();
 
     // Competition ranking: same points = same rank, next rank skipped.
