@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { ForumPost, User } from '../types';
 import { BBCodeParser } from './BBCodeParser';
 import Avatar from './Avatar';
+import { EliteName } from './EliteIdentity';
 
 interface PostCardProps {
   post: ForumPost;
@@ -41,7 +42,9 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, index, onOptions
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <Link to={`/profile/${post.authorUsername || post.authorName}`} className="text-[14px] font-black text-slate-800 hover:text-blue-600 transition-colors truncate">
-                {post.authorName}
+                {/* Elite Tools (Phase 2): crown for active Elite authors
+                    (authorIsPremium, enriched server-side). */}
+                <EliteName user={{ isPremium: post.authorIsPremium }} name={post.authorName} showBadge className="text-[14px] font-black" />
               </Link>
               {post.authorId === 'me' && (
                 <span className="bg-blue-600 text-white text-[7px] font-black px-2 py-0.5 rounded-full uppercase tracking-tighter shadow-sm shrink-0">Admin</span>

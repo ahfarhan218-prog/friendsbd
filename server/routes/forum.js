@@ -5,6 +5,7 @@ const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
+const { isPremiumActive } = require('../utils/membership');
 // Follow-topic notifications (lazy require: follows.js does not import
 // forum.js, but keep the require inside the hook call sites anyway — see
 // notifyTopicFollowers below).
@@ -589,7 +590,15 @@ router.get('/posts', optionalAuth, async (req, res) => {
       return { ...p, content: '__HIDDEN__', _isHiddenFromViewer: true };
     }).filter(Boolean);
 
-    res.json(filtered);
+    // Elite Tools (Phase 2): live Elite status per author, so the forum
+    // can show the crown badge next to Elite authors' names (active
+    // Elite only — the flag alone is not enough).
+    const authorIds = [...new Set(filtered.map(p => p.authorId).filter(Boolean))];
+    const authors = authorIds.length
+      ? await User.find({ id: { $in: authorIds } }).lean().select('id isPremium premiumExpiry premiumUntil')
+      : [];
+    const eliteById = new Map(authors.map(a => [a.id, isPremiumActive(a)]));
+    res.json(filtered.map(p => ({ ...p, authorIsPremium: eliteById.get(p.authorId) === true })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

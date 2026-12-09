@@ -12,6 +12,11 @@ export interface User {
   silverPoints: number;
   isOnline: boolean;
   isPremium?: boolean;
+  // Elite Tools (Phase 2): coverType / profileTheme are new server
+  // fields (premiumExpiry, premiumUntil, customStatus, coverPhoto and
+  // activeCosmetics already exist further down this interface).
+  coverType?: 'image' | 'video';
+  profileTheme?: string;
   isVerified?: boolean;
   isShadowBanned?: boolean;
   isBanned?: boolean;
@@ -197,6 +202,9 @@ export interface ForumPost {
   authorId: string;
   authorName: string;
   authorAvatar: string;
+  // Elite Tools (Phase 2): live Elite status of the author, enriched
+  // server-side in GET /forum/posts — drives the crown badge.
+  authorIsPremium?: boolean;
   content: string;
   timestamp: number;
   updated_at?: number;
@@ -270,6 +278,9 @@ export interface ShoutReply {
   // strings for legacy rows, {reaction, at} objects for new ones.
   // Read only via getReactionEmoji() (utils/shoutReactions).
   reactions?: Record<string, string | { reaction: string; at?: number }>;
+  // Elite Tools (Phase 2): live Elite status of the reply author,
+  // enriched server-side in GET /shouts — drives the crown badge.
+  isPremium?: boolean;
 }
 
 export interface ShoutEntry {

@@ -5,6 +5,8 @@ import { mongoService, API_BASE } from '../services/mongoService';
 import { rpService, RpLeaderboardEntry } from '../services/rpService';
 import { shoutNotifApi, ReactionLeaderEntry } from '../services/siteFeatures';
 import Avatar from '../components/Avatar';
+// Elite Tools (Phase 2): animated nickname + crown on the leaderboard.
+import { EliteName } from '../components/EliteIdentity';
 
 const RP_CATEGORIES = [
   { key: '', label: 'All', icon: '🏆' },
@@ -177,7 +179,7 @@ const Leaderboard: React.FC = () => {
                   </span>
                   <Avatar src={entry.avatar} name={entry.name || entry.username} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-black text-slate-900 truncate">{entry.name || entry.username}</span>
+                    <span className="block text-sm font-black text-slate-900 truncate"><EliteName user={entry} name={entry.name || entry.username} showBadge className="text-sm font-black" /></span>
                     <span className="block text-xs text-blue-600 font-bold truncate">@{entry.username}</span>
                   </span>
                   <span className="text-sm font-black text-rose-500 shrink-0">❤️ {entry.reactions}</span>
@@ -385,7 +387,7 @@ const Leaderboard: React.FC = () => {
                     <div className="w-full bg-gradient-to-t from-blue-700/40 to-blue-500/20 rounded-t-3xl h-20 sm:h-24 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/20">
                       {/* FIX-08: rank comes from the server (competition ranking — ties share a rank), never from the podium position. */}
                       <p className="text-xs font-black uppercase text-blue-700">#{podium[1].rank ?? 2}</p>
-                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[1].name?.split(' ')[0]}{podium[1].isBot ? ' 🤖' : ''}</p>
+                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1"><EliteName user={podium[1]} name={podium[1].name?.split(' ')[0] || ''} showBadge className="text-xs font-bold" />{podium[1].isBot ? ' 🤖' : ''}</p>
                       <p className="text-xs font-medium text-blue-700">{podium[1][getPointsKey()] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -400,7 +402,7 @@ const Leaderboard: React.FC = () => {
                     <div className="w-full bg-gradient-to-t from-blue-600 to-blue-400/30 rounded-t-3xl h-28 sm:h-32 flex flex-col items-center justify-center p-2 text-center border-t border-blue-400/30 shadow-lg shadow-blue-900/20">
                       {/* FIX-08: server rank, not the podium slot — a tie at the top shows two #1s. */}
                       <p className="text-xs font-black uppercase text-amber-700">#{podium[0].rank ?? 1}</p>
-                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1">{podium[0].name?.split(' ')[0]}{podium[0].isBot ? ' 🤖' : ''}</p>
+                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1"><EliteName user={podium[0]} name={podium[0].name?.split(' ')[0] || ''} showBadge className="text-xs sm:text-sm font-black" />{podium[0].isBot ? ' 🤖' : ''}</p>
                       <p className="text-xs sm:text-sm font-bold text-amber-700">{podium[0][getPointsKey()] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -415,7 +417,7 @@ const Leaderboard: React.FC = () => {
                     <div className="w-full bg-gradient-to-t from-blue-800/40 to-blue-600/20 rounded-t-3xl h-16 sm:h-20 flex flex-col items-center justify-center p-2 text-center border-t border-blue-500/10">
                       {/* FIX-08: server rank, not the podium slot. */}
                       <p className="text-xs font-black uppercase text-blue-600">#{podium[2].rank ?? 3}</p>
-                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1">{podium[2].name?.split(' ')[0]}{podium[2].isBot ? ' 🤖' : ''}</p>
+                      <p className="text-xs font-bold text-slate-900 truncate w-full px-1"><EliteName user={podium[2]} name={podium[2].name?.split(' ')[0] || ''} showBadge className="text-xs font-bold" />{podium[2].isBot ? ' 🤖' : ''}</p>
                       <p className="text-xs font-medium text-blue-700">{podium[2][getPointsKey()] || 0} pts</p>
                     </div>
                   </motion.div>
@@ -461,7 +463,7 @@ const Leaderboard: React.FC = () => {
                         <Avatar src={rank.avatar} name={rank.name} className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0" />
                         <div className="min-w-0">
                           <h4 className="font-bold text-sm text-slate-900 truncate">
-                            {rank.name} {isSelf && <span className="text-blue-600 text-xs">(You)</span>}
+                            <EliteName user={rank} name={rank.name} showBadge className="font-bold text-sm" /> {isSelf && <span className="text-blue-600 text-xs">(You)</span>}
                             {rank.isBot && <span className="ml-1 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">BOT</span>}
                             {rank.isVerified && <span className="ml-1 text-blue-600">✓</span>}
                           </h4>

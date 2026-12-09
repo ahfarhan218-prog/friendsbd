@@ -96,7 +96,7 @@ const Home: React.FC = () => {
     profileApi.birthdays().then(setBirthdays).catch(() => {});
     memoriesApi.mine().then(m => setMemoriesCount(Array.isArray(m) ? m.length : 0)).catch(() => {});
     shopApi.mine().then(m => {
-      const owned = Array.isArray((m as any)?.owned) ? (m as any).owned : [];
+      const owned = Array.isArray((m as any)?.cosmetics) ? (m as any).cosmetics : (Array.isArray((m as any)?.owned) ? (m as any).owned : []);
       setSelectedStyle((m as any)?.activeCosmetics?.shoutStyle || '');
       // Style names need the catalog — fetch it once for labels.
       shopApi.catalog().then(cat => {

@@ -12,7 +12,7 @@ const { requirePermission, requireAdminOrMod, PERMISSION_KEYS, notifyUser } = re
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
-const { isValidStatus, isValidMood, isValidCoverPhoto } = require('../utils/validation');
+const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl } = require('../utils/validation');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes'];
 
@@ -52,7 +52,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // projection withheld them. Neither is sensitive: online time is a public
 // activity counter and currentLocation is a page label ('Home Page',
 // 'Wallet', …), never a geographic location.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'currentLocation'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'currentLocation'];
 
 function publicUser(user) {
   if (!user) return user;
@@ -185,11 +185,17 @@ router.get('/birthdays', authenticateToken, async (req, res) => {
   }
 });
 
-// PATCH /api/users/me/profile {dateOfBirth?, status?, mood?, coverPhoto?}
+// PATCH /api/users/me/profile {dateOfBirth?, status?, mood?, coverPhoto?, coverType?}
 // coverPhoto must be an uploaded URL only (https URL or /uploads/ path).
+// coverType 'video' is an Elite-only animated cover: the effective cover
+// URL must be an uploaded mp4/webm and the caller must be active Elite
+// (403 otherwise — an expired Elite keeps the stored video URL but the
+// client renders it as a static image). coverType 'image' requires an
+// image URL. Either field may be sent alone; the pair is validated
+// against the stored value when only one is sent.
 router.patch('/me/profile', authenticateToken, async (req, res) => {
   try {
-    const { dateOfBirth, status, mood, coverPhoto } = req.body || {};
+    const { dateOfBirth, status, mood, coverPhoto, coverType } = req.body || {};
     const updates = {};
     if (dateOfBirth !== undefined) {
       const dob = Number(dateOfBirth);
@@ -217,7 +223,31 @@ router.patch('/me/profile', authenticateToken, async (req, res) => {
       if (!isValidCoverPhoto(coverPhoto)) {
         return res.status(400).json({ error: 'coverPhoto must be an uploaded URL (https://… or /uploads/…).' });
       }
+      // A video URL is only storable as an animated cover (coverType
+      // 'video', Elite-gated below) — never as a plain static cover.
+      if (coverPhoto && isVideoCoverUrl(coverPhoto) && coverType !== 'video') {
+        return res.status(400).json({ error: 'Video covers need coverType "video" — an Elite benefit.' });
+      }
       updates.coverPhoto = coverPhoto;
+    }
+    if (coverType !== undefined) {
+      if (coverType !== 'image' && coverType !== 'video') {
+        return res.status(400).json({ error: "coverType must be 'image' or 'video'." });
+      }
+      const me = await User.findOne({ id: req.user.id }).lean();
+      if (!me) return res.status(404).json({ error: 'User not found' });
+      const effectiveUrl = coverPhoto !== undefined ? coverPhoto : (me.coverPhoto || '');
+      if (coverType === 'video') {
+        if (!isPremiumActive(me)) {
+          return res.status(403).json({ error: 'Animated covers are an Elite benefit. Subscribe to unlock them.' });
+        }
+        if (!isVideoCoverUrl(effectiveUrl)) {
+          return res.status(400).json({ error: 'An animated cover needs an uploaded video (mp4 or webm).' });
+        }
+      } else if (effectiveUrl && !isImageCoverUrl(effectiveUrl)) {
+        return res.status(400).json({ error: 'A static cover needs an uploaded image, not a video.' });
+      }
+      updates.coverType = coverType;
     }
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: 'Nothing to update.' });
@@ -315,6 +345,75 @@ router.patch('/me/notif-prefs', authenticateToken, async (req, res) => {
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });
     res.json(resolveNotifPrefs(updated));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Elite Member Tools (Phase 2: IDENTITY) ─────────────────────────────
+// PATCH /api/users/me/profile-theme {theme} — Elite-only profile theme.
+// The theme id is validated against the fixed set (validation.js
+// PROFILE_THEMES); an unknown id is 400, a non-Elite / expired Elite
+// caller is 403. The client renders the theme only while the profile
+// owner is active Elite, so an expired Elite falls back to 'default'
+// without any extra write.
+router.patch('/me/profile-theme', authenticateToken, async (req, res) => {
+  try {
+    const { theme } = req.body || {};
+    if (!isValidProfileTheme(theme)) {
+      return res.status(400).json({ error: 'Unknown profile theme.' });
+    }
+    const me = await User.findOne({ id: req.user.id }).lean();
+    if (!me) return res.status(404).json({ error: 'User not found' });
+    if (!isPremiumActive(me)) {
+      return res.status(403).json({ error: 'Profile themes are an Elite benefit. Subscribe to unlock them.' });
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: { profileTheme: theme } },
+      { new: true }
+    ).lean();
+    res.json({ success: true, profileTheme: updated.profileTheme });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/me/name-color {colorId} — equip a nickname colour.
+// 'default' clears back to the plain name. Any other id must be a real
+// shop name-colour item (SHOP_CATALOG kind 'nameColor'), and the caller
+// must OWN it (cosmetics[]) — or be active Elite, for whom shop name
+// colours are free. An arbitrary colour string can never be set: the
+// client only ever sends a catalog id and the server re-checks it.
+// (Frames stay on the existing POST /shop/activate flow, which already
+// equips any owned item — including frames — for the owner.)
+router.post('/me/name-color', authenticateToken, async (req, res) => {
+  try {
+    const { colorId } = req.body || {};
+    if (colorId === 'default' || colorId === '' || colorId === 'none') {
+      const updated = await User.findOneAndUpdate(
+        { id: req.user.id },
+        { $set: { 'activeCosmetics.nameColor': '' } },
+        { new: true }
+      ).lean();
+      if (!updated) return res.status(404).json({ error: 'User not found' });
+      return res.json({ success: true, activeCosmetics: updated.activeCosmetics || {} });
+    }
+    const { SHOP_CATALOG } = require('./shop');
+    const item = SHOP_CATALOG.find((i) => i.id === colorId && i.kind === 'nameColor');
+    if (!item) return res.status(400).json({ error: 'Unknown nickname colour.' });
+    const me = await User.findOne({ id: req.user.id }).lean();
+    if (!me) return res.status(404).json({ error: 'User not found' });
+    const owns = (me.cosmetics || []).includes(colorId);
+    if (!owns && !isPremiumActive(me)) {
+      return res.status(403).json({ error: 'You do not own this nickname colour yet. Buy it in the Shop or subscribe to Elite to use it free.' });
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: req.user.id },
+      { $set: { 'activeCosmetics.nameColor': colorId } },
+      { new: true }
+    ).lean();
+    res.json({ success: true, activeCosmetics: updated.activeCosmetics || {} });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -537,6 +636,14 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
       if (req.body[f] !== undefined && typeof req.body[f] !== 'boolean') {
         return res.status(400).json({ error: `Invalid ${f}: must be a boolean.` });
       }
+    }
+    // Elite Tools (Phase 2): custom status is plain text, at most 80
+    // characters, no HTML — enforced here so Settings and the Elite
+    // Tools editor share one rule. (The status stays settable from
+    // Settings for every member — pre-existing behaviour — while the
+    // Elite Tools page presents its editor as an Elite showcase.)
+    if (req.body.customStatus !== undefined && !isValidCustomStatus(req.body.customStatus)) {
+      return res.status(400).json({ error: 'Custom status must be plain text of at most 80 characters (no HTML).' });
     }
     // Elite Tools (Phase 1): Ghost Mode / Hidden Visits are Elite
     // benefits (advertised on Subscribe; Profile's Elite Tools section

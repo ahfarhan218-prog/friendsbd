@@ -11,6 +11,7 @@ import { savedApi, shoutsApi, shoutNotifApi, WhoReactedEntry, sfErr, SHOUT_STYLE
 import { getReactionEmoji, countReactions, REACTION_ICON } from '../utils/shoutReactions';
 import { SmileyText } from './SmileyText';
 import { SmileyPicker } from './SmileyPicker';
+import { EliteName } from './EliteIdentity';
 import { singleSmileyCode } from '../services/smileyService';
 import { triggerToast } from './NotificationToast';
 
@@ -343,12 +344,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
             <div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <Link to={`/profile/${shout.username}`} className="text-sm font-black text-slate-900 hover:text-blue-600 transition-colors">
-                  {shout.user}
+                  {/* Elite Tools (Phase 2): animated nickname + crown for
+                      active Elite authors (server-enriched isPremium). */}
+                  <EliteName user={{ isPremium: shout.isPremium }} name={shout.user} showBadge className="text-sm font-black" />
                 </Link>
                 {(shout.userId === 'bot_chatgirl' || shout.username === 'chatgirl' || shout.userId === 1) && (
                   <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-blue-500/30">🤖 Bot</span>
                 )}
-                {shout.isPremium && <span title="Premium" className="text-xs sm:text-sm bg-amber-400/20 text-amber-400 px-1.5 py-0.5 rounded-full font-black">👑</span>}
                 {shout.isQuiz && <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">❓ Quiz</span>}
                 {shout.isClosed && <span className="text-sm bg-blue-400/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">{shout.isQuiz ? 'Comments Hidden' : 'Locked'}</span>}
               </div>
@@ -557,7 +559,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                                     to={`/profile/${reply.username}`}
                                     className="text-xs sm:text-sm font-black text-blue-700 hover:text-blue-800 transition-colors"
                                   >
-                                    {reply.userName}
+                                    {/* Elite Tools (Phase 2): crown for active
+                                        Elite repliers (server-enriched). */}
+                                    <EliteName user={{ isPremium: reply.isPremium }} name={reply.userName} showBadge className="text-xs sm:text-sm font-black" />
                                   </Link>
                                   <span className="text-sm text-slate-600 font-bold font-mono">
                                     {new Date(reply.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
@@ -718,7 +722,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                       >
                         <Avatar src={entry.avatar} name={entry.name} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-sm font-black text-slate-900 truncate">{entry.name}</p>
+                          <p className="text-sm font-black text-slate-900 truncate"><EliteName user={{ isPremium: entry.isPremium }} name={entry.name} showBadge className="text-sm font-black" /></p>
                           <p className="text-sm text-blue-600 font-bold">@{entry.username}</p>
                         </div>
                       </Link>
@@ -746,7 +750,10 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                       >
                         <Avatar src={u.avatar} name={u.name} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-sm font-black text-slate-900 truncate">{u.name}</p>
+                          {/* Elite Tools (Phase 2): crown for active Elite
+                              reactors, from the cached user record (an
+                              unknown id counts as non-Elite). */}
+                          <p className="text-sm font-black text-slate-900 truncate"><EliteName user={allUsers.find(x => x.id === userId) ?? null} name={u.name} showBadge className="text-sm font-black" /></p>
                           <p className="text-sm text-blue-600 font-bold">@{u.username}</p>
                         </div>
                       </Link>

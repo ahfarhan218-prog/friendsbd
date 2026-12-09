@@ -564,7 +564,10 @@ const Settings: React.FC = () => {
                   <Field label="Display Name" value={editName} onChange={setEditName} placeholder="Your name" />
                   <Field label="Bio" value={editBio} onChange={setEditBio} textarea placeholder="Tell us about yourself" />
                   <Field label="Avatar URL" value={editAvatar} onChange={setEditAvatar} placeholder="https://..." />
-                  <Field label="Custom Status" value={editStatus} onChange={setEditStatus} placeholder="What's on your mind?" />
+                  {/* Elite Tools (Phase 2): the server caps custom status
+                      at 80 plain-text characters, no HTML — the input
+                      enforces the same limit so the save cannot fail. */}
+                  <Field label="Custom Status" value={editStatus} onChange={setEditStatus} placeholder="What's on your mind?" maxLength={80} />
                   <Field label="Email" value={editEmail} onChange={setEditEmail} placeholder="email@example.com" />
                   <div>
                     <label className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-widest pl-2">Gender</label>
@@ -750,13 +753,13 @@ const ToggleRow: React.FC<{ label: string; desc: string; value: boolean; onChang
   );
 };
 
-const Field: React.FC<{ label: string; value: string; onChange: (v: string) => void; textarea?: boolean; type?: string; placeholder?: string }> = ({ label, value, onChange, textarea, type = 'text', placeholder }) => (
+const Field: React.FC<{ label: string; value: string; onChange: (v: string) => void; textarea?: boolean; type?: string; placeholder?: string; maxLength?: number }> = ({ label, value, onChange, textarea, type = 'text', placeholder, maxLength }) => (
   <div>
     <label className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-widest pl-2">{label}</label>
     {textarea ? (
-      <textarea value={value} onChange={e => onChange(e.target.value)} rows={3} placeholder={placeholder} className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500" />
+      <textarea value={value} onChange={e => onChange(e.target.value)} rows={3} maxLength={maxLength} placeholder={placeholder} className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500" />
     ) : (
-      <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500" />
+      <input type={type} value={value} onChange={e => onChange(e.target.value)} maxLength={maxLength} placeholder={placeholder} className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500" />
     )}
   </div>
 );

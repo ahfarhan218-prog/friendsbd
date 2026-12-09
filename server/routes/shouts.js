@@ -6,6 +6,7 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { deductBalance } = require('../utils/economy');
+const { isPremiumActive } = require('../utils/membership');
 const Notification = require('../models/Notification');
 const {
   normalizeUserReactions, shouldNotify, sendNotification, resolveNames,
@@ -96,11 +97,34 @@ router.get('/', optionalAuth, async (req, res) => {
       if (ab !== bb) return bb - ab;
       return (b.timestamp || 0) - (a.timestamp || 0);
     }).slice(0, 50);
-    res.json(list);
+    res.json(await enrichShoutElite(list));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
+
+// ── Elite Member Tools (Phase 2: IDENTITY) ─────────────────────────────
+// Live Elite status for shout + reply authors. The stored isPremium is
+// only a snapshot from post time, so the feed re-checks it on read: the
+// crown badge shows only while the author is STILL active Elite.
+// One User lookup for every distinct author id in the page.
+async function enrichShoutElite(shouts) {
+  const ids = new Set();
+  for (const s of shouts || []) {
+    if (s && s.userId) ids.add(s.userId);
+    for (const r of (s && s.replies) || []) if (r && r.userId) ids.add(r.userId);
+  }
+  let eliteById = new Map();
+  if (ids.size) {
+    const authors = await User.find({ id: { $in: [...ids] } }).lean().select('id isPremium premiumExpiry premiumUntil');
+    eliteById = new Map(authors.map(a => [a.id, isPremiumActive(a)]));
+  }
+  return (shouts || []).map(s => ({
+    ...s,
+    isPremium: eliteById.has(s.userId) ? eliteById.get(s.userId) : !!s.isPremium,
+    replies: (s.replies || []).map(r => ({ ...r, isPremium: eliteById.get(r.userId) === true })),
+  }));
+}
 
 // GET /api/shouts/count — FIX-03: the ONE authoritative shout total.
 // Counts live shouts only (pending/held shouts are not in the feed).
@@ -237,7 +261,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
         user: author?.name || author?.username || body.user || body.username || 'Unknown',
         username: author?.username || author?.name || body.username || body.user || 'unknown',
         avatar: author?.avatar || body.avatar || '',
-        isPremium: !!author?.isPremium,
+        isPremium: isPremiumActive(author),
         isPinned: false,
         isClosed: false,
         status: pendingHold ? 'pending' : 'live',
@@ -728,7 +752,7 @@ router.get('/top-reacted', optionalAuth, async (req, res) => {
         best = s; bestCount = count;
       }
     }
-    res.json({ shout: best || null });
+    res.json({ shout: (await enrichShoutElite(best ? [best] : []))[0] || null });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -755,7 +779,7 @@ router.get('/leaderboard/reactions', optionalAuth, async (req, res) => {
     const byId = new Map(resolved.map(r => [r.userId, r]));
     res.json(ranked.map(([userId, reactions]) => {
       const r = byId.get(userId) || {};
-      return { userId, name: r.name || 'Someone', username: r.username || undefined, avatar: r.avatar || undefined, reactions };
+      return { userId, name: r.name || 'Someone', username: r.username || undefined, avatar: r.avatar || undefined, isPremium: !!r.isPremium, reactions };
     }));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -777,7 +801,7 @@ router.get('/:id/reactions', optionalAuth, async (req, res) => {
       .filter(r => !hidden.has(r.userId))
       .map(r => ({
         userId: r.userId, name: r.name, username: r.username || undefined,
-        avatar: r.avatar || undefined,
+        avatar: r.avatar || undefined, isPremium: !!r.isPremium,
         reaction: normalized[r.userId].reaction, at: normalized[r.userId].at,
       }))
       .sort((a, b) => (b.at || 0) - (a.at || 0));
