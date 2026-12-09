@@ -1,4 +1,7 @@
-const CACHE = 'friends-bd-v3';
+// v4 (2026-12-10): bumped so phones holding a stale pre-fix bundle
+// install the fresh service worker and drop old caches (members mobile
+// fix — full-width cards + pagination). Push handlers below unchanged.
+const CACHE = 'friends-bd-v4';
 const STATIC_ASSETS = ['/', '/login', '/signup', '/welcome'];
 
 self.addEventListener('install', (e) => {
