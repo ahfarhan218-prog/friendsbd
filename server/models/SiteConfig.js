@@ -25,6 +25,13 @@ const siteConfigSchema = new mongoose.Schema({
   joinApprovalRequired: { type: Boolean, default: false },
   updatedBy: String,
   updatedAt: { type: Number, default: () => Date.now() },
+  // ── Browser push scheduler (2026-12-10) ────────────────────────────
+  // pushLastRun: { [jobKey]: claimValue } — once-per-day (or once-per-
+  // event/spawn) dedupe for utils/pushScheduler.js runDuePushes. Keys:
+  // birthday / memory / daily-digest / weekly-summary / streak-reminder
+  // (Dhaka date or Monday key), event:<eventId> / coin:<game>:<spawnMs>
+  // ('sent'). Written only via atomic findOneAndUpdate claims.
+  pushLastRun: { type: mongoose.Schema.Types.Mixed, default: {} },
 }, { _id: false });
 
 module.exports = mongoose.model('SiteConfig', siteConfigSchema);

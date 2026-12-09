@@ -14,6 +14,7 @@ const {
   reactionGrouped, replyReactionMessage, milestoneMessage, blockedUserIds,
   notifyForNewReplies,
 } = require('../utils/shoutNotifications');
+const { firePush } = require('../utils/pushSender');
 
 // Shout boost price (contract): 50 golden, default 6h.
 const SHOUT_BOOST_COST_GOLDEN = 50;
@@ -557,7 +558,8 @@ router.delete('/:shoutId', authenticateToken, async (req, res) => {
 // the normalizer (never rewritten). After the save, the shout owner
 // gets ONE grouped REACTION notification per shout (id react:<shoutId>),
 // recomputed from all current reactors; toggle-off with zero reactors
-// left deletes it. 9 -> 10 reactions fires a once-only milestone.
+// left deletes it. 9 -> 10, 49 -> 50 and 99 -> 100 reactions each fire
+// a once-only milestone (in-app + browser push, see below).
 router.patch('/:id/react', authenticateToken, async (req, res) => {
   try {
     const { reaction } = req.body;
@@ -619,21 +621,38 @@ router.patch('/:id/react', authenticateToken, async (req, res) => {
             link,
             shoutId: req.params.id,
           });
-        }
-        // Milestone: exactly at 10 reactions (transition 9 -> 10).
-        if (beforeCount === 9 && afterCount === 10) {
-          await sendNotification({
-            id: `milestone:${req.params.id}:10`,
-            userId: ownerId,
-            senderId: 'system',
-            senderName: 'FriendsBD',
-            senderAvatar: '',
-            type: 'SYSTEM',
-            message: milestoneMessage(10),
-            timestamp: Date.now(),
-            link,
-            shoutId: req.params.id,
+          // Browser push (fire-and-forget; the grouped text is the body).
+          firePush(ownerId, 'shout-reaction', {
+            title: reactionGrouped(reactors),
+            body: String(shout.content || '').slice(0, 200),
+            url: link,
+            tag: `friendsbd:react:${req.params.id}`,
           });
+        }
+        // Milestones: exactly at 10 / 50 / 100 reactions (transition
+        // 9 -> 10, 49 -> 50, 99 -> 100). One in-app notification + one
+        // browser push per milestone, each once-only by its id.
+        for (const milestone of [10, 50, 100]) {
+          if (beforeCount === milestone - 1 && afterCount === milestone) {
+            await sendNotification({
+              id: `milestone:${req.params.id}:${milestone}`,
+              userId: ownerId,
+              senderId: 'system',
+              senderName: 'FriendsBD',
+              senderAvatar: '',
+              type: 'SYSTEM',
+              message: milestoneMessage(milestone),
+              timestamp: Date.now(),
+              link,
+              shoutId: req.params.id,
+            });
+            firePush(ownerId, 'shout-milestone', {
+              title: milestoneMessage(milestone),
+              body: String(shout.content || '').slice(0, 200),
+              url: link,
+              tag: `friendsbd:milestone:${req.params.id}:${milestone}`,
+            });
+          }
         }
       } else if (afterCount === 0) {
         // Toggle-off left zero reactors: delete the grouped doc + toast.

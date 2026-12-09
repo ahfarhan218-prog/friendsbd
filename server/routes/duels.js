@@ -13,6 +13,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { logAdminAction, notifyUser } = require('../middleware/admin');
 const { queueModItem } = require('../utils/moderation');
 const { isPremiumActive } = require('../utils/membership');
+const { firePush } = require('../utils/pushSender');
 
 const DUEL_WIN_RP = 20;
 const DUEL_WIN_GOLDEN = 10;
@@ -79,6 +80,14 @@ router.post('/', authenticateToken, async (req, res) => {
     ).lean();
     const challenger = await User.findOne({ id: req.user.id }).lean();
     await notifyUser(opponentId, `${challenger?.name || challenger?.username || 'Someone'} challenged you to a ${wantsElite ? '👑 Elite ' : ''}${game} duel!`);
+    // Browser push (fire-and-forget; the opponent's pref gates it).
+    firePush(opponentId, 'duel-challenge', {
+      title: `${challenger?.name || challenger?.username || 'Someone'} challenged you to a ${wantsElite ? '👑 Elite ' : ''}${game} duel!`,
+      body: 'Accept the duel from your Duels page.',
+      url: '/duels',
+      tag: `friendsbd:duel:${duel.id}`,
+      actions: [{ action: 'open', title: 'View duel' }],
+    });
     res.json({ success: true, duel });
   } catch (err) {
     res.status(500).json({ error: err.message });

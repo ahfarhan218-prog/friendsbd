@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('./models/User');
 const Conversation = require('./models/Conversation');
 const { JWT_SECRET } = require('./middleware/auth');
+const { notifyFollowersOnline } = require('./utils/pushSender');
 
 // H-11 / C-4: after the handshake, sockets used to be able to join ANY
 // room (join:room), rebroadcast messages as anyone (chat:message), and
@@ -124,8 +125,15 @@ module.exports = function setupSocket(io) {
     // chat/receive events); only the presence marking is skipped.
     User.findOne({ id: userId }).lean().then((dbUser) => {
       if (dbUser && dbUser.ghostMode) return;
+      const wasOnline = !!(dbUser && dbUser.isOnline);
       User.findOneAndUpdate({ id: userId }, { isOnline: true, lastActiveTime: Date.now() }).catch(() => {});
       io.to('users').emit('user:online', { userId, online: true });
+      // Friend-online browser push on the offline → online transition
+      // only (a second tab connecting finds isOnline already true, so
+      // followers are not spammed). The REST heartbeat in
+      // routes/users.js does the same for non-socket presence. Only
+      // followers who opted in to friend-online get it (default off).
+      if (!wasOnline) notifyFollowersOnline(userId).catch(() => {});
     }).catch(() => {});
 
     // NOTE: the generic `join:room` / `leave:room` handlers are GONE (C-4 /

@@ -6,6 +6,7 @@
 const QuizReminder = require('../models/QuizReminder');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
+const { firePushToUsers } = require('./pushSender');
 
 function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -84,6 +85,14 @@ async function notifyQuizStart(quiz) {
   const notifId = `quizstart_${quiz.id}_${quiz.startedAt || Date.now()}`;
   const message = `🔴 Live now: "${quiz.title}" — tap to join the quiz!`;
   const notified = await fanOutGameAlert({ quiz, message, notifId, userIds });
+  // Browser push to the same audience (fire-and-forget; per-user prefs
+  // + quiet hours still apply inside the sender).
+  firePushToUsers(userIds, 'live-quiz', {
+    title: `🔴 Live now: "${quiz.title}"`,
+    body: 'The live quiz just started — tap to join!',
+    url: '/quiz',
+    tag: `friendsbd:live-quiz:${quiz.id}`,
+  });
   const em = emitter();
   const payload = {
     quizId: quiz.id,

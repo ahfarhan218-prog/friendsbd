@@ -5,6 +5,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requirePermission, requireModTool, requireAdmin, logAdminAction } = require('../middleware/admin');
+const { firePushToAll } = require('../utils/pushSender');
 
 // Security (C-2): announcements are site-wide official posts, so creating
 // or deactivating one needs the Power Checklist `announcement.post` tick
@@ -38,6 +39,14 @@ router.post('/', authenticateToken, requireModTool('announcement', ['announcemen
       expiresAt: expiresAt ? Number(expiresAt) || undefined : undefined,
     });
     await announcement.save();
+    // Browser push to all subscribed users (fire-and-forget; quiet hours
+    // still apply per user — announcements do NOT bypass them).
+    firePushToAll('announcement', {
+      title: `📢 ${String(title).slice(0, 120)}`,
+      body: String(content).slice(0, 300),
+      url: '/',
+      tag: `friendsbd:announcement:${announcement.id || Date.now()}`,
+    });
     res.json({ success: true, announcement });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -74,6 +83,16 @@ router.post('/mass', authenticateToken, requireAdmin, async (req, res) => {
       byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
       action: 'Mass Announcement Sent', targetId: '', targetType: 'announcement',
       details: `${sentCount} users — ${msg.slice(0, 120)}`,
+    });
+    // Browser push to all subscribed users (fire-and-forget; quiet hours
+    // still apply per user). Users who disabled mass notices still get
+    // the in-app row skipped above; the push pref (announcement type)
+    // is the push-side gate.
+    firePushToAll('announcement', {
+      title: '📢 FriendsBD announcement',
+      body: msg.slice(0, 300),
+      url: '/',
+      tag: `friendsbd:mass:${Date.now()}`,
     });
     res.json({ success: true, sentCount });
   } catch (err) {

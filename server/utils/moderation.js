@@ -33,6 +33,7 @@
 const WordFilter = require('../models/WordFilter');
 const User = require('../models/User');
 const { logAdminAction, notifyUser } = require('../middleware/admin');
+const { sendModAlert } = require('./pushSender');
 
 function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -102,6 +103,14 @@ async function queueModItem(kind, refId, summary, meta) {
       { $set: { id, kind, refId, summary: String(summary || '').slice(0, 500), status: 'pending', reportedBy: (meta && meta.reportedBy) || (meta && meta.authorId) || '', priority, meta: meta || {}, createdAt: Date.now() } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    // Browser push to staff only (admins + moderators, fire-and-forget).
+    // This is the single funnel: reports, appeals, verification flags,
+    // spam flags and duel disputes all queue through here.
+    sendModAlert({
+      title: 'Moderation alert',
+      body: String(summary || 'A new item needs review.').slice(0, 200),
+      url: '/mod-queue',
+    }).catch(() => {});
     return id;
   } catch (err) {
     console.warn('Mod-queue write failed (non-fatal):', err.message);

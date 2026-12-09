@@ -12,6 +12,7 @@ const Shout = require('../models/Shout');
 const User = require('../models/User');
 const Digest = require('../models/Digest');
 const { computeDigest, weekStartDhaka } = require('./digest');
+const { firePushToAll } = require('./pushSender');
 
 async function authorInfo(userId) {
   const u = userId ? await User.findOne({ id: userId }).lean() : null;
@@ -59,6 +60,17 @@ async function publishScheduledItems(now = Date.now()) {
         status: 'live',
       };
       await Shout.findOneAndUpdate({ id: shout.id }, { $set: shout }, { upsert: true, new: true, setDefaultsOnInsert: true });
+      // Browser push for scheduled announcements only (fire-and-forget;
+      // quiet hours still apply per user). Scheduled shouts are user
+      // content, not announcements — no push for those.
+      if (item.kind === 'announcement') {
+        firePushToAll('announcement', {
+          title: '📢 FriendsBD announcement',
+          body: String(item.text).slice(0, 300),
+          url: '/',
+          tag: `friendsbd:sched-ann:${item.id}`,
+        });
+      }
     } catch (err) {
       console.warn(`Due-runner: publish of scheduled item ${item.id} failed:`, err.message);
       // Roll the claim back so a later run retries.

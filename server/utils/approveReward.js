@@ -20,6 +20,7 @@ const Shout = require('../models/Shout');
 const Activity = require('../models/Activity');
 const { logAdminAction, notifyUser } = require('../middleware/admin');
 const rp = require('./rp');
+const { firePush } = require('./pushSender');
 
 function newApprovalId() {
   return `apr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -253,6 +254,13 @@ async function approveApproval(approval, approver) {
       `Tumi ${rp.ordinal(approval.position)} hoyecho — ${approval.rp_amount} RP peyecho (${approval.quiz_title || 'quiz'})`,
       approval.quiz_link || undefined
     );
+    // Browser push: quiz result / RP approval (fire-and-forget).
+    firePush(approval.target_user_id, 'quiz-result', {
+      title: `🏆 You placed ${rp.ordinal(approval.position)} — +${approval.rp_amount} RP!`,
+      body: `${approval.quiz_title || 'Quiz'}: your reward was approved.`,
+      url: approval.quiz_link || '/quiz',
+      tag: `friendsbd:quiz-result:${approval.id}`,
+    });
     await postCelebrationShout({
       username: approval.target_username, position: approval.position,
       quizTitle: approval.quiz_title || 'quiz', rpAmount: approval.rp_amount,
@@ -262,6 +270,13 @@ async function approveApproval(approval, approver) {
       approval.target_user_id,
       `Your reward request was approved: +${approval.plusses_amount} plusses, +${approval.rp_amount} RP.`
     );
+    // Browser push: non-placement reward approval (fire-and-forget).
+    firePush(approval.target_user_id, 'quiz-result', {
+      title: '✅ Your reward was approved!',
+      body: `+${approval.plusses_amount} plusses, +${approval.rp_amount} RP.`,
+      url: '/rewards',
+      tag: `friendsbd:quiz-result:${approval.id}`,
+    });
   }
   await postRewardActivity({
     username: approval.target_username, position: placement ? approval.position : null,

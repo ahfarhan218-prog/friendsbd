@@ -17,6 +17,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
 const { createBonusApproval } = require('../utils/approveReward');
+const { firePush } = require('../utils/pushSender');
 
 const PUBLIC_USER_FIELDS = { _id: 0, id: 1, username: 1, name: 1, avatar: 1 };
 
@@ -347,6 +348,13 @@ router.post('/challenges', authenticateToken, async (req, res) => {
     const challenge = await RpChallenge.findOneAndUpdate(
       { id: doc.id }, { $set: doc }, { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();
+    // Browser push to the challenged friend (fire-and-forget).
+    firePush(friendId, 'duel-challenge', {
+      title: `${me?.name || me?.username || 'Someone'} challenged you!`,
+      body: `${me?.name || me?.username || 'Someone'} challenged you to the quiz "${quiz.title}".`,
+      url: '/quiz',
+      tag: `friendsbd:rp-challenge:${challenge.id}`,
+    });
     res.json({ success: true, challenge });
   } catch (err) {
     res.status(500).json({ error: err.message });
