@@ -23,7 +23,7 @@ const Quiz = require('../models/Quiz');
 const QuizSubmission = require('../models/QuizSubmission');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requireAdmin, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const rp = require('../utils/rp');
 const {
   newApprovalId, trunc, upsertApproval, committedRpForQuiz,
@@ -240,7 +240,7 @@ router.post('/bulk', authenticateToken, async (req, res) => {
 // GET /api/reward-approvals - Admin decision queue.
 // ?status=Pending|Approved|Rejected|Revoked (default Pending),
 // ?quizId=, ?groupId=.
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requireModTool('rp-reward-approval', ['reward.approve']), async (req, res) => {
   try {
     const filter = { status: req.query.status || 'Pending' };
     if (!['Pending', 'Approved', 'Rejected', 'Revoked'].includes(filter.status)) {
@@ -301,7 +301,7 @@ router.patch('/quiz/:quizId/approve-all', authenticateToken, requireAdmin, async
 
 // PATCH /api/reward-approvals/:id - Approve/reject — ADMIN ONLY.
 // Body { status: 'Approved' | 'Rejected', note? }. Approver != requester.
-router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id', authenticateToken, requireModTool('rp-reward-approval', ['reward.approve']), async (req, res) => {
   try {
     const { status, note } = req.body;
     if (!['Approved', 'Rejected'].includes(status)) {

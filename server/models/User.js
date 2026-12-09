@@ -60,6 +60,14 @@ const userSchema = new mongoose.Schema({
   // requirePermission() in middleware/admin.js — never trusted from the
   // JWT claim. See PERMISSION_KEYS there for the full key list.
   permissions: { type: [String], default: [] },
+  // Moderator Tools visibility (P1): per-tool keys from the 26-tool
+  // registry (server/utils/modTools.js). Admins see every implemented
+  // tool implicitly and never need entries here; moderators see only the
+  // implemented tools whose key is in this list; members see none.
+  // Enforced server-side by GET /api/mod-tools — never trusted from the
+  // client. Assigned via PATCH /users/:id/mod-tool-permissions (admin
+  // only); cleared when the account is demoted to role 'user'.
+  modToolPermissions: { type: [String], default: [] },
   user_role: { 
     type: String, 
     enum: [

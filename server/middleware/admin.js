@@ -9,6 +9,7 @@
 const User = require('../models/User');
 const AdminLog = require('../models/AdminLog');
 const Notification = require('../models/Notification');
+const { MOD_TOOL_KEYS, isActiveModerator } = require('../utils/modTools');
 
 function logId() {
   return `log_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
@@ -157,6 +158,52 @@ function hasPermission(user, key) {
   return Array.isArray(user.permissions) && user.permissions.includes(key);
 }
 
+// ── Per-tool moderator permissions (Moderator Tools P2) ────────────────
+// A Moderator Tools card is governed by the tool KEY in the user's
+// `modToolPermissions` array (server/utils/modTools.js), NOT by the Power
+// Checklist `permissions` above — the two systems are independent: an
+// admin grants a tool on the Mod Tools page, and separately ticks powers
+// on the Power Checklist. hasModTool() is the tool-key check (admins hold
+// every tool implicitly; expired-trial moderators hold none).
+// requireModTool(toolKey, legacyPowerKeys) admits:
+//   • any admin, or
+//   • an active moderator holding the tool key, or
+//   • an active moderator holding one of the legacy Power Checklist keys
+//     (so staff who already had the underlying power keep working — e.g.
+//     a moderator with `report.review` keeps using the mod queue even
+//     before an admin grants them the `mod-queue` tool).
+// Everyone else gets 403. The DB record is read fresh on every request.
+// An unknown tool key is a programmer error — fail fast at route setup
+// instead of silently admitting nobody (or everybody).
+function hasModTool(user, toolKey) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (!isActiveModerator(user)) return false;
+  return Array.isArray(user.modToolPermissions) && user.modToolPermissions.includes(toolKey);
+}
+
+function requireModTool(toolKey, legacyPowerKeys = []) {
+  if (!MOD_TOOL_KEYS.includes(toolKey)) {
+    throw new Error(`requireModTool: unknown mod tool key '${toolKey}'`);
+  }
+  const legacy = Array.isArray(legacyPowerKeys) ? legacyPowerKeys : [legacyPowerKeys];
+  return async (req, res, next) => {
+    try {
+      const user = await User.findOne({ id: req.user.id }).lean();
+      if (!user) {
+        return res.status(403).json({ error: 'This tool has not been assigned to you.' });
+      }
+      if (hasModTool(user, toolKey) || legacy.some((k) => hasPermission(user, k))) {
+        req.adminUser = user;
+        return next();
+      }
+      return res.status(403).json({ error: 'This tool has not been assigned to you.' });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  };
+}
+
 // Middleware: admin always passes; a moderator passes only with the
 // ticked key in their DB record; everyone else gets 403. The DB record
 // is read fresh on every request, so an admin ticking/unticking a box
@@ -176,4 +223,4 @@ function requirePermission(key) {
   };
 }
 
-module.exports = { requireAdmin, requireAdminOrMod, requirePermission, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };
+module.exports = { requireAdmin, requireAdminOrMod, requirePermission, requireModTool, hasModTool, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };

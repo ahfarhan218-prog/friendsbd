@@ -8,7 +8,7 @@ const router = express.Router();
 const Report = require('../models/Report');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, logAdminAction } = require('../middleware/admin');
+const { requirePermission, requireModTool, logAdminAction } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const { queueModItem } = require('../utils/moderation');
 
@@ -92,7 +92,7 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // GET /api/reports - List reports (admin only, optional status filter)
-router.get('/', authenticateToken, requirePermission('report.review'), async (req, res) => {
+router.get('/', authenticateToken, requireModTool('report-dashboard', ['report.review']), async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) filter.status = req.query.status;
@@ -105,7 +105,7 @@ router.get('/', authenticateToken, requirePermission('report.review'), async (re
 
 // PATCH /api/reports/:id - Resolve or dismiss a report (admin only;
 // resolvedBy is always the token holder)
-router.patch('/:id', authenticateToken, requirePermission('report.review'), async (req, res) => {
+router.patch('/:id', authenticateToken, requireModTool('report-dashboard', ['report.review']), async (req, res) => {
   try {
     const { status } = req.body;
     if (!['resolved', 'dismissed'].includes(status)) {

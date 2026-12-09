@@ -12,7 +12,7 @@ const jwt = require('jsonwebtoken');
 const Appeal = require('../models/Appeal');
 const User = require('../models/User');
 const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
-const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const { queueModItem } = require('../utils/moderation');
 
@@ -88,8 +88,9 @@ router.post('/', authenticateTokenAllowBanned, async (req, res) => {
   }
 });
 
-// GET /api/appeals — admin only. ?status=pending|approved|rejected
-router.get('/', authenticateToken, requirePermission('appeal.review'), async (req, res) => {
+// GET /api/appeals — staff with the ban-appeal-review tool (or the
+// legacy appeal.review power). ?status=pending|approved|rejected
+router.get('/', authenticateToken, requireModTool('ban-appeal-review', ['appeal.review']), async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) {
@@ -105,10 +106,11 @@ router.get('/', authenticateToken, requirePermission('appeal.review'), async (re
   }
 });
 
-// PATCH /api/appeals/:id — admin only. { status: 'approved' | 'rejected', note? }
+// PATCH /api/appeals/:id — staff with the ban-appeal-review tool (or
+// the legacy appeal.review power). { status: 'approved' | 'rejected', note? }
 // Approved -> unban + reset strikes to 0 + revoke old sessions (tokenVersion
 // bump) + notify. Rejected -> notify only. Only pending appeals can be decided.
-router.patch('/:id', authenticateToken, requirePermission('appeal.review'), async (req, res) => {
+router.patch('/:id', authenticateToken, requireModTool('ban-appeal-review', ['appeal.review']), async (req, res) => {
   try {
     const { status, note } = req.body;
     if (!['approved', 'rejected'].includes(status)) {

@@ -5,10 +5,10 @@ const express = require('express');
 const router = express.Router();
 const WordFilter = require('../models/WordFilter');
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, logAdminAction } = require('../middleware/admin');
+const { requirePermission, requireModTool, logAdminAction } = require('../middleware/admin');
 
 // GET /api/word-filters — admin only.
-router.get('/', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
+router.get('/', authenticateToken, requireModTool('word-filter', ['wordfilter.manage']), async (req, res) => {
   try {
     const filters = await WordFilter.find({}).sort({ createdAt: -1 }).lean();
     res.json(filters);
@@ -18,7 +18,7 @@ router.get('/', authenticateToken, requirePermission('wordfilter.manage'), async
 });
 
 // POST /api/word-filters — admin only. { word, action?: 'block' | 'flag' }
-router.post('/', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
+router.post('/', authenticateToken, requireModTool('word-filter', ['wordfilter.manage']), async (req, res) => {
   try {
     const { word, action } = req.body;
     if (!word || typeof word !== 'string' || !word.trim()) {
@@ -57,7 +57,7 @@ router.post('/', authenticateToken, requirePermission('wordfilter.manage'), asyn
 });
 
 // PATCH /api/word-filters/:id — admin only. { word?, action? }
-router.patch('/:id', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
+router.patch('/:id', authenticateToken, requireModTool('word-filter', ['wordfilter.manage']), async (req, res) => {
   try {
     const updates = {};
     if (req.body.word !== undefined) {
@@ -90,7 +90,7 @@ router.patch('/:id', authenticateToken, requirePermission('wordfilter.manage'), 
 });
 
 // DELETE /api/word-filters/:id — admin only.
-router.delete('/:id', authenticateToken, requirePermission('wordfilter.manage'), async (req, res) => {
+router.delete('/:id', authenticateToken, requireModTool('word-filter', ['wordfilter.manage']), async (req, res) => {
   try {
     const filter = await WordFilter.findOneAndDelete({ id: req.params.id }).lean();
     if (!filter) return res.status(404).json({ error: 'Filter entry not found.' });

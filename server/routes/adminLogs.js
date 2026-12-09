@@ -3,6 +3,7 @@ const router = express.Router();
 const AdminLog = require('../models/AdminLog');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { requireModTool } = require('../middleware/admin');
 
 // Admin check, matching the pattern in routes/users.js: verify the role
 // against the DB record, never trust the JWT role claim alone.
@@ -20,7 +21,7 @@ async function requireAdmin(req, res, next) {
 
 // GET all admin logs (latest first, max 100) — admin only: these are audit
 // records of admin actions, not public data.
-router.get('/', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/', authenticateToken, requireModTool('activity-log'), async (req, res) => {
   try {
     const logs = await AdminLog.find({}).sort({ timestamp: -1 }).limit(100).lean();
     res.json(logs);
