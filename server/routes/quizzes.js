@@ -11,6 +11,9 @@ const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
+// Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
+// today (Dhaka day), reused from the existing grant paths.
+const { recordApEarned } = require('../utils/apToday');
 const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
 const { createBonusApproval, committedRpForQuiz } = require('../utils/approveReward');
 const { isPremiumActive } = require('../utils/membership');
@@ -203,6 +206,9 @@ async function grantPerfectAp(userId, quiz, submissionId) {
     { $inc: { ap: rewardAp, balance_ap: rewardAp, totalAp: rewardAp, weeklyAp: rewardAp } },
     { new: true }
   ).lean();
+  // Template Shop: track AP earned today (Dhaka day) for the identity
+  // card's "Today Active Point" box. Best-effort — never breaks the grant.
+  await recordApEarned(userId, rewardAp);
   return { rewardAp, newBalanceAp: updated ? updated.ap : null, newTotalAp: updated ? updated.totalAp : null };
 }
 

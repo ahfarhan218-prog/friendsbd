@@ -5,6 +5,9 @@ const MonsterSession = require('../models/MonsterSession');
 const MonsterMarket = require('../models/MonsterMarket');
 const Notification = require('../models/Notification');
 const { authenticateToken } = require('../middleware/auth');
+// Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
+// today (Dhaka day), reused from the existing grant paths.
+const { recordApEarned } = require('../utils/apToday');
 
 // Security (C-2): every monster write is authenticated and the acting user
 // is always the token holder. The `?testDuration=1` backdoor is REMOVED —
@@ -449,6 +452,9 @@ router.post('/arena/battle', authenticateToken, async (req, res) => {
         { id: userId },
         { $inc: { ap: 50, balance_ap: 50, totalAp: 50, weeklyAp: 50 } }
       );
+      // Template Shop: track AP earned today (Dhaka day) for the identity
+      // card's "Today Active Point" box. Best-effort — never breaks the win.
+      await recordApEarned(userId, 50);
       logs.push(`💎 You earned +50 AP!`);
     } else {
       logs.push(`💀 DEFEAT! Your team was wiped out by ${boss.name}.`);

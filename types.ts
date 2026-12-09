@@ -47,6 +47,12 @@ export interface User {
   // PUBLIC_FIELDS — the type must carry them too.
   totalOnlineTime?: number; // seconds, server heartbeat increments
   todayOnlineTime?: number; // seconds today
+  // Template Shop (2026-12-10): Today Active Point (AP earned today,
+  // Asia/Dhaka day — server-tracked, never invented client-side) and the
+  // active template choices per slot (server-resolved).
+  todayAp?: number;
+  todayApDate?: string;
+  uiTemplates?: { sidebar?: string; mobileNav?: string; homeTitle?: string; homeCard?: string; identityCard?: string };
   dailyStreakCount?: number;
   plusses: number;
   goldenCoins: number;
