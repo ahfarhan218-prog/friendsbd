@@ -591,27 +591,38 @@ const Home: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] text-slate-900 pb-4 sm:pb-28 font-inter w-full overflow-x-hidden">
-      <header className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-blue-500 pt-6 pb-16 sm:pt-10 sm:pb-28 px-4 sm:px-6">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_0%,_#2563eb33,_transparent_70%)]" />
+      <header className="relative overflow-hidden pt-6 pb-16 sm:pt-10 sm:pb-28 px-4 sm:px-6" style={{ background: 'linear-gradient(125deg, #172f6e 0%, #1e3a8a 38%, #2563eb 78%, #0ea5e9 115%)' }}>
+        {/* Option 1 "Royal Gradient" title bar decorations — translucent white circles */}
+        <div aria-hidden className="absolute w-[150px] h-[150px] rounded-full bg-white/10 -right-[45px] -top-[80px] pointer-events-none" />
+        <div aria-hidden className="absolute w-[90px] h-[90px] rounded-full bg-white/[0.07] left-[34%] -bottom-[62px] pointer-events-none" />
         <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
 
         <div className="relative z-10 max-w-5xl mx-auto">
           <div className="flex items-center justify-between mb-5">
-            <div>
-              <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight">
-                friends <span className="text-sky-300">bd</span>
-              </h1>
+            {/* Option 1 "Royal Gradient" brand bar: F logo tile + FriendsBD (BD gold) + tagline */}
+            <div className="flex items-center gap-[9px] sm:gap-[11px] min-w-0">
+              <div aria-hidden className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-[14px] bg-white/[0.16] border border-white/[0.35] flex items-center justify-center text-white text-[20px] sm:text-[22px] font-extrabold backdrop-blur-[2px]" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>F</div>
+              <div className="min-w-0">
+                <h1 className="text-[22px] sm:text-[25px] font-extrabold text-white tracking-[-0.01em] leading-[1.05] whitespace-nowrap" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>
+                  Friends<span className="text-[#fbbf24]">BD</span>
+                </h1>
+                <p className="text-[11.5px] font-semibold text-white/80 leading-tight">Bondhuder adda, protidin</p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               {isAdmin && (
-                <button onClick={() => navigate('/admin')}
-                  className="w-11 h-11 min-w-11 aspect-square shrink-0 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
+                <button onClick={() => navigate('/admin')} aria-label="Admin panel"
+                  className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                   ⚙️
                 </button>
               )}
-              <button onClick={() => navigate('/notifications')}
-                className="relative w-11 h-11 min-w-11 aspect-square shrink-0 bg-white/15 hover:bg-white/25 rounded-xl sm:rounded-2xl flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
-                🔔
+              <button onClick={() => navigate('/notifications')} aria-label="Notifications"
+                className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+              </button>
+              <button onClick={() => navigate('/inbox')} aria-label="Messages"
+                className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
               </button>
             </div>
           </div>
