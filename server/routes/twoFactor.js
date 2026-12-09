@@ -17,6 +17,10 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const { authenticateToken, generateToken, JWT_SECRET } = require('../middleware/auth');
 const { generateSecret, otpauthUrl, verifyTotp } = require('../utils/totp');
+// Fake-ID detection (2026-12-09): the challenge completes the login, so
+// it records the device / login history exactly like POST /auth/login
+// (which returns before recording on the 2FA temp-token path).
+const { sanitizeDeviceId } = require('../utils/fakeId');
 
 function newBackupCodes(count = 10) {
   const codes = [];
@@ -128,6 +132,29 @@ router.post('/challenge', async (req, res) => {
     if (!(await verifySecondFactor(user, code))) {
       return res.status(401).json({ error: 'Invalid two-factor code.' });
     }
+    // Fake-ID detection: record last login IP, the client device id
+    // (most-recent first, cap 10) and the login-history entry (newest
+    // first, cap 20) — the same recording POST /auth/login does on the
+    // full-login path. A missing deviceId never blocks the challenge.
+    const challengeDeviceId = sanitizeDeviceId(req.body.deviceId);
+    const challengeNow = Date.now();
+    const challengeFingerprints = [...(user.deviceFingerprints || [])];
+    if (challengeDeviceId) {
+      const at = challengeFingerprints.indexOf(challengeDeviceId);
+      if (at !== -1) challengeFingerprints.splice(at, 1);
+      challengeFingerprints.unshift(challengeDeviceId);
+    }
+    const challengeHistoryEntry = {
+      at: challengeNow,
+      ip: req.ip || '',
+      device: challengeDeviceId,
+      userAgent: req.headers['user-agent'] || '',
+    };
+    const challengeHistory = [challengeHistoryEntry, ...(user.loginHistory || [])].slice(0, 20);
+    await User.findOneAndUpdate(
+      { id: user.id },
+      { $set: { isOnline: !user.ghostMode, lastActiveTime: challengeNow, lastLoginIp: req.ip || '', deviceFingerprints: challengeFingerprints.slice(0, 10), loginHistory: challengeHistory } }
+    );
     const token = generateToken(user);
     // Admin/mod logins are written to adminLogs (same as /auth/login).
     if (user.role === 'admin' || user.role === 'moderator') {

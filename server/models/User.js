@@ -219,7 +219,30 @@ const userSchema = new mongoose.Schema({
   mutedShoutIds: { type: [String], default: [] }, // per-shout mute (idea 6)
   // Server-enforced notification prefs (idea 7): keys shoutReaction /
   // shoutReply / shoutMention; each defaults to true when missing.
-  notifPrefs: { type: mongoose.Schema.Types.Mixed, default: {} }
+  notifPrefs: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // ── Fake-ID detection (2026-12-09) ───────────────────────────────
+  // Server-side only — never in PUBLIC_FIELDS, never sent to the client.
+  // Old accounts get partial data (only what is recorded from now on).
+  // signupIp / lastLoginIp come from req.ip (trust proxy 1, Render).
+  // deviceFingerprints holds client-supplied deviceIds (req.body.deviceId,
+  // sanitized, ≤128 chars), most-recent first, capped at 10. This is
+  // separate from `devices` above, which holds sha256(UA|IP) login-alert
+  // fingerprints and is keyed by hash, not by client device id.
+  signupIp: String,
+  lastLoginIp: String,
+  deviceFingerprints: { type: [String], default: [] },
+  loginHistory: [{
+    at: Number, // epoch ms
+    ip: String,
+    device: String, // sanitized client deviceId ('' when not supplied)
+    userAgent: String,
+  }],
+  // Links this account's owner/admin dismissed in the Linked Accounts
+  // tool — dismissed targets never appear as candidates again.
+  dismissedLinks: [{
+    userId: String, // target user's `id` (string, e.g. 'user_...')
+    at: Number, // epoch ms when dismissed
+  }]
 });
 
 module.exports = mongoose.model('User', userSchema);

@@ -155,6 +155,36 @@ const patch = <T>(path: string, body: any) => apiFetch<T>(path, { method: 'PATCH
 const del = <T>(path: string) => apiFetch<T>(path, { method: 'DELETE' });
 const put = <T>(path: string, body: any) => apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
+// ── Fake-ID detection types (2026-12-09) ───────────────────────────────
+// Shapes mirror server/routes/users.js exactly: linked-accounts returns
+// { user, links: [{ user, reasons, strength }] } (strongest first, cap
+// 20); login-history returns { userId, loginHistory: [{ at, ip, device,
+// userAgent }] } (newest first, cap 20). `ip` is rendered exactly as the
+// server returns it — full for admins, masked for moderators.
+export interface LinkedAccountUser {
+  id: string;
+  userId: number;
+  username: string;
+  avatar: string;
+  createdAt: number | string;
+  lastActiveTime?: number | string;
+  isBanned: boolean;
+  isVerified: boolean;
+}
+
+export interface LinkedAccount {
+  user: LinkedAccountUser;
+  reasons: string[];
+  strength: 'strong' | 'medium' | 'weak';
+}
+
+export interface LoginHistoryEntry {
+  at: number;
+  ip: string;
+  device: string;
+  userAgent: string;
+}
+
 // ── Polling Helper ────────────────────────────────────────────────────────────
 // Returns an "unsubscribe" function similar to Firebase's onSnapshot
 
@@ -647,6 +677,43 @@ export const mongoService = {
       console.error(err);
       return [];
     }
+  },
+
+  // ── Fake-ID detection (2026-12-09) ──────────────────────────────────
+  // Server is the enforcer (admin/mod only, 403 otherwise); these thin
+  // wrappers just call the routes in the same style as the other admin
+  // calls above. apiFetch throws `API Error [403] ...` on a 403, so
+  // callers can hide staff-only UI instead of showing an error.
+  // NOTE: login-history returns { userId, loginHistory: [...] } — a
+  // wrapped object, not a bare array. IPs are rendered exactly as the
+  // server returns them (full for admins, masked for moderators).
+  getLinkedAccounts: async (targetId: string): Promise<{ user: { id: string; userId: number; username: string }; links: LinkedAccount[] }> => {
+    return get<{ user: { id: string; userId: number; username: string }; links: LinkedAccount[] }>(`/users/${targetId}/linked-accounts`);
+  },
+
+  getLoginHistory: async (targetId: string): Promise<LoginHistoryEntry[]> => {
+    const data = await get<{ userId: string; loginHistory: LoginHistoryEntry[] }>(`/users/${targetId}/login-history`);
+    return Array.isArray(data?.loginHistory) ? data.loginHistory : [];
+  },
+
+  dismissLink: async (targetId: string, linkUserId: string): Promise<void> => {
+    await post(`/users/${targetId}/dismiss-link`, { targetUserId: linkUserId });
+  },
+
+  // Single-account ban — the existing dedicated ban endpoint
+  // (POST /users/:id/ban, { reason, isBanned }), which notifies the user,
+  // writes the admin log and revokes sessions. ManageUser's Full Ban
+  // toggle instead goes through admin-update; this route is the one that
+  // takes a reason, so linked-account bans use it.
+  banUser: async (targetId: string, reason: string): Promise<{ success: boolean; userId: string; isBanned: boolean }> => {
+    return post<{ success: boolean; userId: string; isBanned: boolean }>(`/users/${targetId}/ban`, { reason, isBanned: true });
+  },
+
+  // Bulk ban — admin only. Bans the viewed account AND all its current
+  // linked accounts (server-side list, dismissed excluded); staff and
+  // already-banned accounts are skipped, never banned.
+  bulkBanLinked: async (targetId: string, reason?: string): Promise<{ banned: string[]; skipped: string[] }> => {
+    return post<{ banned: string[]; skipped: string[] }>(`/users/${targetId}/bulk-ban`, { reason });
   },
 
   sendSystemNotice: async (targetId: string, message: string): Promise<boolean> => {

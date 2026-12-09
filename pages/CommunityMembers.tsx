@@ -7,6 +7,8 @@ import { isUserOnline, isBotUser, lastSeenLabel } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 // Elite Tools (Phase 2): animated nickname on the members list.
 import { EliteName } from '../components/EliteIdentity';
+// Fake-ID detection (2026-12-09): NEW badge for accounts under 7 days old.
+import NewBadge from '../components/NewBadge';
 import { connectSocket, getSocket } from '../services/socketService';
 import { suggestionsApi, blocksApi, sfErr, Suggestion, BlockEntry } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
@@ -133,6 +135,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
                   Elite members, so no extra badge is added here. */}
               <span className="text-[15px] font-extrabold text-slate-900 truncate block"><EliteName user={u} name={u.name} className="text-[15px] font-extrabold" /></span>
             </Link>
+            <NewBadge createdAt={u.createdAt} />
             {u.isVerified && <span className="text-blue-600 text-xs shrink-0" title="Verified">✓</span>}
           </div>
           <p className="text-xs text-slate-500 font-medium mt-0.5 truncate">@{u.username}</p>

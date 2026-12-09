@@ -10,8 +10,13 @@ const jwt = require('jsonwebtoken');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../mailService');
 const { generateToken, authenticateToken, JWT_SECRET } = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/admin');
+const { logAdminAction, notifyUser } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const { loadSiteConfig } = require('./siteConfig');
+// Fake-ID detection (2026-12-09): recording + enforcement.
+const BannedDevice = require('../models/BannedDevice');
+const { isDisposableEmail } = require('../utils/disposableDomains');
+const { sanitizeDeviceId } = require('../utils/fakeId');
 
 const SALT_ROUNDS = 12;
 // M-3: minimum password length raised from 6 to 10 characters.
@@ -48,7 +53,9 @@ const getNextUserId = async () => {
   return meta.count;
 };
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes'];
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
+// Fake-ID detection: server-side only — never sent to any client.
+'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks'];
 
 function sanitizeUser(user) {
   const safe = { ...user };
@@ -128,6 +135,46 @@ function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0;
 }
 
+// ── Fake-ID signup alert (2026-12-09) ───────────────────────────────
+// After a successful signup, count accounts created in the last 24h
+// sharing the new account's signup IP or any of its device ids. At
+// ≥ 3 (including the new account) every admin gets an in-app SYSTEM
+// notification (notifyUser, middleware/admin.js) plus one AdminLog
+// entry. Best-effort: never fails registration. Deduped — the same
+// IP/device alerts at most once per 24h (a recent matching AdminLog
+// entry suppresses the repeat). A match is a suspicion, never proof.
+async function maybeSignupAlert(newUser, clientIp, deviceId) {
+  try {
+    const now = Date.now();
+    const since = now - 24 * 60 * 60 * 1000;
+    const or = [];
+    if (clientIp) or.push({ signupIp: clientIp });
+    if (deviceId) or.push({ deviceFingerprints: deviceId });
+    if (!or.length) return;
+    const count = await User.countDocuments({ createdAt: { $gte: since }, $or: or });
+    if (count < 3) return;
+    const recent = await AdminLog.find({ action: 'Fake-ID Signup Alert', timestamp: { $gte: since } }).lean();
+    const alreadyAlerted = recent.some((l) => {
+      const details = l.details || '';
+      return (clientIp && details.includes(clientIp)) || (deviceId && details.includes(deviceId));
+    });
+    if (alreadyAlerted) return;
+    const message = `⚠️ Possible fake accounts: ${count} accounts were created in the last 24h sharing the same IP/device as new user @${newUser.username}. Please review the Linked Accounts tool.`;
+    const admins = await User.find({ role: 'admin' }, { id: 1 }).lean();
+    for (const a of admins) await notifyUser(a.id, message);
+    await logAdminAction({
+      byId: 'system',
+      byName: 'System',
+      action: 'Fake-ID Signup Alert',
+      targetId: newUser.id,
+      targetType: 'user',
+      details: `${count} accounts in 24h | IP: ${clientIp || '-'} | device: ${deviceId || '-'} | new user @${newUser.username}`,
+    });
+  } catch (e) {
+    console.warn('Signup alert failed (non-fatal):', e.message);
+  }
+}
+
 function validToken(token) {
   return typeof token === 'string' && TOKEN_RE.test(token);
 }
@@ -192,6 +239,19 @@ router.post('/register', registerLimiter, async (req, res) => {
       return res.status(409).json({ error: 'This email is already registered.' });
     }
 
+    // Fake-ID detection: device ban + temporary-email block, before the
+    // account is created. A missing deviceId never blocks signup.
+    const deviceId = sanitizeDeviceId(req.body.deviceId);
+    if (deviceId) {
+      const banned = await BannedDevice.findOne({ deviceId }).lean();
+      if (banned) {
+        return res.status(403).json({ error: 'This device is banned.' });
+      }
+    }
+    if (isDisposableEmail(email)) {
+      return res.status(400).json({ error: 'Disposable email addresses are not allowed.' });
+    }
+
     const userId = `user_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const serialUserId = await getNextUserId();
     const now = Date.now();
@@ -235,7 +295,11 @@ router.post('/register', registerLimiter, async (req, res) => {
       lastActiveTime: now,
       verificationToken,
       verificationTokenExpiry,
-      approvalStatus: joinApprovalRequired ? 'pending-approval' : 'approved'
+      approvalStatus: joinApprovalRequired ? 'pending-approval' : 'approved',
+      // Fake-ID detection: record the signup IP (req.ip — trust proxy 1,
+      // Render) and the client device id, most-recent first.
+      signupIp: req.ip || '',
+      deviceFingerprints: deviceId ? [deviceId] : []
     };
 
     await User.findOneAndUpdate(
@@ -247,6 +311,10 @@ router.post('/register', registerLimiter, async (req, res) => {
     // Welcome automation: WELCOME notification + DM from System Admin +
     // Activity entry (best-effort, never fails registration).
     await sendWelcomeAutomation(newUser);
+
+    // Fake-ID detection: signup alert (best-effort, never fails
+    // registration) — see maybeSignupAlert above.
+    await maybeSignupAlert(newUser, req.ip || '', deviceId);
 
     sendVerificationEmail(email, verificationToken, fullName.trim());
 
@@ -266,6 +334,16 @@ router.post('/login', async (req, res) => {
     const { email, password } = req.body;
     if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({ error: 'Email or username and password are required.' });
+    }
+
+    // Fake-ID detection: a banned device is rejected at login too.
+    // A missing deviceId never blocks login.
+    const loginDeviceId = sanitizeDeviceId(req.body.deviceId);
+    if (loginDeviceId) {
+      const banned = await BannedDevice.findOne({ deviceId: loginDeviceId }).lean();
+      if (banned) {
+        return res.status(403).json({ error: 'This device is banned.' });
+      }
     }
 
     const query = email.includes('@')
@@ -310,9 +388,28 @@ router.post('/login', async (req, res) => {
       return res.json({ success: true, twoFactorRequired: true, tempToken });
     }
 
+    // Fake-ID detection: record last login IP, the client device id
+    // (most-recent first, cap 10) and the login-history entry (newest
+    // first, cap 20). Runs on the full-login path only — the 2FA
+    // temp-token path above returns before this; the same recording
+    // runs in POST /api/2fa/challenge once the second factor verifies.
+    const loginNow = Date.now();
+    const loginFingerprints = [...(user.deviceFingerprints || [])];
+    if (loginDeviceId) {
+      const at = loginFingerprints.indexOf(loginDeviceId);
+      if (at !== -1) loginFingerprints.splice(at, 1);
+      loginFingerprints.unshift(loginDeviceId);
+    }
+    const loginHistoryEntry = {
+      at: loginNow,
+      ip: req.ip || '',
+      device: loginDeviceId,
+      userAgent: req.headers['user-agent'] || '',
+    };
+    const loginHistory = [loginHistoryEntry, ...(user.loginHistory || [])].slice(0, 20);
     await User.findOneAndUpdate(
       { id: user.id },
-      { $set: { isOnline: !user.ghostMode, lastActiveTime: Date.now() } }
+      { $set: { isOnline: !user.ghostMode, lastActiveTime: loginNow, lastLoginIp: req.ip || '', deviceFingerprints: loginFingerprints.slice(0, 10), loginHistory } }
     );
 
     // Login alert (site-features): a never-before-seen device fingerprint

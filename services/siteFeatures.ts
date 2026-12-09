@@ -10,6 +10,7 @@
  */
 import { API_BASE, getAuthHeaders } from './mongoService';
 import { API_TIMEOUT_MS } from '../utils/loadTimeout';
+import { getDeviceId } from '../utils/deviceId';
 
 export async function sfFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const isGet = !init?.method || init.method === 'GET';
@@ -329,7 +330,10 @@ export const joinApprovalApi = {
 export const twoFactorApi = {
   setup: () => post<{ secret: string; otpauthUrl: string; qrData?: string }>('/2fa/setup', {}),
   verify: (code: string) => post<{ backupCodes: string[] }>('/2fa/verify', { code }),
-  challenge: (tempToken: string, code: string) => post<any>('/2fa/challenge', { tempToken, code }),
+  // Fake-ID detection: the challenge completes the login, so it sends
+  // the device id — the server records it in login history exactly like
+  // POST /auth/login (server/routes/twoFactor.js).
+  challenge: (tempToken: string, code: string) => post<any>('/2fa/challenge', { tempToken, code, deviceId: getDeviceId() }),
   disable: (code: string) => del<any>('/2fa', { code }),
   regenerateBackupCodes: () => post<{ backupCodes: string[] }>('/2fa/backup-codes/regenerate', {}),
 };

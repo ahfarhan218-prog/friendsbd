@@ -7,6 +7,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { API_BASE } from '../services/mongoService';
 import { createSession } from '../services/sessionService';
+import { getDeviceId } from '../utils/deviceId';
 import { twoFactorApi, sfErr } from '../services/siteFeatures';
 import FriendsBDLogo from '../components/FriendsBDLogo';
 
@@ -115,7 +116,9 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         const res = await fetch(`${API_BASE}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email.trim(), password })
+          // Fake-ID detection: stable per-browser device id — the server
+          // links accounts sharing a device and enforces device bans.
+          body: JSON.stringify({ email: email.trim(), password, deviceId: getDeviceId() })
         });
 
         const resText = await res.text();
@@ -177,6 +180,8 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
             fullName: fullName.trim(),
             username: formattedUsername,
             gender,
+            // Fake-ID detection: stable per-browser device id (see login).
+            deviceId: getDeviceId(),
             ...(dobMs !== undefined ? { dateOfBirth: dobMs } : {})
           })
         });
