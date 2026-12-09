@@ -10,6 +10,7 @@ import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeVisitorMessage } from '../utils/safeProfile';
+import { isSystemAdminAccount } from '../utils/systemAdmin';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
@@ -869,7 +870,13 @@ const UserProfile: React.FC = () => {
                     // Template-match (2026-12-07): the SERIAL user number
                     // (#11) via profile.userId — PR #81 used profile.id
                     // (the internal string, #user_shahriar) by mistake.
-                    { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
+                    // Admin ID gating (2026-12-10): the System Admin
+                    // account's serial is never shown — not on its own
+                    // profile, not to anyone else. Other members keep
+                    // their User ID row.
+                    ...(isSystemAdminAccount(profile) ? [] : [
+                      { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
+                    ]),
                     { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
                     { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
                     { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
