@@ -104,7 +104,10 @@ const AdminUserManagement: React.FC = () => {
   // Profile Design 2026-12-07: moderators may enter the page, but the
   // admin-only Roles tab (role assignment, trial moderator, permission
   // editor — all call the admin-only admin-update endpoint) is hidden
-  // for them. isAdmin comes from the live /auth/me check below.
+  // for them. Admin ID gating (2026-12-10): the same isAdmin gate also
+  // hides the Verified/Premium toggles, Gamified Badges, strike
+  // buttons and restriction toggles from moderators. isAdmin comes
+  // from the live /auth/me check below.
   const [isAdmin, setIsAdmin] = useState(false);
   const visibleTabs = isAdmin ? TABS : TABS.filter((t) => t.id !== 'roles');
 
@@ -169,9 +172,10 @@ const AdminUserManagement: React.FC = () => {
   // server remains the real control; this only keeps non-staff out of
   // the UI. Profile Design 2026-12-07: moderators may now ENTER the page
   // (route + GET /:id/manage admit admin/moderator), but the admin-only
-  // tools stay admin-only — the Roles tab and Change Password block are
-  // hidden for moderators, and the admin-update / change-password
-  // endpoints 403 them server-side.
+  // tools stay admin-only — the Roles tab, Change Password block,
+  // Verified/Premium toggles, Gamified Badges, strike buttons and
+  // restriction toggles are hidden for moderators, and the admin-update
+  // / change-password endpoints 403 them server-side.
   useEffect(() => {
     fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
       .then(async (res) => {
@@ -793,9 +797,12 @@ const AdminUserManagement: React.FC = () => {
           )}
 
           {/* =========================================
-              ROLES & PERMISSIONS TAB
+              ROLES & PERMISSIONS TAB — admin only. The tab bar already
+              hides it from moderators; the isAdmin guard here is
+              defense in depth so the content can never render for a
+              moderator even if activeTab is forced to 'roles'.
           ========================================= */}
-          {activeTab === 'roles' && (
+          {activeTab === 'roles' && isAdmin && (
             <motion.div
               key="roles"
               initial={{ opacity: 0, y: 10 }}
@@ -951,7 +958,10 @@ const AdminUserManagement: React.FC = () => {
                 </div>
               )}
 
-              {/* Account status: Verify / Premium */}
+              {/* Account status: Verify / Premium — admin only (2026-12-10):
+                  both toggles call the admin-only admin-update endpoint,
+                  so moderators must not see the option at all. */}
+              {isAdmin && (
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">✅ Account Status</h4>
                 <div className="space-y-3">
@@ -991,8 +1001,11 @@ const AdminUserManagement: React.FC = () => {
                 </div>
                 <p className="text-xs text-slate-400">Premium ON grants 30 days by default. Use +30 days to extend an active Premium.</p>
               </div>
+              )}
 
-              {/* Gamified badges */}
+              {/* Gamified badges — admin only (2026-12-10): badge toggles
+                  call the admin-only admin-update endpoint. */}
+              {isAdmin && (
               <div className="bg-white border border-emerald-500/20 rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-emerald-600 uppercase tracking-widest">🎮 Gamified Badges</h4>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -1024,6 +1037,7 @@ const AdminUserManagement: React.FC = () => {
                   })}
                 </div>
               </div>
+              )}
             </motion.div>
           )}
 
@@ -1130,6 +1144,10 @@ const AdminUserManagement: React.FC = () => {
                   <p className="text-xs sm:text-sm text-slate-400 font-medium">
                     Hitting 3 strikes automatically triggers a system restriction (Full Ban) and notifies the user.
                   </p>
+                  {/* Strike buttons — admin only (2026-12-10). The Warning
+                      Level meter above stays visible to moderators; only
+                      the actions are hidden. */}
+                  {isAdmin && (
                   <div className="flex flex-col sm:flex-row gap-2">
                     <button
                       onClick={issueStrike}
@@ -1146,10 +1164,13 @@ const AdminUserManagement: React.FC = () => {
                       </button>
                     )}
                   </div>
+                  )}
                 </div>
               </div>
 
-              {/* Restriction toggles */}
+              {/* Restriction toggles — admin only (2026-12-10): every toggle
+                  calls the admin-only admin-update endpoint. */}
+              {isAdmin && (
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🚫 Restriction Toggles</h4>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1181,6 +1202,7 @@ const AdminUserManagement: React.FC = () => {
                   </p>
                 )}
               </div>
+              )}
 
               {/* Direct system notice */}
               <div className="bg-white border border-cyan-500/30 rounded-2xl p-4 sm:p-5 space-y-4">
