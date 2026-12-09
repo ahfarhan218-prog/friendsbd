@@ -1,12 +1,14 @@
-// ── Template Shop (2026-12-10) — Templates section for /elite-tools ─────
+// ── Template Shop (2026-12-10) — Templates page (/templates) ───────────
+// (Moved off /elite-tools 2026-12-10; the shop itself is unchanged.)
 // Elite-only section. Categories are bought (RP or GC, server-side
 // atomic purchase, valid 30 days); buying a category unlocks ALL its
 // designs, then the user switches freely. Preview shows a design live
 // on the user's own page BEFORE buying — preview grants and deducts
 // nothing; the floating preview bar is where buying happens.
-// Profile themes (Elite Phase 2) are Identity-category templates:
-// buying Identity unlocks them too; they apply through the existing
-// PATCH /users/me/profile-theme (ownership-checked server-side).
+// Profile themes (Elite Phase 2) are an Elite benefit, not a purchase:
+// any active Elite member may apply any theme through the existing
+// PATCH /users/me/profile-theme (Elite-checked server-side). There is
+// no Identity category any more (removed 2026-12-10).
 import React, { useState } from 'react';
 import { useTemplates } from './TemplateContext';
 import { eliteApi } from '../services/siteFeatures';
@@ -50,9 +52,6 @@ const DESIGN_SWATCH: Record<string, string> = {
   'homeCard:sky-glass': 'linear-gradient(130deg,#1e3a8a,#0ea5e9)',
   'homeCard:golden-premium': 'linear-gradient(125deg,#050f2a,#173a7d)',
   'homeCard:compact-minimal': 'linear-gradient(125deg,#172f6e,#2563eb)',
-  'identityCard:royal-navy': 'linear-gradient(160deg,#27479e,#12275e)',
-  'identityCard:clean-light': '#ffffff',
-  'identityCard:compact': 'linear-gradient(160deg,#27479e,#12275e)',
 };
 
 // Profile themes (Elite Phase 2) — gradient + label, from EliteIdentity.
@@ -67,7 +66,6 @@ const PROFILE_THEMES: { id: string; label: string; gradient: string }[] = [
 const CATEGORY_SLOTS: Record<Exclude<TemplateCategory, 'all'>, TemplateSlot[]> = {
   home: ['homeTitle', 'homeCard'],
   nav: ['sidebar', 'mobileNav'],
-  identity: ['identityCard'],
 };
 
 const TemplateShop: React.FC = () => {
@@ -137,7 +135,6 @@ const TemplateShop: React.FC = () => {
     }
   };
 
-  const identityOwned = isTemplateOwned(purchases, 'identity');
   const allOwned = purchases.some((p) => p.item === 'all' && p.expiresAt > Date.now());
   const allPurchase = purchases.filter((p) => p.item === 'all' && p.expiresAt > Date.now()).sort((a, b) => b.expiresAt - a.expiresAt)[0];
 
@@ -146,7 +143,7 @@ const TemplateShop: React.FC = () => {
       <div className="p-4 sm:p-5 border-b border-[#e6effa]" style={{ background: 'linear-gradient(120deg,#081638,#0b1e4b 55%,#173a7d)' }}>
         <h2 className="text-lg sm:text-xl font-black text-white">🎨 Templates</h2>
         <p className="text-xs sm:text-sm text-blue-100 mt-1">
-          Redesign your sidebar, mobile nav, home and profile card. Buy a category once — switch freely among its designs for 30 days, then renew. Preview any design live before you buy; preview charges nothing.
+          Redesign your sidebar, mobile nav and home. Buy a category once — switch freely among its designs for 30 days, then renew. Preview any design live before you buy; preview charges nothing.
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
           <span className="px-2.5 py-1 rounded-full text-xs font-black bg-white/15 text-white">💎 {balances.rp} RP</span>
@@ -161,7 +158,7 @@ const TemplateShop: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-black text-[#1e3a8a]">👑 All Package <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700">25% SAVE</span></p>
-              <p className="text-xs text-slate-600 mt-0.5">Everything — Home, Nav Bar and Identity Card — for 30 days. Singles total 60 RP / 100 GC.</p>
+              <p className="text-xs text-slate-600 mt-0.5">Everything — Home and Nav Bar — for 30 days. Singles total 45 RP / 75 GC.</p>
               {allPurchase && <p className="text-xs font-bold text-emerald-700 mt-1">Owned until {formatTemplateExpiry(allPurchase.expiresAt)}</p>}
             </div>
             <div className="flex gap-2">
@@ -245,53 +242,58 @@ const TemplateShop: React.FC = () => {
                   </div>
                 ))}
 
-                {/* Profile themes — Identity category only */}
-                {cat.id === 'identity' && (
-                  <div className="px-4 py-3">
-                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">Profile Theme</p>
-                    <p className="text-[11px] text-slate-500 mb-2">Included with Identity Card — no separate price. Preview shows the theme on a sample card; Apply sets it on your profile.</p>
-                    <div className="space-y-2">
-                      {PROFILE_THEMES.map((t) => {
-                        const canApply = t.id === 'default' || identityOwned;
-                        const isPreviewing = themePreview === t.id;
-                        return (
-                          <div key={t.id}>
-                            <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-                              <span className="w-11 h-11 rounded-xl shrink-0 border border-[#cfe0f5] shadow-sm" style={{ background: t.gradient }} aria-hidden />
-                              <span className="flex-1 min-w-0">
-                                <span className="block text-sm font-black text-slate-900 truncate">{t.label}</span>
-                                <span className="block text-[11px] text-slate-500">{t.id === 'default' ? 'Site default — free to use' : identityOwned ? 'Owned' : 'Locked — buy Identity Card'}</span>
-                              </span>
-                              <button
-                                onClick={() => setThemePreview(isPreviewing ? null : t.id)}
-                                className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 ${isPreviewing ? 'bg-slate-900 text-white' : 'bg-[#eff6ff] border border-[#cfe0f5] text-blue-700'}`}
-                              >
-                                {isPreviewing ? 'Hide preview' : '👁️ Preview'}
-                              </button>
-                              <button
-                                disabled={!canApply || busy === `theme-${t.id}`}
-                                onClick={() => doApplyTheme(t.id)}
-                                className="px-3 py-2 rounded-xl text-xs font-black shrink-0 bg-[#2563eb] text-white disabled:opacity-40"
-                              >
-                                {busy === `theme-${t.id}` ? 'Applying…' : appliedTheme === t.id ? 'Applied ✓' : canApply ? 'Apply' : '🔒 Locked'}
-                              </button>
-                            </div>
-                            {isPreviewing && (
-                              <div className="mx-2 mb-2 rounded-xl p-3 text-white" style={{ background: t.gradient }}>
-                                <p className="text-sm font-black">Sample Name 👑</p>
-                                <p className="text-xs opacity-80">@sample · This is how your profile header looks in {t.label}.</p>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           );
         })}
+
+        {/* Profile themes — an Elite benefit, not a purchase: any active
+            Elite member may apply any theme. Preview shows the theme on
+            a sample card; Apply sets it on your profile. */}
+        <div className="rounded-2xl border border-[#cfe0f5] overflow-hidden">
+          <div className="px-4 py-3 bg-[#f0f7ff]">
+            <p className="font-black text-[#1e3a8a]">Profile Theme</p>
+            <p className="text-xs text-slate-500">Included with Elite — no separate price. Preview shows the theme on a sample card; Apply sets it on your profile.</p>
+          </div>
+          <div className="px-4 py-3">
+            <div className="space-y-2">
+              {PROFILE_THEMES.map((t) => {
+                const canApply = t.id === 'default' || isElite;
+                const isPreviewing = themePreview === t.id;
+                return (
+                  <div key={t.id}>
+                    <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+                      <span className="w-11 h-11 rounded-xl shrink-0 border border-[#cfe0f5] shadow-sm" style={{ background: t.gradient }} aria-hidden />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-black text-slate-900 truncate">{t.label}</span>
+                        <span className="block text-[11px] text-slate-500">{t.id === 'default' ? 'Site default — free to use' : isElite ? 'Elite benefit' : 'Locked — Elite only'}</span>
+                      </span>
+                      <button
+                        onClick={() => setThemePreview(isPreviewing ? null : t.id)}
+                        className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 ${isPreviewing ? 'bg-slate-900 text-white' : 'bg-[#eff6ff] border border-[#cfe0f5] text-blue-700'}`}
+                      >
+                        {isPreviewing ? 'Hide preview' : '👁️ Preview'}
+                      </button>
+                      <button
+                        disabled={!canApply || busy === `theme-${t.id}`}
+                        onClick={() => doApplyTheme(t.id)}
+                        className="px-3 py-2 rounded-xl text-xs font-black shrink-0 bg-[#2563eb] text-white disabled:opacity-40"
+                      >
+                        {busy === `theme-${t.id}` ? 'Applying…' : appliedTheme === t.id ? 'Applied ✓' : canApply ? 'Apply' : '🔒 Locked'}
+                      </button>
+                    </div>
+                    {isPreviewing && (
+                      <div className="mx-2 mb-2 rounded-xl p-3 text-white" style={{ background: t.gradient }}>
+                        <p className="text-sm font-black">Sample Name 👑</p>
+                        <p className="text-xs opacity-80">@sample · This is how your profile header looks in {t.label}.</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
 
         {!loaded && <p className="text-xs text-slate-500 text-center">Loading your templates…</p>}
       </div>

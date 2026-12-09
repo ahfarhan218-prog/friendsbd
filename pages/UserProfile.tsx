@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, useParams, Link, useOutletContext } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import { User, ShoutEntry } from '../types';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
@@ -23,8 +23,6 @@ import { EliteName, effectiveProfileTheme } from '../components/EliteIdentity';
 // history sections, and the NEW badge for accounts under 7 days old.
 import LinkedAccountsSection from '../components/LinkedAccountsSection';
 import NewBadge from '../components/NewBadge';
-// Template Shop (2026-12-10): the profile identity card.
-import ProfileIdentityCard from '../components/ProfileIdentityCard';
 // Template-match (2026-12-07): slideshow header, golden avatar frame,
 // profile-complete meter, About Me extras (social/interests + birthday
 // countdown) and the 1 Year Member chip — same treatment as Profile.tsx.
@@ -77,9 +75,6 @@ const UserProfile: React.FC = () => {
   const [viewerSession, setViewerSession] = useState<any>(null);
   const [notFound, setNotFound] = useState(false);
   const navigate = useNavigate();
-  // Template Shop: Sign Out on the identity card uses the shared logout
-  // from Layout (Outlet context) — same handler as the sidebar button.
-  const { onLogout } = useOutletContext<{ onLogout?: () => void }>();
 
   const [profile, setProfile] = useState<any>(null);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
@@ -591,26 +586,58 @@ const UserProfile: React.FC = () => {
                 <div className="h-2 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-4 rounded-t-2xl" style={{ background: profileTheme.gradient }} />
               )}
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
-              {/* Template Shop (2026-12-10): the identity card replaces the
-                  old centred header (avatar, name, role, handle, chips,
-                  Manage, Sign Out, Today boxes). Level Bar, Bio and Quick
-                  Stats stay below, unchanged. */}
-              <ProfileIdentityCard
-                profile={profile}
-                isOwnProfile={isOwnProfile}
-                isStaff={isStaff}
-                online={online}
-                onlineLabel={onlineLabel}
-                role={profile.role || 'user'}
-                isBirthdayToday={isBirthdayToday}
-                profileTheme={profileTheme}
-                membershipYears={membershipYears(profile.createdAt)}
-                onAvatarClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }}
-                onCameraClick={() => fileInputRef.current?.click()}
-                uploadingAvatar={uploadingAvatar}
-                onEdit={() => navigate('/settings')}
-                onSignOut={onLogout}
-              />
+              <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
+                <div className="relative">
+                  {/* Template-match (2026-12-07): golden frame ring from the
+                      member's equipped cosmetics (activeCosmetics.frame). */}
+                  <ProfileAvatarFrame frame={profile.activeCosmetics?.frame}>
+                    <Avatar src={profile.avatar} name={profile.name} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
+                  </ProfileAvatarFrame>
+                  {uploadingAvatar && <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
+                  {isOwnProfile && (
+                    <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="absolute -bottom-1 -right-1 w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
+                      <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                    </button>
+                  )}
+                </div>
+                <span className={`absolute bottom-1 right-3 w-3.5 h-3.5 rounded-full border-2 border-[#f0f7ff] ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} title={onlineLabel} />
+              </div>
+
+              <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
+                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> <NewBadge createdAt={profile.createdAt} /> {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+              </h1>
+
+              <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
+                background: roleMeta.bg,
+                color: roleMeta.color
+              }}>
+                {roleMeta.emoji} {roleMeta.label}
+              </div>
+
+              <p className="text-sm font-bold text-slate-500 mt-1.5">@{profile.username}</p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${online ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                  <span className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                  {onlineLabel}
+                </span>
+                {/* Template-match (2026-12-07): the template has NO Elite
+                    chip in the header — premium stays visible in the
+                    Wallet card and Admin panel. 1 Year Member chip from
+                    the real createdAt. */}
+                {membershipYears(profile.createdAt) >= 1 && (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">🎖️ {membershipYears(profile.createdAt)} Year Member</span>
+                )}
+                {profileTheme.id !== 'default' && (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold border" style={{ background: profileTheme.soft, color: profileTheme.accent, borderColor: profileTheme.accent + '55' }}>🌈 {profileTheme.label} Theme</span>
+                )}
+              </div>
+
+              {profile.customStatus && (
+                <p className="text-sm text-blue-700 mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
+                  {profile.customStatus}
+                </p>
+              )}
 
               {/* Level Bar */}
               <div className="mt-4 px-2">

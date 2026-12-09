@@ -397,18 +397,18 @@ export const eliteApi = {
 };
 
 // ── Template Shop (2026-12-10) ───────────────────────────────────────────
-// Templates section inside Elite Tools. The server decides prices,
+// Templates page (/templates). The server decides prices,
 // ownership and expiry — these calls only send the item/currency/slot
 // and surface the server's answer. Preview is pure client state and
 // never calls this API (preview grants/deducts nothing).
 export const templateApi = {
   get: () => get<import('../utils/templates').TemplateCatalog>('/templates'),
   defaults: () => get<{ defaults: import('../utils/templates').UiTemplates }>('/templates/defaults'),
-  purchase: (item: 'home' | 'nav' | 'identity' | 'all', currency: 'RP' | 'GC') =>
+  purchase: (item: 'home' | 'nav' | 'all', currency: 'RP' | 'GC') =>
     post<{ success: boolean; item: string; currency: string; amount: number; purchasedAt: number; expiresAt: number; newBalance: number; balances: { rp: number; gc: number } }>('/templates/purchase', { item, currency }),
   apply: (slot: string, design: string) =>
     post<{ success: boolean; slot: string; design: string; active: import('../utils/templates').UiTemplates }>('/templates/apply', { slot, design }),
-  grant: (userId: string, item: 'home' | 'nav' | 'identity' | 'all') =>
+  grant: (userId: string, item: 'home' | 'nav' | 'all') =>
     post<{ success: boolean; userId: string; item: string; purchasedAt: number; expiresAt: number }>('/templates/grant', { userId, item }),
   setDefaults: (defaults: import('../utils/templates').UiTemplates) =>
     patch<{ success: boolean; defaults: import('../utils/templates').UiTemplates }>('/templates/defaults', { defaults }),

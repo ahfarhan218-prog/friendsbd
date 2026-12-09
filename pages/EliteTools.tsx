@@ -6,8 +6,8 @@ import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor, EliteSta
 import { useFeatureFlag } from '../services/featureFlags';
 import { EliteName, EliteBadge, PROFILE_THEMES, PROFILE_THEME_IDS, ProfileThemeId, isVideoCoverUrl } from '../components/EliteIdentity';
 import { triggerToast } from '../components/NotificationToast';
-// Template Shop (2026-12-10): Templates section (Elite-only).
-import TemplateShop from '../components/TemplateShop';
+// Templates now live on their own page (/templates, 2026-12-10) —
+// this page links to it instead of embedding the shop.
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 
@@ -1342,10 +1342,19 @@ const EliteTools: React.FC = () => {
           )}
         </div>
 
-        {/* Templates — Template Shop (2026-12-10): buy a category once,
-            switch freely among its designs for 30 days. Elite-only
-            section; the server 403s non-Elite purchase/apply. */}
-        <TemplateShop />
+        {/* Templates — the full shop moved to its own page (/templates,
+            2026-12-10). Same Elite-only catalog: sidebar, mobile nav,
+            home and profile card, bought with RP or GC for 30 days. */}
+        <div className="bg-white border border-[#cfe0f5] rounded-2xl shadow-sm overflow-hidden">
+          <div className="p-4 sm:p-5 flex flex-wrap items-center gap-4">
+            <div className="w-[52px] h-[52px] rounded-2xl shrink-0 grid place-items-center text-2xl bg-blue-50">🎨</div>
+            <div className="flex-1 min-w-[200px]">
+              <h2 className="font-black text-[#1e3a8a] text-lg">Templates</h2>
+              <p className="text-sm text-slate-500 leading-relaxed">Redesign your sidebar, mobile nav and home. Elite-only — buy a category with RP or GC and switch freely for 30 days.</p>
+            </div>
+            <button onClick={() => navigate('/templates')} className="font-black text-sm px-5 py-3 rounded-xl bg-[#2563eb] text-white hover:bg-[#1d4ed8] shrink-0 min-h-[48px]">Open Templates →</button>
+          </div>
+        </div>
 
         {/* Search + category filter (from the preview) */}
         <div>

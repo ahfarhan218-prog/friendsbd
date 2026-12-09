@@ -33,6 +33,7 @@ import Support from './pages/Support';
 import EliteUpgradeDashboard from './pages/EliteUpgradeDashboard';
 import Subscribe from './pages/Subscribe';
 import EliteTools from './pages/EliteTools';
+import Templates from './pages/Templates';
 import Settings from './pages/Settings';
 import Shop from './pages/Shop';
 import Notifications from './pages/Notifications';
@@ -535,6 +536,7 @@ const AppContent: React.FC = () => {
           <Route path="/elite-upgrade"     element={protect(<EliteUpgradeDashboard />)} />
           <Route path="/subscribe"         element={protect(<Subscribe />)} />
           <Route path="/elite-tools"       element={protect(<EliteTools />)} />
+          <Route path="/templates"         element={protect(<Templates />)} />
           <Route path="/settings"          element={protect(<Settings />)} />
           <Route path="/shop"              element={protect(<Shop />)} />
           <Route path="/notifications"     element={protect(<Notifications />)} />

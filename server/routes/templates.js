@@ -8,8 +8,8 @@ const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const tpl = require('../utils/templates');
 
-// ── Template Shop (2026-12-10) ──────────────────────────────────────────
-// Templates live inside Elite Tools (/elite-tools, Elite-only page).
+// ── Template Shop (2026-12-10; Identity Card removed 2026-12-10) ──────
+// Templates live on their own Elite-only page (/templates).
 // Server is the source of truth for everything money touches:
 //   - prices are a server-side table (utils/templates.js) — the client
 //     sends only `item` + `currency`, never an amount;
@@ -21,7 +21,7 @@ const tpl = require('../utils/templates');
 //     to the site default with no write and no client involvement;
 //   - preview never grants or deducts anything (it is pure client state);
 //   - applying a design re-checks ownership server-side on every call.
-// All Package deducts 45 RP OR 75 GC (the buyer picks the currency).
+// All Package deducts 35 RP OR 60 GC (the buyer picks the currency).
 
 async function loadDefaults() {
   try {
@@ -55,9 +55,9 @@ function catalogPayload() {
 
 // GET /api/templates — catalog + site defaults + the caller's purchases
 // and effective templates. Any authenticated user may read it (the
-// Templates section itself lives on the Elite-only /elite-tools page);
-// purchase/apply stay Elite-only below. Non-Elite callers get the
-// defaults as their effective templates and an empty purchase list.
+// Templates page itself is Elite-only); purchase/apply stay Elite-only
+// below. Non-Elite callers get the defaults as their effective templates
+// and an empty purchase list.
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const now = Date.now();
@@ -146,7 +146,7 @@ router.post('/purchase', authenticateToken, async (req, res) => {
     const item = req.body && req.body.item;
     const currency = req.body && req.body.currency;
     if (item !== 'all' && !tpl.CATEGORY_IDS.includes(item)) {
-      return res.status(400).json({ error: 'Unknown template item. Choose home, nav, identity or all.' });
+      return res.status(400).json({ error: 'Unknown template item. Choose home, nav or all.' });
     }
     if (currency !== 'RP' && currency !== 'GC') {
       return res.status(400).json({ error: 'Choose a currency: RP or GC.' });
@@ -255,7 +255,7 @@ router.post('/grant', authenticateToken, requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'userId is required.' });
     }
     if (item !== 'all' && !tpl.CATEGORY_IDS.includes(item)) {
-      return res.status(400).json({ error: 'Unknown template item. Choose home, nav, identity or all.' });
+      return res.status(400).json({ error: 'Unknown template item. Choose home, nav or all.' });
     }
     const target = await User.findOne({ id: targetId }).lean();
     if (!target) return res.status(404).json({ error: 'User not found.' });

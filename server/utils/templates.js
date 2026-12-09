@@ -1,16 +1,20 @@
-// ── Template Shop (2026-12-10) ──────────────────────────────────────────
-// Server-side source of truth for the Elite Tools Templates section.
+// ── Template Shop (2026-12-10; Identity Card removed 2026-12-10) ───────
+// Server-side source of truth for the Templates page (/templates).
 // The client NEVER decides prices, ownership or expiry: it only displays
 // what these helpers / the /api/templates routes return.
 //
-// Catalog: 3 purchasable categories + the All Package. Each category
+// Catalog: 2 purchasable categories + the All Package. Each category
 // unlocks every design in its slots; buying a category means buying the
 // category, never a single design (there is no per-design price).
 //   home     → homeTitle + homeCard designs
 //   nav      → sidebar + mobileNav designs
-//   identity → identityCard designs + profile themes (Elite Phase 2)
-//   all      → everything (25% saving vs the three categories: 60→45 RP,
-//               100→75 GC).
+//   all      → everything (25% saving vs the two categories: 45→35 RP,
+//               75→60 GC).
+// Profile themes (Elite Phase 2) are NOT a purchasable category: any
+// active Elite member may apply any theme (PATCH /users/me/profile-theme
+// is Elite-only, no purchase needed). There is no identityCard slot any
+// more — the profile identity card reverted to its pre-Template-Shop
+// state (2026-12-10) and has no template variants.
 // Every purchase is valid 30 days from purchase (extended from the current
 // expiry on renewal, like the Elite upgrade). Expiry is enforced here, at
 // read time — an expired choice falls back to the site default with no
@@ -24,37 +28,32 @@ const TEMPLATE_VALIDITY_MS = 30 * 24 * 60 * 60 * 1000;
 const CATEGORY_PRICES = {
   home: { rp: 15, gc: 25, label: 'Home Change' },
   nav: { rp: 30, gc: 50, label: 'Nav Bar' },
-  identity: { rp: 15, gc: 25, label: 'Identity Card' },
 };
-const ALL_PACKAGE_PRICE = { rp: 45, gc: 75 };
+const ALL_PACKAGE_PRICE = { rp: 35, gc: 60 };
 const CATEGORY_IDS = Object.keys(CATEGORY_PRICES);
 
 // Design ids, per slot. Ids may repeat across slots (e.g. 'royal-navy'
-// is a sidebar design AND a home-card design AND an identity-card
-// design) — a design is only meaningful inside its own slot.
+// is a sidebar design AND a home-card design) — a design is only
+// meaningful inside its own slot.
 const DESIGNS = {
   sidebar: ['royal-navy', 'clean-light', 'slim-rail'],
   mobileNav: ['royal-floating', 'clean-light', 'glass-blur', 'golden-premium', 'minimal-dot', 'floating-pill', 'royal-navy-bar', 'clean-light-bar'],
   homeTitle: ['royal-gradient', 'clean-light', 'golden-premium', 'fun-rounded', 'minimal-modern'],
   homeCard: ['royal-navy', 'clean-light', 'sky-glass', 'golden-premium', 'compact-minimal'],
-  identityCard: ['royal-navy', 'clean-light', 'compact'],
   profileTheme: ['default', 'ocean', 'midnight', 'sunset', 'royal'],
 };
-const SLOTS = ['sidebar', 'mobileNav', 'homeTitle', 'homeCard', 'identityCard'];
+const SLOTS = ['sidebar', 'mobileNav', 'homeTitle', 'homeCard'];
 const SLOT_CATEGORY = {
   sidebar: 'nav',
   mobileNav: 'nav',
   homeTitle: 'home',
   homeCard: 'home',
-  identityCard: 'identity',
-  profileTheme: 'identity',
 };
 const SLOT_LABELS = {
   sidebar: 'Sidebar',
   mobileNav: 'Mobile Nav Bar',
   homeTitle: 'Home Title',
   homeCard: 'Home Main Card',
-  identityCard: 'Profile Identity Card',
   profileTheme: 'Profile Theme',
 };
 const DESIGN_LABELS = {
@@ -72,7 +71,6 @@ const DESIGN_LABELS = {
     'royal-navy': 'Royal Navy', 'clean-light': 'Clean Light', 'sky-glass': 'Sky Glass',
     'golden-premium': 'Golden Premium', 'compact-minimal': 'Compact Minimal',
   },
-  identityCard: { 'royal-navy': 'Royal Navy', 'clean-light': 'Clean Light', 'compact': 'Compact' },
   profileTheme: { default: 'Default', ocean: 'Ocean', midnight: 'Midnight', sunset: 'Sunset', royal: 'Royal' },
 };
 
@@ -85,7 +83,6 @@ const DEFAULT_TEMPLATES = {
   mobileNav: 'floating-pill',
   homeTitle: 'royal-gradient',
   homeCard: 'royal-navy',
-  identityCard: 'royal-navy',
 };
 
 function isValidSlot(slot) {
@@ -103,8 +100,8 @@ function priceFor(item, currency) {
 }
 
 // Does this purchase list contain an UNEXPIRED purchase covering
-// `category` ('home' | 'nav' | 'identity')? An 'all' purchase covers
-// every category. `purchases` are TemplatePurchase docs (lean).
+// `category` ('home' | 'nav')? An 'all' purchase covers every category.
+// `purchases` are TemplatePurchase docs (lean).
 function ownsCategory(purchases, category, now = Date.now()) {
   if (!Array.isArray(purchases)) return false;
   return purchases.some((p) => {
@@ -134,15 +131,17 @@ function effectiveTemplates(user, purchases, defaults, now = Date.now()) {
   return out;
 }
 
-// Effective profile theme for a user: the stored theme when it is
-// 'default' or the identity category is owned unexpired; otherwise
-// 'default'. (The active-Elite gate lives in the existing rendering
-// rule — this only adds the ownership gate.)
-function effectiveProfileTheme(user, purchases, now = Date.now()) {
+// Effective profile theme for a user: the stored theme when it is a
+// real theme id, otherwise 'default'. Themes are an Elite benefit, not
+// a purchase — the Elite gate lives in PATCH /users/me/profile-theme
+// and in the client's rendering rule, so this only validates the id.
+// (Before 2026-12-10 this also required an Identity-category purchase;
+// the Identity category no longer exists.)
+function effectiveProfileTheme(user) {
   const theme = user && user.profileTheme;
   if (typeof theme !== 'string' || theme === 'default') return 'default';
   if (!DESIGNS.profileTheme.includes(theme)) return 'default';
-  return ownsCategory(purchases, 'identity', now) ? theme : 'default';
+  return theme;
 }
 
 // Merge stored SiteConfig templateDefaults over the built-in picks,

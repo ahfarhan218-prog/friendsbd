@@ -125,6 +125,8 @@ const Apps: React.FC = () => {
     'subscribe',
     // Elite Tools (Phase 1, 2026-12-09): /elite-tools route in App.tsx.
     'elite-tools',
+    // Templates (2026-12-10): standalone Template Shop page, /templates.
+    'templates',
     'shop',
     'staff',
     'support',
