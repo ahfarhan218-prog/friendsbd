@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { gameService } from '../services/gameService';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { checkMissionCompletion } from '../utils/missions';
+import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
 
 const getDhakaDate = (): Date => {
   const now = new Date();
@@ -134,86 +135,47 @@ const SilverCoinGame: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
-      {/* HEADER SECTION — icy silver arena */}
-      <header className="relative bg-gradient-to-b from-cyan-100 via-[#e0f2fe] to-[#f0f7ff] backdrop-blur-xl border-b border-cyan-200 pt-6 pb-16 sm:pt-12 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
+      {/* HEADER SECTION — dark icy-cyan arena, as in the preview (the old
+          light cyan header never looked like the preview's dark arena). */}
+      <header className="relative bg-gradient-to-b from-[#0b2233] via-[#0f2f47] to-[#0a1826] border-b border-cyan-500/20 pt-6 pb-16 sm:pt-12 sm:pb-24 px-3 sm:px-6 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 p-32 bg-cyan-400/20 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none" />
         <div className="absolute bottom-0 right-0 p-24 bg-sky-400/20 rounded-full blur-2xl -mr-16 pointer-events-none" />
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-white/60 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex justify-between items-center mb-4 sm:mb-8">
-           <button onClick={() => navigate('/apps')} className="p-3 bg-white/80 rounded-2xl active:scale-90 border border-cyan-200 hover:bg-white transition-colors">
-              <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
+           <button onClick={() => navigate('/apps')} className="p-3 bg-white/10 rounded-2xl active:scale-90 border border-white/15 hover:bg-white/20 transition-colors">
+              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
            </button>
            <div className="text-center">
-             <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic text-cyan-700">Silver Rush</h2>
-             <p className="text-sm font-black uppercase tracking-widest text-slate-500">High Frequency Event</p>
+             <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tighter italic text-cyan-300">Silver Rush</h2>
+             <p className="text-sm font-black uppercase tracking-widest text-slate-400">High Frequency Event</p>
            </div>
-           <Link to="/silver-leaderboard" className="p-3 bg-white/80 text-cyan-700 rounded-2xl active:scale-90 border border-cyan-200 hover:bg-white hover:border-cyan-400/30 transition-all shadow-lg">
+           <Link to="/silver-leaderboard" className="p-3 bg-white/10 text-cyan-300 rounded-2xl active:scale-90 border border-white/15 hover:bg-white/20 transition-all shadow-lg">
               <span className="text-sm font-black">🥈</span>
            </Link>
         </div>
 
         <div className="relative z-10 flex flex-col items-center">
-            <div className="bg-white/85 rounded-3xl p-4 sm:p-6 sm:p-8 backdrop-blur-xl border border-cyan-200 shadow-2xl shadow-cyan-900/20 text-center w-full max-w-[400px]">
-              <AnimatePresence mode="wait">
-                {isActive ? (
-                  <motion.div
-                    key="active" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }}
-                    className="space-y-3 sm:space-y-6"
-                  >
-                     {/* Icy 3D silver coin */}
-                     <motion.div
-                        animate={{ rotateY: 360 }} transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                        className="mx-auto w-20 h-20 rounded-full flex items-center justify-center"
-                        style={{
-                          background: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 35%, #94a3b8 70%, #64748b 100%)',
-                          boxShadow: '0 0 25px rgba(34,211,238,0.6), inset 0 0 0 4px rgba(255,255,255,0.5), inset 0 -6px 12px rgba(0,0,0,0.25)'
-                        }}
-                     >
-                       <span className="text-3xl font-black text-slate-600 drop-shadow-sm">S</span>
-                     </motion.div>
-                     <h3 className="text-xl sm:text-2xl font-black text-cyan-700 italic tracking-tighter drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">SILVER DETECTED!</h3>
-                     <button
-                       onClick={handleGrab} disabled={isClaiming}
-                       className="w-full bg-gradient-to-r from-cyan-500 to-sky-600 text-white font-black py-4 rounded-2xl shadow-[0_0_20px_rgba(34,211,238,0.4)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_30px_rgba(34,211,238,0.6)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-cyan-300"
-                     >
-                       {isClaiming ? 'COLLECTING...' : 'COLLECT SILVER NOW'}
-                       <motion.div
-                         animate={{ x: ['-100%', '200%'] }}
-                         transition={{ duration: 1.5, repeat: Infinity }}
-                         className="absolute inset-y-0 w-20 bg-white/40 skew-x-12"
-                       />
-                     </button>
-                  </motion.div>
-                ) : isGameTime ? (
-                  <div className="py-3 sm:py-6">
-                     {/* Icy waiting radar */}
-                     <div className="relative flex items-center justify-center py-3 mb-2">
-                       <motion.span animate={{ scale: [1, 2], opacity: [0.5, 0] }} transition={{ duration: 1.8, repeat: Infinity }} className="absolute w-14 h-14 rounded-full border-2 border-cyan-400/60" />
-                       <motion.span animate={{ scale: [1, 1.6], opacity: [0.4, 0] }} transition={{ duration: 1.8, repeat: Infinity, delay: 0.6 }} className="absolute w-14 h-14 rounded-full border-2 border-sky-300/50" />
-                       <span className="relative text-4xl drop-shadow-[0_0_15px_rgba(34,211,238,0.5)]">📡</span>
-                     </div>
-                     <p className="text-sm font-black text-cyan-700 uppercase tracking-widest">Scanning local nodes...</p>
-                     <div className="flex flex-wrap justify-center gap-1.5 mt-4">
-                        {[1,2,3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2] }} transition={{ repeat: Infinity, duration: 1.5, delay: i*0.2 }} className="w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-[0_0_5px_#22d3ee]" />)}
-                     </div>
-                  </div>
-                ) : (
-                  <div className="py-3 sm:py-6 space-y-4">
-                     <div className="text-5xl mb-2 drop-shadow-[0_0_15px_rgba(34,211,238,0.4)]">⏳</div>
-                     <h3 className="text-xl font-black text-slate-900 italic tracking-tighter uppercase">Game Closed</h3>
-                     <p className="text-sm font-bold text-slate-500 uppercase tracking-widest max-w-[240px] mx-auto">
-                        Silver Rush opens daily from 10:00 AM to 3:00 PM. See you tomorrow!
-                     </p>
-                     <div className="mt-2 p-4 bg-cyan-50 rounded-2xl border border-cyan-200">
-                        <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-cyan-700 mb-1">Opens In</p>
-                        <p className="text-xl sm:text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">{nextOpening}</p>
-                        <p className="text-xs sm:text-sm font-bold text-slate-500 mt-2">Next opening: {nextOpeningDay}, 10:00 AM BDT</p>
-                     </div>
-                  </div>
-                )}
-              </AnimatePresence>
-           </div>
+            <SchedulePill label="Daily 10:00 AM – 3:00 PM BDT" />
+            {isActive ? (
+              <CoinArena game="silver" state="live" title="SILVER DETECTED!" sub="Collect fast — silver runs out quickly.">
+                <button type="button" onClick={handleGrab} disabled={isClaiming} className="ca-grab">
+                  {isClaiming ? 'Collecting...' : 'Collect Silver Now'}
+                </button>
+              </CoinArena>
+            ) : isGameTime ? (
+              <CoinArena game="silver" state="waiting" title="Scanning…" sub="Scanning local nodes…">
+                <div className="relative z-10 flex flex-wrap justify-center gap-1.5 mt-4">
+                  {[1, 2, 3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2] }} transition={{ repeat: Infinity, duration: 1.5, delay: i * 0.2 }} className="w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-[0_0_5px_#22d3ee]" />)}
+                </div>
+              </CoinArena>
+            ) : (
+              <CoinArena game="silver" state="closed" title="Game Closed" sub={`Next opening: ${nextOpeningDay}, 10:00 AM BDT`} countdown={nextOpening}>
+                <button type="button" className="ca-grab" disabled>
+                  Opens 10:00 AM BDT
+                </button>
+              </CoinArena>
+            )}
         </div>
       </header>
 
@@ -228,7 +190,7 @@ const SilverCoinGame: React.FC = () => {
                {winners.length > 0 ? winners.map((w, idx) => (
                   <div key={idx} className="flex items-center justify-between p-3 bg-cyan-50/60 border border-cyan-100 rounded-2xl hover:bg-cyan-50 hover:border-cyan-400/30 transition-all group">
                      <div className="flex flex-wrap items-center gap-3 min-w-0">
-                        <img src={w.avatar} className="w-9 h-9 rounded-xl border border-cyan-200 shadow-sm group-hover:scale-105 group-hover:border-cyan-500/50 transition-transform object-cover" alt="" />
+                        <InitialAvatar name={w.username || 'Someone'} className="group-hover:scale-105 transition-transform" />
                         <div className="min-w-0">
                            <p className="text-sm font-black text-slate-900 group-hover:text-cyan-700 transition-colors truncate">
                              {w.userId === currentUser?.id ? 'You' : w.username}
@@ -258,6 +220,9 @@ const SilverCoinGame: React.FC = () => {
                   Silver coins spawn randomly every <span className="text-slate-900 font-bold">10-15 minutes</span> between <span className="text-cyan-700 font-bold">10:00 AM and 3:00 PM</span>. They are common, but highly competitive.
                   Maintain low latency for optimal performance.
                </p>
+               <Link to="/silver-leaderboard" className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-sky-600 text-white font-black text-sm rounded-xl uppercase tracking-wider hover:scale-105 transition-all shadow-lg shadow-cyan-900/30">
+                 View Leaderboard
+               </Link>
             </div>
          </div>
       </div>
