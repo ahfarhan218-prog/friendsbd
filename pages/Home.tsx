@@ -39,6 +39,12 @@ const formatOnlineTime = (seconds?: number): string => {
   return `${hrs}h ${remMins}m`;
 };
 
+// Dhaka day-of-month (Asia/Dhaka): the birthday wish card shows only
+// members whose birthday is TODAY — the server's /users/birthdays list
+// is month-based, so matching the Dhaka day is the same-day filter.
+const dhakaDayOfMonth = (): number =>
+  Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).split('-')[2]);
+
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const [shoutText, setShoutText] = useState('');
@@ -79,6 +85,10 @@ const Home: React.FC = () => {
   // Hide-when-empty (2026-12-07): null = not loaded yet, so the cards stay
   // hidden while loading and only appear when loaded AND non-empty.
   const [birthdays, setBirthdays] = useState<BirthdayUser[] | null>(null);
+  // Birthday wish card (2026-12-10): carousel index + touch position for
+  // swipe. Hooks stay above the first early return.
+  const [birthdayIdx, setBirthdayIdx] = useState(0);
+  const birthdayTouchX = useRef<number | null>(null);
   const [memoriesCount, setMemoriesCount] = useState<number | null>(null);
   // Composer extras: anonymous shout, schedule, owned shout styles.
   const [anonMode, setAnonMode] = useState(false);
@@ -92,6 +102,21 @@ const Home: React.FC = () => {
   const [eliteStyle, setEliteStyle] = useState(false);
   // Per-shout mute (idea 6): fetched once, passed down to ShoutCard.
   const [mutedShouts, setMutedShouts] = useState<string[]>([]);
+
+  // Same-day birthdays only: /users/birthdays returns this month's list,
+  // so matching the Dhaka day-of-month is exactly "birthday is today".
+  // The card is hidden entirely when the list is empty (hide-when-empty).
+  const todaysBirthdays = (birthdays ?? []).filter(b => b.day === dhakaDayOfMonth());
+  const birthdaySafeIdx = todaysBirthdays.length > 0 ? birthdayIdx % todaysBirthdays.length : 0;
+
+  // Birthday carousel auto-advance (~4s per wish, only when several share
+  // the day; paused for reduced motion).
+  useEffect(() => {
+    if (todaysBirthdays.length <= 1) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => setBirthdayIdx(i => (i + 1) % todaysBirthdays.length), 4000);
+    return () => clearInterval(t);
+  }, [todaysBirthdays.length]);
 
   useEffect(() => {
     bannerApi.get().then(b => { if (b?.enabled) setSiteBanner(b); }).catch(() => {});
@@ -711,21 +736,9 @@ const Home: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick tiles — Elite Tools first (gold), then the coin game, quiz and shop */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <button onClick={() => navigate('/elite-tools')} className="bg-gradient-to-br from-amber-100 to-amber-200 border border-amber-300 rounded-2xl p-4 shadow-sm text-amber-900 font-black text-sm min-h-[84px] flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform">
-            <span className="text-2xl">👑</span>Elite Tools
-          </button>
-          <button onClick={() => navigate('/coin-game')} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-[#1e3a8a] font-black text-sm min-h-[84px] flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform">
-            <span className="text-2xl">🪙</span>Golden Coin
-          </button>
-          <button onClick={() => navigate('/quiz')} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-[#1e3a8a] font-black text-sm min-h-[84px] flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform">
-            <span className="text-2xl">❓</span>Quiz
-          </button>
-          <button onClick={() => navigate('/shop')} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-[#1e3a8a] font-black text-sm min-h-[84px] flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform">
-            <span className="text-2xl">🛍️</span>Shop
-          </button>
-        </div>
+        {/* Quick tiles removed (2026-12-10, user pick): Elite Tools,
+            Golden Coin, Quiz and Shop no longer appear on Home. The gold
+            Elite banner above stays — it was not asked to be removed. */}
 
         {/* Featured member of the week + birthdays + memories */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -741,17 +754,48 @@ const Home: React.FC = () => {
               </button>
             </div>
           )}
-          {birthdays !== null && birthdays.length > 0 && (
-            <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm">
-              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🎂 Birthdays this month</p>
-              <div className="mt-2 space-y-1">
-                {birthdays.slice(0, 3).map(b => (
-                  <button key={b.userId} onClick={() => navigate(`/profile/${b.username}`)} className="block text-sm font-bold text-slate-700 hover:text-blue-700 truncate w-full text-left">
-                    🎂 {b.name || b.username} — {new Date(new Date().getFullYear(), new Date().getMonth(), b.day).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                  </button>
-                ))}
-                {birthdays.length > 3 && <p className="text-xs text-slate-400">+{birthdays.length - 3} more</p>}
+          {/* Birthday wish card (2026-12-10): same-day only — hidden when
+              nobody's birthday is today (hide-when-empty). Several birthdays
+              on one day auto-swipe (~4s), with dots, arrows and touch swipe.
+              Compact: small avatar left, wish + name beside, View Profile
+              pill below — matches the approved preview. */}
+          {todaysBirthdays.length > 0 && (
+            <div
+              className="bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm"
+              onTouchStart={e => { birthdayTouchX.current = e.touches[0].clientX; }}
+              onTouchEnd={e => {
+                if (birthdayTouchX.current === null) return;
+                const dx = e.changedTouches[0].clientX - birthdayTouchX.current;
+                birthdayTouchX.current = null;
+                if (Math.abs(dx) > 40 && todaysBirthdays.length > 1) {
+                  setBirthdayIdx(i => dx < 0
+                    ? (i + 1) % todaysBirthdays.length
+                    : (i - 1 + todaysBirthdays.length) % todaysBirthdays.length);
+                }
+              }}
+            >
+              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">🎂 Happy Birthday</p>
+              <div className="flex items-center gap-3 mt-2">
+                <Avatar src={todaysBirthdays[birthdaySafeIdx].avatar} name={todaysBirthdays[birthdaySafeIdx].name || todaysBirthdays[birthdaySafeIdx].username} className="w-14 h-14 rounded-full object-cover border-2 border-amber-300 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-black text-slate-900 truncate">🎉 Happy Birthday, {todaysBirthdays[birthdaySafeIdx].name || todaysBirthdays[birthdaySafeIdx].username}!</p>
+                  <p className="text-xs text-slate-500 truncate">@{todaysBirthdays[birthdaySafeIdx].username}</p>
+                </div>
+                {todaysBirthdays.length > 1 && (
+                  <div className="flex flex-col gap-1 shrink-0">
+                    <button aria-label="Previous birthday" onClick={() => setBirthdayIdx(i => (i - 1 + todaysBirthdays.length) % todaysBirthdays.length)} className="w-7 h-7 rounded-full border border-[#cfe0f5] text-[#1e3a8a] font-black leading-none hover:bg-blue-50">‹</button>
+                    <button aria-label="Next birthday" onClick={() => setBirthdayIdx(i => (i + 1) % todaysBirthdays.length)} className="w-7 h-7 rounded-full border border-[#cfe0f5] text-[#1e3a8a] font-black leading-none hover:bg-blue-50">›</button>
+                  </div>
+                )}
               </div>
+              <button onClick={() => navigate(`/profile/${todaysBirthdays[birthdaySafeIdx].username}`)} className="mt-3 w-full text-center text-xs font-black text-white bg-[#2563eb] hover:bg-[#1e3a8a] rounded-full px-3 py-2">View Profile →</button>
+              {todaysBirthdays.length > 1 && (
+                <div className="flex items-center justify-center gap-1.5 mt-2.5">
+                  {todaysBirthdays.map((_, i) => (
+                    <button key={i} aria-label={`Birthday ${i + 1} of ${todaysBirthdays.length}`} onClick={() => setBirthdayIdx(i)} className={`h-1.5 rounded-full transition-all ${i === birthdaySafeIdx ? 'w-4 bg-[#2563eb]' : 'w-1.5 bg-slate-300'}`} />
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {memoriesCount !== null && memoriesCount > 0 && (
