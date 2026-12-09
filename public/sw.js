@@ -78,13 +78,29 @@ self.addEventListener('push', (e) => {
   try {
     const data = e.data.json();
     const title = data.title || 'FriendsBD';
+    // The server sends url/replyUrl either top-level or under data.
+    const payloadData = data.data || {};
+    const url = data.url || payloadData.url || '/';
+    const replyUrl = data.replyUrl || payloadData.replyUrl;
+    // Actions come from the payload when present. Otherwise default to
+    // View, plus Reply when a replyUrl is available. NOTE: these are
+    // deep-link actions — tapping Reply opens the reply page in the app.
+    // True inline reply (typing inside the notification) is NOT
+    // implemented; the notification cannot carry a text input here.
+    const actions = Array.isArray(data.actions) && data.actions.length
+      ? data.actions
+      : (replyUrl
+        ? [{ action: 'view', title: 'View' }, { action: 'reply', title: 'Reply' }]
+        : [{ action: 'view', title: 'View' }]);
     const options = {
       body: data.body || '',
       icon: data.icon || '/friends_bd_logo.png',
-      badge: '/friends_bd_logo.png',
-      data: { url: data.url || '/' },
+      badge: data.badge || '/friends_bd_logo.png',
+      data: { url, replyUrl: replyUrl || undefined, type: data.type || payloadData.type || undefined },
       vibrate: [200, 100, 200],
-      tag: data.tag || 'default'
+      tag: data.tag || 'default',
+      renotify: !!data.tag,
+      actions,
     };
     e.waitUntil(self.registration.showNotification(title, options));
   } catch (_) {}
@@ -92,6 +108,19 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = e.notification.data?.url || '/';
-  e.waitUntil(clients.openWindow(url));
+  const data = e.notification.data || {};
+  // 'reply' opens the reply page; anything else (incl. 'view' and a tap
+  // on the notification body) opens the notification URL.
+  const targetUrl = (e.action === 'reply' && data.replyUrl) ? data.replyUrl : (data.url || '/');
+  e.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const target = new URL(targetUrl, self.location.origin).href;
+      for (const client of list) {
+        try {
+          if (new URL(client.url).href === target) return client.focus();
+        } catch (_) {}
+      }
+      return clients.openWindow(targetUrl);
+    })
+  );
 });

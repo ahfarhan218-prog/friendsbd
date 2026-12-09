@@ -5,6 +5,7 @@ const Conversation = require('../models/Conversation');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { firePush } = require('../utils/pushSender');
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -153,6 +154,19 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
       }
     } catch (convErr) {
       console.warn('Conversation update after send failed (non-fatal):', convErr.message);
+    }
+    // Browser push to the OTHER participant only (never the sender's own
+    // message). Fire-and-forget; the recipient's pref gates it.
+    if (otherId) {
+      const preview = msg.isEncrypted ? '🔒 Encrypted message' : String(msg.displayText || msg.text || '').slice(0, 200);
+      firePush(otherId, 'inbox-message', {
+        title: `💬 ${msg.senderName}`,
+        body: preview,
+        url: `/inbox?conv=${encodeURIComponent(req.params.convId)}`,
+        replyUrl: `/inbox?conv=${encodeURIComponent(req.params.convId)}`,
+        tag: `friendsbd:dm:${req.params.convId}`,
+        actions: [{ action: 'open', title: 'Open' }, { action: 'reply', title: 'Reply' }],
+      });
     }
     res.json({ success: true });
   } catch (err) {

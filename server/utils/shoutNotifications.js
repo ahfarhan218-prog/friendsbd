@@ -8,6 +8,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Block = require('../models/Block');
 const { isPremiumActive } = require('./membership');
+const { firePush } = require('./pushSender');
 
 // Pref key on User.notifPrefs per notification kind. Missing key (or
 // missing notifPrefs entirely) defaults to true — notifications on
@@ -169,6 +170,14 @@ async function notifyForNewReplies({ shoutId, ownerId, savedReplies, preSaveIds,
           link,
           shoutId,
         });
+        // Browser push (fire-and-forget; never breaks the reply save).
+        firePush(ownerId, 'shout-reply', {
+          title: `${replySenderName} replied to your shout`,
+          body: String(reply.content || '').slice(0, 200),
+          url: link,
+          replyUrl: link,
+          tag: `friendsbd:reply:${shoutId}`,
+        });
       }
       // @mentions inside this reply: every mentioned user except the
       // sender and the shout owner (the owner already got the REPLY
@@ -188,6 +197,14 @@ async function notifyForNewReplies({ shoutId, ownerId, savedReplies, preSaveIds,
             timestamp: reply.timestamp || Date.now(),
             link,
             shoutId,
+          });
+          // Browser push (fire-and-forget).
+          firePush(target.id, 'shout-mention', {
+            title: `${replySenderName} mentioned you`,
+            body: String(reply.content || '').slice(0, 200),
+            url: link,
+            replyUrl: link,
+            tag: `friendsbd:mention:${shoutId}:${target.id}`,
           });
         }
       }

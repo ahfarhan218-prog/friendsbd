@@ -3,6 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
 import { usernameChangeApi, shoutNotifApi, NotifPrefs, sfErr } from '../services/siteFeatures';
+import {
+  PUSH_TYPES, PUSH_TYPE_DEFAULTS, PushPrefs, PushState, PushSubscriptionInfo,
+  defaultPushPrefs, normalizePushPrefs, isPushSupported, getPushState,
+  subscribePush, unsubscribePush, getPushPrefs, updatePushPrefs,
+  listPushSubscriptions, sendTestPush,
+} from '../services/pushService';
 import { invalidateSession } from '../services/sessionService';
 import SecuritySettings from '../components/siteFeatures/SecuritySettings';
 
@@ -62,6 +68,15 @@ const Settings: React.FC = () => {
   const [supportMessage, setSupportMessage] = useState('');
 
   const [pushNotifications, setPushNotifications] = useState(true);
+
+  // Browser push (GET/PATCH /api/push/prefs) — the master toggle above
+  // now saves to the push prefs endpoint, not the old notif-prefs one.
+  // The server maps the old endpoint to the same master for other callers.
+  const [pushPrefs, setPushPrefs] = useState<PushPrefs | null>(null);
+  const [pushState, setPushState] = useState<PushState>('unsubscribed');
+  const [pushDevices, setPushDevices] = useState<PushSubscriptionInfo[]>([]);
+  const [pushTestResult, setPushTestResult] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
   const [soundEffects, setSoundEffects] = useState(true);
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [publicProfile, setPublicProfile] = useState(true);
@@ -144,6 +159,104 @@ const Settings: React.FC = () => {
       }).catch(() => {});
     }
   }, []);
+
+  // Load browser-push state + server prefs. Failures leave the local
+  // defaults in place — push settings must never break Settings.
+  useEffect(() => {
+    if (!isPushSupported()) { setPushState('unsupported'); return; }
+    getPushState().then(setPushState).catch(() => {});
+    getPushPrefs().then((p) => { setPushPrefs(p); setPushNotifications(p.master); }).catch(() => {});
+    listPushSubscriptions().then(setPushDevices).catch(() => {});
+  }, []);
+
+  // Master browser-push toggle: turning it ON subscribes this browser
+  // (asks permission if needed) and then saves master=true; turning it
+  // OFF saves master=false and unsubscribes this browser.
+  const handlePushMasterToggle = async (v: boolean) => {
+    const prevMaster = pushPrefs ? pushPrefs.master : pushNotifications;
+    setPushNotifications(v);
+    savePreferences('pushNotifications', v);
+    if (v) {
+      const res = await subscribePush();
+      setPushState(res.state);
+      if (!res.ok) {
+        setPushNotifications(prevMaster);
+        savePreferences('pushNotifications', prevMaster);
+        showToast(res.error || 'Could not turn push on');
+        return;
+      }
+      try {
+        const saved = await updatePushPrefs({ master: true });
+        setPushPrefs(saved);
+        listPushSubscriptions().then(setPushDevices).catch(() => {});
+      } catch {
+        showToast('Push is on in this browser, but the server setting did not save.');
+      }
+    } else {
+      try {
+        const saved = await updatePushPrefs({ master: false });
+        setPushPrefs(saved);
+      } catch {
+        setPushNotifications(prevMaster);
+        savePreferences('pushNotifications', prevMaster);
+        showToast('Could not save that setting — kept the previous value.');
+        return;
+      }
+      const res = await unsubscribePush();
+      setPushState(res.state);
+      listPushSubscriptions().then(setPushDevices).catch(() => {});
+    }
+  };
+
+  // Request / enable push from the Push Subscription card.
+  const handlePushRequest = async () => {
+    if (pushState === 'subscribed') { showToast('✅ Push notifications are already active'); return; }
+    const res = await subscribePush();
+    setPushState(res.state);
+    showToast(res.ok ? '✅ Push notifications enabled' : (res.error || '❌ Could not enable push'));
+    if (res.ok) listPushSubscriptions().then(setPushDevices).catch(() => {});
+  };
+
+  const handlePushDisable = async () => {
+    const res = await unsubscribePush();
+    setPushState(res.state);
+    showToast(res.ok ? 'Push notifications turned off on this browser' : (res.error || 'Could not turn push off'));
+    if (res.ok) listPushSubscriptions().then(setPushDevices).catch(() => {});
+  };
+
+  // One browser-push type toggle — PATCH /api/push/prefs { types: { [key]: v } }.
+  // On save failure the toggle reverts (no fake success).
+  const handlePushTypeToggle = (key: string, value: boolean) => {
+    const prev = pushPrefs;
+    const base = prev || defaultPushPrefs();
+    setPushPrefs(normalizePushPrefs({ ...base, types: { ...base.types, [key]: value } }));
+    updatePushPrefs({ types: { [key]: value } }).then(setPushPrefs).catch(() => {
+      setPushPrefs(prev);
+      showToast('Could not save that setting — kept the previous value.');
+    });
+  };
+
+  // Quiet hours — PATCH /api/push/prefs { quietHours: {...} }. Times are Dhaka time.
+  const handleQuietHoursChange = (patch: Partial<{ enabled: boolean; start: string; end: string }>) => {
+    const prev = pushPrefs;
+    const base = prev || defaultPushPrefs();
+    const next = { ...base, quietHours: { ...base.quietHours, ...patch } };
+    setPushPrefs(next);
+    updatePushPrefs({ quietHours: next.quietHours }).then(setPushPrefs).catch(() => {
+      setPushPrefs(prev);
+      showToast('Could not save quiet hours — kept the previous value.');
+    });
+  };
+
+  const handleTestPush = async () => {
+    setPushBusy(true);
+    const res = await sendTestPush();
+    setPushBusy(false);
+    setPushTestResult(res.success
+      ? `Test push sent to ${res.sent} device(s)${res.failed ? `, ${res.failed} failed` : ''}. Check your notifications.`
+      : (res.error || 'Test push failed.'));
+    showToast(res.success ? '✅ Test push sent' : '❌ Test push failed');
+  };
 
   // Toggle a per-type notification preference. The three shout types save
   // to the server; on save failure the toggle reverts to its previous
@@ -457,26 +570,27 @@ const Settings: React.FC = () => {
         <section id="settings-notifications" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="🔔" title="Notifications & Push" subtitle="Manage notification preferences" />
           <div className="p-4 sm:p-5 space-y-5">
-            <ToggleRow label="Push Notifications" desc="Receive push notifications" value={pushNotifications} onChange={(v) => { setPushNotifications(v); savePreferences('pushNotifications', v); }} />
+            <ToggleRow label="Push Notifications" desc="Master switch for browser push notifications — turning it on subscribes this browser" value={pushPrefs ? pushPrefs.master : pushNotifications} onChange={handlePushMasterToggle} />
             <ToggleRow label="Sound Effects" desc="Play sounds for notifications" value={soundEffects} onChange={(v) => { setSoundEffects(v); savePreferences('soundEffects', v); }} />
             <ToggleRow label="Email Notifications" desc="Receive email updates" value={emailNotifications} onChange={(v) => { setEmailNotifications(v); savePreferences('emailNotifications', v); }} />
-            <div className="bg-white border border-[#cfe0f5] rounded-xl p-3 flex items-center justify-between">
-              <div>
+            <div className="bg-white border border-[#cfe0f5] rounded-xl p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm font-black text-slate-700">Push Subscription</p>
-                <p className="text-xs text-slate-500">{'Notification' in window ? (Notification.permission === 'granted' ? '✅ Active' : Notification.permission === 'denied' ? '❌ Denied' : '🔕 Not requested') : '❌ Not supported'}</p>
+                <p className="text-xs text-slate-500">
+                  {pushState === 'unsupported'
+                    ? '❌ Not supported in this browser'
+                    : pushState === 'denied'
+                      ? '❌ Blocked — allow notifications in your browser settings to turn push on'
+                      : pushState === 'subscribed'
+                        ? '✅ Active on this browser'
+                        : '🔕 Not subscribed on this browser'}
+                </p>
               </div>
-              <button onClick={async () => {
-                try {
-                  if ('Notification' in window && Notification.permission === 'default') {
-                    const perm = await Notification.requestPermission();
-                    showToast(perm === 'granted' ? '✅ Push notifications enabled' : '❌ Permission denied');
-                  } else if (Notification.permission === 'granted') {
-                    showToast('✅ Push notifications are already active');
-                  } else {
-                    showToast('⚠️ Push notifications are blocked. Enable in browser settings.');
-                  }
-                } catch (e) { showToast('❌ Failed to request permission'); }
-              }} className="px-4 py-2 bg-[#2563eb] text-white font-bold rounded-xl text-sm">Request</button>
+              {pushState === 'subscribed' ? (
+                <button onClick={handlePushDisable} className="px-4 py-2 bg-white border border-[#cfe0f5] text-slate-700 font-bold rounded-xl text-sm shrink-0">Disable</button>
+              ) : (
+                <button onClick={handlePushRequest} disabled={pushState === 'unsupported'} className="px-4 py-2 bg-[#2563eb] text-white font-bold rounded-xl text-sm shrink-0 disabled:opacity-50">Request</button>
+              )}
             </div>
 
             {/* What you get notified about */}
@@ -497,6 +611,58 @@ const Settings: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+            {/* Browser push types — saved on the server via PATCH /api/push/prefs */}
+            <div>
+              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1">Browser push types</p>
+              <p className="text-xs text-slate-500 mb-3">Which browser push notifications you get, even with the tab closed. Saved on the server. &lsquo;Friend online&rsquo; is off by default.</p>
+              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-5">
+                {PUSH_TYPES.map((t) => (
+                  <div key={t.key} className="flex justify-between items-center gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-black text-slate-700">{t.label}</p>
+                    </div>
+                    <ToggleSwitch value={pushPrefs ? !!pushPrefs.types[t.key] : !!PUSH_TYPE_DEFAULTS[t.key]} onChange={(v) => handlePushTypeToggle(t.key, v)} />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Quiet hours (Dhaka time) */}
+            <div>
+              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1">Quiet hours (Dhaka time)</p>
+              <p className="text-xs text-slate-500 mb-3">No browser push notifications between these times. Default 00:00–06:00.</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <ToggleSwitch value={pushPrefs ? pushPrefs.quietHours.enabled : true} onChange={(v) => handleQuietHoursChange({ enabled: v })} />
+                <label className="text-xs font-bold text-slate-500">From
+                  <input type="time" value={pushPrefs ? pushPrefs.quietHours.start : '00:00'} onChange={(e) => handleQuietHoursChange({ start: e.target.value })} className="ml-2 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2 text-sm text-slate-700 focus:outline-none focus:border-blue-500" />
+                </label>
+                <label className="text-xs font-bold text-slate-500">To
+                  <input type="time" value={pushPrefs ? pushPrefs.quietHours.end : '06:00'} onChange={(e) => handleQuietHoursChange({ end: e.target.value })} className="ml-2 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2 text-sm text-slate-700 focus:outline-none focus:border-blue-500" />
+                </label>
+              </div>
+            </div>
+
+            {/* Test push + subscribed devices */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button onClick={handleTestPush} disabled={pushBusy || pushState !== 'subscribed'} className="px-4 py-2 bg-[#2563eb] text-white font-bold rounded-xl text-sm disabled:opacity-50">Send test push</button>
+              {pushTestResult && <p className="text-xs text-slate-500">{pushTestResult}</p>}
+              {pushState !== 'subscribed' && <p className="text-xs text-slate-500">Subscribe this browser first to receive a test push.</p>}
+            </div>
+            <div>
+              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1">Subscribed devices</p>
+              {pushDevices.length === 0 ? (
+                <p className="text-xs text-slate-500">No devices subscribed yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {pushDevices.map((d, i) => (
+                    <div key={i} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-2">
+                      <p className="text-xs font-bold text-slate-700 break-all">{d.userAgent || 'Unknown browser'}</p>
+                      <p className="text-xs text-slate-500">{d.createdAt ? new Date(d.createdAt).toLocaleString() : ''}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>

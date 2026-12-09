@@ -669,6 +669,20 @@ if (require.main === module) {
   setTimeout(() => runDueTasks().catch((e) => console.warn('Due-runner error:', e.message)), 15000);
   setInterval(() => runDueTasks().catch((e) => console.warn('Due-runner error:', e.message)), 60000);
 
+  // ── Browser push scheduler (60s, 2026-12-10) ───────────────────────
+  // Same guard as the jobs above (long-lived servers only — Vercel
+  // serverless cannot run timers). runDuePushes fires the due daily
+  // pushes (birthday 07:00, memory 07:30, digest 08:00, weekly Monday
+  // 08:00, streak 21:00 Dhaka) plus event-countdown and coin-drop
+  // (5 min before a scheduled drop), each once via an atomic
+  // SiteConfig claim (see server/utils/pushScheduler.js). NOTE: on
+  // Render's free tier the instance sleeps when idle, so these pushes
+  // can be delayed; POST /api/push/run-scheduled lets an external cron
+  // trigger due pushes on schedule instead.
+  const { runDuePushes } = require('./utils/pushScheduler');
+  setTimeout(() => runDuePushes().catch((e) => console.warn('Push scheduler error:', e.message)), 20000);
+  setInterval(() => runDuePushes().catch((e) => console.warn('Push scheduler error:', e.message)), 60000);
+
   // ── Site features: trial-moderator demotion (5 min) ────────────────
   // Demotes moderators whose trialModeratorUntil passed back to role
   // user. Expiry is ALSO enforced synchronously in requirePermission, so

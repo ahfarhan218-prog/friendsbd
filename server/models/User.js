@@ -247,6 +247,20 @@ const userSchema = new mongoose.Schema({
   // Server-enforced notification prefs (idea 7): keys shoutReaction /
   // shoutReply / shoutMention; each defaults to true when missing.
   notifPrefs: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // ── Browser push notifications (2026-12-10) ──────────────────────
+  // pushPrefs: { master?: boolean, types?: { [pushType]: boolean } } —
+  // master defaults true, every type defaults true except friend-online
+  // (default false, opt-in). Legacy notifPrefs still gates the three
+  // shout types when no explicit pushPrefs.types entry exists (see
+  // utils/pushSender.js resolvePushPrefs).
+  pushPrefs: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // pushQuietHours: { enabled, start, end } — HH:MM 24h, Asia/Dhaka.
+  // Default enabled 00:00–06:00; suppresses ALL pushes, no bypass.
+  pushQuietHours: { type: mongoose.Schema.Types.Mixed, default: { enabled: true, start: '00:00', end: '06:00' } },
+  // lastPushLevel: highest level a level-up push was already sent for —
+  // the watermark that keeps maybeNotifyLevelUp from re-firing on a
+  // points drop + re-climb. Level = floor(points / 150) + 1 (client rule).
+  lastPushLevel: { type: Number, default: 1 },
   // ── Fake-ID detection (2026-12-09) ───────────────────────────────
   // Server-side only — never in PUBLIC_FIELDS, never sent to the client.
   // Old accounts get partial data (only what is recorded from now on).

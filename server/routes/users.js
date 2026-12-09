@@ -14,6 +14,9 @@ const { MOD_TOOL_KEYS, visibleModToolsFor } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
+// Browser push notifications (2026-12-10): fire pushes on profile events
+// (follow, level-up) and notify followers when a user comes online.
+const { firePush, notifyFollowersOnline, maybeNotifyLevelUp } = require('../utils/pushSender');
 const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl } = require('../utils/validation');
 // Template Shop (2026-12-10): ownership checks + effective-template
 // resolution for single-profile responses and the profile-theme apply.
@@ -355,6 +358,13 @@ router.patch('/me/notif-prefs', authenticateToken, async (req, res) => {
         if (typeof body[k] !== 'boolean') return res.status(400).json({ error: `${k} must be a boolean.` });
         updates[`notifPrefs.${k}`] = body[k];
       }
+    }
+    // Legacy Settings `pushNotifications` flag keeps working: it maps to
+    // the browser-push master toggle (pushPrefs.master). Old callers that
+    // only know the single flag still turn all push off/on.
+    if (body.pushNotifications !== undefined) {
+      if (typeof body.pushNotifications !== 'boolean') return res.status(400).json({ error: 'pushNotifications must be a boolean.' });
+      updates['pushPrefs.master'] = body.pushNotifications;
     }
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: 'Nothing to update.' });
@@ -829,10 +839,18 @@ router.post('/:userId/heartbeat', authenticateToken, async (req, res) => {
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
     const offline = req.body && req.body.offline === true;
+    const wasOnline = !!user.isOnline;
     const update = offline
       ? { isOnline: false, lastActiveTime: Date.now() }
       : { isOnline: !user.ghostMode, lastActiveTime: Date.now() };
     await User.findOneAndUpdate({ id: req.params.userId }, { $set: update });
+    // Friend-online push on the offline → online transition only (the
+    // socket-connect path in server/socketHandler.js does the same for
+    // socket presence; this covers the REST heartbeat). Fire-and-forget;
+    // only followers who opted in to friend-online get it.
+    if (!offline && update.isOnline && !wasOnline) {
+      notifyFollowersOnline(req.params.userId).catch(() => {});
+    }
     res.json({ success: true, isOnline: update.isOnline, lastActiveTime: update.lastActiveTime });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -892,6 +910,9 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('users', 'user:points', { userId: req.params.userId, points: updated?.points, dailyPoints: updated?.dailyPoints, weeklyPoints: updated?.weeklyPoints });
     }
+    // Level-up browser push (fire-and-forget; fires only on a real level
+    // increase — 150 XP / level — and only once per level).
+    maybeNotifyLevelUp(req.params.userId, user.points || 0, updated.points || 0).catch(() => {});
     res.json({ success: true, points, awardedToday: updated.awardPointsToday || alreadyToday + points });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1142,6 +1163,7 @@ router.post('/:id/follow', authenticateToken, async (req, res) => {
 
     const following = follower.following || [];
     const followers = target.followers || [];
+    const alreadyFollowing = following.includes(req.params.id);
     if (!following.includes(req.params.id)) following.push(req.params.id);
     if (!followers.includes(followerId)) followers.push(followerId);
 
@@ -1150,6 +1172,17 @@ router.post('/:id/follow', authenticateToken, async (req, res) => {
 
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToUser(req.params.id, 'user:followed', { followerId, followerName: follower.name });
+    }
+
+    // Browser push: new follower (only on a fresh follow, not a re-follow).
+    // Fire-and-forget; the target's pref gates it.
+    if (!alreadyFollowing) {
+      firePush(req.params.id, 'new-follower', {
+        title: `${follower.name || follower.username || 'Someone'} started following you`,
+        body: `${follower.name || follower.username || 'Someone'} is now following you on FriendsBD.`,
+        url: `/profile/${followerId}`,
+        tag: `friendsbd:follow:${followerId}`,
+      });
     }
 
     res.json({ success: true, following, followers });

@@ -4,6 +4,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requirePermission, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const WalletTransaction = require('../models/WalletTransaction');
+const { firePush } = require('../utils/pushSender');
 
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
@@ -195,6 +196,16 @@ router.patch('/deposits/:id', authenticateToken, requireModTool('deposit-approve
         ? `Your deposit of ${txn.amount} taka (${txn.method}) was approved and credited to your wallet.`
         : `Your deposit of ${txn.amount} taka (${txn.method}) was rejected.${note ? ` Reason: ${note}` : ''}`
     );
+    // Browser push on APPROVAL only (a rejection already has its in-app
+    // notice; the deposit type covers the money-in event). Fire-and-forget.
+    if (status === 'approved') {
+      firePush(txn.userId, 'deposit', {
+        title: `✅ Deposit approved: ${txn.amount} taka`,
+        body: `Your ${txn.method} deposit of ${txn.amount} taka was approved and credited to your wallet.`,
+        url: '/wallet',
+        tag: `friendsbd:deposit:${txn.id}`,
+      });
+    }
     res.json({ success: true, txn, newBalanceTaka: newBalance });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

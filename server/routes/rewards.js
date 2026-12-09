@@ -22,6 +22,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { maybeNotifyLevelUp } = require('../utils/pushSender');
 
 // Server-side catalog — must match the Redeem Shop in pages/Rewards.tsx.
 const REDEEM_CATALOG = {
@@ -63,6 +64,8 @@ router.post('/check-in', authenticateToken, async (req, res) => {
       { new: true }
     ).lean();
     if (!updated) return res.status(409).json({ error: 'Daily bonus already claimed today.' });
+    // Level-up browser push (fire-and-forget; only on a real increase).
+    maybeNotifyLevelUp(req.user.id, (updated.points || 0) - 20, updated.points || 0).catch(() => {});
     res.json({ success: true, points: updated.points, bonus: 20 });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

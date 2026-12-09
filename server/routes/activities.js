@@ -3,6 +3,7 @@ const router = express.Router();
 const Activity = require('../models/Activity');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { maybeNotifyLevelUp } = require('../utils/pushSender');
 
 // GET activities (latest 25, ordered by timestamp desc)
 router.get('/', async (req, res) => {
@@ -114,6 +115,10 @@ router.post('/', authenticateToken, async (req, res) => {
       }
       const credited = await User.findOneAndUpdate(filter, update);
       pointsAwarded = !!credited;
+      // Level-up browser push (fire-and-forget; only on a real increase).
+      if (pointsAwarded) {
+        maybeNotifyLevelUp(user.id, user.points || 0, (user.points || 0) + 1).catch(() => {});
+      }
     }
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('activities', 'activity:updated', act);
