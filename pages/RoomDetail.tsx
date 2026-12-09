@@ -27,7 +27,9 @@ const RoomDetail: React.FC = () => {
       setRoom(data);
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setError('');
-      if (Array.isArray((data as any).members) && me) setJoined((data as any).members.includes(me.id));
+      // Room membership is `memberIds` on the server (older rows used
+      // `members`) — accept either so Join state is honest.
+      if (me) setJoined(((data as any).members || (data as any).memberIds || []).includes(me.id));
     } catch (e: any) {
       if (!silent) setError(sfErr(e));
     } finally {
@@ -112,7 +114,7 @@ const RoomDetail: React.FC = () => {
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             </button>
             <div className="min-w-0">
-              <h1 className="text-lg font-black tracking-tight truncate">{room.name}</h1>
+              <h1 className="text-lg font-black tracking-tight truncate">{room.name} {room.eliteOnly ? <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 align-middle">👑 Elite only</span> : null}</h1>
               <p className="text-xs text-blue-100 font-medium truncate">{room.topic || 'General'} · Host: {room.hostName || '—'} · 👥 {room.memberCount ?? '—'}</p>
             </div>
           </div>

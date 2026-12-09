@@ -71,13 +71,13 @@ export interface Visitor { userId: string; username: string; name?: string; avat
 export interface BlockEntry { targetUserId: string; kind: 'mute' | 'block'; }
 export interface FollowEntry { kind: 'category' | 'hashtag'; value: string; }
 export interface MemoryItem { kind: 'shout' | 'photo'; id: string; text?: string; image?: string; createdAt: number; yearsAgo: number; }
-export interface Room { id: string; name: string; topic?: string; description?: string; hostId?: string; hostName?: string; memberCount?: number; createdAt?: number; messages?: RoomMessage[]; members?: string[]; }
+export interface Room { id: string; name: string; topic?: string; description?: string; hostId?: string; hostName?: string; memberCount?: number; createdAt?: number; messages?: RoomMessage[]; members?: string[]; memberIds?: string[]; eliteOnly?: boolean; }
 export interface RoomMessage { id: string; userId: string; username?: string; userName?: string; avatar?: string; text: string; timestamp: number; }
 export interface ScheduledShout { id: string; text: string; publishAt: number; createdAt?: number; published?: boolean; }
 export interface PhotoTag { userId: string; username: string; name: string; avatar: string; taggedBy?: string; at?: number; }
 export interface TaggedPhoto { id: string; image?: string; url?: string; caption?: string; taggedAt?: number; ownerId?: string; ownerName?: string; }
-export interface Duel { id: string; challengerId: string; challengerName?: string; opponentId: string; opponentName?: string; game: 'ludo' | 'cricket' | 'colorball'; status: 'pending' | 'accepted' | 'declined' | 'completed' | 'disputed'; winnerId?: string; createdAt?: number; }
-export interface ModQueueItem { id: string; kind: 'report' | 'appeal' | 'reward-approval' | 'anon-shout' | 'spam-flag' | 'verification' | 'dispute'; refId: string; summary: string; createdAt: number; status: string; }
+export interface Duel { id: string; challengerId: string; challengerName?: string; opponentId: string; opponentName?: string; game: 'ludo' | 'cricket' | 'colorball'; status: 'pending' | 'accepted' | 'declined' | 'completed' | 'disputed'; winnerId?: string; createdAt?: number; eliteOnly?: boolean; }
+export interface ModQueueItem { id: string; kind: 'report' | 'appeal' | 'reward-approval' | 'anon-shout' | 'spam-flag' | 'verification' | 'dispute'; refId: string; summary: string; createdAt: number; status: string; priority?: boolean; }
 export interface StaffStat { userId: string; username: string; role: string; actionsThisMonth: number; reportsResolved: number; approvals: number; rejects: number; warns: number; bans: number; }
 export interface Digest { weekStart: number; newMembers: number; reportsOpened: number; reportsResolved: number; topPosts: any[]; mostActiveUsers: any[]; totalShouts: number; }
 export interface VerificationRequest { id: string; userId: string; username?: string; name?: string; avatar?: string; reason: string; createdAt: number; status?: string; }
@@ -147,14 +147,25 @@ export const memoriesApi = {
   mine: () => get<MemoryItem[]>('/memories/mine'),
 };
 
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// Elite leaderboard entry (same competition ranking as the main board)
+// and the Hall of Fame (all-time top 3 Elite + anniversary veterans).
+export interface EliteLeaderboardEntry { id: string; name?: string; username?: string; avatar?: string; level?: number; points: number; rank: number; badges?: string[]; isPremium?: boolean; premiumExpiry?: number | null; premiumUntil?: number | null; activeCosmetics?: { nameColor?: string; frame?: string } | null; }
+export interface EliteHallOfFame { champions: EliteLeaderboardEntry[]; veterans: EliteLeaderboardEntry[]; }
+export interface EliteLeaderboard { users: EliteLeaderboardEntry[]; hallOfFame: EliteHallOfFame; }
+
 // ── Group chat rooms ─────────────────────────────────────────────────────────
 export const roomsApi = {
-  create: (name: string, topic: string, description?: string) => post<Room>('/rooms', { name, topic, description }),
+  create: (name: string, topic: string, description?: string, eliteOnly?: boolean) => post<Room>('/rooms', { name, topic, description, eliteOnly: eliteOnly === true }),
   list: () => get<Room[]>('/rooms'),
   get: (id: string) => get<Room>(`/rooms/${id}`),
   join: (id: string) => post<any>(`/rooms/${id}/join`, {}),
   sendMessage: (id: string, text: string) => post<RoomMessage>(`/rooms/${id}/messages`, { text }),
   remove: (id: string) => del<any>(`/rooms/${id}`),
+  // ── Phase 4: the Elite Lounge (find-or-create, Elite-only, behind
+  // the 'elite-lounge' early-access flag). The server 403s non-Elite
+  // callers and a closed flag — this only ever reads the answer.
+  eliteLounge: () => get<Room>('/rooms/elite-lounge'),
 };
 
 // ── Post schedule (user shouts) ──────────────────────────────────────────────
@@ -237,7 +248,10 @@ export const photoTagsApi = {
 
 // ── Game duels ───────────────────────────────────────────────────────────────
 export const duelsApi = {
-  challenge: (opponentId: string, game: 'ludo' | 'cricket' | 'colorball') => post<Duel>('/duels', { opponentId, game }),
+  // ── Phase 4: eliteOnly challenges go to the Elite Duel Arena — both
+  // duelists must be active Elite (server 403s otherwise) and the
+  // winner gets double prizes (+40 RP + 20 golden).
+  challenge: (opponentId: string, game: 'ludo' | 'cricket' | 'colorball', eliteOnly?: boolean) => post<Duel>('/duels', { opponentId, game, eliteOnly: eliteOnly === true }),
   accept: (id: string) => post<Duel>(`/duels/${id}/accept`, {}),
   decline: (id: string) => post<Duel>(`/duels/${id}/decline`, {}),
   result: (id: string, winnerId: string) => post<Duel>(`/duels/${id}/result`, { winnerId }),
@@ -406,6 +420,19 @@ export const eventsApi = {
 // ── Quiz lifeline ────────────────────────────────────────────────────────────
 export const quizApi = {
   lifeline: (id: string, type: 'fifty' | 'time') => post<{ type: string; data: any; removed?: any }>(`/quizzes/${id}/lifeline`, { type }),
+};
+
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// Elite leaderboard + Hall of Fame (GET /api/leaderboard/elite) and
+// the Elite smiley pack (GET /api/smileys/elite-pack, Elite-only).
+// Both are read-only; the server decides everything.
+export const leaderboardApi = {
+  elite: () => get<EliteLeaderboard>('/leaderboard/elite'),
+};
+
+export interface EliteSmileyPackEntry { code: string; name: string; eliteOnly: boolean; }
+export const smileysApi = {
+  elitePack: () => get<{ smileys: EliteSmileyPackEntry[] }>('/smileys/elite-pack'),
 };
 
 // ── Lucky spin ───────────────────────────────────────────────────────────────

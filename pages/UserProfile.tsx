@@ -14,7 +14,7 @@ import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
 import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
-import { visitorsApi, blocksApi, duelsApi, profileApi, eliteApi, sfErr } from '../services/siteFeatures';
+import { visitorsApi, blocksApi, duelsApi, profileApi, eliteApi, sfErr, sessionUser } from '../services/siteFeatures';
 // Elite Tools (Phase 2: IDENTITY): animated nickname + badge, profile
 // theme treatment, animated-cover detection.
 import { EliteName, effectiveProfileTheme } from '../components/EliteIdentity';
@@ -126,6 +126,10 @@ const UserProfile: React.FC = () => {
   const [duelGame, setDuelGame] = useState<'ludo' | 'cricket' | 'colorball'>('ludo');
   const [duelBusy, setDuelBusy] = useState(false);
   const [duelSent, setDuelSent] = useState(false);
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite arena toggle: double prizes, both duelists must be Elite.
+  const viewerElite = isPremiumActive(sessionUser());
+  const [eliteDuel, setEliteDuel] = useState(false);
 
   // Record the visit once (server dedupes same viewer+day, never records
   // ghost-mode viewers or self) and load this viewer's mute/block state.
@@ -167,9 +171,9 @@ const UserProfile: React.FC = () => {
     if (!profile?.id || duelBusy) return;
     setDuelBusy(true);
     try {
-      await duelsApi.challenge(String(profile.id), duelGame);
+      await duelsApi.challenge(String(profile.id), duelGame, eliteDuel);
       setDuelSent(true);
-      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: `⚔️ ${duelGame} duel challenge sent to ${profile.name}!`, timestamp: Date.now(), isRead: false });
+      triggerToast({ id: 'duel-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: `${eliteDuel ? '👑 Elite ' : ''}⚔️ ${duelGame} duel challenge sent to ${profile.name}!`, timestamp: Date.now(), isRead: false });
     } catch (e: any) {
       triggerToast({ id: 'duel-fail-' + Date.now(), senderId: 'system', senderName: 'Duels', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
     } finally {
@@ -697,6 +701,13 @@ const UserProfile: React.FC = () => {
                         <option value="cricket">🏏 Cricket</option>
                         <option value="colorball">🎨 Color Ball</option>
                       </select>
+                      {viewerElite && (
+                        <button onClick={() => setEliteDuel(v => !v)} disabled={duelSent}
+                          className={`pf-btn flex-1 min-w-[140px] ${eliteDuel ? '!bg-amber-400 !text-amber-950' : 'pf-btn-ghost'}`}
+                          title="Elite arena — both duelists must be Elite, winner gets +40 RP + 20 golden">
+                          👑 Elite arena {eliteDuel ? '· on' : ''}
+                        </button>
+                      )}
                       <button onClick={challengeDuel} disabled={duelBusy || duelSent} className="pf-btn pf-btn-primary flex-1 min-w-[140px]">
                         {duelBusy ? 'Sending…' : duelSent ? '⚔️ Challenge Sent' : '⚔️ Challenge to Duel'}
                       </button>

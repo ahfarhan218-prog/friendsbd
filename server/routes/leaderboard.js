@@ -19,6 +19,47 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
+const { premiumQuery } = require('../utils/membership');
+
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// GET /api/leaderboard/elite — the Elite-only leaderboard: ACTIVE
+// Elite members only (live isPremium + unexpired premiumExpiry), ranked
+// by points with the SAME competition ranking ("1224", same tie rule
+// and deterministic sort) as the main board, plus a Hall of Fame:
+// the all-time top 3 Elite (champions) and the members holding the
+// elite_anniversary badge (veterans — one year of continuous Elite).
+// Real data only; an empty Elite set returns empty lists.
+router.get('/elite', async (req, res) => {
+  try {
+    const now = Date.now();
+    const users = await User.find({ ...premiumQuery(now) })
+      .sort({ points: -1, createdAt: 1, id: 1 })
+      .limit(100)
+      .select('id name username avatar level points role isVerified createdAt isPremium premiumExpiry premiumUntil activeCosmetics badges')
+      .lean();
+
+    let rank = 0;
+    let prevPoints = null;
+    const ranked = users.map((u, i) => {
+      const pts = typeof u.points === 'number' ? u.points : 0;
+      if (prevPoints === null || pts !== prevPoints) rank = i + 1;
+      prevPoints = pts;
+      return { ...u, rank };
+    });
+
+    const champions = ranked.slice(0, 3);
+    const veterans = ranked
+      .filter((u) => Array.isArray(u.badges) && u.badges.includes('elite_anniversary'))
+      .slice(0, 10);
+
+    res.json({
+      users: ranked,
+      hallOfFame: { champions, veterans },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 router.get('/', async (req, res) => {
   try {

@@ -1526,7 +1526,7 @@ const AdminPanel: React.FC = () => {
                     {filteredReports.map((r: any) => (
                       <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-50/60 rounded-xl border border-amber-200">
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-slate-900 truncate">Report: {r.reason || r.details || 'No reason given'}</p>
+                          <p className="text-sm font-bold text-slate-900 truncate">Report: {r.reason || r.details || 'No reason given'} {r.priority ? <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 align-middle">👑 Elite priority</span> : null}</p>
                           <p className="text-xs text-slate-500 font-medium">Target: {r.targetName || r.targetId} ({r.targetType || 'user'}) · by {r.reporterName || r.reporterId || 'unknown'} · {fmtDateTime(r.createdAt || r.timestamp)} · <b>{r.status || 'pending'}</b></p>
                         </div>
                         {(r.status || 'pending') === 'pending' && (

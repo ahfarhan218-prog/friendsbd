@@ -34,10 +34,26 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, requireAdminOrMod, logAdminAction, notifyUser } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const { validateSmileyImage } = require('../utils/smileyImage');
-const { DEFAULT_SMILEY_CODES } = require('../utils/defaultSmileyCodes');
+const { DEFAULT_SMILEY_CODES, ELITE_SMILEY_CODES } = require('../utils/defaultSmileyCodes');
 
 const CODE_RE = /^[a-z0-9]{2,10}$/;
 const DEFAULT_CODE_SET = new Set(DEFAULT_SMILEY_CODES);
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// The Elite smiley pack (10 codes, faces in utils/defaultSmileys.ts).
+// Only active Elite members may USE these codes (POST /use, favourites)
+// or list the pack (GET /elite-pack). Rendering is a live client-side
+// lookup, so everyone can still SEE an Elite smiley in someone else's
+// post — the gate is on using it, not on seeing it.
+const ELITE_CODE_SET = new Set(ELITE_SMILEY_CODES);
+const ELITE_PACK = ELITE_SMILEY_CODES.map((code) => ({
+  code,
+  name: {
+    crown: 'Elite Crown', gold: 'Solid Gold', vip: 'VIP', royal: 'Royal',
+    gem: 'Gem', champ: 'Champion', legend: 'Legend', elite: 'Elite',
+    diamond: 'Diamond', trophy: 'Trophy',
+  }[code] || code,
+  eliteOnly: true,
+}));
 
 function newId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
@@ -133,14 +149,32 @@ router.get('/leaderboard', authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/smileys/elite-pack — the Elite-only smiley pack (10 codes).
+// Active Elite only (403 otherwise). The faces live in the client
+// (utils/defaultSmileys.ts ELITE_SMILEYS); this endpoint is the
+// server-side proof of the pack and its gate.
+router.get('/elite-pack', authenticateToken, async (req, res) => {
+  try {
+    const u = await User.findOne({ id: req.user.id }).lean();
+    if (!isPremiumActive(u)) {
+      return res.status(403).json({ error: 'The Elite smiley pack is for active Elite members.' });
+    }
+    res.json({ smileys: ELITE_PACK });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/smileys/favourites — the caller's starred codes.
 router.get('/favourites', authenticateToken, async (req, res) => {
   try {
     const u = await User.findOne({ id: req.user.id }).lean();
     const favs = Array.isArray(u?.favouriteSmileys) ? u.favouriteSmileys : [];
     // Drop codes that no longer exist (deleted upload) — defaults always exist.
+    // Elite pack codes only survive the filter for active Elite callers.
     const approved = await Smiley.find({ status: 'Approved' }, { code: 1 }).lean();
     const known = new Set([...DEFAULT_CODE_SET, ...approved.map((s) => s.code)]);
+    if (isPremiumActive(u)) for (const c of ELITE_CODE_SET) known.add(c);
     res.json({ favourites: favs.filter((c) => known.has(c)) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -152,7 +186,14 @@ router.post('/favourites/:code', authenticateToken, async (req, res) => {
   try {
     const code = String(req.params.code || '').toLowerCase();
     if (!CODE_RE.test(code)) return res.status(400).json({ error: 'Invalid code.' });
-    const known = DEFAULT_CODE_SET.has(code) || (await Smiley.findOne({ code, status: 'Approved' }).lean());
+    // Elite pack codes can only be starred by active Elite members.
+    if (ELITE_CODE_SET.has(code)) {
+      const u = await User.findOne({ id: req.user.id }).lean();
+      if (!isPremiumActive(u)) {
+        return res.status(403).json({ error: 'The Elite smiley pack is for active Elite members.' });
+      }
+    }
+    const known = DEFAULT_CODE_SET.has(code) || ELITE_CODE_SET.has(code) || (await Smiley.findOne({ code, status: 'Approved' }).lean());
     if (!known) return res.status(404).json({ error: 'Smiley not found.' });
     await User.findOneAndUpdate({ id: req.user.id }, { $addToSet: { favouriteSmileys: code } });
     res.json({ ok: true, code });
@@ -323,8 +364,20 @@ router.post('/use', authenticateToken, async (req, res) => {
     const raw = Array.isArray(req.body.codes) ? req.body.codes : [];
     const codes = [...new Set(raw.map((c) => String(c).toLowerCase()))].slice(0, 20);
     if (!codes.length) return res.json({ recorded: 0 });
+    // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────
+    // The Elite pack is usable only by active Elite members. A
+    // non-Elite caller that tries even one Elite code gets a 403 and
+    // nothing is recorded — the server never trusts the client's
+    // picker to hide the pack.
+    const triedElite = codes.some((c) => ELITE_CODE_SET.has(c));
+    if (triedElite) {
+      const u = await User.findOne({ id: req.user.id }).lean();
+      if (!isPremiumActive(u)) {
+        return res.status(403).json({ error: 'The Elite smiley pack is for active Elite members.' });
+      }
+    }
     const approved = await Smiley.find({ status: 'Approved' }, { code: 1 }).lean();
-    const known = new Set([...DEFAULT_CODE_SET, ...approved.map((s) => s.code)]);
+    const known = new Set([...DEFAULT_CODE_SET, ...ELITE_CODE_SET, ...approved.map((s) => s.code)]);
     const valid = codes.filter((c) => known.has(c));
     const week = isoWeekKey();
     for (const code of valid) {

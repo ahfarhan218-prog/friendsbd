@@ -17,6 +17,12 @@ const modQueueSchema = new mongoose.Schema({
   summary: String,
   status: { type: String, enum: ['pending', 'resolved', 'dismissed'], default: 'pending', index: true },
   reportedBy: String, // user id that triggered it (reporter / author / flagger)
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Priority: true when the item was filed by an active Elite member.
+  // Set ONLY by the server (utils/moderation queueModItem derives it
+  // from the filer's live Elite status) — a reporter can never set it.
+  // GET /api/mod-queue sorts priority items first.
+  priority: { type: Boolean, default: false },
   meta: { type: mongoose.Schema.Types.Mixed, default: {} },
   resolvedBy: String,
   resolvedAt: Number,

@@ -9,6 +9,8 @@ const Report = require('../models/Report');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requirePermission, logAdminAction } = require('../middleware/admin');
+const { isPremiumActive } = require('../utils/membership');
+const { queueModItem } = require('../utils/moderation');
 
 const BAD_WORDS = ['spam', 'scam', 'fraud', 'abuse', 'hate'];
 
@@ -45,6 +47,13 @@ router.post('/', authenticateToken, async (req, res) => {
     // throws "document must have an _id before saving"), so every user
     // report threw a 500 and was lost. Same proven pattern as Activity
     // (PR #48) and the PR #51 upserts.
+    //
+    // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────
+    // Priority: a report filed by an ACTIVE Elite member is flagged
+    // priority=true on the report AND queued into the mod queue (which
+    // sorts priority first). The flag is derived from the reporter's
+    // live Elite status — never from the request body.
+    const priority = isPremiumActive(reporter);
     const reportId = `rpt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const reportDoc = {
       id: reportId,
@@ -55,6 +64,7 @@ router.post('/', authenticateToken, async (req, res) => {
       targetType: typeof targetType === 'string' ? targetType.slice(0, 50) : 'user',
       reason: String(reason).slice(0, 500),
       details: typeof details === 'string' ? details.slice(0, 5000) : '',
+      priority,
       status: 'pending', createdAt: Date.now()
     };
     const report = await Report.findOneAndUpdate(
@@ -62,6 +72,17 @@ router.post('/', authenticateToken, async (req, res) => {
       { $set: reportDoc },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+
+    // Queue the report for moderator review (kind 'report' — the
+    // mod-queue action handler already resolves it). queueModItem
+    // re-derives priority from the reporter, so the queued item and
+    // the report always agree.
+    await queueModItem('report', reportId, `Report (${reportDoc.targetType} ${reportDoc.targetId}): ${reportDoc.reason}`, {
+      reportedBy: req.user.id,
+      targetId: reportDoc.targetId,
+      targetType: reportDoc.targetType,
+      source: 'report',
+    });
 
     const modResult = autoModerate(details || reason);
     res.json({ success: true, report, autoModerated: modResult });

@@ -13,6 +13,8 @@ const Appeal = require('../models/Appeal');
 const User = require('../models/User');
 const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
 const { requirePermission, logAdminAction, notifyUser } = require('../middleware/admin');
+const { isPremiumActive } = require('../utils/membership');
+const { queueModItem } = require('../utils/moderation');
 
 // Like authenticateToken, minus the isBanned rejection.
 function authenticateTokenAllowBanned(req, res, next) {
@@ -55,11 +57,18 @@ router.post('/', authenticateTokenAllowBanned, async (req, res) => {
     // internally) does not work with this model's {_id: false} schema,
     // so every appeal POST threw a 500 and the appeal was never saved.
     // Same proven pattern as Activity (PR #48) and Shout.
+    //
+    // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────
+    // Priority: an appeal filed by an ACTIVE Elite member is flagged
+    // priority=true on the appeal AND queued into the mod queue (which
+    // sorts priority first). Derived from the appellant's live Elite
+    // status — never from the request body.
     const appealDoc = {
       id: `apl_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       userId: req.user.id,
       username: user.username || user.name || '',
       reason: reason.trim(),
+      priority: isPremiumActive(user),
       status: 'pending',
     };
     const appeal = await Appeal.findOneAndUpdate(
@@ -67,6 +76,12 @@ router.post('/', authenticateTokenAllowBanned, async (req, res) => {
       { $set: appealDoc },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    // Queue the appeal for moderator review (kind 'appeal' — the
+    // mod-queue action handler already approves/rejects it).
+    await queueModItem('appeal', appealDoc.id, `Ban appeal from ${appealDoc.username}: "${appealDoc.reason.slice(0, 120)}"`, {
+      reportedBy: req.user.id,
+      source: 'appeal',
+    });
     res.json({ success: true, appeal });
   } catch (err) {
     res.status(500).json({ error: err.message });

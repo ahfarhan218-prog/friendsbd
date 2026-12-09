@@ -108,6 +108,12 @@ const ModernQuizCard: React.FC<ModernQuizCardProps> = ({
                 Standard
               </span>
             )}
+            {/* Elite-only quiz (Phase 4): Elite members only, 1st 200 / 2nd 140 / 3rd 100 RP */}
+            {quiz.eliteOnly && (
+              <span className="text-sm font-extrabold uppercase tracking-wider px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded-md" title="Elite-only quiz — 1st 200 RP, 2nd 140 RP, 3rd 100 RP">
+                👑 Elite
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
