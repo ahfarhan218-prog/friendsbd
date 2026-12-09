@@ -187,6 +187,11 @@ export function positionMedal(position: number): string {
 }
 
 export function positionLabel(position: number): string {
+  // 2026-12-09 cleanup: bonus / generic approvals carry NO placement
+  // (RewardApproval.position is null for them), and the old fallthrough
+  // rendered "nullth place" on the profile RP tab. A missing position
+  // has no ordinal — callers render the quiz title without a place.
+  if (position === null || position === undefined || !Number.isFinite(position) || Math.floor(position) !== position || position < 1) return '';
   if (position === 1) return '1st';
   if (position === 2) return '2nd';
   if (position === 3) return '3rd';

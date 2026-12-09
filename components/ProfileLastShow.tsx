@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 
 // Profile Design (2026-12-07) — "Last Show" box.
@@ -9,47 +8,26 @@ import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 //                    online when lastActiveTime is within 5 minutes.
 //   Last Page      — the `currentLocation` field the Layout activity loop
 //                    PATCHes every 10 active seconds (server/routes/auth.js
-//                    defaults it to 'Home Page' at registration). The label
-//                    is inverted back to its route via the same map
-//                    Layout.tsx getPageLocationLabel() uses, so the row is a
-//                    live link. 'Viewing Profile' links to this profile;
-//                    'Browsing' (unknown page) has no link.
-//   Online Time — `totalOnlineTime` seconds, incremented by the
-//                    server heartbeat. Added to PUBLIC_FIELDS by this build
-//                    so other members' profiles show the real value instead
-//                    of 0.
-const LABEL_TO_ROUTE: Record<string, string> = {
-  'Home Page': '/home',
-  'Shout History': '/shouts',
-  'App Center': '/apps',
-  'Chat Room': '/chat',
-  'FriendsBD Elite': '/elite-upgrade',
-  'My Profile': '/profile',
-  'Settings': '/settings',
-  'Notifications': '/notifications',
-  'Friends List': '/friends',
-  'Golden Coin Game': '/coin-game',
-  'Silver Rush Game': '/silver-game',
-  'Tournaments': '/tournament',
-  'Leaderboard': '/ranks',
-  'Rewards Store': '/rewards',
-  'Daily Missions': '/missions',
-  'Quiz Area': '/quiz',
-  'Marketplace': '/marketplace',
-  'Inventory': '/inventory',
-  'Blog': '/blog',
-  'Clans': '/clan',
-  'Clan Wars': '/clan-wars',
-  'Wallet': '/wallet',
-  'Cricket PvP': '/cricket-multiplayer',
-  'Referrals': '/referrals',
-  'Video Call': '/video-call',
-  'Events': '/calendar',
-  'Groups': '/groups',
-  'Live TV': '/live-tv',
-  'Gallery': '/gallery',
-  'Stories': '/stories',
-};
+//                    defaults it to 'Home Page' at registration). Display
+//                    only — it is NOT a link (2026-12-09 cleanup: the
+//                    "Home Page ↗" link duplicated the sidebar Home link).
+//   Online Time    — TODAY's online time only (2026-12-09 cleanup: the
+//                    cumulative total moved out — it duplicated the About
+//                    Me row, which is removed). `todayOnlineTime` seconds,
+//                    reset by the server heartbeat when the Dhaka date
+//                    changes (PATCH /users/:userId/online-time compares the
+//                    client-sent Asia/Dhaka dateStr with lastOnlineDate).
+//                    Guard: if lastOnlineDate is not today's Dhaka date,
+//                    the stored todayOnlineTime is yesterday's — show 0s
+//                    rather than a stale figure. Both fields are in
+//                    PUBLIC_FIELDS (server/routes/users.js) so other
+//                    members' profiles show the real value instead of 0.
+
+// Today's date in Dhaka, same format the heartbeat sends as dateStr
+// (components/Layout.tsx: 'en-CA' + Asia/Dhaka → YYYY-MM-DD).
+function dhakaToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+}
 
 function formatOnlineTime(seconds?: number): string {
   if (!seconds) return '0s';
@@ -75,12 +53,15 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
   const rawLoc: any = profile.currentLocation;
   const lastPage: string | undefined =
     typeof rawLoc === 'string' ? rawLoc : (rawLoc && typeof rawLoc.label === 'string' ? rawLoc.label : undefined);
-  const lastPageRoute =
-    lastPage === 'Viewing Profile'
-      ? `/profile/${profile.username || profile.id}`
-      : lastPage
-        ? LABEL_TO_ROUTE[lastPage]
-        : undefined;
+  // Today's online time — see the header comment. A stored
+  // todayOnlineTime whose lastOnlineDate is not today is yesterday's
+  // figure (the server only resets it on the next heartbeat), so it
+  // reads 0 until the member is active today. No lastOnlineDate on an
+  // old record: fall back to the stored value as-is, nothing invented.
+  const onlineTodaySeconds =
+    typeof profile.lastOnlineDate === 'string'
+      ? (profile.lastOnlineDate === dhakaToday() ? (profile.todayOnlineTime || 0) : 0)
+      : (profile.todayOnlineTime || 0);
 
   return (
     <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5">
@@ -98,13 +79,7 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
           <span className="text-base shrink-0">📍</span>
           <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-28 shrink-0 whitespace-nowrap">Last Page</span>
           {lastPage ? (
-            lastPageRoute ? (
-              <Link to={lastPageRoute} className="flex-1 min-w-0 text-right truncate text-blue-600 font-bold hover:text-blue-800 hover:underline">
-                {lastPage} ↗
-              </Link>
-            ) : (
-              <span className="flex-1 min-w-0 text-right truncate text-slate-600 font-medium">{lastPage}</span>
-            )
+            <span className="flex-1 min-w-0 text-right truncate text-slate-600 font-medium">{lastPage}</span>
           ) : (
             <span className="flex-1 min-w-0 text-right truncate text-slate-400 font-medium">Not shared yet</span>
           )}
@@ -112,7 +87,7 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
         <div className="flex items-center gap-2.5">
           <span className="text-base shrink-0">⏱️</span>
           <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-28 shrink-0 whitespace-nowrap">Online Time</span>
-          <span className="flex-1 min-w-0 text-right truncate text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
+          <span className="flex-1 min-w-0 text-right truncate text-slate-600 font-medium">{formatOnlineTime(onlineTodaySeconds)}</span>
         </div>
       </div>
     </div>

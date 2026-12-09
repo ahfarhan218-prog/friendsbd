@@ -44,14 +44,6 @@ function timeAgo(ts: number) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function formatOnlineTime(seconds?: number): string {
-  if (!seconds) return '0s';
-  if (seconds < 60) return `${seconds}s`;
-  const mins = Math.floor(seconds / 60);
-  if (mins < 60) return `${mins}m ${seconds % 60}s`;
-  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
-}
-
 function xpProgress(points: number, level: number) {
   const base = (level - 1) * 150;
   const cap = level * 150;
@@ -520,10 +512,12 @@ const Profile: React.FC = () => {
     setTimeout(() => setShareCopied(false), 2000);
   };
 
-  // Profile Design 2026-12-07: Activity Overview stat tiles open the
-  // matching Activity tab and scroll to it — the per-user lists live on
-  // this page; there is no separate per-user topics/posts page. The
-  // Achievements tile scrolls to the Achievements block instead.
+  // Profile Design 2026-12-07: Activity Overview stat tiles.
+  // 2026-12-09 cleanup: the tiles are DISPLAY-ONLY now — they used to
+  // open the matching Activity tab and scroll to it, duplicating the
+  // Activity tabs below. The numbers stay visible; the tab-switching
+  // onClick is gone. (openActivityTab is still used by the category
+  // cards via onOpenActivityTab — Guestbook / Profile Views rows.)
   // (activityRef / achievementsRef are declared with the other refs at the
   // top of the component — Rules of Hooks, see above.)
   const openActivityTab = (tab: 'topics' | 'posts' | 'shouts' | 'visitors' | 'tagged') => {
@@ -532,6 +526,11 @@ const Profile: React.FC = () => {
   };
 
   const walletItems = [
+    // 2026-12-09 cleanup (AP check): ACTIVE POINTS (`ap`) and TOTAL AP
+    // (`totalAp`) are genuinely DIFFERENT fields, so both rows stay.
+    // `ap` is the spendable balance (server/routes/ap.js: decreased by
+    // deductions/spending); `totalAp` is lifetime AP earned (only ever
+    // increased, never decreased). Same source family, different values.
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
     { label: 'Total AP', value: profile.totalAp || profile.ap || 0, icon: '📊', color: '#c084fc' },
     // FIX-06: "AP Balance" used to read balance_ap — the legacy mirror —
@@ -554,7 +553,16 @@ const Profile: React.FC = () => {
     // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
-    { label: 'Total RP', value: formatReputation(profile.total_rp), icon: '🏅', color: '#ea580c' },
+    // 2026-12-09 cleanup: "Total RP" used to read `total_rp` (5) while
+    // the RP card below read `reputation_points` via GET /api/rp/profile
+    // (6) — a real contradiction, not a render bug. `reputation_points`
+    // is the canonical all-time RP: every RP credit (quiz rewards via
+    // approveReward, elite gifts, duels, modQueue) $incs it, and the RP
+    // leaderboard / hall of fame sort by it. `total_rp` is a legacy
+    // mirror $inc'd only by /reputation/award and lotto, so it lags
+    // whenever RP arrives through any other path. Both tiles now read
+    // the one source of truth, `reputation_points`.
+    { label: 'Total RP', value: formatReputation(profile.reputation_points), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
     // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
     // see the card with locked tiles. The public projection never carries
@@ -667,18 +675,16 @@ const Profile: React.FC = () => {
                 )}
               </div>
 
-              {/* Profile Design 2026-12-07 — identity quick links. Edit +
-                  Settings are owner-only; Manage is admin/moderator-only
-                  and links to /manage-user/<this profile's real id> —
-                  never a hardcoded id, never the username. (Edit and
-                  Settings both open /settings: that one page holds profile
-                  editing and the banner-theme picker.) */}
+              {/* Profile Design 2026-12-07 — identity quick links. Edit is
+                  owner-only; Manage is admin/moderator-only and links to
+                  /manage-user/<this profile's real id> — never a hardcoded
+                  id, never the username. (Edit opens /settings: that one
+                  page holds profile editing and the banner-theme picker.)
+                  2026-12-09 cleanup: the ⚙️ Settings button lived here AND
+                  in the sidebar — kept the sidebar one, removed this. */}
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 {isOwnProfile && (
-                  <>
-                    <button onClick={() => navigate('/settings')} className="px-3 py-2 rounded-xl bg-[#eff6ff] border border-[#cfe0f5] text-blue-700 text-xs font-bold hover:bg-[#dbeafe]" title="Edit profile">✏️ Edit</button>
-                    <button onClick={() => navigate('/settings')} className="px-3 py-2 rounded-xl bg-[#eff6ff] border border-[#cfe0f5] text-blue-700 text-xs font-bold hover:bg-[#dbeafe]" title="Settings">⚙️ Settings</button>
-                  </>
+                  <button onClick={() => navigate('/settings')} className="px-3 py-2 rounded-xl bg-[#eff6ff] border border-[#cfe0f5] text-blue-700 text-xs font-bold hover:bg-[#dbeafe]" title="Edit profile">✏️ Edit</button>
                 )}
                 {isStaff && (
                   <Link to={`/manage-user/${profile.id}`} className="px-3 py-2 rounded-xl bg-[#eff6ff] border border-[#cfe0f5] text-blue-700 text-xs font-bold hover:bg-[#dbeafe]" title="User Management">🛡️ Manage</Link>
@@ -804,8 +810,9 @@ const Profile: React.FC = () => {
               </div>
 
               {/* Profile Design 2026-12-07: the standalone Total Online Time
-                  box is replaced by the Last Show box — same total, plus
-                  Last Seen + Last Page from real server data. */}
+                  box is replaced by the Last Show box — Last Seen + Last
+                  Page from real server data, and Online Time showing
+                  TODAY's total (2026-12-09 cleanup), not the cumulative. */}
               <div className="mt-3">
                 <ProfileLastShow profile={profile} />
               </div>
@@ -868,12 +875,10 @@ const Profile: React.FC = () => {
                 </div>
               )}
 
-              {/* Edit Profile Button (own) */}
-              {isOwnProfile && (
-                <button onClick={() => navigate('/settings')} className="pf-btn pf-btn-primary w-full mt-5">
-                  Edit Profile
-                </button>
-              )}
+              {/* 2026-12-09 cleanup: the "Edit Profile" button lived here
+                  AND as ✏️ Edit in the identity card (and Edit in the
+                  About Me header) — all three opened /settings. Kept the
+                  identity-card Edit and the About Me Edit; removed this. */}
             </div>
 
             {/* Profile Round 2 (2026-12-09) — About Me in the left column,
@@ -949,11 +954,9 @@ const Profile: React.FC = () => {
                       chips — render only when the record carries the data;
                       nothing is invented. */}
                   <ProfileAboutExtras profile={profile} />
-                  <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                    <span className="text-base">⏱️</span>
-                    <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-20 shrink-0">Online Time</span>
-                    <span className="text-slate-600 font-medium">{formatOnlineTime(profile.totalOnlineTime || 0)}</span>
-                  </div>
+                  {/* 2026-12-09 cleanup: the Online Time row lived here AND
+                      in the Last Show box — kept the Last Show one, which
+                      now shows TODAY's online time (see ProfileLastShow). */}
                 </div>
               )}
             </div>
@@ -980,19 +983,19 @@ const Profile: React.FC = () => {
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
-                  // Profile Design 2026-12-07: the stat tiles are links —
-                  // Topics/Posts/Shouts open the matching Activity tab and
-                  // scroll to it; Achievements scrolls to its block.
-                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb', tab: 'topics' as const },
-                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa', tab: 'posts' as const },
-                  { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399', tab: 'shouts' as const },
-                  { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24', tab: null },
+                  // 2026-12-09 cleanup: display-only tiles (see the
+                  // openActivityTab comment above) — no onClick, no
+                  // tab-switching; the Activity tabs below do that.
+                  { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb' },
+                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
+                  { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399' },
+                  { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24' },
                 ].map((s, i) => (
-                  <button key={i} type="button" onClick={() => { if (s.tab) openActivityTab(s.tab); else achievementsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] hover:border-blue-500/30 transition-all text-left">
+                  <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-4 border border-[#cfe0f5] text-left">
                     <div className="text-lg mb-1">{s.icon}</div>
                     <div className="text-xl font-black text-slate-900">{s.value}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-1">{s.label}</div>
-                  </button>
+                  </div>
                 ))}
               </div>
               {/* Template-match (2026-12-07): level progress bar from the
@@ -1014,8 +1017,9 @@ const Profile: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
                 {/* Template-match (2026-12-07): LIVE badge from the
-                    template; the Puro Wallet button below opens the real
-                    wallet page. */}
+                    template. (2026-12-09 cleanup: the Puro Wallet button
+                    that used to sit below this card is removed — the
+                    sidebar Wallet link and the Wallet category card stay.) */}
                 {isOwnProfile ? (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">LIVE</span>
                 ) : (
@@ -1042,9 +1046,9 @@ const Profile: React.FC = () => {
                   </div>
                 ))}
               </div>
-              {isOwnProfile && (
-                <Link to="/wallet" className="pf-btn pf-btn-primary w-full mt-4 inline-block text-center">👛 Puro Wallet page khulo →</Link>
-              )}
+              {/* 2026-12-09 cleanup: the "👛 Puro Wallet page khulo →"
+                  link duplicated the sidebar Wallet link and the Wallet
+                  category card below — removed; both stay. */}
             </div>
 
             {/* Profile Design 2026-12-07 — 5 category cards; default shows
@@ -1073,11 +1077,10 @@ const Profile: React.FC = () => {
             <div className="pf-card p-5" ref={activityRef}>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900">📋 Activity</h2>
-                <div className="flex flex-wrap gap-1 text-xs sm:text-sm text-slate-500">
-                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">🧵 {userThreads.length}</span>
-                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">💬 {userPosts.length}</span>
-                  <span className="px-2 py-1 rounded-lg bg-[#eff6ff] border border-[#cfe0f5]">📣 {shouts.length}</span>
-                </div>
+                {/* 2026-12-09 cleanup: the 🧵/💬/📣 summary count chips
+                    lived here, above the tabs — same numbers as the
+                    Activity Overview tiles above and the tabs below.
+                    Removed; the tabs still switch the lists. */}
               </div>
 
               <div className="flex flex-wrap gap-1.5 mb-4 overflow-x-auto pb-1">
@@ -1299,8 +1302,10 @@ const Profile: React.FC = () => {
               <div className="pf-card p-4 sm:p-6 text-center">
                 <span className="text-4xl block mb-3">🛡️</span>
                 <h3 className="text-slate-900 font-black text-lg mb-1">Admin Control Panel</h3>
-                <p className="text-slate-500 text-sm mb-4">Access site management and moderation tools.</p>
-                <Link to="/admin" className="pf-btn pf-btn-primary inline-block">Go to Admin Panel</Link>
+                {/* 2026-12-09 cleanup: the "Go to Admin Panel" button
+                    duplicated the identity-card 🛡️ Manage link (same
+                    admin tools, one tap away) — removed; Manage stays. */}
+                <p className="text-slate-500 text-sm">Access site management and moderation tools.</p>
               </div>
             )}
 

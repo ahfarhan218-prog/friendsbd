@@ -871,7 +871,9 @@ const Home: React.FC = () => {
                       <span className="text-base shrink-0">{positionMedal(f.position)}</span>
                       <p className="text-sm text-slate-600 leading-normal truncate flex-1 min-w-0">
                         <span className="font-black text-slate-900">{f.username}</span>{' '}
-                        {positionLabel(f.position)} hoyeche {f.quiz_title ? `“${f.quiz_title}” quiz e` : 'a quiz e'} —{' '}
+                        {/* Bonus approvals have no placement — positionLabel
+                            is '' for them, so no "nullth hoyeche". */}
+                        {positionLabel(f.position) ? `${positionLabel(f.position)} hoyeche ` : ''}{f.quiz_title ? `“${f.quiz_title}” quiz e` : 'a quiz e'} —{' '}
                         <span className="font-black text-blue-700">+{f.rp_amount} RP</span>
                       </p>
                       {f.quiz_link && (

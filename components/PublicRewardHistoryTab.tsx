@@ -167,11 +167,14 @@ const PublicRewardHistoryTab: React.FC<PublicRewardHistoryTabProps> = ({ profile
             return (
               <div key={item.id} className="bg-white border border-[#cfe0f5] p-4 sm:p-5 rounded-[2rem] relative overflow-hidden">
                 <div className="flex flex-wrap items-start gap-3">
-                  <span className="text-2xl shrink-0" title={positionLabel(item.position)}>{positionMedal(item.position)}</span>
+                  <span className="text-2xl shrink-0" title={positionLabel(item.position) || 'Reward'}>{positionMedal(item.position)}</span>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-black text-slate-900">
-                        {positionLabel(item.position)} place — {item.quiz_title || 'Quiz'}
+                        {/* Bonus / generic approvals have no placement —
+                            positionLabel is '' for them, so no "nullth
+                            place": just the quiz title. */}
+                        {positionLabel(item.position) ? `${positionLabel(item.position)} place — ` : ''}{item.quiz_title || 'Quiz'}
                       </p>
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border ${STATUS_PILL[status] || STATUS_PILL.Approved}`}>
                         {status}
