@@ -14,6 +14,9 @@ const { MOD_TOOL_KEYS, visibleModToolsFor } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
+// Browser push notifications (2026-12-10): fire pushes on profile events
+// (follow, level-up) and notify followers when a user comes online.
+const { firePush, notifyFollowersOnline, maybeNotifyLevelUp } = require('../utils/pushSender');
 const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl } = require('../utils/validation');
 // Template Shop (2026-12-10): ownership checks + effective-template
 // resolution for single-profile responses and the profile-theme apply.
@@ -21,9 +24,6 @@ const TemplatePurchase = require('../models/TemplatePurchase');
 const SiteConfig = require('../models/SiteConfig');
 const tpl = require('../utils/templates');
 const { recordApEarned } = require('../utils/apToday');
-// Browser push notifications (2026-12-10): fire pushes on profile events
-// (follow, level-up) and notify followers when a user comes online.
-const { firePush, notifyFollowersOnline, maybeNotifyLevelUp } = require('../utils/pushSender');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
 // Fake-ID detection: server-side only — never sent to any client.
