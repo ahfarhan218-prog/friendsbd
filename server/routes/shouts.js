@@ -262,6 +262,12 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
         username: author?.username || author?.name || body.username || body.user || 'unknown',
         avatar: author?.avatar || body.avatar || '',
         isPremium: isPremiumActive(author),
+        // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────
+        // Elite shout style: the gold border + crown render ONLY when
+        // the author is ACTIVE Elite at post time. A client-sent
+        // eliteStyle flag from a non-Elite author is silently ignored
+        // (never stored true) — the server decides, never the client.
+        eliteStyle: body.eliteStyle === true && isPremiumActive(author),
         isPinned: false,
         isClosed: false,
         status: pendingHold ? 'pending' : 'live',
@@ -334,7 +340,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       // non-owner/non-admin reply re-POST 403'd here and the optimistic
       // reply vanished at the next poll, reappearing only after a
       // refresh. Content/owner/timestamp still 403 exactly as before.
-      const otherProtectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'timestamp', 'isPremium', 'isQuiz']
+      const otherProtectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'timestamp', 'isPremium', 'isQuiz', 'eliteStyle']
         .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(existing[k]));
       if (otherProtectedChanged || (pinChanged && !canPin)) {
         return res.status(403).json({ error: 'Only the shout author or an admin can edit this shout.' });
@@ -377,6 +383,14 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       username: existing.username,
       avatar: existing.avatar,
       isPremium: existing.isPremium,
+      // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────
+      // The owner may turn the Elite style on or off — but turning it
+      // ON requires active Elite at edit time; a lapsed Elite (or a
+      // forged flag) keeps the stored value. Non-owners cannot touch
+      // it at all (it is in the protected list above).
+      eliteStyle: body.eliteStyle === false
+        ? false
+        : (body.eliteStyle === true && isPremiumActive(author) ? true : (existing.eliteStyle || false)),
       // A flagged edit holds the whole shout for review.
       status: pendingHold ? 'pending' : (existing.status || 'live'),
     };

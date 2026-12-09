@@ -315,6 +315,10 @@ export interface ShoutEntry {
   boostedBy?: string;
   shoutStyle?: string; // owned shop shout-style item id
   isAnonymous?: boolean; // author shown as "Anonymous"
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────
+  // Elite shout style: gold border + crown. Set ONLY by the server,
+  // and only when the author is active Elite at post time.
+  eliteStyle?: boolean;
 }
 
 export interface SiteNotification {

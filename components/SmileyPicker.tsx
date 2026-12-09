@@ -7,8 +7,10 @@ import React, { useMemo, useState } from 'react';
 import { useSmileys, toggleFavourite, isFavourite, getSmileySuggestions } from '../services/smileyService';
 import type { SmileyItem } from '../services/smileyService';
 import { SmileyFace } from './SmileyFace';
+import { sessionUser } from '../services/siteFeatures';
+import { isPremiumActive } from '../services/membership';
 
-type Tab = 'default' | 'user' | 'fav';
+type Tab = 'default' | 'elite' | 'user' | 'fav';
 
 function Face({ item, size = 28 }: { item: SmileyItem; size?: number }) {
   if (item.src) {
@@ -39,20 +41,26 @@ export const SmileyPicker: React.FC<{
   onSendSticker?: (code: string) => void;
   onClose?: () => void;
 }> = ({ onInsert, onSendSticker, onClose }) => {
-  const { defaults, uploads, favourites } = useSmileys();
+  const { defaults, elite, uploads, favourites } = useSmileys();
   const [tab, setTab] = useState<Tab>('default');
   const [query, setQuery] = useState('');
   const [stickerMode, setStickerMode] = useState(false);
   const [favTick, setFavTick] = useState(0);
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // The Elite pack tab exists only for active Elite members (live
+  // Elite status from the session user). Non-Elite callers never see
+  // the pack here — and the server 403s a non-Elite POST /smileys/use
+  // with an Elite code even if one is typed by hand.
+  const showEliteTab = isPremiumActive(sessionUser());
 
   const list = useMemo(() => {
-    const pool = tab === 'default' ? defaults : tab === 'user' ? uploads : favourites;
+    const pool = tab === 'default' ? defaults : tab === 'elite' ? elite : tab === 'user' ? uploads : favourites;
     const q = query.trim().toLowerCase();
     const filtered = q
       ? pool.filter((i) => i.name.toLowerCase().includes(q) || i.code.includes(q))
       : pool;
     return filtered.slice(0, 60);
-  }, [tab, query, defaults, uploads, favourites, favTick]);
+  }, [tab, query, defaults, elite, uploads, favourites, favTick]);
 
   const pick = (item: SmileyItem) => {
     if (stickerMode && onSendSticker) onSendSticker(item.code);
@@ -61,6 +69,7 @@ export const SmileyPicker: React.FC<{
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'default', label: 'Default', count: defaults.length },
+    ...(showEliteTab ? [{ id: 'elite' as Tab, label: '👑 Elite', count: elite.length }] : []),
     { id: 'user', label: 'User Uploads', count: uploads.length },
     { id: 'fav', label: '★ Favourites', count: favourites.length },
   ];

@@ -242,6 +242,7 @@ app.use('/api/gifts',            require('./routes/gifts'));
 app.use('/api/spin',             require('./routes/spin'));
 app.use('/api/username-change',  require('./routes/usernameChange'));
 app.use('/api/duels',            require('./routes/duels'));
+app.use('/api/feature-flags',   require('./routes/featureFlags'));
 app.use('/api/featured',         require('./routes/featured'));
 
 // ── Health Check ────────────────────────────────────

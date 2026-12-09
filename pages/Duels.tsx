@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { duelsApi, sfErr, Duel, sessionUser } from '../services/siteFeatures';
+import { isPremiumActive } from '../services/membership';
 import { triggerToast } from '../components/NotificationToast';
 
 const GAME_LABEL: Record<string, string> = { ludo: '🎲 Ludo', cricket: '🏏 Cricket', colorball: '🎨 Color Ball' };
@@ -15,6 +16,7 @@ const STATUS_LABEL: Record<string, string> = {
 const Duels: React.FC = () => {
   const navigate = useNavigate();
   const me = sessionUser();
+  const isElite = isPremiumActive(me);
   const [duels, setDuels] = useState<Duel[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -62,7 +64,7 @@ const Duels: React.FC = () => {
           </button>
           <div>
             <h1 className="text-xl font-black tracking-tight">⚔️ Game Duels</h1>
-            <p className="text-xs text-blue-100 font-medium">Challenge friends — winner gets +20 RP + 10 golden</p>
+            <p className="text-xs text-blue-100 font-medium">Challenge friends — winner gets +20 RP + 10 golden{isElite ? ' · 👑 Elite duels pay double: +40 RP + 20 golden' : ''}</p>
           </div>
         </div>
       </header>
@@ -90,7 +92,7 @@ const Duels: React.FC = () => {
             <div key={d.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-base font-black text-slate-900">{GAME_LABEL[d.game] || d.game} vs {otherName(d)}</p>
+                  <p className="text-base font-black text-slate-900">{GAME_LABEL[d.game] || d.game} vs {otherName(d)} {d.eliteOnly ? <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 align-middle">👑 Elite · +40 RP + 20 golden</span> : null}</p>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {isChallenger(d) ? 'You challenged' : 'Challenged you'} · {d.createdAt ? new Date(d.createdAt).toLocaleDateString() : ''}
                   </p>
@@ -123,7 +125,7 @@ const Duels: React.FC = () => {
 
               {d.status === 'completed' && d.winnerId && (
                 <p className="text-sm font-bold text-emerald-700 mt-3">
-                  🏆 Winner: {String(d.winnerId) === String(me?.id) ? 'You! +20 RP + 10 golden' : otherName(d)}
+                  🏆 Winner: {String(d.winnerId) === String(me?.id) ? `You! +${d.eliteOnly ? 40 : 20} RP + ${d.eliteOnly ? 20 : 10} golden` : otherName(d)}
                 </p>
               )}
               {d.status === 'disputed' && (

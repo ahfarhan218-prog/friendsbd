@@ -135,9 +135,32 @@ export const DEFAULT_SMILEYS: DefaultSmiley[] = [
   { code: 'doctor', name: 'Doctor', face: { eyes: 'dots', mouth: 'smile', extra: 'sparkle' } },
 ];
 
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// The Elite smiley pack: 10 extra system smileys, usable ONLY by
+// active Elite members. Faces reuse the existing FaceSpec vocabulary
+// (no new art kinds) so SmileyFace renders them unchanged. Codes are
+// EXACTLY server/utils/defaultSmileyCodes.js ELITE_SMILEY_CODES (same
+// set, same order) — the server gates usage on those codes, and the
+// picker only shows this tab to active Elite members (see
+// services/smileyService.ts + components/SmileyPicker.tsx). Everyone
+// can still SEE an Elite smiley in someone else's post: rendering is
+// a live lookup over defaults + Elite + uploads.
+export const ELITE_SMILEYS: DefaultSmiley[] = [
+  { code: 'crown', name: 'Elite Crown', face: { eyes: 'star', mouth: 'grin', extra: 'sparkle', cap: true } },
+  { code: 'gold', name: 'Solid Gold', face: { eyes: 'star', mouth: 'laugh', extra: 'sparkle' } },
+  { code: 'vip', name: 'VIP', face: { eyes: 'shades', mouth: 'smirk', extra: 'sparkle' } },
+  { code: 'royal', name: 'Royal', face: { eyes: 'happy', mouth: 'smile', extra: 'ring', cap: true } },
+  { code: 'gem', name: 'Gem', face: { eyes: 'star', mouth: 'smile', extra: 'sparkle', blush: true } },
+  { code: 'champ', name: 'Champion', face: { eyes: 'laugh', mouth: 'laugh', extra: 'confetti' } },
+  { code: 'legend', name: 'Legend', face: { eyes: 'star', mouth: 'grin', extra: 'fire' } },
+  { code: 'elite', name: 'Elite', face: { eyes: 'shades', mouth: 'grin', extra: 'fire' } },
+  { code: 'diamond', name: 'Diamond', face: { eyes: 'star', mouth: 'smile', extra: 'sparkle' } },
+  { code: 'trophy', name: 'Trophy', face: { eyes: 'happy', mouth: 'grin', extra: 'confetti' } },
+];
+
 // The sample's seasonal banner list (renderSeason): exactly these 3.
 export const SEASONAL_EID_CODES = ['eid', 'salam', 'chand'];
 
 export function getDefaultSmiley(code: string): DefaultSmiley | undefined {
-  return DEFAULT_SMILEYS.find((d) => d.code === code);
+  return DEFAULT_SMILEYS.find((d) => d.code === code) || ELITE_SMILEYS.find((d) => d.code === code);
 }

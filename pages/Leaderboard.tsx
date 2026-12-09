@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { mongoService, API_BASE } from '../services/mongoService';
 import { rpService, RpLeaderboardEntry } from '../services/rpService';
-import { shoutNotifApi, ReactionLeaderEntry } from '../services/siteFeatures';
+import { shoutNotifApi, ReactionLeaderEntry, leaderboardApi, EliteLeaderboard } from '../services/siteFeatures';
 import Avatar from '../components/Avatar';
 // Elite Tools (Phase 2): animated nickname + crown on the leaderboard.
 import { EliteName } from '../components/EliteIdentity';
@@ -37,6 +37,12 @@ const Leaderboard: React.FC = () => {
   // reactions this week — real data only, clean empty state.
   const [loved, setLoved] = useState<ReactionLeaderEntry[]>([]);
   const [lovedLoaded, setLovedLoaded] = useState(false);
+  // ── Elite Leaderboard & Hall of Fame (Elite Tools Phase 4) ─────────
+  // Active Elite members only, ranked by points with the same
+  // competition ranking as the main board. Public read — the server
+  // only ever returns Elite rows.
+  const [eliteBoard, setEliteBoard] = useState<EliteLeaderboard | null>(null);
+  const [eliteLoaded, setEliteLoaded] = useState(false);
   const currentUserId = (() => {
     try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; }
     catch { return null; }
@@ -63,6 +69,15 @@ const Leaderboard: React.FC = () => {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    leaderboardApi.elite()
+      .then(b => { if (!cancelled) setEliteBoard(b); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setEliteLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
+
   // Most Loved tile (2026-12-07): the Apps Center tile navigates here via
   // #/ranks?section=most-loved — scroll straight to the section. Runs on
   // mount and again once the section data loads (layout shifts), but only
@@ -79,6 +94,20 @@ const Leaderboard: React.FC = () => {
       });
     }
   }, [searchParams, lovedLoaded]);
+
+  // Elite board (Phase 4): /elite-tools links here via
+  // #/ranks?section=elite — same one-time scroll pattern as Most Loved.
+  const eliteRef = useRef<HTMLDivElement | null>(null);
+  const eliteScrolled = useRef(false);
+  useEffect(() => {
+    if (eliteScrolled.current) return;
+    if (searchParams.get('section') === 'elite' && eliteRef.current) {
+      eliteScrolled.current = true;
+      requestAnimationFrame(() => {
+        eliteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [searchParams, eliteLoaded]);
 
   // RP board: fetch on board/category/season change; season label best-effort.
   useEffect(() => {
@@ -187,6 +216,51 @@ const Leaderboard: React.FC = () => {
               ))}
             </div>
           )}
+        </div>
+
+        {/* ── Elite Leaderboard & Hall of Fame (Phase 4) ─────────────── */}
+        <div ref={eliteRef} className="lb-card p-4 sm:p-5 scroll-mt-24" style={{ borderColor: 'rgba(245,179,1,0.4)' }}>
+          <p className="text-xs font-black text-slate-500 uppercase tracking-widest">👑 Elite Leaderboard</p>
+          <p className="text-xs text-slate-500 font-bold mt-0.5">Active Elite members, ranked by points — same ranking as the main board</p>
+          {!eliteLoaded ? (
+            <div className="flex justify-center py-6">
+              <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+            </div>
+          ) : !eliteBoard || eliteBoard.users.length === 0 ? (
+            <p className="text-sm font-bold text-slate-500 text-center py-6">No Elite members on the board yet</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {eliteBoard.users.slice(0, 10).map((entry, i) => (
+                <button
+                  key={entry.id}
+                  onClick={() => navigate(`/profile/${entry.username}`)}
+                  className="w-full flex items-center gap-3 p-2 rounded-2xl hover:bg-amber-50 transition-all text-left"
+                >
+                  <span className="w-7 text-center text-sm font-black text-slate-500 shrink-0">
+                    {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${entry.rank}`}
+                  </span>
+                  <Avatar src={entry.avatar} name={entry.name || entry.username} className="w-9 h-9 rounded-xl object-cover border border-amber-200 shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-black text-slate-900 truncate"><EliteName user={entry} name={entry.name || entry.username} showBadge className="text-sm font-black" /></span>
+                    <span className="block text-xs text-blue-600 font-bold truncate">@{entry.username}</span>
+                  </span>
+                  <span className="text-sm font-black text-amber-600 shrink-0">{(entry.points || 0).toLocaleString()} pts</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {eliteBoard && eliteBoard.hallOfFame && (eliteBoard.hallOfFame.champions.length > 0 || eliteBoard.hallOfFame.veterans.length > 0) && (
+            <div className="mt-4 pt-3 border-t border-amber-100">
+              <p className="text-xs font-black text-slate-500 uppercase tracking-widest">🏆 Hall of Fame</p>
+              {eliteBoard.hallOfFame.champions.length > 0 && (
+                <p className="text-sm font-bold text-slate-700 mt-1.5">All-time top Elite: {eliteBoard.hallOfFame.champions.map((c) => c.name || c.username).join(', ')}</p>
+              )}
+              {eliteBoard.hallOfFame.veterans.length > 0 && (
+                <p className="text-sm font-bold text-slate-700 mt-1">🎖️ Anniversary veterans ({eliteBoard.hallOfFame.veterans.length}): {eliteBoard.hallOfFame.veterans.slice(0, 5).map((v) => v.name || v.username).join(', ')}{eliteBoard.hallOfFame.veterans.length > 5 ? ` +${eliteBoard.hallOfFame.veterans.length - 5} more` : ''}</p>
+              )}
+            </div>
+          )}
+          <button onClick={() => navigate('/elite-tools')} className="mt-3 text-sm font-black text-amber-700 hover:text-amber-800">See all Elite tools →</button>
         </div>
 
         {/* ── RP Leaderboard ─────────────────────────────────────────── */}

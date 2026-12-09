@@ -10,6 +10,10 @@ const appealSchema = new mongoose.Schema({
   userId: { type: String, required: true, index: true },
   username: String,
   reason: { type: String, required: true },
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Priority: true when the appellant is an active Elite member. Set
+  // ONLY by the server in POST /api/appeals — never from the request.
+  priority: { type: Boolean, default: false },
   status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
   createdAt: { type: Number, default: () => Date.now() },
   reviewedBy: String,
