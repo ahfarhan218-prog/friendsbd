@@ -80,6 +80,9 @@ const CATEGORY_META: { id: OnlineCategory; label: string; icon: string; hint: st
   { id: 'members', label: 'Members', icon: '👥', hint: 'Community members' },
 ];
 
+// Members list pagination (2026-12-10): max 10 users per page.
+const PAGE_SIZE = 10;
+
 const categoryOf = (u: User): OnlineCategory => {
   if (isStaffUser(u)) return 'staff';
   if (isPremiumActive(u)) return 'premium';
@@ -118,17 +121,20 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
   const isSelf = u.id === activeUser?.id;
   return (
     <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.2 }}
-      className="bg-white border border-[#dbeafe] rounded-none sm:rounded-3xl p-5 flex flex-col gap-4 shadow-sm shadow-blue-900/5 hover:shadow-xl hover:shadow-blue-900/10 hover:-translate-y-1 hover:border-[#93c5fd] transition-all duration-300">
-      <div className="flex items-start gap-3.5 min-w-0">
+      className="bg-white border border-[#dbeafe] rounded-none sm:rounded-3xl p-5 flex flex-col gap-4 w-full shadow-sm shadow-blue-900/5 hover:shadow-xl hover:shadow-blue-900/10 hover:-translate-y-1 hover:border-[#93c5fd] transition-all duration-300">
+      {/* Centered circular avatar (2026-12-10 mobile fix, approved
+          preview): pic in a circle at the top center, everything else
+          below it, centered. PC keeps the same centered card. */}
+      <div className="flex flex-col items-center text-center w-full">
         <div className="relative shrink-0">
           <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`}
-            className={`w-16 h-16 rounded-2xl object-cover ring-2 ring-offset-2 ring-offset-white ${isOnline ? 'ring-emerald-400' : 'ring-slate-200'}`} alt=""
+            className={`w-[88px] h-[88px] rounded-full object-cover ring-2 ring-offset-2 ring-offset-white ${isOnline ? 'ring-emerald-400' : 'ring-slate-200'}`} alt=""
             onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${u.id}/100`; }} />
           <span className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
             style={isOnline ? { animation: 'pulse-dot 2s infinite' } : {}} />
         </div>
-        <div className="min-w-0 flex-1 pt-0.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="min-w-0 w-full mt-3">
+          <div className="flex items-center justify-center gap-1.5 flex-wrap">
             <Link to={u.id === activeUser?.id ? '/profile' : `/profile/${u.username}`} className="hover:underline min-w-0">
               {/* Elite Tools (Phase 2): Elite names glow + use their shop
                   name colour. The 👑 Premium chip below already marks
@@ -155,7 +161,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap justify-center gap-1.5">
         {u.role === 'admin' && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-red-50 text-red-600 border border-red-100">🛡️ Admin</span>}
         {u.role === 'moderator' && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-100">⚖️ Mod</span>}
         {isPremiumActive(u) && <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-100">👑 Premium</span>}
@@ -220,6 +226,7 @@ const CommunityMembers: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [filter, setFilter] = useState<string>(initialFilter);
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [timeTick, setTimeTick] = useState(Date.now());
   // ── 47 site features: friend suggestions + mute/block state ──
@@ -340,13 +347,19 @@ const CommunityMembers: React.FC = () => {
 
   useEffect(() => { setSearchParams({ filter }); }, [filter]);
   useEffect(() => { const q = searchParams.get('filter'); if (q && q !== filter) setFilter(q); }, [searchParams]);
+  // Pagination resets to page 1 whenever the filter or search changes.
+  useEffect(() => { setPage(1); }, [filter, searchQuery]);
 
   // The one online predicate for this page — shared rule + live socket
   // set. Every filter below (All / Online / Male / Female / Staff /
   // Premium) and the card badges use it, so they can never disagree
   // about who is online.
   const online = (u: User): boolean => isUserOnline(u, timeTick, socketOnlineIds);
-  const onlineUsers = users.filter(online);
+  // Defensive dedupe (2026-12-10): the users subscription can hand back
+  // the same user object twice after a reconnect; without this the same
+  // member renders twice. First occurrence wins.
+  const uniqueUsers = [...new Map(users.map(u => [u.id, u])).values()];
+  const onlineUsers = uniqueUsers.filter(online);
   // ONLINE-ONLY: the header Premium tile must count premium members who
   // are online right now — counting all premium members (offline
   // included) was the one remaining all-members number on this page.
@@ -388,14 +401,18 @@ const CommunityMembers: React.FC = () => {
     return matchesSearch && matchesFilter(u, filter);
   });
 
-  // The member list is ALWAYS grouped by category (Staff / Premium /
-  // Members), for every filter — the grouping the Online filter used
-  // to have, now the single render site for all filters. Every list
-  // here is online-only, so one ordering fits all filters: bots first,
-  // then most recently active first.
-  const filteredByCategory = groupOnlineByCategory(filteredUsers);
+  // Pagination (2026-12-10): the flat filtered list is sliced to one
+  // page of at most PAGE_SIZE users, then grouped by category for
+  // display — so a page never shows more than 10 cards. Section
+  // headers count the members of that category on this page.
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = filteredUsers.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(filteredUsers.length, safePage * PAGE_SIZE);
+  const pageUsers = filteredUsers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pagedByCategory = groupOnlineByCategory(pageUsers);
 
-  const resetAll = () => { setSearchQuery(''); setFilter('all'); };
+  const resetAll = () => { setSearchQuery(''); setFilter('all'); setPage(1); };
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter overflow-x-hidden">
@@ -442,7 +459,7 @@ const CommunityMembers: React.FC = () => {
             </div>
             <div className="border-l border-[#f0f7ff] pl-3 sm:pl-4">
               <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-[#2563eb]">👥 Total members</p>
-              <p className="text-xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{users.length}</p>
+              <p className="text-xl sm:text-3xl font-black leading-tight mt-0.5 text-slate-900">{uniqueUsers.length}</p>
               <p className="text-[11px] font-semibold text-slate-400">site-wide total</p>
             </div>
             <div className="border-l border-[#f0f7ff] pl-3 sm:pl-4">
@@ -546,17 +563,22 @@ const CommunityMembers: React.FC = () => {
             // down. The groups wrapper breaks out of the page's px-4 with
             // -mx-4, the category box drops its padding / border /
             // background on mobile (sm: restores them), and the card loses
-            // its rounding below sm. The grid is already 1 column on
-            // mobile; sm+ keeps the 2/3-column grid exactly as before.
+            // its rounding below sm.
+            // MOBILE FIX (2026-12-10): the list is a flex column below
+            // sm — structurally one card per row, it cannot become
+            // 2-column — and the grid only at sm+ (2/3-column grid
+            // exactly as before). The card is the centered-circle
+            // design from the approved preview.
+            // PAGINATION (2026-12-10): at most PAGE_SIZE users per page.
             // Data, filters and actions are unchanged.
             <div className="flex flex-col gap-6 -mx-4 sm:mx-0">
               {CATEGORY_META.map(cat => {
-                const list = filteredByCategory[cat.id];
+                const list = pagedByCategory[cat.id];
                 if (list.length === 0) return null;
                 return (
                   <div key={cat.id} className="bg-transparent sm:bg-white border-0 sm:border border-[#dbeafe] rounded-none sm:rounded-3xl shadow-none sm:shadow-sm shadow-blue-900/5 p-0 sm:p-5">
                     <div className="mb-4 px-4 sm:px-0"><GroupHeader icon={cat.icon} label={`${cat.label} Online`} hint={cat.hint} count={list.length} /></div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    <div className="flex flex-col sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                       {list.map(u => <MemberCard key={u.id} u={u} isOnline={true} timeTick={timeTick} activeUser={activeUser} navigate={navigate} blockKind={blocks[u.id] || null} onToggleBlock={toggleBlock} />)}
                     </div>
                   </div>
@@ -565,9 +587,29 @@ const CommunityMembers: React.FC = () => {
             </div>
           )}
           {filteredUsers.length > 0 && (
-            <p className="text-center text-[11px] font-semibold text-slate-400 mt-5">
-              Showing {filteredUsers.length} of {onlineUsers.length} online members · Updates live every 5 seconds
-            </p>
+            <>
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-1.5 mt-5 flex-wrap">
+                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1}
+                    className="px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50 disabled:opacity-40 disabled:hover:bg-white transition-all">
+                    ← Prev
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(n => (
+                    <button key={n} onClick={() => setPage(n)}
+                      className={`min-w-[36px] px-3 py-2 rounded-xl text-xs font-extrabold transition-all ${n === safePage ? 'bg-[#2563eb] text-white shadow-md shadow-blue-600/30' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
+                      {n}
+                    </button>
+                  ))}
+                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={safePage === totalPages}
+                    className="px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50 disabled:opacity-40 disabled:hover:bg-white transition-all">
+                    Next →
+                  </button>
+                </div>
+              )}
+              <p className="text-center text-[11px] font-semibold text-slate-400 mt-5">
+                Showing {pageStart}–{pageEnd} of {filteredUsers.length} online members · Page {safePage} of {totalPages} · Updates live every 5 seconds
+              </p>
+            </>
           )}
         </section>
       </div>
