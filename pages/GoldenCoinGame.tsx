@@ -4,10 +4,17 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { gameService } from '../services/gameService';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
+import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
 import { unlockAchievement } from '../utils/achievements';
 
-const DAILY_LIMIT = 5;
+// Phase 3 (Elite economy): the daily grab limit is the viewer's own —
+// 7/day for active Elite, 5/day for everyone else — read from the fresh
+// SERVER profile (isPremiumActive), never from a client constant. The
+// server enforces the same limit on every claim; this only renders the
+// pips and the UX guard.
+const DAILY_LIMIT_FREE = 5;
+const DAILY_LIMIT_ELITE = 7;
 
 const getDhakaDate = (): Date => {
   const now = new Date();
@@ -39,6 +46,7 @@ const GoldenCoinGame: React.FC = () => {
   const [isPremium, setIsPremium] = useState(false);
   const [hasReveal, setHasReveal] = useState(false);
   const [todayGrabs, setTodayGrabs] = useState(0);
+  const [dailyLimit, setDailyLimit] = useState(DAILY_LIMIT_FREE);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [justGrabbed, setJustGrabbed] = useState(false);
   const [grabbers, setGrabbers] = useState<any[]>([]);
@@ -71,9 +79,19 @@ const GoldenCoinGame: React.FC = () => {
         setCurrentUser(u);
         uid = u.id || '';
         checkMissionCompletion(u, 'play_game').catch(() => {});
-        setIsPremium(!!u.isPremium);
+        setIsPremium(isPremiumActive(u));
+        setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
         setHasReveal(!!(u.goldenRevealUntil && u.goldenRevealUntil > Date.now()));
         refreshTodayGrabs(uid);
+        // Fresh server profile wins over the session cache for the
+        // Elite flag + grab limit (an expired Elite falls back to 5).
+        if (uid) {
+          mongoService.getUser(uid).then((fresh) => {
+            if (!fresh) return;
+            setIsPremium(isPremiumActive(fresh));
+            setDailyLimit(isPremiumActive(fresh) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+          }).catch(() => {});
+        }
       }
     } catch (e) {}
 
@@ -140,7 +158,8 @@ const GoldenCoinGame: React.FC = () => {
       if (saved) {
         const u = JSON.parse(saved);
         refreshTodayGrabs(u.id || '');
-        setIsPremium(!!u.isPremium);
+        setIsPremium(isPremiumActive(u));
+        setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
         setHasReveal(!!(u.goldenRevealUntil && u.goldenRevealUntil > Date.now()));
       }
       loadGrabbers();
@@ -180,14 +199,14 @@ const GoldenCoinGame: React.FC = () => {
       });
       return;
     }
-    if (todayGrabs >= DAILY_LIMIT) {
+    if (todayGrabs >= dailyLimit) {
       triggerToast({
         id: 'limit-' + Date.now(),
         senderId: 'system',
         senderName: 'System',
         senderAvatar: 'https://picsum.photos/seed/sys/100',
         type: 'SYSTEM',
-        message: `Daily limit reached! You've grabbed ${DAILY_LIMIT}/${DAILY_LIMIT} coins today.`,
+        message: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} coins today.`,
         timestamp: Date.now(),
         isRead: false
       });
@@ -219,14 +238,15 @@ const GoldenCoinGame: React.FC = () => {
       setJustGrabbed(true);
       setTimeout(() => setJustGrabbed(false), 3000);
 
-      // Fire success toast notification
+      // Fire success toast notification — the AP comes from the server
+      // claim response (double for Elite), never hardcoded here.
       triggerToast({
         id: 'grab-success-' + Date.now(),
         senderId: 'system',
         senderName: 'Golden Coin',
         senderAvatar: 'https://picsum.photos/seed/goldcoin/100',
         type: 'REWARD',
-        message: `🏆 You grabbed a Golden Coin! +1 Coin & +10 AP added to your profile.`,
+        message: `🏆 You grabbed a Golden Coin! +1 Coin & +${result.apAwarded ?? 10} AP added to your profile.`,
         timestamp: Date.now(),
         isRead: false
       });
@@ -264,8 +284,8 @@ const GoldenCoinGame: React.FC = () => {
     }, 5000);
   };
 
-  const remaining = DAILY_LIMIT - todayGrabs;
-  const limitReached = todayGrabs >= DAILY_LIMIT;
+  const remaining = dailyLimit - todayGrabs;
+  const limitReached = todayGrabs >= dailyLimit;
 
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
@@ -339,7 +359,7 @@ const GoldenCoinGame: React.FC = () => {
                  <div className="mt-6 pt-5 border-t border-white/10">
                    <p className="text-xs font-black uppercase tracking-[0.25em] text-amber-300 mb-2">Today's Grabs</p>
                    <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
-                     {Array.from({ length: DAILY_LIMIT }).map((_, i) => (
+                     {Array.from({ length: dailyLimit }).map((_, i) => (
                        <div
                          key={i}
                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border-2 ${
@@ -364,7 +384,7 @@ const GoldenCoinGame: React.FC = () => {
               {/* Daily Grab Counter — Today's Grabs pips */}
               <p className="text-xs font-black uppercase tracking-[0.25em] text-amber-300 mb-2">Today's Grabs</p>
               <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
-                {Array.from({ length: DAILY_LIMIT }).map((_, i) => (
+                {Array.from({ length: dailyLimit }).map((_, i) => (
                   <motion.div
                     key={i}
                     initial={{ scale: 0.8 }}
@@ -394,7 +414,7 @@ const GoldenCoinGame: React.FC = () => {
                   >
                     <div className="text-5xl drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">🔒</div>
                     <h3 className="text-lg font-black text-amber-400 italic tracking-tighter drop-shadow-lg">LIMIT REACHED</h3>
-                    <p className="text-xs sm:text-sm font-bold text-slate-300 leading-relaxed">You've grabbed 5 coins today.<br/>Come back tomorrow for more!</p>
+                    <p className="text-xs sm:text-sm font-bold text-slate-300 leading-relaxed">You've grabbed {dailyLimit} coins today.<br/>Come back tomorrow for more!</p>
                     <p className="text-sm font-black text-slate-400 uppercase tracking-widest">Resets at 12:00 AM BDT</p>
                   </motion.div>
                 ) : justGrabbed ? (
@@ -571,8 +591,8 @@ const GoldenCoinGame: React.FC = () => {
                  {[
                    { icon: '⏰', text: 'Opens daily 5:00 PM – 12:00 AM BDT' },
                    { icon: '🎲', text: 'Coins drop randomly every 13–18 minutes' },
-                   { icon: '🚀', text: 'First user to tap GRAB wins +1 Coin & +10 AP' },
-                   { icon: '🔒', text: 'Max 5 grabs per user per day' },
+                   { icon: '🚀', text: `First user to tap GRAB wins +1 Coin & +${isPremium ? 20 : 10} AP${isPremium ? ' (Elite double AP)' : ''}` },
+                   { icon: '🔒', text: `Max ${dailyLimit} grabs per user per day${isPremium ? ' (Elite: 7)' : ''}` },
                    { icon: '👑', text: 'Premium & Reveal subscribers see the countdown timer' },
                  ].map((item, i) => (
                    <div key={i} className="flex flex-wrap items-start gap-3">
