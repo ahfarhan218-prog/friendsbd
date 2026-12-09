@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { isPremiumActive } from '../services/membership';
 
 export interface Question {
   q: string;
@@ -43,6 +44,9 @@ export interface Quiz {
   startedAt?: number;
   averageRating?: number;
   ratingCount?: number;
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite-only quiz: only active Elite members may see or play it.
+  eliteOnly?: boolean;
 }
 
 interface QuizUpsertModalProps {
@@ -78,7 +82,15 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
   const [category, setCategory] = useState<'general' | 'sports' | 'entertainment' | 'other'>('general');
   const [difficulty, setDifficulty] = useState<'easy' | 'normal' | 'hard'>('normal');
   const [rpPool, setRpPool] = useState(220);
-  const difficultyMult = difficulty === 'easy' ? 1 : difficulty === 'normal' ? 1.5 : 2;
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite-only quiz: only active Elite members (or an admin) may create
+  // one — the server 403s anything else. An Elite quiz is forced to
+  // difficulty 'hard' with a pool of at least 440 (1st 200 / 2nd 140 /
+  // 3rd 100 RP) by the server; the form mirrors that here.
+  const [eliteOnly, setEliteOnly] = useState(false);
+  const canMakeElite = isPremiumActive(currentUser) || currentUser?.role === 'admin';
+  const effDifficulty = eliteOnly ? 'hard' : difficulty;
+  const difficultyMult = effDifficulty === 'easy' ? 1 : effDifficulty === 'normal' ? 1.5 : 2;
   const rpFor = (pos: number) => Math.min(Math.round((pos === 1 ? 100 : pos === 2 ? 70 : 50) * difficultyMult), 200);
   const [questions, setQuestions] = useState<Question[]>([
     { q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }
@@ -98,6 +110,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       setCategory(quizToEdit.category || 'general');
       setDifficulty(quizToEdit.difficulty || 'normal');
       setRpPool(typeof quizToEdit.rpPool === 'number' ? quizToEdit.rpPool : 220);
+      setEliteOnly(!!quizToEdit.eliteOnly);
       setQuestions(quizToEdit.questions && quizToEdit.questions.length > 0
         ? JSON.parse(JSON.stringify(quizToEdit.questions)).map((q: Question) => ({
             ...q,
@@ -117,6 +130,7 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
       setCategory('general');
       setDifficulty('normal');
       setRpPool(220);
+      setEliteOnly(false);
       setQuestions([{ q: '', options: ['', '', '', ''], correct: 0, kind: 'mcq', timeLimit: 30 }]);
     }
     setErrorMsg('');
@@ -238,8 +252,11 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
         isClosed: quizToEdit ? quizToEdit.isClosed : false,
         // RP Reward System — persisted so prizes price from this difficulty.
         category,
-        difficulty,
-        rpPool: Math.max(0, Math.min(5000, Number(rpPool) || 0)),
+        difficulty: eliteOnly ? 'hard' : difficulty,
+        rpPool: eliteOnly
+          ? Math.max(440, Math.min(5000, Number(rpPool) || 0))
+          : Math.max(0, Math.min(5000, Number(rpPool) || 0)),
+        eliteOnly,
         questions: questions.map(q => q.kind === 'written' ? ({
           q: q.q.trim(),
           kind: 'written' as const,
@@ -434,8 +451,9 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                   <label className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Difficulty</label>
                   <select
                     value={difficulty}
+                    disabled={eliteOnly}
                     onChange={e => setDifficulty(e.target.value as any)}
-                    className="w-full bg-white border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all cursor-pointer"
+                    className="w-full bg-white border border-[#cfe0f5] rounded-2xl py-3 px-4 focus:border-indigo-500 text-sm text-slate-900 outline-none transition-all cursor-pointer disabled:opacity-50"
                   >
                     <option value="easy">😊 Easy (×1)</option>
                     <option value="normal">🙂 Normal (×1.5)</option>
@@ -457,6 +475,20 @@ const QuizUpsertModal: React.FC<QuizUpsertModalProps> = ({
                   Prize preview: 🥇 1st {rpFor(1)} · 🥈 2nd {rpFor(2)} · 🥉 3rd {rpFor(3)} RP — no grant can exceed the pool.
                 </p>
               </div>
+              {/* Elite-only quiz (Phase 4): Elite members only, 1st 200 / 2nd 140 / 3rd 100 RP */}
+              {canMakeElite && (
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 cursor-pointer">
+                    <input type="checkbox" checked={eliteOnly} onChange={e => setEliteOnly(e.target.checked)} className="w-4 h-4 accent-amber-500" />
+                    <span className="text-sm font-black text-amber-800">👑 Elite-only quiz</span>
+                  </label>
+                  <p className="text-xs text-slate-500 px-1">
+                    {eliteOnly
+                      ? 'Only active Elite members can see or play this quiz. Difficulty is forced to Hard (×2) and the pool to at least 440 RP — 1st 200 · 2nd 140 · 3rd 100 RP.'
+                      : 'Tick to make this quiz Elite-only — bigger RP prizes, Elite players only.'}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Questions Header */}

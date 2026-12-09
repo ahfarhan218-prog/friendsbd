@@ -98,6 +98,8 @@ const ModQueueSection: React.FC = () => {
             <div key={item.id} className="border border-[#cfe0f5] rounded-xl p-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-black uppercase tracking-wider px-2 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">{item.kind}</span>
+                {/* Elite priority (Phase 4): filed by an active Elite member — reviewed first. */}
+                {item.priority && <span className="text-xs font-black uppercase tracking-wider px-2 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300" title="Filed by an active Elite member — review first">👑 Elite priority</span>}
                 <span className="text-xs font-bold text-slate-500">{item.status}</span>
                 <span className="text-xs text-slate-400 ml-auto">{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</span>
               </div>

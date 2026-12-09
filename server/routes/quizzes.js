@@ -13,6 +13,46 @@ const { logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
 const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
 const { createBonusApproval, committedRpForQuiz } = require('../utils/approveReward');
+const { isPremiumActive } = require('../utils/membership');
+
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// Elite-only quiz (Quiz.eliteOnly): only ACTIVE Elite members may see
+// it, join it or submit answers. Reads allow staff (they manage
+// quizzes); PLAYING (submissions, live answers, lifelines, reminders,
+// ratings) requires active Elite with no staff exemption — playing is
+// not managing. Creation requires staff AND (active Elite or admin).
+//
+// Prize: an Elite quiz is always difficulty 'hard' with an RP pool of
+// at least 440, so the EXISTING close flow awards 1st 200 / 2nd 140 /
+// 3rd 100 RP (rp.computeQuizRp: base 100/70/50 × hard 2, capped at
+// 200) through the normal RP approval path — no parallel reward path.
+const ELITE_QUIZ_POOL = 440; // 200 + 140 + 100
+const ELITE_QUIZ_PRIZES = { 1: 200, 2: 140, 3: 100 };
+
+async function callerIsElite(userId) {
+  if (!userId) return false;
+  const u = await User.findOne({ id: userId }).lean();
+  return isPremiumActive(u);
+}
+
+// Read gate: staff and active Elite may see an Elite quiz; anyone else
+// gets a 403. Returns true when the caller may proceed.
+async function canSeeEliteQuiz(req, res, quiz) {
+  if (!quiz.eliteOnly) return true;
+  if (await isStaff(req.user && req.user.id)) return true;
+  if (await callerIsElite(req.user && req.user.id)) return true;
+  res.status(403).json({ error: 'This quiz is for active Elite members.' });
+  return false;
+}
+
+// Play gate: active Elite only (no staff exemption). Returns true when
+// the caller may play; sends the 403 itself otherwise.
+async function requireElitePlayer(req, res, quiz) {
+  if (!quiz.eliteOnly) return true;
+  if (await callerIsElite(req.user.id)) return true;
+  res.status(403).json({ error: 'This quiz is for active Elite members.' });
+  return false;
+}
 
 // Security (C-2/M-5): quiz management is admin-or-moderator only (DB role,
 // never the JWT claim). Players never receive correct answers: GETs strip
@@ -24,7 +64,7 @@ const { createBonusApproval, committedRpForQuiz } = require('../utils/approveRew
 // impersonate another user's submission. A perfect score earns the quiz's
 // rewardAp atomically with the submission (canonical `ap`, mirrored to
 // `balance_ap`); the frontend no longer credits AP itself.
-const QUIZ_UPDATE_FIELDS = ['title', 'description', 'type', 'rewardAp', 'isPinned', 'isClosed', 'questions',
+const QUIZ_UPDATE_FIELDS = ['title', 'description', 'type', 'rewardAp', 'isPinned', 'isClosed', 'questions', 'eliteOnly',
   // RP Reward System: category, difficulty, pool, forum link, daily, live window, clan battle.
   'category', 'difficulty', 'rpPool', 'forumThreadId', 'forumLink', 'isDaily', 'startsAt', 'endsAt', 'clanBattle'];
 
@@ -95,6 +135,7 @@ function pickQuizFields(source) {
     else out.forumLink = out.forumLink.slice(0, 500);
   }
   if (out.isDaily !== undefined) out.isDaily = out.isDaily === true;
+  if (out.eliteOnly !== undefined) out.eliteOnly = out.eliteOnly === true;
   for (const k of ['startsAt', 'endsAt']) {
     if (out[k] !== undefined) {
       const n = Number(out[k]);
@@ -207,12 +248,14 @@ function emitLiveQuestion(quiz, questionIndex) {
   } catch { /* best-effort */ }
 }
 
-// GET all quizzes (correct answers stripped for players)
+// GET all quizzes (correct answers stripped for players). Elite-only
+// quizzes are hidden from non-Elite callers (staff see everything).
 router.get('/', optionalAuth, async (req, res) => {
   try {
     const staff = await isStaff(req.user && req.user.id);
+    const canSeeElite = staff || (await callerIsElite(req.user && req.user.id));
     const quizzes = await Quiz.find({}).lean();
-    res.json(quizzes.map(q => stripAnswers(q, staff)));
+    res.json(quizzes.filter((q) => !q.eliteOnly || canSeeElite).map(q => stripAnswers(q, staff)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -242,6 +285,7 @@ router.get('/daily/today', optionalAuth, async (req, res) => {
   try {
     const quiz = await Quiz.findOne({ isDaily: true }).sort({ timestamp: -1 }).lean();
     if (!quiz) return res.status(404).json({ quiz: null, error: 'No daily quiz today.' });
+    if (quiz.eliteOnly && !(await canSeeEliteQuiz(req, res, quiz))) return;
     const staff = await isStaff(req.user && req.user.id);
     const out = stripAnswers(quiz, staff);
     res.json({ quiz: { ...out, ...(await quizRatingStats(quiz.id)) } });
@@ -254,8 +298,9 @@ router.get('/daily/today', optionalAuth, async (req, res) => {
 router.get('/live/upcoming', optionalAuth, async (req, res) => {
   try {
     const staff = await isStaff(req.user && req.user.id);
+    const canSeeElite = staff || (await callerIsElite(req.user && req.user.id));
     const quizzes = await Quiz.find({ type: 'live', startsAt: { $gt: Date.now() } }).sort({ startsAt: 1 }).lean();
-    res.json(quizzes.map(q => stripAnswers(q, staff)));
+    res.json(quizzes.filter((q) => !q.eliteOnly || canSeeElite).map(q => stripAnswers(q, staff)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -287,10 +332,13 @@ router.get('/live-now', optionalAuth, async (req, res) => {
       : [];
     const byId = new Map(counts.map(c => [c._id, c.n]));
     const withCount = (q) => ({ ...stripAnswers(q, staff), playerCount: byId.get(q.id) || 0 });
+    // Elite-only live rooms are hidden from non-Elite callers.
+    const canSeeElite = staff || (await callerIsElite(req.user && req.user.id));
+    const visible = (q) => !q.eliteOnly || canSeeElite;
     res.json({
-      live: live.map(withCount),
-      upcoming: upcoming.map(withCount),
-      daily: daily ? withCount(daily) : null,
+      live: live.filter(visible).map(withCount),
+      upcoming: upcoming.filter(visible).map(withCount),
+      daily: daily && visible(daily) ? withCount(daily) : null,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -303,6 +351,9 @@ router.get('/live-now', optionalAuth, async (req, res) => {
 // notifies bell users 5 minutes before the start.
 router.get('/:quizId/remind', authenticateToken, async (req, res) => {
   try {
+    const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (!(await requireElitePlayer(req, res, quiz))) return;
     const r = await QuizReminder.findOne({ userId: req.user.id, quizId: req.params.quizId }).lean();
     res.json({ reminded: !!r });
   } catch (err) {
@@ -316,6 +367,7 @@ router.post('/:quizId/remind', authenticateToken, async (req, res) => {
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
     if (quiz.type !== 'live') return res.status(400).json({ error: 'Reminders are for live quizzes.' });
     if (quiz.isClosed) return res.status(400).json({ error: 'Quiz is closed.' });
+    if (!(await requireElitePlayer(req, res, quiz))) return;
     const id = `${req.user.id}_${req.params.quizId}`;
     await QuizReminder.findOneAndUpdate(
       { id },
@@ -413,6 +465,7 @@ router.post('/:quizId/live-answer', authenticateToken, async (req, res) => {
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
     if (quiz.type !== 'live') return res.status(400).json({ error: 'Live answers are for live quizzes.' });
     if (quiz.isClosed) return res.status(400).json({ error: 'Quiz is closed.' });
+    if (!(await requireElitePlayer(req, res, quiz))) return;
     const now = Date.now();
     if (quiz.startsAt && now < quiz.startsAt) return res.status(409).json({ error: 'Live quiz has not started yet.' });
     if (quiz.endsAt && now > quiz.endsAt) return res.status(409).json({ error: 'Live quiz has ended.' });
@@ -596,11 +649,13 @@ router.post('/:quizId/mark', authenticateToken, async (req, res) => {
   }
 });
 
-// GET single quiz (correct answers stripped for players)
+// GET single quiz (correct answers stripped for players). Elite-only
+// quizzes 403 for non-Elite callers (staff may still manage them).
 router.get('/:quizId', optionalAuth, async (req, res) => {
   try {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (!(await canSeeEliteQuiz(req, res, quiz))) return;
     const staff = await isStaff(req.user && req.user.id);
     const out = stripAnswers(quiz, staff);
     res.json({ ...out, ...(await quizRatingStats(quiz.id)) });
@@ -646,7 +701,10 @@ router.get('/:quizId/winners', async (req, res) => {
   }
 });
 
-// POST create quiz (admin/moderator only)
+// POST create quiz (admin/moderator only). An Elite-only quiz needs
+// its creator to be active Elite too (admins exempt) and is forced to
+// difficulty 'hard' with an RP pool of at least 440 — that is what
+// makes the close flow award 1st 200 / 2nd 140 / 3rd 100 RP.
 router.post('/', authenticateToken, requireStaff, async (req, res) => {
   try {
     const fields = pickQuizFields(req.body);
@@ -654,6 +712,13 @@ router.post('/', authenticateToken, requireStaff, async (req, res) => {
     if (!fields.title) return res.status(400).json({ error: 'title is required.' });
     if (!fields.questions) return res.status(400).json({ error: 'questions are required.' });
     const creator = await User.findOne({ id: req.user.id }).lean();
+    if (fields.eliteOnly === true) {
+      if (!isPremiumActive(creator) && creator?.role !== 'admin') {
+        return res.status(403).json({ error: 'Only active Elite members (or an admin) can create an Elite-only quiz.' });
+      }
+      fields.difficulty = 'hard';
+      fields.rpPool = Math.max(Number(fields.rpPool) || 0, ELITE_QUIZ_POOL);
+    }
     const id = `quiz_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const quiz = await Quiz.findOneAndUpdate(
       { id },
@@ -666,11 +731,26 @@ router.post('/', authenticateToken, requireStaff, async (req, res) => {
   }
 });
 
-// PATCH update quiz (admin/moderator only, explicit allow-list)
+// PATCH update quiz (admin/moderator only, explicit allow-list).
+// Turning a quiz Elite-only needs the same gate as creating one; an
+// Elite quiz stays 'hard' with a pool of at least 440.
 router.patch('/:quizId', authenticateToken, requireStaff, async (req, res) => {
   try {
     const fields = pickQuizFields(req.body);
     if (fields.__invalidQuestions) return res.status(400).json({ error: 'Invalid questions.' });
+    const existing = await Quiz.findOne({ id: req.params.quizId }).lean();
+    if (!existing) return res.status(404).json({ error: 'Quiz not found' });
+    if (fields.eliteOnly === true && !existing.eliteOnly) {
+      const editor = await User.findOne({ id: req.user.id }).lean();
+      if (!isPremiumActive(editor) && editor?.role !== 'admin') {
+        return res.status(403).json({ error: 'Only active Elite members (or an admin) can make a quiz Elite-only.' });
+      }
+    }
+    if (fields.eliteOnly === true || existing.eliteOnly) {
+      fields.difficulty = 'hard';
+      if (fields.rpPool !== undefined) fields.rpPool = Math.max(Number(fields.rpPool) || 0, ELITE_QUIZ_POOL);
+      else if ((existing.rpPool ?? 0) < ELITE_QUIZ_POOL) fields.rpPool = ELITE_QUIZ_POOL;
+    }
     const updated = await Quiz.findOneAndUpdate({ id: req.params.quizId }, { $set: fields }, { new: true });
     if (!updated) return res.status(404).json({ error: 'Quiz not found' });
     res.json({ success: true });
@@ -717,6 +797,7 @@ router.post('/submissions', authenticateToken, async (req, res) => {
     const quiz = await Quiz.findOne({ id: quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
     if (quiz.isClosed) return res.status(400).json({ error: 'Quiz is closed.' });
+    if (!(await requireElitePlayer(req, res, quiz))) return;
     // Live rooms: submissions only inside [startsAt, endsAt].
     if (quiz.type === 'live' && (quiz.startsAt || quiz.endsAt)) {
       const now = Date.now();
@@ -825,6 +906,7 @@ router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
     }
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
+    if (!(await requireElitePlayer(req, res, quiz))) return;
     const existing = await QuizLifeline.findOne({ userId: req.user.id, quizId: quiz.id, type }).lean();
     if (existing) {
       return res.status(409).json({ error: `You already used the ${type} lifeline on this quiz.` });
@@ -1000,6 +1082,7 @@ router.post('/:quizId/rate', authenticateToken, async (req, res) => {
   try {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    if (!(await requireElitePlayer(req, res, quiz))) return;
     const stars = Number(req.body.stars);
     if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
       return res.status(400).json({ error: 'stars must be an integer 1-5.' });
@@ -1017,3 +1100,5 @@ router.post('/:quizId/rate', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.ELITE_QUIZ_POOL = ELITE_QUIZ_POOL;
+module.exports.ELITE_QUIZ_PRIZES = ELITE_QUIZ_PRIZES;

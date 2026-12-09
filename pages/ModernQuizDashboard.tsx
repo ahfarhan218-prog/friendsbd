@@ -949,7 +949,7 @@ const ModernQuizDashboard: React.FC = () => {
                 <div key={room.id} className="bg-white border border-rose-200 rounded-2xl p-4 flex flex-wrap items-center gap-3">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-black text-slate-900 truncate">{room.title}</p>
+                    <p className="text-sm font-black text-slate-900 truncate">{room.title} {room.eliteOnly ? <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 align-middle">👑 Elite</span> : null}</p>
                     <p className="text-xs text-slate-500 font-bold">{cd || 'Live now'} · Prize pool {room.rpPool || 220} RP</p>
                   </div>
                   <span className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 text-sm font-black font-mono shrink-0">{cd || 'LIVE'}</span>

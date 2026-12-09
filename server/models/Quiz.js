@@ -14,6 +14,13 @@ const quizSchema = new mongoose.Schema({
   forumThreadId: String,
   forumLink: String, // in-app path only, e.g. '/forum/thread/<id>'
   isDaily: { type: Boolean, default: false },
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite-only quiz: only active Elite members may see it, join it or
+  // submit answers (enforced in server/routes/quizzes.js). Elite
+  // quizzes are always difficulty 'hard' with an RP pool of at least
+  // 440, so the existing close flow awards 1st 200 / 2nd 140 / 3rd 100
+  // RP through the normal RP approval path — no parallel reward path.
+  eliteOnly: { type: Boolean, default: false },
   startsAt: Number, // live rooms: submissions only inside [startsAt, endsAt]
   endsAt: Number,
   clanBattle: { type: mongoose.Schema.Types.Mixed, default: null }, // { clanAId, clanBId }

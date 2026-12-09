@@ -75,13 +75,31 @@ async function enforceText(text) {
 // Create a mod-queue entry (best-effort: never throws). `kind` is one of
 // the ModQueue kinds; `meta` carries whatever the action handler needs
 // (authorId, word, source collection, …).
+//
+// ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+// Priority: an item filed by an ACTIVE Elite member is flagged
+// priority=true and sorts first in GET /api/mod-queue. The filer id is
+// taken from meta.reportedBy / meta.authorId / meta.reporterId and the
+// Elite status is re-checked against the live User doc — the flag is
+// NEVER read from the request body, so a reporter cannot set it (or
+// clear it) for themselves. Items with no identifiable filer (system
+// flags, spam detection on an unknown author) stay priority=false.
 async function queueModItem(kind, refId, summary, meta) {
   try {
     const ModQueue = require('../models/ModQueue');
+    const { isPremiumActive } = require('./membership');
+    const filerId = (meta && (meta.reportedBy || meta.authorId || meta.reporterId)) || '';
+    let priority = false;
+    if (filerId) {
+      try {
+        const filer = await User.findOne({ id: filerId }).lean();
+        priority = isPremiumActive(filer);
+      } catch { priority = false; }
+    }
     const id = `mq_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     await ModQueue.findOneAndUpdate(
       { id },
-      { $set: { id, kind, refId, summary: String(summary || '').slice(0, 500), status: 'pending', reportedBy: (meta && meta.reportedBy) || (meta && meta.authorId) || '', meta: meta || {}, createdAt: Date.now() } },
+      { $set: { id, kind, refId, summary: String(summary || '').slice(0, 500), status: 'pending', reportedBy: (meta && meta.reportedBy) || (meta && meta.authorId) || '', priority, meta: meta || {}, createdAt: Date.now() } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     return id;

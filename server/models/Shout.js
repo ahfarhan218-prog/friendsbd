@@ -30,6 +30,11 @@ const shoutSchema = new mongoose.Schema({
   userReactions: { type: mongoose.Schema.Types.Mixed, default: {} },
   replies: [shoutReplySchema],
   isPremium: { type: Boolean, default: false },
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite shout style: gold border + crown in the feed. Set ONLY by
+  // the server, and only when the author is active Elite at post time
+  // (server/routes/shouts.js) — a client-sent flag is never trusted.
+  eliteStyle: { type: Boolean, default: false },
   isPinned: { type: Boolean, default: false },
   isClosed: { type: Boolean, default: false },
   pinExpiry: Number,

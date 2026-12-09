@@ -11,6 +11,10 @@ const roomSchema = new mongoose.Schema({
   description: String,
   hostId: { type: String, required: true },
   memberIds: { type: [String], default: [] },
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Elite-only room (the Elite Lounge): only active Elite members may
+  // join, read or post — enforced in server/routes/rooms.js.
+  eliteOnly: { type: Boolean, default: false },
   createdAt: { type: Number, default: () => Date.now() },
 }, { _id: false });
 

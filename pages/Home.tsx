@@ -85,6 +85,11 @@ const Home: React.FC = () => {
   const [scheduleAt, setScheduleAt] = useState('');
   const [ownedStyles, setOwnedStyles] = useState<{ id: string; name: string }[]>([]);
   const [selectedStyle, setSelectedStyle] = useState('');
+  // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
+  // Gold Elite shout style: the composer toggle is Elite-only, and the
+  // server stores eliteStyle=true only for active Elite authors — a
+  // forged flag from anyone else is ignored server-side.
+  const [eliteStyle, setEliteStyle] = useState(false);
   // Per-shout mute (idea 6): fetched once, passed down to ShoutCard.
   const [mutedShouts, setMutedShouts] = useState<string[]>([]);
 
@@ -271,6 +276,7 @@ const Home: React.FC = () => {
         await shoutsApi.anonymous(shoutText.trim());
         setShoutText('');
         setAnonMode(false);
+        setEliteStyle(false);
         triggerToast({ id: 'anon-ok-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: '🕵️ Anonymous shout sent for review — it appears once approved.', timestamp: Date.now(), isRead: false });
       } catch (e: any) {
         triggerToast({ id: 'anon-fail-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
@@ -289,6 +295,7 @@ const Home: React.FC = () => {
         await scheduledShoutsApi.create(shoutText.trim(), ts);
         setShoutText('');
         setScheduleAt('');
+        setEliteStyle(false);
         triggerToast({ id: 'sched-ok-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: `⏰ Shout scheduled for ${new Date(ts).toLocaleString()}.`, timestamp: Date.now(), isRead: false });
       } catch (e: any) {
         triggerToast({ id: 'sched-fail-' + Date.now(), senderId: 'system', senderName: 'FriendsBD', senderAvatar: activeUser.avatar, type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false });
@@ -323,6 +330,7 @@ const Home: React.FC = () => {
         replies: [],
         isPremium: !!activeUser.isPremium,
         shoutStyle: selectedStyle || undefined,
+        eliteStyle: eliteStyle && isPremiumActive(activeUser) ? true : undefined,
         isPinned: isQuiz,
         isClosed: isQuiz,
         pinExpiry: isQuiz ? Date.now() + 3 * 60 * 1000 : undefined,
@@ -362,6 +370,7 @@ const Home: React.FC = () => {
         .catch(err => console.warn('Failed to award shout AP:', err));
 
       setShoutType('normal');
+      setEliteStyle(false);
       localStorage.setItem('shout_id_counter', counter.toString());
       mongoService.addActivity({
         id: 'act_' + Date.now(),
@@ -956,6 +965,15 @@ const Home: React.FC = () => {
                 <option value="">Default style</option>
                 {ownedStyles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
+            )}
+            {/* Elite shout style (Phase 4): gold border + crown — Elite only */}
+            {isPremiumActive(activeUser) && (
+              <button type="button" onClick={() => setEliteStyle(v => !v)}
+                disabled={isLockdown || isRestricted}
+                className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-wider transition-all ${eliteStyle ? 'bg-amber-400 text-amber-950' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'} disabled:opacity-40`}
+                title="Post this shout with the gold Elite border and crown">
+                👑 Elite style {eliteStyle ? '· on' : ''}
+              </button>
             )}
             {anonMode && <span className="text-xs text-slate-500 font-bold">Anonymous shouts need approval · max 1/day</span>}
           </div>

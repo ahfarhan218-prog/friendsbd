@@ -100,7 +100,7 @@ const Rooms: React.FC = () => {
               <button key={room.id} onClick={() => navigate(`/rooms/${room.id}`)}
                 className="bg-white rounded-2xl border border-[#cfe0f5] p-4 text-left shadow-sm hover:border-blue-300 transition-all min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-base font-black text-slate-900 truncate">{room.name}</h3>
+                  <h3 className="text-base font-black text-slate-900 truncate">{room.name} {room.eliteOnly ? <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 align-middle">👑 Elite only</span> : null}</h3>
                   <span className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-1 rounded-full shrink-0">👥 {room.memberCount ?? '—'}</span>
                 </div>
                 <p className="text-sm font-bold text-blue-600 mt-0.5 truncate">{room.topic || 'General'}</p>
