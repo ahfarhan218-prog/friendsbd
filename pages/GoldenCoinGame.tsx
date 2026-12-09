@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { gameService } from '../services/gameService';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService } from '../services/mongoService';
 import { checkMissionCompletion } from '../utils/missions';
 import { unlockAchievement } from '../utils/achievements';
+import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
 
 const DAILY_LIMIT = 5;
 
@@ -264,6 +265,31 @@ const GoldenCoinGame: React.FC = () => {
     }, 5000);
   };
 
+  // Closed-state countdown + next-opening label, hoisted out of the JSX
+  // (recomputed every render; the 1s clock tick keeps them live).
+  const opensIn = (() => {
+    const bdNow = getDhakaDate();
+    const targetTime = new Date(bdNow);
+    targetTime.setHours(17, 0, 0, 0); // 5:00 PM today
+    const diffMs = targetTime.getTime() - bdNow.getTime();
+    if (diffMs <= 0) return '00:00:00';
+    const diffH = Math.floor(diffMs / 3600000);
+    const diffM = Math.floor((diffMs % 3600000) / 60000);
+    const diffS = Math.floor((diffMs % 60000) / 1000);
+    return `${diffH.toString().padStart(2, '0')}:${diffM.toString().padStart(2, '0')}:${diffS.toString().padStart(2, '0')}`;
+  })();
+  // FIX-19: a countdown alone does not say WHEN the event opens. Always
+  // show the next opening as a real date/time in BDT, so "EVENT CLOSED"
+  // never looks broken.
+  const nextOpeningLabel = (() => {
+    const bdNow = getDhakaDate();
+    const next = new Date(bdNow);
+    if (bdNow.getHours() >= 17) next.setDate(next.getDate() + 1);
+    next.setHours(17, 0, 0, 0);
+    const day = next.getDate() === bdNow.getDate() ? 'Today' : 'Tomorrow';
+    return `Next opening: ${day}, 5:00 PM BDT (${next.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })})`;
+  })();
+
   const remaining = DAILY_LIMIT - todayGrabs;
   const limitReached = todayGrabs >= DAILY_LIMIT;
 
@@ -295,194 +321,106 @@ const GoldenCoinGame: React.FC = () => {
                midnight keep showing "COIN DETECTED!" + a live GRAB button
                at 00:46 AM, because the Game doc stays active until claimed.
                When the window is closed, the event is closed — period. */}
-           {(!isOpen) ? (
-              <div className="bg-white/10 rounded-3xl p-4 sm:p-6 sm:p-8 backdrop-blur-xl border border-white/15 shadow-2xl shadow-black/40 text-center w-full max-w-[400px]">
-                 <div className="text-5xl mb-4 drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">🌙</div>
-                 <h3 className="text-xl font-black text-white italic tracking-tighter mb-2">EVENT CLOSED</h3>
-                 <p className="text-sm text-slate-300 font-medium">Golden Coins drop daily from 5:00 PM to 12:00 AM BDT.</p>
-
-                 <div className="mt-6 p-4 bg-amber-400/10 rounded-2xl border border-amber-400/30">
-                    <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300 mb-1">Opens In</p>
-                    <p className="text-xl sm:text-2xl font-black tracking-widest text-white drop-shadow-md">
-                       {(() => {
-                         const bdNow = getDhakaDate();
-                         const targetTime = new Date(bdNow);
-                         targetTime.setHours(17, 0, 0, 0); // 5:00 PM today
-
-                         const diffMs = targetTime.getTime() - bdNow.getTime();
-                         if (diffMs <= 0) return "00:00:00";
-
-                         const diffH = Math.floor(diffMs / 3600000);
-                         const diffM = Math.floor((diffMs % 3600000) / 60000);
-                         const diffS = Math.floor((diffMs % 60000) / 1000);
-
-                         return `${diffH.toString().padStart(2, '0')}:${diffM.toString().padStart(2, '0')}:${diffS.toString().padStart(2, '0')}`;
-                       })()}
-                     </p>
-                     {/* FIX-19: a countdown alone does not say WHEN the event
-                         opens. Always show the next opening as a real
-                         date/time in BDT, so "EVENT CLOSED" never looks broken. */}
-                     <p className="text-xs sm:text-sm font-bold text-slate-400 mt-2">
-                       {(() => {
-                         const bdNow = getDhakaDate();
-                         const next = new Date(bdNow);
-                         if (bdNow.getHours() >= 17) next.setDate(next.getDate() + 1);
-                         next.setHours(17, 0, 0, 0);
-                         const day = next.getDate() === bdNow.getDate() ? 'Today' : 'Tomorrow';
-                         return `Next opening: ${day}, 5:00 PM BDT (${next.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })})`;
-                       })()}
-                     </p>
-                 </div>
-
-                 {/* Today's Grabs — shown in the closed state too, so today's
-                     progress is never hidden while the event is closed. */}
-                 <div className="mt-6 pt-5 border-t border-white/10">
-                   <p className="text-xs font-black uppercase tracking-[0.25em] text-amber-300 mb-2">Today's Grabs</p>
-                   <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
-                     {Array.from({ length: DAILY_LIMIT }).map((_, i) => (
-                       <div
-                         key={i}
-                         className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border-2 ${
-                           i < todayGrabs
-                             ? 'bg-amber-400 border-amber-300 text-slate-900 shadow-[0_0_12px_rgba(251,191,36,0.6)]'
-                             : 'bg-white/10 border-white/20 text-slate-400'
-                         }`}
-                       >
-                         {i < todayGrabs ? '🪙' : '○'}
-                       </div>
-                     ))}
-                   </div>
-                   <p className="text-xs font-black uppercase tracking-widest text-slate-300">
-                     {limitReached ? '⛔ Daily Limit Reached' : `${remaining} grab${remaining !== 1 ? 's' : ''} remaining today`}
-                   </p>
-                 </div>
-              </div>
-            ) : (
-              <div className="bg-white/10 rounded-3xl p-5 sm:p-6 backdrop-blur-xl border border-white/15 shadow-2xl shadow-black/40 text-center w-full max-w-[400px]">
-              <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-400 mb-4">Network Status</p>
-
-              {/* Daily Grab Counter — Today's Grabs pips */}
-              <p className="text-xs font-black uppercase tracking-[0.25em] text-amber-300 mb-2">Today's Grabs</p>
-              <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
-                {Array.from({ length: DAILY_LIMIT }).map((_, i) => (
-                  <motion.div
-                    key={i}
-                    initial={{ scale: 0.8 }}
-                    animate={{ scale: i < todayGrabs ? 1 : 0.85 }}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-black border-2 transition-all ${
-                      i < todayGrabs
-                        ? 'bg-amber-400 border-amber-300 text-slate-900 shadow-[0_0_15px_rgba(251,191,36,0.6)]'
-                        : 'bg-white/10 border-white/20 text-slate-400'
-                    }`}
-                  >
-                    {i < todayGrabs ? '🪙' : '○'}
-                  </motion.div>
-                ))}
-              </div>
-              <p className="text-sm font-black uppercase tracking-widest text-slate-300 mb-5">
-                {limitReached ? '⛔ Daily Limit Reached' : `${remaining} grab${remaining !== 1 ? 's' : ''} remaining today`}
-              </p>
-
-              <AnimatePresence mode="wait">
-                {limitReached ? (
-                  <motion.div
-                    key="limit"
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.8, opacity: 0 }}
-                    className="space-y-4 py-2"
-                  >
-                    <div className="text-5xl drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">🔒</div>
-                    <h3 className="text-lg font-black text-amber-400 italic tracking-tighter drop-shadow-lg">LIMIT REACHED</h3>
-                    <p className="text-xs sm:text-sm font-bold text-slate-300 leading-relaxed">You've grabbed 5 coins today.<br/>Come back tomorrow for more!</p>
-                    <p className="text-sm font-black text-slate-400 uppercase tracking-widest">Resets at 12:00 AM BDT</p>
-                  </motion.div>
-                ) : justGrabbed ? (
-                  <motion.div
-                    key="grabbed"
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.8, opacity: 0 }}
-                    className="space-y-3 sm:space-y-6 py-2"
-                  >
-                    {/* Celebration burst — top-level branch, NOT nested inside
-                        the isActive branch: handleGrab sets isActive=false on
-                        a successful grab, which would unmount a nested burst
-                        the same instant it should appear. */}
-                    <div className="relative flex items-center justify-center py-2">
-                      <motion.span animate={{ scale: [1, 2.2], opacity: [0.8, 0] }} transition={{ duration: 0.9, repeat: Infinity }} className="absolute w-20 h-20 rounded-full border-4 border-amber-400" />
-                      <motion.span animate={{ scale: [1, 1.8], opacity: [0.6, 0] }} transition={{ duration: 0.9, repeat: Infinity, delay: 0.25 }} className="absolute w-20 h-20 rounded-full border-2 border-yellow-300" />
-                      <span className="relative text-6xl drop-shadow-[0_0_20px_rgba(251,191,36,0.8)]">🎉</span>
-                    </div>
-                    <h3 className="text-xl sm:text-2xl font-black text-amber-400 italic tracking-tighter drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">COIN GRABBED!</h3>
-                    <p className="text-xs sm:text-sm font-bold text-amber-200 bg-amber-400/10 border border-amber-400/30 px-3 py-1.5 rounded-xl">+1 Coin · +10 AP added to your wallet</p>
-                  </motion.div>
-                ) : isActive ? (
-                  <motion.div
-                    key="active"
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.8, opacity: 0 }}
-                    className="space-y-3 sm:space-y-6"
-                  >
-                    <motion.div
-                      animate={{ y: [0, -8, 0], rotateY: [0, 180, 360] }}
-                      transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
-                      className="mx-auto w-20 h-20 rounded-full flex items-center justify-center"
-                      style={{
-                        background: 'radial-gradient(circle at 35% 30%, #fef3c7 0%, #fbbf24 35%, #d97706 70%, #92400e 100%)',
-                        boxShadow: '0 0 30px rgba(251,191,36,0.7), inset 0 0 0 4px rgba(255,255,255,0.35), inset 0 -6px 12px rgba(0,0,0,0.3)'
-                      }}
-                    >
-                      <span className="text-3xl font-black text-amber-900 drop-shadow-sm">G</span>
-                    </motion.div>
-                     <h3 className="text-xl sm:text-2xl font-black text-amber-400 italic tracking-tighter drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">COIN DETECTED!</h3>
-                     <p className="text-xs sm:text-sm font-bold text-amber-200 bg-amber-400/10 border border-amber-400/30 px-3 py-1.5 rounded-xl">FIRST USER TO GRAB WINS 1 COIN & 10 AP</p>
-                     <button
-                       onClick={handleGrab}
-                       disabled={isClaiming}
-                       className="w-full bg-gradient-to-r from-amber-500 to-orange-600 text-white font-black py-4 rounded-2xl shadow-[0_0_20px_rgba(245,158,11,0.5)] uppercase tracking-[0.2em] text-sm hover:scale-105 hover:shadow-[0_0_30px_rgba(245,158,11,0.7)] active:scale-95 transition-all relative overflow-hidden disabled:opacity-60 border border-amber-400"
-                     >
-                       {isClaiming ? 'GRABBING...' : 'GRAB YOUR COIN NOW'}
-                       <motion.div
-                         animate={{ x: ['-100%', '200%'] }}
-                         transition={{ duration: 1.5, repeat: Infinity }}
-                         className="absolute inset-y-0 w-20 bg-white/30 skew-x-12"
-                       />
-                     </button>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="idle"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="space-y-4 py-4"
-                  >
-                     {/* Radar rings */}
-                     <div className="relative flex items-center justify-center py-3">
-                       <motion.span animate={{ scale: [1, 2], opacity: [0.5, 0] }} transition={{ duration: 1.8, repeat: Infinity }} className="absolute w-14 h-14 rounded-full border-2 border-amber-400/60" />
-                       <motion.span animate={{ scale: [1, 1.6], opacity: [0.4, 0] }} transition={{ duration: 1.8, repeat: Infinity, delay: 0.6 }} className="absolute w-14 h-14 rounded-full border-2 border-amber-300/50" />
-                       <span className="relative text-4xl drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">📡</span>
-                     </div>
-                     <p className="text-sm font-black text-slate-300 uppercase leading-relaxed">
-                        {status === 'SEARCHING' ? 'Scanning community nodes...' : "No coin available right now."}
-                     </p>
-                     <button
-                       onClick={startSearch}
-                       disabled={status === 'SEARCHING'}
-                       className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300 border-b border-amber-400/50 pb-1 disabled:opacity-30 transition-all hover:text-amber-200 hover:border-amber-300"
-                     >
-                        {status === 'SEARCHING' ? 'Searching...' : 'Search for coin'}
-                     </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-           </div>
+           <SchedulePill label="Daily 5:00 PM – 12:00 AM BDT" />
+           {!isOpen ? (
+             <CoinArena
+               game="gold"
+               state="closed"
+               title="EVENT CLOSED"
+               sub={nextOpeningLabel}
+               countdown={opensIn}
+             >
+               <button type="button" className="ca-grab" disabled>
+                 Opens 5:00 PM BDT
+               </button>
+             </CoinArena>
+           ) : limitReached ? (
+             <CoinArena
+               game="gold"
+               state="waiting"
+               title="LIMIT REACHED"
+               sub="You've grabbed 5 coins today. Come back tomorrow for more!"
+             >
+               <p className="ca-sub" style={{ marginTop: 10 }}>Resets at 12:00 AM BDT</p>
+             </CoinArena>
+           ) : justGrabbed ? (
+             <CoinArena
+               game="gold"
+               state="live"
+               title="COIN GRABBED!"
+               sub="+1 Coin · +10 AP added to your wallet"
+             >
+               {/* Celebration burst — top-level branch, NOT nested inside the
+                  isActive branch: handleGrab sets isActive=false on a
+                  successful grab, which would unmount a nested burst the
+                  same instant it should appear. */}
+               <div className="relative flex items-center justify-center py-2">
+                 <motion.span animate={{ scale: [1, 2.2], opacity: [0.8, 0] }} transition={{ duration: 0.9, repeat: Infinity }} className="absolute w-20 h-20 rounded-full border-4 border-amber-400" />
+                 <motion.span animate={{ scale: [1, 1.8], opacity: [0.6, 0] }} transition={{ duration: 0.9, repeat: Infinity, delay: 0.25 }} className="absolute w-20 h-20 rounded-full border-2 border-yellow-300" />
+                 <span className="relative text-6xl drop-shadow-[0_0_20px_rgba(251,191,36,0.8)]">🎉</span>
+               </div>
+             </CoinArena>
+           ) : isActive ? (
+             <CoinArena
+               game="gold"
+               state="live"
+               title="COIN DETECTED!"
+               sub="First user to grab wins 1 coin & 10 AP"
+               rewardChip="First grab wins +1 Coin · +10 AP"
+             >
+               <button type="button" onClick={handleGrab} disabled={isClaiming} className="ca-grab">
+                 {isClaiming ? 'Grabbing...' : 'Grab Your Coin Now'}
+               </button>
+             </CoinArena>
+           ) : (
+             <CoinArena
+               game="gold"
+               state="waiting"
+               title="Scanning…"
+               sub={status === 'SEARCHING' ? 'Scanning community nodes...' : 'No coin available right now.'}
+             >
+               <button
+                 type="button"
+                 onClick={startSearch}
+                 disabled={status === 'SEARCHING'}
+                 className="relative z-10 mt-4 text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300 border-b border-amber-400/50 pb-1 disabled:opacity-30 transition-all hover:text-amber-200 hover:border-amber-300"
+               >
+                 {status === 'SEARCHING' ? 'Searching...' : 'Search for coin'}
+               </button>
+             </CoinArena>
            )}
         </div>
       </header>
 
       <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+         {/* TODAY'S GRABS — preview-style pips card below the arena, so
+             today's progress is never hidden (open or closed). */}
+         <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-amber-200 space-y-3">
+            <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Today's Grabs
+            </h4>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {Array.from({ length: DAILY_LIMIT }).map((_, i) => (
+                <motion.div
+                  key={i}
+                  initial={{ scale: 0.8 }}
+                  animate={{ scale: i < todayGrabs ? 1 : 0.85 }}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-black border-2 transition-all ${
+                    i < todayGrabs
+                      ? 'bg-amber-400 border-amber-300 text-slate-900 shadow-[0_0_15px_rgba(251,191,36,0.6)]'
+                      : 'bg-white/10 border-white/20 text-slate-400'
+                  }`}
+                >
+                  {i < todayGrabs ? '🪙' : '○'}
+                </motion.div>
+              ))}
+            </div>
+            <p className="text-sm font-black uppercase tracking-widest text-slate-500 text-center">
+              {limitReached ? '⛔ Daily Limit Reached' : `${remaining} grab${remaining !== 1 ? 's' : ''} remaining today`}
+            </p>
+         </div>
+
          {/* LAST 5 GRABBERS */}
          <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-amber-200 space-y-3">
             <div className="flex items-center justify-between">
@@ -499,7 +437,7 @@ const GoldenCoinGame: React.FC = () => {
                   className="flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-2xl hover:bg-amber-100 hover:border-amber-400/40 transition-all group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <img src={g.avatar} className="w-9 h-9 rounded-xl border border-amber-200 shadow-sm group-hover:scale-105 transition-transform object-cover" alt="" />
+                    <InitialAvatar name={g.username || 'Someone'} className="group-hover:scale-105 transition-transform" />
                     <div className="min-w-0">
                       <p className="text-sm font-black text-slate-900 group-hover:text-amber-700 transition-colors truncate">
                         {g.userId === currentUser?.id ? 'You' : g.username}
@@ -521,13 +459,15 @@ const GoldenCoinGame: React.FC = () => {
             </div>
          </div>
 
-         {/* REVEAL RADAR */}
-         {isOpen && (
+         {/* REVEAL RADAR — shown in every state, as in the preview. When the
+             event is closed there is no live countdown, so everyone sees
+             the locked teaser (blurred "07:••") instead of nothing. */}
+         {(
            <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-[#cfe0f5]">
               <h4 className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
                  <span className="text-lg drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">📡</span> {isPremium || hasReveal ? 'Live Countdown' : 'Coin Drop Radar'}
               </h4>
-              {isPremium || hasReveal ? (
+              {isOpen && (isPremium || hasReveal) ? (
                  <div className="p-5 bg-amber-50 rounded-2xl border border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.15)] flex items-center justify-between">
                     <div>
                        <p className="text-xs sm:text-sm font-black uppercase text-amber-700/80 mb-1">Next Drop In</p>
@@ -547,8 +487,10 @@ const GoldenCoinGame: React.FC = () => {
                  </div>
               ) : (
                  <div className="p-5 bg-blue-50 rounded-2xl border border-[#cfe0f5] text-center space-y-3">
-                    <div className="text-2xl drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">🔒</div>
-                    <p className="text-sm font-bold text-slate-500">See the countdown timer for the next Golden Coin drop!</p>
+                    {/* Preview-style blurred countdown teaser: the timer is
+                        visible but unreadable without Premium / Reveal. */}
+                    <p className="text-2xl font-black tracking-widest text-slate-900 blur-[3.5px] select-none">07:••</p>
+                    <p className="text-sm font-bold text-slate-500">Next drop countdown is visible to Premium / Reveal subscribers.</p>
                     <div className="flex flex-col sm:flex-row gap-2 justify-center">
                       <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-5 py-2.5 rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
                          🎁 Subscribe w/ Plusses
