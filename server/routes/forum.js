@@ -6,6 +6,9 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { isPremiumActive } = require('../utils/membership');
+// Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
+// today (Dhaka day), reused from the existing grant paths.
+const { recordApEarned } = require('../utils/apToday');
 // Follow-topic notifications (lazy require: follows.js does not import
 // forum.js, but keep the require inside the hook call sites anyway — see
 // notifyTopicFollowers below).
@@ -130,6 +133,9 @@ async function safeAwardAp(userId, amount, claimId) {
       { id: userId },
       { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } }
     );
+    // Template Shop: track AP earned today (Dhaka day) for the identity
+    // card's "Today Active Point" box. Best-effort — never breaks the award.
+    await recordApEarned(userId, amount);
     return true;
   } catch (err) {
     console.error('[forum] AP award $inc failed for user', userId, err.message);
@@ -145,6 +151,9 @@ async function safeAwardAp(userId, amount, claimId) {
         { id: userId },
         { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } }
       );
+      // Template Shop: same "Today Active Point" tracking as the first
+      // attempt above — the award landed here, so todayAp must too.
+      await recordApEarned(userId, amount);
       return true;
     } catch (repairErr) {
       console.error('[forum] AP award repair failed for user', userId, repairErr.message);

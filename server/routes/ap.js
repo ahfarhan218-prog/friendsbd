@@ -15,6 +15,9 @@ const router = express.Router();
 const User = require('../models/User');
 const { ApTransaction } = require('../models/ApTransaction');
 const { authenticateToken } = require('../middleware/auth');
+// Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
+// today (Dhaka day), reused from the existing grant paths.
+const { recordApEarned } = require('../utils/apToday');
 
 // Server-side AP rule table. MUST be kept in sync with utils/apEconomyRules.ts
 // (AP_RULES). The server never trusts a client-supplied amount: the delta is
@@ -172,6 +175,10 @@ router.post('/adjust', authenticateToken, async (req, res) => {
       timestamp: Date.now()
     });
 
+    // Template Shop: track AP earned today (Dhaka day) for the identity
+    // card's "Today Active Point" box. Positive grants only; best-effort.
+    if (amountDelta > 0) await recordApEarned(userId, amountDelta);
+
     res.json({ success: true, newBalance: updated.ap });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -218,6 +225,9 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
       action_type: actionType,
       timestamp: Date.now()
     });
+    // Template Shop: same "Today Active Point" tracking as /adjust —
+    // a positive grant to the TARGET counts toward the target's today.
+    if (amountDelta > 0) await recordApEarned(targetUserId, amountDelta);
     res.json({ success: true, newBalance: updated.ap });
   } catch (err) {
     res.status(500).json({ error: err.message });

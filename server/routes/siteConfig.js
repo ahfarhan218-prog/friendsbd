@@ -68,10 +68,30 @@ router.get('/', async (req, res) => {
 // PATCH /api/site-config — admin only. Only known fields are accepted.
 router.patch('/', authenticateToken, requirePermission('siteconfig.manage'), async (req, res) => {
   try {
-    const allowed = ['announcement', 'announcementStart', 'announcementEnd', 'lockdown', 'maintenance', 'maintenanceMessage', 'bannerText', 'bannerEnabled', 'joinApprovalRequired'];
+    const allowed = ['announcement', 'announcementStart', 'announcementEnd', 'lockdown', 'maintenance', 'maintenanceMessage', 'bannerText', 'bannerEnabled', 'joinApprovalRequired', 'templateDefaults'];
     const updates = {};
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+    // Template Shop (2026-12-10): templateDefaults is an object of
+    // slot -> design id. Only known slots with real design ids are
+    // stored — anything else is dropped, never written. (The dedicated
+    // PATCH /api/templates/defaults is the Admin Panel "Default Set"
+    // control; this keeps the generic config route consistent with it.)
+    if (updates.templateDefaults !== undefined) {
+      const tpl = require('../utils/templates');
+      const clean = {};
+      if (updates.templateDefaults && typeof updates.templateDefaults === 'object') {
+        for (const slot of tpl.SLOTS) {
+          if (typeof updates.templateDefaults[slot] === 'string' && tpl.isValidDesign(slot, updates.templateDefaults[slot])) {
+            clean[slot] = updates.templateDefaults[slot];
+          }
+        }
+      }
+      if (Object.keys(clean).length === 0) {
+        return res.status(400).json({ error: 'templateDefaults must contain at least one valid slot and design.' });
+      }
+      updates.templateDefaults = clean;
     }
     if (typeof updates.announcement !== 'undefined' && typeof updates.announcement !== 'string') {
       return res.status(400).json({ error: 'announcement must be a string.' });

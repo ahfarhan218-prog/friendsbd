@@ -15,6 +15,12 @@ const { applyStrike } = require('../utils/moderation');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
 const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl } = require('../utils/validation');
+// Template Shop (2026-12-10): ownership checks + effective-template
+// resolution for single-profile responses and the profile-theme apply.
+const TemplatePurchase = require('../models/TemplatePurchase');
+const SiteConfig = require('../models/SiteConfig');
+const tpl = require('../utils/templates');
+const { recordApEarned } = require('../utils/apToday');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
 // Fake-ID detection: server-side only — never sent to any client.
@@ -65,7 +71,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // heartbeat stamps; the client needs the date to tell a stale
 // todayOnlineTime from today's). totalOnlineTime stays: the stats
 // leaderboard and Manage User still read it.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'uiTemplates', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'todayAp', 'todayApDate', 'currentLocation'];
 
 function publicUser(user) {
   if (!user) return user;
@@ -372,6 +378,12 @@ router.patch('/me/notif-prefs', authenticateToken, async (req, res) => {
 // caller is 403. The client renders the theme only while the profile
 // owner is active Elite, so an expired Elite falls back to 'default'
 // without any extra write.
+// Template Shop (2026-12-10): a non-default theme also requires an
+// unexpired Identity-category (or All Package) purchase — themes are
+// Identity-category templates. Without one the apply is 403 even for
+// an active Elite member (the theme they already own from before the
+// shop stays usable only while it is the site default — 'default'
+// itself is always allowed).
 router.patch('/me/profile-theme', authenticateToken, async (req, res) => {
   try {
     const { theme } = req.body || {};
@@ -382,6 +394,12 @@ router.patch('/me/profile-theme', authenticateToken, async (req, res) => {
     if (!me) return res.status(404).json({ error: 'User not found' });
     if (!isPremiumActive(me)) {
       return res.status(403).json({ error: 'Profile themes are an Elite benefit. Subscribe to unlock them.' });
+    }
+    if (theme !== 'default') {
+      const purchases = await TemplatePurchase.find({ userId: req.user.id, expiresAt: { $gt: Date.now() } }).lean();
+      if (!tpl.ownsCategory(purchases, 'identity')) {
+        return res.status(403).json({ error: 'This theme is not owned. Buy the Identity Card category or the All Package first.' });
+      }
     }
     const updated = await User.findOneAndUpdate(
       { id: req.user.id },
@@ -560,6 +578,35 @@ router.get('/:userId/manage', authenticateToken, requireAdminOrMod, async (req, 
   }
 });
 
+// Template Shop (2026-12-10): resolve a profile's EFFECTIVE templates
+// for a single-profile response. A stored non-default profileTheme is
+// overridden to 'default' when the owner lacks an unexpired Identity /
+// All Package purchase, and stored uiTemplates choices are resolved to
+// the site defaults where they are unowned or expired. List endpoints
+// (GET /) do not pay this cost — profiles are the only place the theme
+// and the identity card render.
+async function applyEffectiveTemplates(view, user) {
+  if (!view || !user) return view;
+  try {
+    const now = Date.now();
+    const purchases = await TemplatePurchase.find({ userId: user.id, expiresAt: { $gt: now } }).lean();
+    const cfg = await SiteConfig.findOne({ id: 'site' }).lean();
+    const defaults = tpl.resolveDefaults(cfg && cfg.templateDefaults);
+    if (view.profileTheme !== undefined) {
+      view.profileTheme = tpl.effectiveProfileTheme(user, purchases, now);
+    }
+    view.uiTemplates = tpl.effectiveTemplates(user, purchases, defaults, now);
+  } catch (err) {
+    // Never fail a profile load over template resolution: fall back to
+    // the built-in defaults so the page still renders.
+    view.uiTemplates = { ...tpl.DEFAULT_TEMPLATES };
+    if (view.profileTheme !== undefined && view.profileTheme !== 'default') {
+      view.profileTheme = 'default';
+    }
+  }
+  return view;
+}
+
 // GET single user by id field — H-7: authenticated only; others get the
 // public projection (economy/moderation fields are self/admin only).
 router.get('/:userId', authenticateToken, async (req, res) => {
@@ -569,7 +616,7 @@ router.get('/:userId', authenticateToken, async (req, res) => {
     }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
     const admin = await isAdminUser(req.user.id);
-    res.json(viewOf(user, req.user.id, admin));
+    res.json(await applyEffectiveTemplates(viewOf(user, req.user.id, admin), user));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -580,7 +627,9 @@ router.get('/by-username/:username', authenticateToken, async (req, res) => {
   try {
     const users = await User.find({ username: req.params.username }).lean();
     const admin = await isAdminUser(req.user.id);
-    res.json(users.map(u => viewOf(u, req.user.id, admin)));
+    const views = [];
+    for (const u of users) views.push(await applyEffectiveTemplates(viewOf(u, req.user.id, admin), u));
+    res.json(views);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1047,6 +1096,9 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       );
       return res.status(429).json({ error: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} coins today.`, dailyGrabs: dailyLimit, dailyGrabLimit: dailyLimit });
     }
+    // Template Shop: track AP earned today (Dhaka day) for the identity
+    // card's "Today Active Point" box. Best-effort — never breaks the claim.
+    await recordApEarned(req.params.userId, apAward);
     // Today's count for this coin type, from the post-update doc — the
     // coin pages render their "Today's Grabs" pips from this, never from
     // a client-side count.

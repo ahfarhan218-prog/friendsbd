@@ -67,6 +67,10 @@ import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
 import { fetchWithTimeout } from '../utils/loadTimeout';
+// Template Shop (2026-12-10): Admin Panel "Default Set" — the site-wide
+// default template per slot. Admin-only; users who own nothing see these.
+import { templateApi } from '../services/siteFeatures';
+import { TEMPLATE_DEFAULTS, TEMPLATE_DESIGNS, TEMPLATE_DESIGN_LABELS, TEMPLATE_SLOT_LABELS, TEMPLATE_SLOT_ORDER, UiTemplates } from '../utils/templates';
 import Avatar from '../components/Avatar';
 import RpApprovalCard from '../components/RpApprovalCard';
 import { rpService } from '../services/rpService';
@@ -335,6 +339,8 @@ const AdminPanel: React.FC = () => {
   const [threads, setThreads] = useState<ForumThread[]>([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>({ announcement: '', announcementStart: null, announcementEnd: null, lockdown: false, maintenance: false, maintenanceMessage: '' });
+  // Template Shop (2026-12-10): site-wide default templates ("Default Set").
+  const [tplDefaults, setTplDefaults] = useState<UiTemplates>({ ...TEMPLATE_DEFAULTS });
   const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
   // Audit AP-1: a failed/timed-out stats load used to leave adminStats
   // null with no error state, so the tab rendered "Loading analytics…"
@@ -444,6 +450,26 @@ const AdminPanel: React.FC = () => {
       const res = await fetch(`${API_BASE}/admin-logs`, { headers: getAuthHeaders() });
       if (res.ok) setAdminLogs(await res.json());
     } catch { /* logs stay empty rather than fake */ }
+  };
+  // Template Shop (2026-12-10): site-wide default templates. The GET is
+  // public; the PATCH is admin-only server-side (PATCH /templates/defaults).
+  const loadTplDefaults = async () => {
+    try {
+      const d = await templateApi.defaults();
+      setTplDefaults({ ...TEMPLATE_DEFAULTS, ...(d.defaults || {}) });
+    } catch { /* built-in defaults stay */ }
+  };
+  const handleSaveTplDefaults = async () => {
+    setBusy('save-tpl-defaults');
+    try {
+      const res = await templateApi.setDefaults(tplDefaults);
+      setTplDefaults({ ...TEMPLATE_DEFAULTS, ...(res.defaults || {}) });
+      toast('Template defaults saved — users without a purchase now see these.');
+    } catch (e: any) {
+      toast(e?.message || 'Could not save template defaults.');
+    } finally {
+      setBusy(null);
+    }
   };
   const loadSiteConfig = async () => {
     try {
@@ -609,6 +635,7 @@ const AdminPanel: React.FC = () => {
         // never toast an error at a moderator who simply lacks the power.
         if (meData.role === 'admin') loadAdminLogs();
         loadSiteConfig();
+        loadTplDefaults();
         if (hasPermission(meData, 'analytics.view')) loadAdminStats();
         loadForumData();
         loadLeaderboardRanks();
@@ -2027,6 +2054,34 @@ const AdminPanel: React.FC = () => {
                     <p className="text-xs text-slate-500 font-medium text-center">Server state now: lockdown {siteConfig.lockdown ? 'ON' : 'off'} · maintenance {siteConfig.maintenance ? 'ON' : 'off'}{siteConfig.maintenanceMessage ? ` · “${siteConfig.maintenanceMessage}”` : ''}</p>
                   </div>
                 </Card>
+
+                {/* Template Shop (2026-12-10): "Default Set" — admin-only.
+                    The site-wide default template per slot; users who own
+                    nothing see these. Only admins see this card; the PATCH
+                    is admin-only server-side too. */}
+                {isAdmin && (
+                  <Card>
+                    <SectionTitle>🎨 Template Defaults</SectionTitle>
+                    <p className="text-xs text-slate-500 font-medium mb-3">The default design for each area, shown to every user who has not bought a template. Buying is per-category in Elite Tools → Templates; these defaults never cost anyone anything.</p>
+                    <div className="space-y-3">
+                      {TEMPLATE_SLOT_ORDER.map((slot) => (
+                        <div key={slot} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
+                          <label className="text-sm font-black text-slate-900">{TEMPLATE_SLOT_LABELS[slot]}</label>
+                          <select
+                            value={tplDefaults[slot] || TEMPLATE_DEFAULTS[slot]}
+                            onChange={(e) => setTplDefaults((d) => ({ ...d, [slot]: e.target.value }))}
+                            className="bg-white border border-[#cfe0f5] rounded-lg text-sm py-2 px-3 outline-none text-slate-900 focus:border-[#2563eb]"
+                          >
+                            {TEMPLATE_DESIGNS[slot].map((design) => (
+                              <option key={design} value={design}>{TEMPLATE_DESIGN_LABELS[slot][design]}</option>
+                            ))}
+                          </select>
+                        </div>
+                      ))}
+                      <button disabled={busy === 'save-tpl-defaults'} onClick={handleSaveTplDefaults} className={btnPrimary + ' w-full py-3.5'}>💾 Save Template Defaults</button>
+                    </div>
+                  </Card>
+                )}
 
                 <Card>
                   <SectionTitle>⚠️ Danger Zone</SectionTitle>

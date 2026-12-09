@@ -6,6 +6,8 @@ import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor, EliteSta
 import { useFeatureFlag } from '../services/featureFlags';
 import { EliteName, EliteBadge, PROFILE_THEMES, PROFILE_THEME_IDS, ProfileThemeId, isVideoCoverUrl } from '../components/EliteIdentity';
 import { triggerToast } from '../components/NotificationToast';
+// Template Shop (2026-12-10): Templates section (Elite-only).
+import TemplateShop from '../components/TemplateShop';
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 
@@ -1339,6 +1341,11 @@ const EliteTools: React.FC = () => {
             <button onClick={() => navigate('/subscribe')} className="font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300 shrink-0">Subscribe to unlock</button>
           )}
         </div>
+
+        {/* Templates — Template Shop (2026-12-10): buy a category once,
+            switch freely among its designs for 30 days. Elite-only
+            section; the server 403s non-Elite purchase/apply. */}
+        <TemplateShop />
 
         {/* Search + category filter (from the preview) */}
         <div>

@@ -116,6 +116,25 @@ const userSchema = new mongoose.Schema({
   todayOnlineTime: { type: Number, default: 0 },
   totalOnlineTime: { type: Number, default: 0 },
   lastOnlineDate: String,
+  // ── Template Shop (2026-12-10) ──────────────────────────────────────
+  // uiTemplates: the user's ACTIVE template choices, one design id per
+  // slot (server/utils/templates.js DESIGNS). A choice only renders when
+  // it is the site default or its category is owned unexpired — see
+  // effectiveTemplates(); expiry falls back to the default with no write.
+  uiTemplates: {
+    sidebar: String,
+    mobileNav: String,
+    homeTitle: String,
+    homeCard: String,
+    identityCard: String,
+  },
+  // Today Active Point: AP earned today (Asia/Dhaka day), kept by
+  // server/utils/apToday.js from the existing AP-grant paths. `ap` is
+  // the spendable balance, `totalAp` lifetime, `weeklyAp` the week —
+  // none of them is "today", so this pair exists. todayApDate is the
+  // Dhaka YYYY-MM-DD the counter belongs to.
+  todayAp: { type: Number, default: 0 },
+  todayApDate: String,
   last_archive_created_at: mongoose.Schema.Types.Mixed,
   subscriptionStatus: {
     type: { type: String },
