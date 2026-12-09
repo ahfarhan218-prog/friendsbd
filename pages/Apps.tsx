@@ -123,6 +123,8 @@ const Apps: React.FC = () => {
     // /subscribe now; /premium redirects there, and the GoldenCoinGame
     // link points at /subscribe.
     'subscribe',
+    // Elite Tools (Phase 1, 2026-12-09): /elite-tools route in App.tsx.
+    'elite-tools',
     'shop',
     'staff',
     'support',

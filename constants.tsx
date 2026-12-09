@@ -194,6 +194,9 @@ export const APP_DRAWER_DATA = [
       { id: 'verified', name: 'Verified', icon: '✔️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'convert', name: 'Convert', icon: '⛓️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'subscribe', name: 'Subscribe', icon: '⚡', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      // Elite Tools (Phase 1, 2026-12-09): the single page for all 31
+      // Elite tools — 11 live benefits + 20 coming soon.
+      { id: 'elite-tools', name: 'Elite Tools', icon: '👑', color: 'bg-amber-50 text-amber-800 border-amber-300' },
       { id: 'top_member', name: 'Top Member', icon: '👤', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: '3d_theme', name: '3D Theme', icon: '🎨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'win_gift', name: 'Win Gift', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2' },
