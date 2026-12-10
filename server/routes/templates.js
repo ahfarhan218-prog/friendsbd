@@ -146,7 +146,7 @@ router.post('/purchase', authenticateToken, async (req, res) => {
     const item = req.body && req.body.item;
     const currency = req.body && req.body.currency;
     if (item !== 'all' && !tpl.CATEGORY_IDS.includes(item)) {
-      return res.status(400).json({ error: 'Unknown template item. Choose home, nav or all.' });
+      return res.status(400).json({ error: 'Unknown template item. Choose home, nav, profileCard or all.' });
     }
     if (currency !== 'RP' && currency !== 'GC') {
       return res.status(400).json({ error: 'Choose a currency: RP or GC.' });
@@ -255,7 +255,7 @@ router.post('/grant', authenticateToken, requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'userId is required.' });
     }
     if (item !== 'all' && !tpl.CATEGORY_IDS.includes(item)) {
-      return res.status(400).json({ error: 'Unknown template item. Choose home, nav or all.' });
+      return res.status(400).json({ error: 'Unknown template item. Choose home, nav, profileCard or all.' });
     }
     const target = await User.findOne({ id: targetId }).lean();
     if (!target) return res.status(404).json({ error: 'User not found.' });

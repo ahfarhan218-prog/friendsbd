@@ -25,7 +25,7 @@ const Templates: React.FC = () => {
         <div className="rounded-3xl overflow-hidden text-white border border-[#2b4a8f] shadow-sm" style={{ background: 'radial-gradient(700px 260px at 90% -50%, rgba(245,179,1,.6), transparent 60%), linear-gradient(120deg, #081638, #0b1e4b 55%, #173a7d)' }}>
           <div className="p-5 sm:p-7">
             <h1 className="text-2xl sm:text-4xl font-black tracking-tight">🎨 <span className="text-amber-300">Templates</span></h1>
-            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Redesign your sidebar, mobile nav and home. Buy a category once — switch freely among its designs for 30 days, then renew. Preview any design live before you buy; preview charges nothing.</p>
+            <p className="text-sm sm:text-base text-blue-100 mt-2 max-w-2xl">Redesign your sidebar, mobile nav, home and home profile card. Buy a category once — switch freely among its designs for 30 days, then renew. Preview any design live before you buy; preview charges nothing.</p>
             <div className="flex flex-wrap gap-2 mt-4 items-center">
               {!loaded ? (
                 <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/30">Loading your templates…</span>

@@ -3,13 +3,16 @@
 // The client NEVER decides prices, ownership or expiry: it only displays
 // what these helpers / the /api/templates routes return.
 //
-// Catalog: 2 purchasable categories + the All Package. Each category
+// Catalog: 3 purchasable categories + the All Package. Each category
 // unlocks every design in its slots; buying a category means buying the
 // category, never a single design (there is no per-design price).
-//   home     → homeTitle + homeCard designs
-//   nav      → sidebar + mobileNav designs
-//   all      → everything (25% saving vs the two categories: 45→35 RP,
-//               75→60 GC).
+//   home        → homeTitle + homeCard designs
+//   nav         → sidebar + mobileNav designs
+//   profileCard → homeProfileCard designs
+//   all         → everything (35 RP / 60 GC vs 60 RP / 100 GC bought
+//                  separately — 25 RP / 40 GC saved).
+// NOTE: the All Package price stays 35 RP / 60 GC even though a third
+// category was added — that is a user pricing decision, not an oversight.
 // Profile themes (Elite Phase 2) are NOT a purchasable category: any
 // active Elite member may apply any theme (PATCH /users/me/profile-theme
 // is Elite-only, no purchase needed). There is no identityCard slot any
@@ -28,6 +31,7 @@ const TEMPLATE_VALIDITY_MS = 30 * 24 * 60 * 60 * 1000;
 const CATEGORY_PRICES = {
   home: { rp: 15, gc: 25, label: 'Home Change' },
   nav: { rp: 30, gc: 50, label: 'Nav Bar' },
+  profileCard: { rp: 15, gc: 25, label: 'Home Profile Card' },
 };
 const ALL_PACKAGE_PRICE = { rp: 35, gc: 60 };
 const CATEGORY_IDS = Object.keys(CATEGORY_PRICES);
@@ -40,20 +44,23 @@ const DESIGNS = {
   mobileNav: ['royal-floating', 'clean-light', 'glass-blur', 'golden-premium', 'minimal-dot', 'floating-pill', 'royal-navy-bar', 'clean-light-bar'],
   homeTitle: ['royal-gradient', 'clean-light', 'golden-premium', 'fun-rounded', 'minimal-modern'],
   homeCard: ['royal-navy', 'clean-light', 'sky-glass', 'golden-premium', 'compact-minimal'],
+  homeProfileCard: ['royal-navy', 'clean-light', 'compact-slim'],
   profileTheme: ['default', 'ocean', 'midnight', 'sunset', 'royal'],
 };
-const SLOTS = ['sidebar', 'mobileNav', 'homeTitle', 'homeCard'];
+const SLOTS = ['sidebar', 'mobileNav', 'homeTitle', 'homeCard', 'homeProfileCard'];
 const SLOT_CATEGORY = {
   sidebar: 'nav',
   mobileNav: 'nav',
   homeTitle: 'home',
   homeCard: 'home',
+  homeProfileCard: 'profileCard',
 };
 const SLOT_LABELS = {
   sidebar: 'Sidebar',
   mobileNav: 'Mobile Nav Bar',
   homeTitle: 'Home Title',
   homeCard: 'Home Main Card',
+  homeProfileCard: 'Home Profile Card',
   profileTheme: 'Profile Theme',
 };
 const DESIGN_LABELS = {
@@ -71,6 +78,7 @@ const DESIGN_LABELS = {
     'royal-navy': 'Royal Navy', 'clean-light': 'Clean Light', 'sky-glass': 'Sky Glass',
     'golden-premium': 'Golden Premium', 'compact-minimal': 'Compact Minimal',
   },
+  homeProfileCard: { 'royal-navy': 'Royal Navy', 'clean-light': 'Clean Light', 'compact-slim': 'Compact Slim' },
   profileTheme: { default: 'Default', ocean: 'Ocean', midnight: 'Midnight', sunset: 'Sunset', royal: 'Royal' },
 };
 
@@ -83,6 +91,7 @@ const DEFAULT_TEMPLATES = {
   mobileNav: 'floating-pill',
   homeTitle: 'royal-gradient',
   homeCard: 'royal-navy',
+  homeProfileCard: 'royal-navy',
 };
 
 function isValidSlot(slot) {
@@ -100,7 +109,8 @@ function priceFor(item, currency) {
 }
 
 // Does this purchase list contain an UNEXPIRED purchase covering
-// `category` ('home' | 'nav')? An 'all' purchase covers every category.
+// `category` ('home' | 'nav' | 'profileCard')? An 'all' purchase covers
+// every category.
 // `purchases` are TemplatePurchase docs (lean).
 function ownsCategory(purchases, category, now = Date.now()) {
   if (!Array.isArray(purchases)) return false;
