@@ -126,6 +126,7 @@ const userSchema = new mongoose.Schema({
     mobileNav: String,
     homeTitle: String,
     homeCard: String,
+    homeProfileCard: String,
   },
   // Today Active Point: AP earned today (Asia/Dhaka day), kept by
   // server/utils/apToday.js from the existing AP-grant paths. `ap` is

@@ -4,12 +4,16 @@
 // (GET /api/templates returns the catalog + the caller's purchases).
 // This file only holds the design ids, labels and the built-in defaults
 // so the shop can render before the fetch lands. Never price, grant or
-// expire anything from here. Catalog: Home + Nav categories and the All
-// Package; profile themes are an Elite benefit, not a purchase.
+// expire anything from here. Catalog: Home + Nav + Home Profile Card
+// categories and the All Package; profile themes are an Elite benefit,
+// not a purchase.
 import type { User } from '../types';
 
-export type TemplateSlot = 'sidebar' | 'mobileNav' | 'homeTitle' | 'homeCard';
+export type TemplateSlot = 'sidebar' | 'mobileNav' | 'homeTitle' | 'homeCard' | 'homeProfileCard';
 export type TemplateCategory = 'home' | 'nav' | 'all';
+// A category a user can buy on its own. 'all' is the bundle, not a
+// purchasable category — TemplateCategory stays 'home' | 'nav' | 'all'.
+export type TemplatePurchasableCategory = Exclude<TemplateCategory, 'all'> | 'profileCard';
 export type TemplateCurrency = 'RP' | 'GC';
 
 export interface UiTemplates {
@@ -17,10 +21,11 @@ export interface UiTemplates {
   mobileNav?: string;
   homeTitle?: string;
   homeCard?: string;
+  homeProfileCard?: string;
 }
 
 export interface TemplatePurchase {
-  item: TemplateCategory;
+  item: TemplatePurchasableCategory | 'all';
   currency: 'RP' | 'GC' | 'ADMIN';
   amount: number;
   purchasedAt: number;
@@ -29,7 +34,7 @@ export interface TemplatePurchase {
 }
 
 export interface TemplateCatalog {
-  categories: { id: Exclude<TemplateCategory, 'all'>; label: string; rp: number; gc: number }[];
+  categories: { id: TemplatePurchasableCategory; label: string; rp: number; gc: number }[];
   allPackage: { id: 'all'; label: string; rp: number; gc: number };
   designs: Record<string, string[]>;
   designLabels: Record<string, Record<string, string>>;
@@ -44,13 +49,14 @@ export interface TemplateCatalog {
   balances: { rp: number; gc: number };
 }
 
-export const TEMPLATE_SLOT_ORDER: TemplateSlot[] = ['sidebar', 'mobileNav', 'homeTitle', 'homeCard'];
+export const TEMPLATE_SLOT_ORDER: TemplateSlot[] = ['sidebar', 'mobileNav', 'homeTitle', 'homeCard', 'homeProfileCard'];
 
 export const TEMPLATE_DESIGNS: Record<TemplateSlot, string[]> = {
   sidebar: ['royal-navy', 'clean-light', 'slim-rail'],
   mobileNav: ['royal-floating', 'clean-light', 'glass-blur', 'golden-premium', 'minimal-dot', 'floating-pill', 'royal-navy-bar', 'clean-light-bar'],
   homeTitle: ['royal-gradient', 'clean-light', 'golden-premium', 'fun-rounded', 'minimal-modern'],
   homeCard: ['royal-navy', 'clean-light', 'sky-glass', 'golden-premium', 'compact-minimal'],
+  homeProfileCard: ['royal-navy', 'clean-light', 'compact-slim'],
 };
 
 export const TEMPLATE_DESIGN_LABELS: Record<TemplateSlot, Record<string, string>> = {
@@ -68,6 +74,7 @@ export const TEMPLATE_DESIGN_LABELS: Record<TemplateSlot, Record<string, string>
     'royal-navy': 'Royal Navy', 'clean-light': 'Clean Light', 'sky-glass': 'Sky Glass',
     'golden-premium': 'Golden Premium', 'compact-minimal': 'Compact Minimal',
   },
+  homeProfileCard: { 'royal-navy': 'Royal Navy', 'clean-light': 'Clean Light', 'compact-slim': 'Compact Slim' },
 };
 
 export const TEMPLATE_SLOT_LABELS: Record<TemplateSlot, string> = {
@@ -75,20 +82,23 @@ export const TEMPLATE_SLOT_LABELS: Record<TemplateSlot, string> = {
   mobileNav: 'Mobile Nav Bar',
   homeTitle: 'Home Title',
   homeCard: 'Home Main Card',
+  homeProfileCard: 'Home Profile Card',
 };
 
-export const TEMPLATE_SLOT_CATEGORY: Record<TemplateSlot, Exclude<TemplateCategory, 'all'>> = {
+export const TEMPLATE_SLOT_CATEGORY: Record<TemplateSlot, TemplatePurchasableCategory> = {
   sidebar: 'nav',
   mobileNav: 'nav',
   homeTitle: 'home',
   homeCard: 'home',
+  homeProfileCard: 'profileCard',
 };
 
 // Prices — server-side table mirrored for display only. The purchase call
 // sends only item + currency; the server looks up the cost and debits.
-export const TEMPLATE_CATEGORY_PRICES: Record<Exclude<TemplateCategory, 'all'>, { label: string; rp: number; gc: number }> = {
+export const TEMPLATE_CATEGORY_PRICES: Record<TemplatePurchasableCategory, { label: string; rp: number; gc: number }> = {
   home: { label: 'Home Change', rp: 15, gc: 25 },
   nav: { label: 'Nav Bar', rp: 30, gc: 50 },
+  profileCard: { label: 'Home Profile Card', rp: 15, gc: 25 },
 };
 export const TEMPLATE_ALL_PACKAGE = { label: 'All Package', rp: 35, gc: 60 };
 
@@ -98,13 +108,14 @@ export const TEMPLATE_DEFAULTS: UiTemplates = {
   mobileNav: 'floating-pill',
   homeTitle: 'royal-gradient',
   homeCard: 'royal-navy',
+  homeProfileCard: 'royal-navy',
 };
 
-export function isTemplateOwned(purchases: TemplatePurchase[], category: Exclude<TemplateCategory, 'all'>, now = Date.now()): boolean {
+export function isTemplateOwned(purchases: TemplatePurchase[], category: TemplatePurchasableCategory, now = Date.now()): boolean {
   return purchases.some((p) => p.expiresAt > now && (p.item === category || p.item === 'all'));
 }
 
-export function templatePurchaseFor(purchases: TemplatePurchase[], category: Exclude<TemplateCategory, 'all'>, now = Date.now()): TemplatePurchase | undefined {
+export function templatePurchaseFor(purchases: TemplatePurchase[], category: TemplatePurchasableCategory, now = Date.now()): TemplatePurchase | undefined {
   const mine = purchases
     .filter((p) => p.expiresAt > now && (p.item === category || p.item === 'all'))
     .sort((a, b) => b.expiresAt - a.expiresAt);
@@ -126,5 +137,6 @@ export function resolveActiveTemplates(user: User | null | undefined, serverActi
     mobileNav: serverActive?.mobileNav || stored?.mobileNav || TEMPLATE_DEFAULTS.mobileNav,
     homeTitle: serverActive?.homeTitle || stored?.homeTitle || TEMPLATE_DEFAULTS.homeTitle,
     homeCard: serverActive?.homeCard || stored?.homeCard || TEMPLATE_DEFAULTS.homeCard,
+    homeProfileCard: serverActive?.homeProfileCard || stored?.homeProfileCard || TEMPLATE_DEFAULTS.homeProfileCard,
   };
 }

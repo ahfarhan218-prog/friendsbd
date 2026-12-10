@@ -11,8 +11,8 @@ import { templateApi } from '../services/siteFeatures';
 import {
   TEMPLATE_DEFAULTS,
   TemplateCatalog,
-  TemplateCategory,
   TemplateCurrency,
+  TemplatePurchasableCategory,
   TemplateSlot,
   UiTemplates,
   resolveActiveTemplates,
@@ -38,7 +38,7 @@ interface TemplateContextValue {
   setPreview: (slot: TemplateSlot, design: string, label: string) => void;
   clearPreview: () => void;
   apply: (slot: TemplateSlot, design: string) => Promise<boolean>;
-  purchase: (item: TemplateCategory, currency: TemplateCurrency) => Promise<{ success: boolean; expiresAt?: number; error?: string }>;
+  purchase: (item: TemplatePurchasableCategory | 'all', currency: TemplateCurrency) => Promise<{ success: boolean; expiresAt?: number; error?: string }>;
   refresh: () => Promise<void>;
   balances: { rp: number; gc: number };
 }
@@ -123,9 +123,13 @@ export const TemplateProvider: React.FC<{ children: React.ReactNode; user?: any 
     }
   }, [refresh]);
 
-  const purchase = useCallback(async (item: TemplateCategory, currency: TemplateCurrency) => {
+  const purchase = useCallback(async (item: TemplatePurchasableCategory | 'all', currency: TemplateCurrency) => {
     try {
-      const res = await templateApi.purchase(item, currency);
+      // NOTE: services/siteFeatures templateApi.purchase still types item
+      // as 'home' | 'nav' | 'all' — the server already accepts
+      // 'profileCard' (POST /templates/purchase), so the cast is safe
+      // until that wrapper's type is widened to match.
+      const res = await templateApi.purchase(item as 'home' | 'nav' | 'all', currency);
       await refresh();
       return { success: true, expiresAt: res.expiresAt };
     } catch (err: any) {
@@ -165,8 +169,12 @@ const TemplatePreviewBar: React.FC = () => {
   const { preview, clearPreview, apply, purchase, catalog, isElite } = useTemplates();
   const [busy, setBusy] = useState<'buy-rp' | 'buy-gc' | 'apply' | null>(null);
   if (!preview) return null;
-  const slotCategory = (catalog?.slotCategory?.[preview.slot] || '') as TemplateCategory | '';
-  const category = slotCategory === 'home' || slotCategory === 'nav' ? slotCategory : null;
+  // The slot's category comes from the catalog, and the category itself
+  // must be one the catalog actually sells — no hardcoded list, so a new
+  // category (e.g. profileCard) gets Buy buttons as soon as the server
+  // lists it. Before the catalog loads there is nothing to buy yet.
+  const slotCategory = catalog?.slotCategory?.[preview.slot] || '';
+  const category = catalog?.categories?.find((c) => c.id === slotCategory)?.id ?? null;
   const owned = category
     ? (catalog?.purchases || []).some((p) => Date.now() < p.expiresAt && (p.item === category || p.item === 'all'))
     : false;

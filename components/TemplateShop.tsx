@@ -19,8 +19,8 @@ import {
   TEMPLATE_DESIGN_LABELS,
   TEMPLATE_SLOT_CATEGORY,
   TEMPLATE_SLOT_LABELS,
-  TemplateCategory,
   TemplateCurrency,
+  TemplatePurchasableCategory,
   TemplateSlot,
   formatTemplateExpiry,
   isTemplateOwned,
@@ -52,6 +52,9 @@ const DESIGN_SWATCH: Record<string, string> = {
   'homeCard:sky-glass': 'linear-gradient(130deg,#1e3a8a,#0ea5e9)',
   'homeCard:golden-premium': 'linear-gradient(125deg,#050f2a,#173a7d)',
   'homeCard:compact-minimal': 'linear-gradient(125deg,#172f6e,#2563eb)',
+  'homeProfileCard:royal-navy': 'linear-gradient(140deg,#081638,#1e3a8a)',
+  'homeProfileCard:clean-light': '#ffffff',
+  'homeProfileCard:compact-slim': '#f0f7ff',
 };
 
 // Profile themes (Elite Phase 2) — gradient + label, from EliteIdentity.
@@ -63,9 +66,10 @@ const PROFILE_THEMES: { id: string; label: string; gradient: string }[] = [
   { id: 'royal', label: 'Royal', gradient: 'linear-gradient(135deg,#7c3aed,#4c1d95)' },
 ];
 
-const CATEGORY_SLOTS: Record<Exclude<TemplateCategory, 'all'>, TemplateSlot[]> = {
+const CATEGORY_SLOTS: Record<TemplatePurchasableCategory, TemplateSlot[]> = {
   home: ['homeTitle', 'homeCard'],
   nav: ['sidebar', 'mobileNav'],
+  profileCard: ['homeProfileCard'],
 };
 
 const TemplateShop: React.FC = () => {
@@ -75,10 +79,20 @@ const TemplateShop: React.FC = () => {
   const [appliedTheme, setAppliedTheme] = useState<string | null>(null);
 
   const purchases = catalog?.purchases || [];
-  const categories = catalog?.categories || (Object.keys(TEMPLATE_CATEGORY_PRICES) as Exclude<TemplateCategory, 'all'>[]).map((id) => ({ id, ...TEMPLATE_CATEGORY_PRICES[id] }));
+  const categories = catalog?.categories || (Object.keys(TEMPLATE_CATEGORY_PRICES) as TemplatePurchasableCategory[]).map((id) => ({ id, ...TEMPLATE_CATEGORY_PRICES[id] }));
   const allPkg = catalog?.allPackage || { id: 'all' as const, ...TEMPLATE_ALL_PACKAGE };
+  // All Package copy is computed from the category set, never hardcoded:
+  // the singles total and the saving move when a category is added.
+  const singlesRp = categories.reduce((s, c) => s + c.rp, 0);
+  const singlesGc = categories.reduce((s, c) => s + c.gc, 0);
+  const savePct = singlesRp > 0 && singlesGc > 0
+    ? Math.max(
+        Math.round(((singlesRp - allPkg.rp) / singlesRp) * 100),
+        Math.round(((singlesGc - allPkg.gc) / singlesGc) * 100),
+      )
+    : 0;
 
-  const doBuy = async (item: TemplateCategory, currency: TemplateCurrency) => {
+  const doBuy = async (item: TemplatePurchasableCategory | 'all', currency: TemplateCurrency) => {
     if (!isElite) return;
     setBusy(`buy-${item}-${currency}`);
     const res = await purchase(item, currency);
@@ -88,7 +102,7 @@ const TemplateShop: React.FC = () => {
       senderId: 'system', senderName: 'Templates', senderAvatar: '',
       type: 'SYSTEM',
       message: res.success
-        ? `${item === 'all' ? 'All Package' : TEMPLATE_CATEGORY_PRICES[item as Exclude<TemplateCategory, 'all'>]?.label || item} unlocked for 30 days!`
+        ? `${item === 'all' ? 'All Package' : TEMPLATE_CATEGORY_PRICES[item as TemplatePurchasableCategory]?.label || item} unlocked for 30 days!`
         : (res.error || 'Purchase failed.'),
       timestamp: Date.now(), isRead: false,
     });
@@ -143,7 +157,7 @@ const TemplateShop: React.FC = () => {
       <div className="p-4 sm:p-5 border-b border-[#e6effa]" style={{ background: 'linear-gradient(120deg,#081638,#0b1e4b 55%,#173a7d)' }}>
         <h2 className="text-lg sm:text-xl font-black text-white">🎨 Templates</h2>
         <p className="text-xs sm:text-sm text-blue-100 mt-1">
-          Redesign your sidebar, mobile nav and home. Buy a category once — switch freely among its designs for 30 days, then renew. Preview any design live before you buy; preview charges nothing.
+          Redesign your sidebar, mobile nav, home and home profile card. Buy a category once — switch freely among its designs for 30 days, then renew. Preview any design live before you buy; preview charges nothing.
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
           <span className="px-2.5 py-1 rounded-full text-xs font-black bg-white/15 text-white">💎 {balances.rp} RP</span>
@@ -157,8 +171,8 @@ const TemplateShop: React.FC = () => {
         <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-black text-[#1e3a8a]">👑 All Package <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700">25% SAVE</span></p>
-              <p className="text-xs text-slate-600 mt-0.5">Everything — Home and Nav Bar — for 30 days. Singles total 45 RP / 75 GC.</p>
+              <p className="font-black text-[#1e3a8a]">👑 All Package <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700">UP TO {savePct}% SAVE</span></p>
+              <p className="text-xs text-slate-600 mt-0.5">Everything — {categories.map((c) => c.label).join(' · ')} — for 30 days. Singles total {singlesRp} RP / {singlesGc} GC.</p>
               {allPurchase && <p className="text-xs font-bold text-emerald-700 mt-1">Owned until {formatTemplateExpiry(allPurchase.expiresAt)}</p>}
             </div>
             <div className="flex gap-2">

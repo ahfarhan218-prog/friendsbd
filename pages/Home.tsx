@@ -11,6 +11,7 @@ import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
 import { useLoadTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
+import HomeProfileCard from '../components/HomeProfileCard';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 import HomeQuizCard from '../components/HomeQuizCard';
 import TopReactedShoutCard from '../components/TopReactedShoutCard';
@@ -30,17 +31,6 @@ import {
 } from '../services/siteFeatures';
 
 const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
-
-const formatOnlineTime = (seconds?: number): string => {
-  if (!seconds) return '0s';
-  if (seconds < 60) return `${seconds}s`;
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  if (mins < 60) return `${mins}m ${secs}s`;
-  const hrs = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  return `${hrs}h ${remMins}m`;
-};
 
 // Dhaka day-of-month (Asia/Dhaka): the birthday wish card shows only
 // members whose birthday is TODAY — the server's /users/birthdays list
@@ -829,43 +819,12 @@ const Home: React.FC = () => {
           )}
         </div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-          onClick={() => navigate('/profile/' + activeUser.username)}
-          className="bg-white border border-blue-100 rounded-2xl sm:rounded-[2rem] p-3.5 flex flex-col sm:flex-row items-center sm:items-center gap-3.5 cursor-pointer hover:border-blue-300 active:scale-[0.99] transition-all shadow-sm shadow-blue-200/40 w-full">
-          <div className="flex items-center gap-3.5 w-full sm:w-auto flex-1 min-w-0">
-            <div className="relative shrink-0">
-              <Avatar src={activeUser.avatar} name={activeUser.name} className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl object-cover border-2 border-blue-200" />
-              <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-sm font-black text-slate-900 truncate break-all">{activeUser.name}</span>
-                {activeUser.isVerified && <span className="text-xs sm:text-sm">✔️</span>}
-                {activeUser.isPremium && <span className="text-sm bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded-full font-black">👑</span>}
-              </div>
-              <p className="text-xs sm:text-sm text-blue-600 font-bold">@{activeUser.username}</p>
-              <p className="text-sm text-emerald-700 font-black flex items-center gap-1 mt-1 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5 w-fit">
-                🟢 {formatOnlineTime(activeUser.todayOnlineTime)}
-              </p>
-            </div>
-          </div>
-            <div className="flex items-center justify-around sm:justify-end gap-3 border-t border-blue-100 sm:border-none pt-3 sm:pt-0 w-full sm:w-auto shrink-0">
-            <div className="text-center">
-              <p className="text-base sm:text-lg font-black text-slate-900">{activeUser.points || 0}</p>
-              <p className="text-sm text-slate-500 font-bold uppercase tracking-widest">XP</p>
-            </div>
-            <div className="w-px h-6 bg-blue-100" />
-            <div className="text-center">
-              <p className="text-base sm:text-lg font-black text-slate-900">Lv.{activeUser.level || 1}</p>
-              <p className="text-sm text-slate-500 font-bold uppercase tracking-widest">Level</p>
-            </div>
-            <div className="w-px h-6 bg-blue-100" />
-            <button onClick={() => { localStorage.removeItem('auth_token'); localStorage.removeItem('user_session'); localStorage.removeItem('user'); navigate('/login'); window.location.reload(); }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 hover:bg-blue-100 transition-all text-blue-700 text-sm font-black uppercase tracking-wider">
-              🚪 Sign Out
-            </button>
-          </div>
-        </motion.div>
+        {/* Home Profile Card templates (2026-12-10): the inline profile
+            banner is now the template-driven HomeProfileCard (Royal Navy /
+            Clean Light / Compact Slim via the effective homeProfileCard
+            template). No Sign Out on this card — sign-out lives on
+            Profile/Settings. */}
+        <HomeProfileCard user={activeUser} design={tpl.homeProfileCard} onNavigate={() => navigate('/profile/' + activeUser.username)} />
 
         {/* Quick stats — compact tiles, ONLINE counts only, per category.
             Tap a tile to open the Members page filtered to those online

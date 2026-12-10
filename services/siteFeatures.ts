@@ -404,11 +404,11 @@ export const eliteApi = {
 export const templateApi = {
   get: () => get<import('../utils/templates').TemplateCatalog>('/templates'),
   defaults: () => get<{ defaults: import('../utils/templates').UiTemplates }>('/templates/defaults'),
-  purchase: (item: 'home' | 'nav' | 'all', currency: 'RP' | 'GC') =>
+  purchase: (item: 'home' | 'nav' | 'profileCard' | 'all', currency: 'RP' | 'GC') =>
     post<{ success: boolean; item: string; currency: string; amount: number; purchasedAt: number; expiresAt: number; newBalance: number; balances: { rp: number; gc: number } }>('/templates/purchase', { item, currency }),
   apply: (slot: string, design: string) =>
     post<{ success: boolean; slot: string; design: string; active: import('../utils/templates').UiTemplates }>('/templates/apply', { slot, design }),
-  grant: (userId: string, item: 'home' | 'nav' | 'all') =>
+  grant: (userId: string, item: 'home' | 'nav' | 'profileCard' | 'all') =>
     post<{ success: boolean; userId: string; item: string; purchasedAt: number; expiresAt: number }>('/templates/grant', { userId, item }),
   setDefaults: (defaults: import('../utils/templates').UiTemplates) =>
     patch<{ success: boolean; defaults: import('../utils/templates').UiTemplates }>('/templates/defaults', { defaults }),
