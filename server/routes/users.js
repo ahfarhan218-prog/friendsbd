@@ -1559,7 +1559,28 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
       if (field === 'ap') filter.balance_ap = { $gte: -delta };
     }
     if (field === 'ap') inc.balance_ap = delta;
-    const updated = await User.findOneAndUpdate(filter, { $inc: inc }, { new: true }).lean();
+    // AP-17: a positive `ap` grant is earned AP — the lifetime
+    // (`totalAp`) and current-week (`weeklyAp`) mirrors must move with
+    // it, or the Profile/leaderboard week figures drift below the
+    // spendable balance. (Deductions leave lifetime/week untouched:
+    // they record what was earned, not what remains.) Week rollover
+    // follows the claim-coin pattern: on a new week weeklyAp is $set
+    // to this grant (= the week's first AP) instead of $inc-ed.
+    let weeklyResetSet = null;
+    if (field === 'ap' && delta > 0) {
+      const target = await User.findOne({ id: req.params.userId }).lean();
+      if (!target) return res.status(404).json({ error: 'User not found' });
+      inc.totalAp = delta;
+      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      if (target.lastWeeklyReset !== weekKey) {
+        weeklyResetSet = { lastWeeklyReset: weekKey, weeklyAp: delta };
+      } else {
+        inc.weeklyAp = delta;
+      }
+    }
+    const update = { $inc: inc };
+    if (weeklyResetSet) update.$set = weeklyResetSet;
+    const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
     if (!updated) {
       const exists = await User.findOne({ id: req.params.userId }).lean();
       if (!exists) return res.status(404).json({ error: 'User not found' });
@@ -1575,6 +1596,10 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
       deletedByName: admin?.name || admin?.username || 'System Admin',
       details: reason,
     });
+    // Template Shop: track AP earned today for the identity card's
+    // "Today Active Point" box — same as every other grant path.
+    // Best-effort; never breaks the adjustment.
+    if (field === 'ap' && delta > 0) await recordApEarned(req.params.userId, delta);
     res.json({
       success: true,
       userId: req.params.userId,

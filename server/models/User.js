@@ -116,6 +116,18 @@ const userSchema = new mongoose.Schema({
   todayOnlineTime: { type: Number, default: 0 },
   totalOnlineTime: { type: Number, default: 0 },
   lastOnlineDate: String,
+  // ── Hourly online reward claim (2026-12-10) ─────────────────────────
+  // Atomic claim bookkeeping for ONLINE_TIME_PER_HOUR (server/routes/
+  // ap.js). lastOnlineHourGrantAt is the epoch ms of the last hourly
+  // grant; onlineHourGrantDay / onlineHourGrantsToday count grants on
+  // the current Asia/Dhaka day. The grant's findOneAndUpdate filter
+  // enforces the 55-minute cooldown and the 12/day cap AT WRITE TIME,
+  // so concurrent calls cannot double-grant — these fields are the
+  // authority for that, not the ApTransaction log (which is only the
+  // friendly pre-check). Never set from the client.
+  lastOnlineHourGrantAt: Number,
+  onlineHourGrantDay: String,
+  onlineHourGrantsToday: { type: Number, default: 0 },
   // ── Template Shop (2026-12-10) ──────────────────────────────────────
   // uiTemplates: the user's ACTIVE template choices, one design id per
   // slot (server/utils/templates.js DESIGNS). A choice only renders when

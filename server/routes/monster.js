@@ -295,10 +295,22 @@ router.post('/claim', authenticateToken, async (req, res) => {
     // user.save() could lose concurrent updates, and it never called
     // recordApEarned, so todayAp missed monster AP. The monster itself
     // goes in via addMonsterToCollection (atomic $inc-or-$push).
-    await User.findOneAndUpdate(
-      { id: userId },
-      { $inc: { ap: apReward, balance_ap: apReward, totalAp: apReward, weeklyAp: apReward, plusses: plussesReward } }
-    );
+    // E14 follow-up: weeklyAp must reset on week rollover (Monday,
+    // Dhaka) in the SAME atomic write — a plain $inc lets the Monday
+    // global reset (server/index.js resetLeaderboardPoints) wipe the
+    // week's first grant when it lands before the reset tick stamps
+    // lastWeeklyReset. Aggregation-pipeline update, same FIX-07
+    // 2-decimal rounding as /api/ap/adjust.
+    const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+    const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
+    await User.findOneAndUpdate({ id: userId }, [{ $set: {
+      ap: round2('ap', apReward),
+      balance_ap: round2('balance_ap', apReward),
+      totalAp: round2('totalAp', apReward),
+      weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp', apReward), { $round: [apReward, 2] }] },
+      lastWeeklyReset: weekKey,
+      plusses: { $add: [{ $ifNull: ['$plusses', 0] }, plussesReward] },
+    } }]);
     await addMonsterToCollection(userId, { monsterName, rarity, element });
     // Track AP earned today (Dhaka day) — best-effort, never breaks the claim.
     await recordApEarned(userId, apReward);
@@ -506,10 +518,20 @@ router.post('/arena/battle', authenticateToken, async (req, res) => {
     if (isWin) {
       logs.push(`🎉 VICTORY! Your team defeated ${boss.name}!`);
       // Atomic AP credit (canonical `ap`, mirrored to `balance_ap`).
-      await User.findOneAndUpdate(
-        { id: userId },
-        { $inc: { ap: 50, balance_ap: 50, totalAp: 50, weeklyAp: 50 } }
-      );
+      // E14 follow-up: same week-rollover-safe pipeline update as the
+      // hunt claim above — a plain $inc lets the Monday global reset
+      // wipe the week's first grant when it lands before the reset
+      // tick stamps lastWeeklyReset. Same FIX-07 2-decimal rounding
+      // as /api/ap/adjust.
+      const bossWeekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const bossRound2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
+      await User.findOneAndUpdate({ id: userId }, [{ $set: {
+        ap: bossRound2('ap', 50),
+        balance_ap: bossRound2('balance_ap', 50),
+        totalAp: bossRound2('totalAp', 50),
+        weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', bossWeekKey] }, bossRound2('weeklyAp', 50), 50] },
+        lastWeeklyReset: bossWeekKey,
+      } }]);
       // Template Shop: track AP earned today (Dhaka day) for the identity
       // card's "Today Active Point" box. Best-effort — never breaks the win.
       await recordApEarned(userId, 50);

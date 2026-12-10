@@ -1,4 +1,12 @@
 export const AP_RULES = {
+  // ONLINE_TIME_PER_HOUR is the STANDARD (non-Elite) rate only. The
+  // hourly grant is Elite-dependent — Elite 15 AP + 15 Plusses, others
+  // 10 AP + 10 Plusses — decided server-side from the user doc via
+  // isPremiumActive() (server/routes/ap.js). The single-number table
+  // cannot express two rates, so the full rule lives in
+  // ONLINE_TIME_REWARD below; this entry stays 10.0 so APRuleType and
+  // the display-only AP_RULES[actionType] lookups keep working, and
+  // MUST NOT be used as the granted amount for an hourly reward.
   ONLINE_TIME_PER_HOUR: 10.0,
   SHOUT_POSTED: 0.3,
   SHOUT_DELETED: -0.3,
@@ -17,6 +25,25 @@ export const AP_RULES = {
 };
 
 export type APRuleType = keyof typeof AP_RULES;
+
+// ── Hourly online reward (Elite-aware) ──────────────────────────────────
+// Mirror of server/routes/ap.js ONLINE_TIME_AP / ONLINE_TIME_PLUSSES.
+// The server decides Elite from its own user doc and grants atomically
+// (AP + Plusses in one update); this mirror is DISPLAY ONLY — never use
+// it to credit anything client-side (there is no client-side Plusses
+// grant; the old fake localStorage one was deleted by PR #115).
+export const ONLINE_TIME_REWARD = {
+  standard: { ap: 10, plusses: 10 },
+  elite: { ap: 15, plusses: 15 },
+} as const;
+
+/** Effective hourly online reward for a user. `isElite` is the server's
+ *  active-Elite state (isPremium + unexpired, incl. VIP day pass) — the
+ *  client must use the server-returned apAwarded/plussesAwarded from
+ *  POST /api/ap/adjust whenever it has them, and this only to preview. */
+export function onlineTimeReward(isElite: boolean): { ap: number; plusses: number } {
+  return isElite ? ONLINE_TIME_REWARD.elite : ONLINE_TIME_REWARD.standard;
+}
 
 /**
  * Checks if the user is allowed to create a new archive (6-hour cooldown).

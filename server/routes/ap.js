@@ -15,6 +15,7 @@ const router = express.Router();
 const User = require('../models/User');
 const { ApTransaction } = require('../models/ApTransaction');
 const { authenticateToken } = require('../middleware/auth');
+const { isPremiumActive } = require('../utils/membership');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
@@ -22,8 +23,20 @@ const { recordApEarned } = require('../utils/apToday');
 // Server-side AP rule table. MUST be kept in sync with utils/apEconomyRules.ts
 // (AP_RULES). The server never trusts a client-supplied amount: the delta is
 // looked up here from the actionType alone.
+//
+// ONLINE_TIME_PER_HOUR is the exception to "one action = one amount":
+// the entry below (10.0) is the STANDARD (non-Elite) rate. The effective
+// grant is Elite-dependent — Elite 15 AP + 15 Plusses, others 10 AP +
+// 10 Plusses — resolved per grant from the caller's server-side User doc
+// via isPremiumActive() (server/utils/membership.js, the same check the
+// claim-coin route uses; isPremium + unexpired, incl. the VIP day pass).
+// See hourlyGrantFor() below. The client mirror
+// (utils/apEconomyRules.ts ONLINE_TIME_REWARD) carries both rates; the
+// server is always authoritative.
+const ONLINE_TIME_AP = { STANDARD: 10, ELITE: 15 };
+const ONLINE_TIME_PLUSSES = { STANDARD: 10, ELITE: 15 };
 const AP_RULES = {
-  ONLINE_TIME_PER_HOUR: 10.0,
+  ONLINE_TIME_PER_HOUR: ONLINE_TIME_AP.STANDARD,
   SHOUT_POSTED: 0.3,
   SHOUT_DELETED: -0.3,
   QUIZ_TOPIC_POSTED: 2.0,
@@ -48,9 +61,14 @@ const AP_RULES = {
 // 6-hour rule below is kept as the authoritative check for that action;
 // the table entry mirrors it.
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Hourly online reward limits (single source of truth — AP_LIMITS below
+// and the atomic claim filter both read these; do not hardcode 55/12
+// anywhere else).
+const ONLINE_TIME_COOLDOWN_MS = 55 * 60 * 1000;
+const ONLINE_TIME_MAX_PER_DAY = 12;
 const AP_LIMITS = {
-  ONLINE_TIME_PER_HOUR: { cooldownMs: 55 * 60 * 1000, maxPerDay: 12 },
-  SHOUT_POSTED: { cooldownMs: 0, maxPerDay: 50 },
+  ONLINE_TIME_PER_HOUR: { cooldownMs: ONLINE_TIME_COOLDOWN_MS, maxPerDay: ONLINE_TIME_MAX_PER_DAY },
+  SHOUT_POSTED: { cooldownMs: 0, maxPerDay: 0 }, // no daily cap
   SHOUT_DELETED: { cooldownMs: 0, maxPerDay: 0 },
   QUIZ_TOPIC_POSTED: { cooldownMs: 0, maxPerDay: 10 },
   QUIZ_TOPIC_DELETED: { cooldownMs: 0, maxPerDay: 0 },
@@ -88,6 +106,97 @@ async function checkApLimits(userId, actionType) {
 
 const ARCHIVE_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 
+// ── Hourly online reward (Elite-aware, 2026-12-10) ─────────────────────
+// One hour online grants Elite 15 AP + 15 Plusses, others 10 AP +
+// 10 Plusses. Elite is read from the server-side User doc only — never
+// from any client-sent flag — via the shared isPremiumActive() helper.
+// Plusses land in the SAME atomic findOneAndUpdate pipeline as the AP
+// (same $set stage as ap / balance_ap / totalAp / weeklyAp), so the two
+// can never diverge; there is no client-side Plusses grant anywhere
+// (the old fake localStorage one was deleted by PR #115).
+//
+// Concurrency: checkApLimits() above is a friendly pre-check only (it
+// reads the ApTransaction log and can race). The AUTHORITY is the atomic
+// claim filter in hourlyClaimFilter(): the update applies only while the
+// stored lastOnlineHourGrantAt is older than the 55-minute cooldown AND
+// today's Dhaka-day grant count is still below 12. Two concurrent calls
+// therefore cannot both succeed — the loser's filter no longer matches
+// once the winner's write lands — and the winner also stamps the claim
+// fields in the same write (hourlyClaimSet), so the next call sees it.
+// The ApTransaction log is still written after a successful grant, so
+// the pre-check and the claim fields stay in agreement.
+function dhakaDayString(now = Date.now()) {
+  return new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+}
+
+// Effective hourly grant for a server-side user doc.
+function hourlyGrantFor(userDoc) {
+  const isElite = isPremiumActive(userDoc);
+  return {
+    isElite,
+    ap: isElite ? ONLINE_TIME_AP.ELITE : ONLINE_TIME_AP.STANDARD,
+    plusses: isElite ? ONLINE_TIME_PLUSSES.ELITE : ONLINE_TIME_PLUSSES.STANDARD,
+  };
+}
+
+// Atomic claim filter: cooldown + daily cap, evaluated at write time.
+// `today` is the Asia/Dhaka YYYY-MM-DD of the grant.
+function hourlyClaimFilter(userId, now, today) {
+  return {
+    id: userId,
+    $and: [
+      { $or: [
+        { lastOnlineHourGrantAt: { $exists: false } },
+        { lastOnlineHourGrantAt: null },
+        { lastOnlineHourGrantAt: { $lt: now - ONLINE_TIME_COOLDOWN_MS } },
+      ] },
+      { $or: [
+        { onlineHourGrantDay: { $ne: today } },
+        { onlineHourGrantsToday: { $exists: false } },
+        { onlineHourGrantsToday: null },
+        { onlineHourGrantsToday: { $lt: ONLINE_TIME_MAX_PER_DAY } },
+      ] },
+    ],
+  };
+}
+
+// Pipeline $set additions for an hourly grant: Plusses (+ lifetime
+// total_plusses mirror, same as totalAp is for AP) and the claim stamp
+// (last grant time + today counter, resetting on a new Dhaka day).
+// Merged into the same $set stage as the AP fields — one atomic write.
+function hourlyClaimSet(now, today, plussesDelta) {
+  return {
+    plusses: { $add: [{ $ifNull: ['$plusses', 0] }, plussesDelta] },
+    total_plusses: { $add: [{ $ifNull: ['$total_plusses', 0] }, plussesDelta] },
+    lastOnlineHourGrantAt: now,
+    onlineHourGrantDay: today,
+    onlineHourGrantsToday: {
+      $cond: [
+        { $eq: ['$onlineHourGrantDay', today] },
+        { $add: [{ $ifNull: ['$onlineHourGrantsToday', 0] }, 1] },
+        1,
+      ],
+    },
+  };
+}
+
+// Why an hourly grant was refused by the atomic filter, from the stored
+// claim fields (authoritative). Returns the 429 message, or null if the
+// stored state looks grantable (caller then falls back to the log check).
+function hourlyRefusalReason(userDoc, now, today) {
+  if (!userDoc) return null;
+  const last = userDoc.lastOnlineHourGrantAt;
+  if (typeof last === 'number' && now - last < ONLINE_TIME_COOLDOWN_MS) {
+    return 'Cooldown active for ONLINE_TIME_PER_HOUR. Please wait before earning AP from this action again.';
+  }
+  if (userDoc.onlineHourGrantDay === today
+    && typeof userDoc.onlineHourGrantsToday === 'number'
+    && userDoc.onlineHourGrantsToday >= ONLINE_TIME_MAX_PER_DAY) {
+    return `Daily limit reached for ONLINE_TIME_PER_HOUR (${ONLINE_TIME_MAX_PER_DAY}/day).`;
+  }
+  return null;
+}
+
 function parseTimestamp(value) {
   if (value == null) return 0;
   if (typeof value === 'number') return value;
@@ -110,11 +219,32 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     if (!actionType || !Object.prototype.hasOwnProperty.call(AP_RULES, actionType)) {
       return res.status(400).json({ error: 'Invalid or missing actionType.' });
     }
-    const amountDelta = AP_RULES[actionType];
     const userId = req.user.id;
+    const isHourly = actionType === 'ONLINE_TIME_PER_HOUR';
+    // Hourly grant: Elite-dependent amounts, read from the server-side
+    // user doc (never a client flag). Non-hourly actions keep the flat
+    // AP_RULES amount. The doc read also feeds the failure diagnosis
+    // below if the atomic claim filter refuses the update.
+    let amountDelta = AP_RULES[actionType];
+    let plussesDelta = 0;
+    let isElite = false;
+    let hourlyNow = 0;
+    let hourlyToday = '';
+    if (isHourly) {
+      const grantUser = await User.findOne({ id: userId }).lean();
+      if (!grantUser) return res.status(404).json({ error: 'User not found' });
+      const grant = hourlyGrantFor(grantUser);
+      amountDelta = grant.ap;
+      plussesDelta = grant.plusses;
+      isElite = grant.isElite;
+      hourlyNow = Date.now();
+      hourlyToday = dhakaDayString(hourlyNow);
+    }
 
     // H-3: per-action cooldown + daily cap (checked before any credit).
     // Deductions (negative deltas) are exempt from caps by design.
+    // For the hourly grant this is only the friendly pre-check — the
+    // atomic claim filter on the update below is the authority.
     if (amountDelta > 0) {
       const limitCheck = await checkApLimits(userId, actionType);
       if (!limitCheck.allowed) {
@@ -145,7 +275,9 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     // decimals ATOMICALLY in the same write — no read-modify-write race,
     // and no raw float ever lands in the DB (display formatting alone
     // would only hide the residue, not heal it).
-    const filter = { id: userId };
+    const filter = isHourly
+      ? hourlyClaimFilter(userId, hourlyNow, hourlyToday)
+      : { id: userId };
     if (amountDelta < 0) filter.ap = { $gte: -amountDelta };
 
     const round2 = (field) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, amountDelta] }, 2] });
@@ -164,12 +296,24 @@ router.post('/adjust', authenticateToken, async (req, res) => {
       setStage.lastWeeklyReset = weekKey;
     }
     if (archiveSet) Object.assign(setStage, archiveSet);
+    // Hourly grant: Plusses + claim stamp in the SAME pipeline $set as
+    // the AP fields — one atomic write, never a separate update.
+    if (isHourly) Object.assign(setStage, hourlyClaimSet(hourlyNow, hourlyToday, plussesDelta));
 
     const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
 
     if (!updated) {
       const exists = await User.findOne({ id: userId }).lean();
       if (!exists) return res.status(404).json({ error: 'User not found' });
+      if (isHourly) {
+        // The atomic claim filter refused: cooldown hit (incl. a
+        // concurrent grant landing first) or the 12/day cap. Diagnose
+        // from the stored claim fields; fall back to the log check.
+        const reason = hourlyRefusalReason(exists, Date.now(), dhakaDayString())
+          || (await checkApLimits(userId, actionType)).error
+          || `Cooldown active for ${actionType}. Please wait before earning AP from this action again.`;
+        return res.status(429).json({ error: reason });
+      }
       return res.status(400).json({ error: 'Insufficient AP balance for this action.' });
     }
 
@@ -185,6 +329,18 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     // card's "Today Active Point" box. Positive grants only; best-effort.
     if (amountDelta > 0) await recordApEarned(userId, amountDelta);
 
+    // Hourly grant: return the server-decided amounts so the client can
+    // sync Plusses (and display the real award) without guessing.
+    if (isHourly) {
+      return res.json({
+        success: true,
+        newBalance: updated.ap,
+        newPlusses: updated.plusses || 0,
+        apAwarded: amountDelta,
+        plussesAwarded: plussesDelta,
+        isElite,
+      });
+    }
     res.json({ success: true, newBalance: updated.ap });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -208,8 +364,33 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     if (!caller || (caller.role !== 'admin' && caller.role !== 'moderator')) {
       return res.status(403).json({ error: 'Only admins and moderators can adjust another user\'s AP.' });
     }
-    const amountDelta = AP_RULES[actionType];
-    const filter = { id: targetUserId };
+    const isHourly = actionType === 'ONLINE_TIME_PER_HOUR';
+    // Hourly grant to the TARGET: same Elite-aware amounts as /adjust,
+    // read from the target's server-side doc, with the same cooldown /
+    // daily cap (the pre-check + atomic claim filter). Other actions
+    // keep the flat AP_RULES amount, as before.
+    let amountDelta = AP_RULES[actionType];
+    let plussesDelta = 0;
+    let isElite = false;
+    let hourlyNow = 0;
+    let hourlyToday = '';
+    if (isHourly) {
+      const target = await User.findOne({ id: targetUserId }).lean();
+      if (!target) return res.status(404).json({ error: 'Target user not found' });
+      const grant = hourlyGrantFor(target);
+      amountDelta = grant.ap;
+      plussesDelta = grant.plusses;
+      isElite = grant.isElite;
+      hourlyNow = Date.now();
+      hourlyToday = dhakaDayString(hourlyNow);
+      const limitCheck = await checkApLimits(targetUserId, actionType);
+      if (!limitCheck.allowed) {
+        return res.status(429).json({ error: limitCheck.error });
+      }
+    }
+    const filter = isHourly
+      ? hourlyClaimFilter(targetUserId, hourlyNow, hourlyToday)
+      : { id: targetUserId };
     if (amountDelta < 0) filter.ap = { $gte: -amountDelta };
     // FIX-07: same atomic 2-decimal rounding as /adjust above — a
     // fractional delta must never leave a raw float in the DB.
@@ -223,10 +404,19 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
       setStage.weeklyAp = { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp'), amountDelta] };
       setStage.lastWeeklyReset = weekKey;
     }
+    // Hourly grant: Plusses + claim stamp in the SAME pipeline $set as
+    // the AP fields — one atomic write, never a separate update.
+    if (isHourly) Object.assign(setStage, hourlyClaimSet(hourlyNow, hourlyToday, plussesDelta));
     const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
     if (!updated) {
       const exists = await User.findOne({ id: targetUserId }).lean();
       if (!exists) return res.status(404).json({ error: 'Target user not found' });
+      if (isHourly) {
+        const reason = hourlyRefusalReason(exists, Date.now(), dhakaDayString())
+          || (await checkApLimits(targetUserId, actionType)).error
+          || `Cooldown active for ${actionType}. Please wait before earning AP from this action again.`;
+        return res.status(429).json({ error: reason });
+      }
       return res.status(400).json({ error: 'Insufficient AP balance for this action.' });
     }
     await ApTransaction.create({
@@ -238,6 +428,16 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     // Template Shop: same "Today Active Point" tracking as /adjust —
     // a positive grant to the TARGET counts toward the target's today.
     if (amountDelta > 0) await recordApEarned(targetUserId, amountDelta);
+    if (isHourly) {
+      return res.json({
+        success: true,
+        newBalance: updated.ap,
+        newPlusses: updated.plusses || 0,
+        apAwarded: amountDelta,
+        plussesAwarded: plussesDelta,
+        isElite,
+      });
+    }
     res.json({ success: true, newBalance: updated.ap });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -245,3 +445,18 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+
+// Test hooks (harness only): the pure hourly helpers, so the harness can
+// unit-check the Elite amounts and the claim filter/set without a DB.
+// No route behaviour reads these exports.
+module.exports._hourly = {
+  hourlyGrantFor,
+  hourlyClaimFilter,
+  hourlyClaimSet,
+  hourlyRefusalReason,
+  dhakaDayString,
+  ONLINE_TIME_AP,
+  ONLINE_TIME_PLUSSES,
+  ONLINE_TIME_COOLDOWN_MS,
+  ONLINE_TIME_MAX_PER_DAY,
+};

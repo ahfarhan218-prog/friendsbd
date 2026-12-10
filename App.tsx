@@ -360,7 +360,7 @@ const AppContent: React.FC = () => {
         localStorage.setItem(`ap_session_seconds_${user.id}`, '0');
 
         apTransactionService.adjustUserAP(user.id, 'ONLINE_TIME_PER_HOUR')
-          .then(({ newBalance }) => {
+          .then(({ newBalance, newPlusses, apAwarded, plussesAwarded }) => {
             const saved = localStorage.getItem('user_session');
             if (saved) {
               const parsed = JSON.parse(saved);
@@ -369,6 +369,11 @@ const AppContent: React.FC = () => {
               // session.ap went stale and Wallet/Profile disagreed.
               parsed.ap = newBalance;
               parsed.balance_ap = newBalance;
+              // Hourly reward (2026-12-10): the server now grants Plusses
+              // atomically with the AP in the same update and returns the
+              // new balance — sync it the same way. This is a SYNC of the
+              // server's number, not a client-side grant.
+              if (typeof newPlusses === 'number') parsed.plusses = newPlusses;
               localStorage.setItem('user_session', JSON.stringify(parsed));
               setUser(parsed);
               window.dispatchEvent(new Event('storage'));
@@ -380,9 +385,11 @@ const AppContent: React.FC = () => {
               senderAvatar: 'https://i.pravatar.cc/100?img=12',
               type: 'REWARD',
               // WALLET AUDIT F2/F10 (2026-12-10): no hardcoded amount —
-              // the server returns the new balance, not the delta, and
-              // the old "+10 AP" was never verified against it.
-              message: `You earned AP for 60m online! ⚡`,
+              // the amounts below come from the SERVER's response
+              // (apAwarded/plussesAwarded), never a client-side guess.
+              message: (typeof apAwarded === 'number' && typeof plussesAwarded === 'number')
+                ? `You earned ${apAwarded} AP + ${plussesAwarded} Plusses for 60m online! ⚡`
+                : `You earned AP for 60m online! ⚡`,
               timestamp: Date.now(),
               isRead: false
             } as any);
@@ -392,9 +399,9 @@ const AppContent: React.FC = () => {
         // WALLET AUDIT F2 (2026-12-10): the hourly +5/+15 Plusses
         // "grant" that used to live here is DELETED. It only wrote the
         // local session (plusses is not in the server PATCH allow-list,
-        // so the server never credited it) and toasted a fake earn. No
-        // server-side hourly Plusses grant exists; do not re-add one
-        // client-side.
+        // so the server never credited it) and toasted a fake earn. The
+        // Plusses grant now lives SERVER-side in POST /api/ap/adjust
+        // (same atomic update as the AP); do not re-add one client-side.
       } else {
         localStorage.setItem(`ap_session_seconds_${user.id}`, nextSecs.toString());
       }

@@ -128,13 +128,29 @@ async function safeIncReplyCount(threadId, delta, extraSet = {}) {
 
 // Awards `amount` AP. Returns true only when the AP was actually awarded.
 async function safeAwardAp(userId, amount, claimId) {
+  // E14 follow-up: weeklyAp must reset on week rollover (Monday, Dhaka)
+  // in the SAME atomic write — a plain $inc lets the Monday global reset
+  // (server/index.js resetLeaderboardPoints) wipe the week's first forum
+  // award when it lands before the reset tick stamps lastWeeklyReset.
+  // Aggregation-pipeline update, same FIX-07 2-decimal rounding as
+  // /api/ap/adjust (ap.js) and the monster/quiz grants.
+  const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+  const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
+  const awardPipeline = [{ $set: {
+    ap: round2('ap', amount),
+    balance_ap: round2('balance_ap', amount),
+    totalAp: round2('totalAp', amount),
+    weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp', amount), { $round: [amount, 2] }] },
+    lastWeeklyReset: weekKey,
+    lastClaimId: claimId,
+  } }];
   try {
     // Wallet audit E22: lastClaimId is checked AS A FILTER, not just
     // set — a retry/concurrent call with the same claimId matches
     // nothing and returns false instead of paying twice.
     const awarded = await User.findOneAndUpdate(
       { id: userId, lastClaimId: { $ne: claimId } },
-      { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } },
+      awardPipeline,
       { new: true }
     );
     if (!awarded) return false;
@@ -154,7 +170,7 @@ async function safeAwardAp(userId, amount, claimId) {
       } });
       const awarded = await User.findOneAndUpdate(
         { id: userId, lastClaimId: { $ne: claimId } },
-        { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } },
+        awardPipeline,
         { new: true }
       );
       if (!awarded) return false;
@@ -705,13 +721,13 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
     // lastPostAuthor as the branch's raw update, plus self-heal.
     await safeIncReplyCount(threadId, 1, { lastPostAuthor: newPost.authorName });
 
-    // H-4: the +5 AP is capped at 20 posts per rolling 24 h — beyond
+    // H-4: the +2 AP is capped at 20 posts per rolling 24 h — beyond
     // that the post is still created, but no AP is awarded.
     let apAwarded = false;
     try {
       const postsToday = await ForumPost.countDocuments({ authorId: req.user.id, timestamp: { $gte: dayAgo() } });
       if (postsToday < 20) {
-        apAwarded = await safeAwardAp(req.user.id, 5, `post_${newPost.id}`);
+        apAwarded = await safeAwardAp(req.user.id, 2, `post_${newPost.id}`);
       } else {
         await User.findOneAndUpdate({ id: req.user.id }, { $set: { lastClaimId: `post_${newPost.id}` } });
       }
