@@ -30,6 +30,14 @@ const forumThreadSchema = new mongoose.Schema({
   lastActivity: { type: Number, index: true },
   lastPostAuthor: String,
   createdAt: Number,
+  // ── AP delete-reversal (2026-12-11) ──────────────────────────────────
+  // apAwarded = AP actually paid when this thread was created (15, or 0
+  // when capped/held/no grant). apReversed = that grant was already
+  // reversed by a delete — the atomic claim that makes double-delete
+  // deduct only once. Pre-change threads have apAwarded 0 (unset) and
+  // deduct nothing on delete.
+  apAwarded: { type: Number, default: 0 },
+  apReversed: { type: Boolean, default: false },
   // ── Site features (2026-12-06): word-filter flag holds the thread pending.
   status: { type: String, enum: ['live', 'pending'], default: 'live' },
   // ── Cricket Match Fields ───────────────────────────────────────────────
@@ -63,6 +71,13 @@ const forumPostSchema = new mongoose.Schema({
   postType: { type: String, default: 'text' },  // 'text' | 'bat_digit' | 'bowl_digit'
   isHidden: { type: Boolean, default: false },  // hidden until host reveals
   overNum: { type: Number, default: null },      // which over this digit post belongs to
+  // ── AP delete-reversal (2026-12-11) ──────────────────────────────────
+  // apAwarded = AP actually paid when this post was created (2, or 0 when
+  // capped/held/no grant — the OP/first post earns no +2, only the thread
+  // +15). apReversed = already reversed by a delete (atomic claim).
+  // Pre-change posts have apAwarded 0 (unset) and deduct nothing.
+  apAwarded: { type: Number, default: 0 },
+  apReversed: { type: Boolean, default: false },
   // ── Site features (2026-12-06): word-filter flag / spam holds the post pending.
   status: { type: String, enum: ['live', 'pending'], default: 'live' },
 }, { _id: false });

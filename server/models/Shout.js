@@ -43,6 +43,13 @@ const shoutSchema = new mongoose.Schema({
   status: { type: String, enum: ['live', 'pending'], default: 'live' }, // 'pending' = held by word-filter flag / spam / anon, hidden from feed
   boostUntil: Number, // shout boost: boosted-first while in future
   boostedBy: String,
+  // ── AP delete-reversal (2026-12-11) ──────────────────────────────────
+  // apReversed = this shout's recorded +0.3 grant was already reversed by
+  // a delete — the atomic claim that makes double-delete deduct only
+  // once. The grant record itself is the SHOUT_POSTED ApTransaction row
+  // carrying this shout's id as sourceId (shout grants are client-side
+  // via /api/ap/adjust, so the server has no grant flag of its own).
+  apReversed: { type: Boolean, default: false },
   anonAuthorId: String // anonymous shout: real author (never exposed to non-admins)
 }, { _id: false });
 

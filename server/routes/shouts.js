@@ -8,6 +8,10 @@ const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { deductBalance } = require('../utils/economy');
 const { isPremiumActive } = require('../utils/membership');
+// AP delete-reversal (2026-12-11): deducts a recorded shout grant from
+// ap + totalAp + todayAp when the shout is deleted.
+const { ApTransaction } = require('../models/ApTransaction');
+const { reverseAp } = require('../utils/apReversal');
 const Notification = require('../models/Notification');
 const {
   normalizeUserReactions, shouldNotify, sendNotification, resolveNames,
@@ -551,11 +555,44 @@ router.delete('/:shoutId', authenticateToken, async (req, res) => {
     if (shout.userId !== req.user.id && !canDelete) {
       return res.status(403).json({ error: 'Only the shout author, an admin, or a moderator with delete power can delete this shout.' });
     }
+    // AP delete-reversal (2026-12-11): deduct the exact AP this shout
+    // earned (0.3) from the AUTHOR — never from the deleter. The grant
+    // record is the SHOUT_POSTED ApTransaction row carrying this shout's
+    // id as sourceId (stamped by the client on grant, since shout grants
+    // are client-side via /api/ap/adjust). No row = no grant recorded
+    // (pre-change shout, held shout, or a grant that never landed) → the
+    // delete deducts nothing, it never guesses. Anonymous shouts reverse
+    // from the real author (anonAuthorId), not the 'anonymous' placeholder.
+    // The apReversed claim is atomic, and reverseAp refuses a second
+    // reversal row for the same shout, so a double delete deducts once.
+    // (A second delete 404s above anyway — the shout is hard-deleted.)
+    // The old client-side SHOUT_DELETED calls in Home/ShoutHistory were
+    // removed with this change: the server is now the only deductor, so
+    // the grant can never be deducted twice (once by client, once here).
+    let apDeducted = 0;
+    const grantAuthorId = shout.userId === 'anonymous' ? shout.anonAuthorId : shout.userId;
+    if (grantAuthorId && !shout.apReversed) {
+      const grant = await ApTransaction.findOne({
+        user_id: grantAuthorId, action_type: 'SHOUT_POSTED', sourceId: shout.id,
+      }).lean();
+      const grantAmount = Number(grant?.amount_delta);
+      if (grant && Number.isFinite(grantAmount) && grantAmount > 0) {
+        const claimed = await Shout.findOneAndUpdate(
+          { id: shout.id, apReversed: { $ne: true } },
+          { $set: { apReversed: true } },
+          { new: true }
+        );
+        if (claimed) {
+          const r = await reverseAp({ userId: grantAuthorId, amount: grantAmount, actionType: 'SHOUT_DELETED', sourceId: shout.id });
+          if (r.reversed) apDeducted = grantAmount;
+        }
+      }
+    }
     await Shout.findOneAndDelete({ id: req.params.shoutId });
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('shouts', 'shout:deleted', req.params.shoutId);
     }
-    res.json({ success: true });
+    res.json({ success: true, apDeducted });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

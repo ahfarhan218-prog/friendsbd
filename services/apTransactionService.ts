@@ -20,8 +20,13 @@ export const apTransactionService = {
    * its own AP rule table — the client only sends the actionType. The
    * ARCHIVE_CREATED cooldown is pre-checked here as a UX guard; the server
    * enforces it authoritatively.
+   * AP delete-reversal (2026-12-11): `sourceId` is the content id this
+   * grant belongs to (shout id for SHOUT_POSTED). The server stores it on
+   * the ApTransaction row so a later delete can reverse exactly this
+   * grant — without it, a shout delete cannot prove the grant happened
+   * and deducts nothing.
    */
-  adjustUserAP: async (userId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number; newPlusses?: number; apAwarded?: number; plussesAwarded?: number; isElite?: boolean }> => {
+  adjustUserAP: async (userId: string, actionType: APRuleType, sourceId?: string): Promise<{ success: boolean; newBalance: number; newPlusses?: number; apAwarded?: number; plussesAwarded?: number; isElite?: boolean }> => {
     try {
       // Cooldown pre-check (UX only; server enforces it too) — only for
       // ARCHIVE_CREATED, the one action whose UX guard needs user data.
@@ -45,7 +50,7 @@ export const apTransactionService = {
 
       const result = await apiFetch<{ success: boolean; newBalance: number }>('/ap/adjust', {
         method: 'POST',
-        body: JSON.stringify({ actionType })
+        body: JSON.stringify({ actionType, ...(sourceId ? { sourceId } : {}) })
       });
 
       return result;
@@ -62,10 +67,10 @@ export const apTransactionService = {
    * deleter). Callers should use adjustUserAP when the target is the
    * caller themselves.
    */
-  adjustTargetUserAP: async (targetUserId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number }> => {
+  adjustTargetUserAP: async (targetUserId: string, actionType: APRuleType, sourceId?: string): Promise<{ success: boolean; newBalance: number }> => {
     const result = await apiFetch<{ success: boolean; newBalance: number }>('/ap/adjust-target', {
       method: 'POST',
-      body: JSON.stringify({ targetUserId, actionType })
+      body: JSON.stringify({ targetUserId, actionType, ...(sourceId ? { sourceId } : {}) })
     });
     return result;
   },

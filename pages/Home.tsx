@@ -396,7 +396,7 @@ const Home: React.FC = () => {
       const socket = getSocket();
       if (socket) socket.emit('shout:created', newShout);
       
-      apTransactionService.adjustUserAP(activeUser.id, 'SHOUT_POSTED')
+      apTransactionService.adjustUserAP(activeUser.id, 'SHOUT_POSTED', newShout.id)
         .then(({ newBalance }) => {
           const saved = localStorage.getItem('user_session');
           if (saved) {
@@ -1061,13 +1061,10 @@ const Home: React.FC = () => {
           onReact={handleReact}
           onReply={handleReply}
           onDelete={id => {
-            const shoutToDelete = shouts.find(x => x.id === id);
-            if (shoutToDelete) {
-              const deduct = shoutToDelete.userId === activeUser?.id
-                ? apTransactionService.adjustUserAP(shoutToDelete.userId, 'SHOUT_DELETED')
-                : apTransactionService.adjustTargetUserAP(shoutToDelete.userId, 'SHOUT_DELETED');
-              deduct.catch(e => console.warn(e));
-            }
+            // AP delete-reversal (2026-12-11): the server deducts the
+            // shout's recorded +0.3 from the AUTHOR on DELETE — no
+            // client-side deduction here, or the grant would be deducted
+            // twice (once by the client, once by the server).
             mongoService.deleteShout(id);
             setShouts(shouts.filter(x => x.id !== id));
           }}
@@ -1123,16 +1120,10 @@ const Home: React.FC = () => {
                     onToggleMute={handleToggleMute}
                     onReplyReact={handleReplyReact}
                     onDelete={id => {
-                      const shoutToDelete = shouts.find(x => x.id === id);
-                      if (shoutToDelete) {
-                        // Deduct AP from the shout author: self-adjust when
-                        // the author is the deleter, target-adjust (admin/mod
-                        // only) otherwise — /ap/adjust only touches the caller.
-                        const deduct = shoutToDelete.userId === activeUser?.id
-                          ? apTransactionService.adjustUserAP(shoutToDelete.userId, 'SHOUT_DELETED')
-                          : apTransactionService.adjustTargetUserAP(shoutToDelete.userId, 'SHOUT_DELETED');
-                        deduct.catch(e => console.warn(e));
-                      }
+                      // AP delete-reversal (2026-12-11): the server deducts
+                      // the shout's recorded +0.3 from the AUTHOR on DELETE
+                      // — no client-side deduction here, or the grant would
+                      // be deducted twice.
                       mongoService.deleteShout(id);
                       setShouts(shouts.filter(x => x.id !== id));
                     }}
