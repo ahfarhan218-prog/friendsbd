@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { triggerToast } from '../components/NotificationToast';
-import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { API_BASE, getAuthHeaders, mongoService } from '../services/mongoService';
 import { shopApi, sfErr, ShopItem, sessionUser } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
 
@@ -57,27 +57,53 @@ const Shop: React.FC = () => {
 
   useEffect(() => {
     const saved = localStorage.getItem('user_session');
+    let uid: string | null = null;
     if (saved) {
-      const u = JSON.parse(saved);
-      setActiveUser(u);
-      setPlusses(u.plusses || 0);
-      setRevealUntil(u.goldenRevealUntil || 0);
+      try {
+        const u = JSON.parse(saved);
+        setActiveUser(u);
+        setPlusses(u.plusses || 0);
+        setRevealUntil(u.goldenRevealUntil || 0);
+        uid = u.id || null;
+      } catch { /* corrupt session — server record below still loads */ }
     }
     load();
     const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    // WALLET AUDIT E17 (2026-12-10): header balances used to come
+    // only from the login-frozen user_session, so points/RP earned
+    // elsewhere showed stale here. Mirror the Wallet page's FIX-06
+    // pattern — subscribe to the live server record on mount.
+    let unsub: (() => void) | undefined;
+    if (uid) {
+      unsub = mongoService.listenUser(uid, (u) => {
+        if (!u) return;
+        setActiveUser(u);
+        setPlusses(u.plusses || 0);
+        setRevealUntil(u.goldenRevealUntil || 0);
+      });
+    }
+    return () => { clearInterval(t); unsub?.(); };
   }, []);
 
   const revealRemaining = Math.max(0, revealUntil - now);
 
-  const refreshSession = () => {
+  // WALLET AUDIT E17: refresh balances from the live server record
+  // after a purchase, not from the frozen login session.
+  const refreshSession = async () => {
     const saved = localStorage.getItem('user_session');
+    let uid: string | null = null;
     if (saved) {
-      const u = JSON.parse(saved);
-      setActiveUser(u);
-      setPlusses(u.plusses || 0);
-      setRevealUntil(u.goldenRevealUntil || 0);
+      try { uid = JSON.parse(saved)?.id || null; } catch { /* ignore */ }
     }
+    if (!uid) return;
+    try {
+      const u = await mongoService.getUser(uid);
+      if (u) {
+        setActiveUser(u);
+        setPlusses(u.plusses || 0);
+        setRevealUntil(u.goldenRevealUntil || 0);
+      }
+    } catch { /* keep the last known balances on failure */ }
   };
 
   const handleSubscribe = async (pkg: number) => {

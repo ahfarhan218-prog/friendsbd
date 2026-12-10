@@ -401,6 +401,10 @@ const Profile: React.FC = () => {
   useEffect(() => {
     if (!profile || !isOwnProfile || profile.role !== 'admin') return;
     if (profile.activeCosmetics?.frame) return;
+    // Wallet audit M6: a purchased RP frame is equipped too — do not
+    // hide it behind the free admin shop grant. (Shop frame still wins
+    // over the RP frame at render; see equippedFrame below.)
+    if (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none') return;
     if (localStorage.getItem('fbd_frame_granted_gold') === '1') return;
     let cancelled = false;
     (async () => {
@@ -418,7 +422,7 @@ const Profile: React.FC = () => {
       } catch { /* offline / old server: retry on next visit */ }
     })();
     return () => { cancelled = true; };
-  }, [profile?.id, profile?.role, profile?.activeCosmetics?.frame, isOwnProfile]);
+  }, [profile?.id, profile?.role, profile?.activeCosmetics?.frame, profile?.rpCosmetics?.frame, isOwnProfile]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -533,37 +537,29 @@ const Profile: React.FC = () => {
     // deductions/spending); `totalAp` is lifetime AP earned (only ever
     // increased, never decreased). Same source family, different values.
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
-    { label: 'Total AP', value: profile.totalAp || profile.ap || 0, icon: '📊', color: '#c084fc' },
-    // FIX-06: "AP Balance" used to read balance_ap — the legacy mirror —
-    // which forum awards never updated (server/routes/forum.js), so it
-    // drifted from the canonical `ap` (M11). Both tiles now read the
-    // one source of truth, `ap`; balance_ap stays a server mirror only.
-    { label: 'AP Balance', value: profile.ap || 0, icon: '💳', color: '#38bdf8' },
+    // Wallet audit E4: Total AP is lifetime AP earned — if totalAp is
+    // missing, show "—", never the spendable `ap` as a lifetime total.
+    { label: 'Total AP', value: typeof profile.totalAp === 'number' ? profile.totalAp : '—', icon: '📊', color: '#c084fc' },
+    // Wallet audit M4: todayAp is tracked server-side (Dhaka day) but
+    // had no display — "—" when unknown, never a fake 0.
+    { label: 'Today AP', value: typeof profile.todayAp === 'number' ? profile.todayAp : '—', icon: '📅', color: '#0ea5e9' },
     { label: 'Profile Points', value: profile.points || 0, icon: '⭐', color: '#fbbf24' },
     { label: 'Golden Coins', value: profile.goldenCoins || 0, icon: '🪙', color: '#f59e0b' },
     { label: 'Silver Points', value: profile.silverPoints || 0, icon: '🔘', color: '#94a3b8' },
     { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#3b82f6' },
-    { label: 'Magic Points', value: profile.magicPoints || 0, icon: '✨', color: '#3b82f6' },
+    // Wallet audit M12: Golden Balls (monster) were invisible outside
+    // the monster game — show the real balance here.
+    { label: 'Golden Balls', value: profile.goldenBalls || 0, icon: '🏐', color: '#eab308' },
     { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#3b82f6' },
-    // AUDIT-B: `total_plusses` is never written anywhere server-side
-    // (no route increments it) while `plusses` is the live count, so the
-    // old tile always read 0 against a real Plusses value. A lifetime
-    // total can never be below the current count, so show the max of the
-    // two stored values — same source, no invented number.
-    { label: 'Total Plusses', value: Math.max(profile.total_plusses || 0, profile.plusses || 0), icon: '📈', color: '#0284c7' },
+    // Wallet audit E8: "AP Balance" (same `ap` as Active Points) and
+    // "Total RP" (same `reputation_points` as Reputation) were
+    // duplicate tiles — removed. E6: "Total Plusses" was a dead counter
+    // (total_plusses is never written server-side) — removed. #4:
+    // "Magic Points" is a dead field (no server earn, no spend) —
+    // removed.
     // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
-    // 2026-12-09 cleanup: "Total RP" used to read `total_rp` (5) while
-    // the RP card below read `reputation_points` via GET /api/rp/profile
-    // (6) — a real contradiction, not a render bug. `reputation_points`
-    // is the canonical all-time RP: every RP credit (quiz rewards via
-    // approveReward, elite gifts, duels, modQueue) $incs it, and the RP
-    // leaderboard / hall of fame sort by it. `total_rp` is a legacy
-    // mirror $inc'd only by /reputation/award and lotto, so it lags
-    // whenever RP arrives through any other path. Both tiles now read
-    // the one source of truth, `reputation_points`.
-    { label: 'Total RP', value: formatReputation(profile.reputation_points), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
     // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
     // see the card with locked tiles. The public projection never carries
@@ -632,9 +628,18 @@ const Profile: React.FC = () => {
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
-                  {/* Template-match (2026-12-07): golden frame ring from the
-                      member's equipped cosmetics (activeCosmetics.frame). */}
-                  <ProfileAvatarFrame frame={profile.activeCosmetics?.frame}>
+                  {/* Wallet audit M6: equipped frame — the Profile Shop
+                      frame (activeCosmetics.frame) wins; the RP-shop
+                      frame (rpCosmetics.frame: frame-golden /
+                      frame-sapphire / frame-emerald) is the fallback, so
+                      a bought RP frame finally renders. 'none' = no ring. */}
+                  <ProfileAvatarFrame frame={
+                    (profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none')
+                      ? profile.activeCosmetics.frame
+                      : (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none'
+                        ? profile.rpCosmetics.frame
+                        : undefined)
+                  }>
                     <Avatar src={profile.avatar} name={profile.name} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
                   </ProfileAvatarFrame>
                   {uploadingAvatar && <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
@@ -671,6 +676,12 @@ const Profile: React.FC = () => {
                 {membershipYears(profile.createdAt) >= 1 && (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">🎖️ {membershipYears(profile.createdAt)} Year Member</span>
                 )}
+                {/* Wallet audit M6: the equipped RP-shop title
+                    (rpCosmetics.title, e.g. "Quiz Royalty") renders as
+                    a chip under the name — a bought title finally shows. */}
+                {profile.rpCosmetics?.title ? (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-violet-500/10 text-violet-700 border border-violet-500/20">🏅 {profile.rpCosmetics.title}</span>
+                ) : null}
                 {profileTheme.id !== 'default' && (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold border" style={{ background: profileTheme.soft, color: profileTheme.accent, borderColor: profileTheme.accent + '55' }}>🌈 {profileTheme.label} Theme</span>
                 )}
@@ -1010,8 +1021,8 @@ const Profile: React.FC = () => {
                   Bar (lvl * 150 cap). */}
               <div className="mt-4">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
-                  <span>Level {lvl} · {formatBalance(profile.points || 0)} RP</span>
-                  <span>Level {lvl + 1} e aro {formatBalance(Math.max(0, lvl * 150 - (profile.points || 0)))} RP baki</span>
+                  <span>Level {lvl} · {formatBalance(profile.points || 0)} XP</span>
+                  <span>Level {lvl + 1} e aro {formatBalance(Math.max(0, lvl * 150 - (profile.points || 0)))} XP baki</span>
                 </div>
                 <div className="h-2 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -1023,13 +1034,10 @@ const Profile: React.FC = () => {
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
-                {/* Template-match (2026-12-07): LIVE badge from the
-                    template. (2026-12-09 cleanup: the Puro Wallet button
-                    that used to sit below this card is removed — the
-                    sidebar Wallet link and the Wallet category card stay.) */}
-                {isOwnProfile ? (
-                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">LIVE</span>
-                ) : (
+                {/* Wallet audit F11: the "LIVE" badge was a static label
+                    that never reflected the socket/poller state — dropped
+                    rather than faking a live status. */}
+                {!isOwnProfile && (
                   <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-[0.15em]">🔒 Private</span>
                 )}
               </div>
@@ -1053,9 +1061,12 @@ const Profile: React.FC = () => {
                   </div>
                 ))}
               </div>
-              {/* 2026-12-09 cleanup: the "👛 Puro Wallet page khulo →"
-                  link duplicated the sidebar Wallet link and the Wallet
-                  category card below — removed; both stay. */}
+              {/* Wallet audit M2/#10: link to the full Wallet page —
+                  the button removed 2026-12-09 is restored (the sidebar
+                  link alone was not discoverable from this card). */}
+              <Link to="/wallet" className="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-blue-700 hover:text-blue-900">
+                👛 Puro Wallet page khulo →
+              </Link>
             </div>
 
             {/* Profile Design 2026-12-07 — 5 category cards; default shows

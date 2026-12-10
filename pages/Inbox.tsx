@@ -24,9 +24,6 @@ interface InboxLetter {
   content: string;
   timestamp: string;
   isRead: boolean;
-  isClaimed: boolean;
-  pointsReward?: number;
-  coinsReward?: number;
 }
 
 interface Message {
@@ -309,10 +306,9 @@ const ChatPane: React.FC<ChatPaneProps> = ({
 interface LetterDetailPaneProps {
   letter: InboxLetter;
   onClose?: () => void;
-  onClaim: (letter: InboxLetter) => void;
 }
 
-const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose, onClaim }) => (
+const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose }) => (
   <div className="flex flex-col flex-1 min-h-0 bg-white">
     <header className="shrink-0 flex items-center gap-2 px-2 sm:px-3 h-[68px] border-b border-[#cfe0f5]">
       {onClose && (
@@ -349,32 +345,6 @@ const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose, on
       <div className="text-sm text-slate-700 font-medium whitespace-pre-wrap leading-relaxed bg-[#f0f7ff] p-4 rounded-2xl border border-[#cfe0f5] break-words">
         {letter.content}
       </div>
-      {(letter.pointsReward || letter.coinsReward) && (
-        <div className="p-4 rounded-2xl bg-gradient-to-tr from-white to-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-black uppercase text-blue-600 tracking-widest mb-1">Enclosed Gifts</p>
-            <div className="flex flex-wrap gap-2">
-              {letter.pointsReward && (
-                <span className="text-sm font-black text-emerald-600">✨ {letter.pointsReward} Points</span>
-              )}
-              {letter.coinsReward && (
-                <span className="text-sm font-black text-amber-600">👑 {letter.coinsReward} Gold</span>
-              )}
-            </div>
-          </div>
-          <button
-            onClick={() => onClaim(letter)}
-            disabled={letter.isClaimed}
-            className={`h-11 px-4 shrink-0 rounded-xl text-xs font-black uppercase tracking-wider text-white transition-all ${
-              letter.isClaimed
-                ? 'bg-slate-300 cursor-default'
-                : 'bg-emerald-500 hover:bg-emerald-400 active:scale-95'
-            }`}
-          >
-            {letter.isClaimed ? 'Claimed ✓' : 'Claim Reward'}
-          </button>
-        </div>
-      )}
     </div>
   </div>
 );
@@ -450,63 +420,17 @@ const InboxInner: React.FC = () => {
       setConversations([]);
     }
 
-    // 3. Official letters seeding & loading
-    const savedLetters = localStorage.getItem('friends_bd_letters');
-    if (savedLetters) {
-      // AUDIT-A: an unwrapped JSON.parse here threw inside this effect
-      // on a corrupt stored value and unmounted the whole page — a
-      // blank white screen on every visit, surviving reloads and
-      // re-navigation. Drop the bad value so the next mount re-seeds
-      // the defaults; never let stored data kill the page.
-      try {
-        const parsed = JSON.parse(savedLetters);
-        setLetters(Array.isArray(parsed) ? parsed : []);
-      } catch (e) {
-        console.warn('Corrupt stored letters, re-seeding defaults:', e);
-        localStorage.removeItem('friends_bd_letters');
-        setLetters([]);
-      }
-    } else {
-      const defaultLetters: InboxLetter[] = [
-        {
-          id: 'let_1',
-          sender: 'FriendsBD Staff',
-          senderAvatar: 'https://picsum.photos/seed/staff/150',
-          senderRole: '👑 Chief Admin',
-          title: 'Welcome to the New Community Hub!',
-          content: 'Hi Mehedi,\n\nWe are absolutely delighted to welcome you to the new FriendsBD framework! As one of our premium testers and top active players, we appreciate you setting up tournaments, quizzes, and chat shouts.\n\nTo help you dominate the leaderboard, we have enclosed a welcome gift of 250 Points!\n\nBest Regards,\nThe Staff Team',
-          timestamp: '10 mins ago',
-          isRead: false,
-          isClaimed: false,
-          pointsReward: 250,
-        },
-        {
-          id: 'let_2',
-          sender: 'Game Master 🚜',
-          senderAvatar: 'https://picsum.photos/seed/farm/150',
-          senderRole: '🌾 Mini-games Host',
-          title: 'Special Golden Coin Claim',
-          content: 'Greeting player!\n\nYour recent scores in the Ludo matches and Farm games have triggered a special community bonus grant. We love seeing your high-quality engagement on our feeds.\n\nPlease claim your bonus reward of 5 Golden Coins below to use them immediately in our shop or games.\n\nKeep on rollin\'!',
-          timestamp: '2 hours ago',
-          isRead: false,
-          isClaimed: false,
-          coinsReward: 5,
-        },
-        {
-          id: 'let_3',
-          sender: 'Lotto Referee',
-          senderAvatar: 'https://picsum.photos/seed/lotto/150',
-          senderRole: '✨ Event Manager',
-          title: 'Weekly Lotto Draw Announcement',
-          content: 'Alert: The weekend jackpot registration is officially open.\n\nWe are seeing record participation this week. No reward is attached to this bulletin, but the premium store features an exclusive ticket pack discount right now. Best of luck in the draw!',
-          timestamp: 'Yesterday',
-          isRead: false,
-          isClaimed: false,
-        }
-      ];
-      setLetters(defaultLetters);
-      localStorage.setItem('friends_bd_letters', JSON.stringify(defaultLetters));
-    }
+    // 3. Official letters — WALLET AUDIT F1 (2026-12-10): the old code
+    // seeded three fake letters into localStorage (friends_bd_letters)
+    // — including a "Hi Mehedi" welcome letter with pointsReward 250
+    // and a 5-Golden-Coin letter — and claiming them added points /
+    // goldenCoins to user_session with NO server call, re-grantable by
+    // clearing site data. There is no server letters endpoint, so no
+    // letters are seeded and none can be claimed: the tab is an honest
+    // empty state until a real server-backed letters feature exists.
+    // Any previously stored fake letters are dropped on this load.
+    localStorage.removeItem('friends_bd_letters');
+    setLetters([]);
   }, []);
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
@@ -764,65 +688,13 @@ const InboxInner: React.FC = () => {
     setIsComposing(false);
   };
 
-  // Claim rewards from Letter
-  const handleClaimReward = (letter: InboxLetter) => {
-    if (letter.isClaimed || !currentUser) return;
-
-    // 1. Mark letter as claimed
-    const updatedLetters = letters.map(l => l.id === letter.id ? { ...l, isClaimed: true, isRead: true } : l);
-    setLetters(updatedLetters);
-    localStorage.setItem('friends_bd_letters', JSON.stringify(updatedLetters));
-
-    // Update detail overlay state
-    setActiveLetter(prev => prev ? { ...prev, isClaimed: true, isRead: true } : null);
-
-    // 2. Dispatch points/coins to user state info
-    let pointsToAdd = letter.pointsReward || 0;
-    let coinsToAdd = letter.coinsReward || 0;
-
-    const updatedUser = {
-      ...currentUser,
-      points: currentUser.points + pointsToAdd,
-      goldenCoins: currentUser.goldenCoins + coinsToAdd
-    };
-
-    setCurrentUser(updatedUser);
-    localStorage.setItem('user_session', JSON.stringify(updatedUser));
-
-    // Trigger toast notification
-    let toastMsg = 'Claimed rewards successfully!';
-    if (pointsToAdd && coinsToAdd) {
-      toastMsg = `Acclaimed +${pointsToAdd} Points & +${coinsToAdd} Golden Coins!`;
-    } else if (pointsToAdd) {
-      toastMsg = `Acclaimed +${pointsToAdd} Points!`;
-    } else if (coinsToAdd) {
-      toastMsg = `Acclaimed +${coinsToAdd} Golden Coins!`;
-    }
-
-    triggerToast({
-      id: 'claim-' + letter.id,
-      senderId: 'system',
-      senderName: letter.sender,
-      senderAvatar: letter.senderAvatar,
-      type: 'REWARD',
-      message: toastMsg,
-      timestamp: Date.now(),
-      isRead: false
-    });
-
-    // Fire window storage event to let layouts know user stats updated
-    window.dispatchEvent(new Event('storage'));
-  };
-
   // Open letter
   const handleOpenLetter = (letter: InboxLetter) => {
     setActiveLetter(letter);
 
-    // Mark as read
+    // Mark as read (in-memory only — letters are not persisted).
     if (!letter.isRead) {
-      const updatedLetters = letters.map(l => l.id === letter.id ? { ...l, isRead: true } : l);
-      setLetters(updatedLetters);
-      localStorage.setItem('friends_bd_letters', JSON.stringify(updatedLetters));
+      setLetters(prev => prev.map(l => l.id === letter.id ? { ...l, isRead: true } : l));
     }
   };
 
@@ -1112,23 +984,6 @@ const InboxInner: React.FC = () => {
                             {letter.title}
                           </h4>
                           <p className="text-sm text-slate-500 truncate mt-0.5">{letter.content}</p>
-                          {(letter.pointsReward || letter.coinsReward) && (
-                            <span className="inline-flex flex-wrap gap-1.5 mt-1.5">
-                              {letter.pointsReward ? (
-                                <span className="text-[11px] bg-emerald-500/10 text-emerald-600 font-black px-2 py-0.5 rounded-full border border-emerald-500/20">
-                                  🎁 +{letter.pointsReward} Points
-                                </span>
-                              ) : null}
-                              {letter.coinsReward ? (
-                                <span className="text-[11px] bg-amber-500/10 text-amber-700 font-black px-2 py-0.5 rounded-full border border-amber-500/20">
-                                  👑 +{letter.coinsReward} Coins
-                                </span>
-                              ) : null}
-                              {letter.isClaimed && (
-                                <span className="text-[11px] text-emerald-600 font-black">✓ Claimed</span>
-                              )}
-                            </span>
-                          )}
                         </div>
                       </button>
                     );
@@ -1219,7 +1074,6 @@ const InboxInner: React.FC = () => {
             <LetterDetailPane
               letter={activeLetter}
               onClose={() => setActiveLetter(null)}
-              onClaim={handleClaimReward}
             />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
@@ -1233,7 +1087,7 @@ const InboxInner: React.FC = () => {
               </h3>
               <p className="text-sm text-slate-500 font-medium mt-1 max-w-xs">
                 {activeTab === 'letters'
-                  ? 'Choose a letter from your mailbox to read the full message and claim any enclosed gifts.'
+                  ? 'Choose a letter from your mailbox to read the full message.'
                   : activeTab === 'requests'
                     ? 'Accept or decline pending friend requests and invites from the list.'
                     : 'Choose a chat from the list, or start a new message with the + button.'}
@@ -1291,7 +1145,6 @@ const InboxInner: React.FC = () => {
           <LetterDetailPane
             letter={activeLetter}
             onClose={() => setActiveLetter(null)}
-            onClaim={handleClaimReward}
           />
         </div>
       )}

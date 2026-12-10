@@ -578,14 +578,18 @@ const resetLeaderboardPoints = async () => {
     // server's local timezone, so "Monday" means Monday in Dhaka.
     const dhakaNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }));
     const day = dhakaNow.getDay();
-    // Reset daily fields if date changed
+    // Reset daily fields if date changed. NOTE (wallet-audit fix): `ap`
+    // must NEVER be zeroed here — it is the spendable canonical AP
+    // balance (mirrored by balance_ap), not a daily counter. The old
+    // `ap: 0` wiped every user's spendable AP every day (and broke the
+    // ap/balance_ap mirror, since balance_ap was not reset). Only the
+    // daily counters reset.
     await User.updateMany({ lastDailyReset: { $ne: bd } }, {
       $set: {
         dailyPoints: 0,
         dailyGoldenCoins: 0,
         dailySilverPoints: 0,
         dailyColorBalls: 0,
-        ap: 0,
         lastDailyReset: bd
       }
     });

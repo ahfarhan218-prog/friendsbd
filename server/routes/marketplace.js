@@ -20,9 +20,13 @@ const MARKETPLACE_BOOST_COST_GOLDEN = 30;
 const CURRENCY_FIELDS = {
   goldenCoins: 'goldenCoins',
   silverPoints: 'silverPoints',
-  ap: 'balance_ap',
+  ap: 'ap',
   taka: 'balance_taka',
 };
+// Wallet audit E5: `balance_ap` is only a MIRROR of canonical `ap`
+// (server/routes/ap.js M11). An AP trade must move both fields in the
+// same update, like wallet convert does — never balance_ap alone.
+const MIRROR_FIELDS = { ap: 'balance_ap' };
 
 async function isAdmin(userId) {
   const u = await User.findOne({ id: userId }).lean();
@@ -115,10 +119,15 @@ router.post('/:id/buy', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid listing currency.' });
     }
     // 2. Conditional atomic debit: only succeeds if the buyer still has
-    // enough balance at update time (no check-then-act race).
+    // enough balance at update time (no check-then-act race). For AP the
+    // canonical `ap` is debited and `balance_ap` mirrored in the SAME
+    // update (wallet audit E5).
+    const mirrorField = MIRROR_FIELDS[item.currency];
+    const debitInc = { [currencyField]: -item.price };
+    if (mirrorField) debitInc[mirrorField] = -item.price;
     const debited = await User.findOneAndUpdate(
       { id: buyerId, [currencyField]: { $gte: item.price } },
-      { $inc: { [currencyField]: -item.price } }
+      { $inc: debitInc }
     );
     if (!debited) {
       // Refund the claim: put the listing back on sale.
@@ -128,12 +137,16 @@ router.post('/:id/buy', authenticateToken, async (req, res) => {
     const seller = await User.findOne({ id: item.sellerId }).lean();
     if (!seller) {
       // Seller vanished: refund the buyer and relist.
-      await User.findOneAndUpdate({ id: buyerId }, { $inc: { [currencyField]: item.price } });
+      const refundInc = { [currencyField]: item.price };
+      if (mirrorField) refundInc[mirrorField] = item.price;
+      await User.findOneAndUpdate({ id: buyerId }, { $inc: refundInc });
       await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
       return res.status(404).json({ error: 'Seller not found.' });
     }
     // 3. Credit the seller only after the buyer debit succeeded.
-    await User.findOneAndUpdate({ id: item.sellerId }, { $inc: { [currencyField]: item.price } });
+    const creditInc = { [currencyField]: item.price };
+    if (mirrorField) creditInc[mirrorField] = item.price;
+    await User.findOneAndUpdate({ id: item.sellerId }, { $inc: creditInc });
     res.json({ success: true, message: 'Purchase successful!' });
   } catch (err) {
     res.status(500).json({ error: err.message });

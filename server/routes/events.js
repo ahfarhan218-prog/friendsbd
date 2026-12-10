@@ -65,8 +65,9 @@ router.post('/:id/register', authenticateToken, async (req, res) => {
 
 // ── Site features: paid tournament entry + tickets ───────────────────
 
-// POST /api/events/:id/enter — pay the entry fee (default 50 golden),
-// join the entrants, and grow the prize pool by the fee.
+// POST /api/events/:id/enter — pay the entry fee (default 50 golden)
+// and join the entrants. (Wallet audit E23: no prize-pool accumulation
+// any more — there is no winner payout, so no pool is promised.)
 router.post('/:id/enter', authenticateToken, async (req, res) => {
   try {
     const event = await Event.findOne({ id: req.params.id }).lean();
@@ -84,7 +85,13 @@ router.post('/:id/enter', authenticateToken, async (req, res) => {
     }
     const updated = await Event.findOneAndUpdate(
       { id: event.id, participants: { $ne: req.user.id } },
-      { $addToSet: { participants: req.user.id }, $inc: { prizePool: fee } },
+      // Wallet audit E23: the prize pool is GONE — entry fees used to
+      // accumulate in Event.prizePool with no winner payout anywhere,
+      // so the pool promised money that was never distributed. Fees are
+      // still charged (entry), but nothing accumulates or displays as a
+      // payable prize. (The Event.prizePool field stays on the model for
+      // old documents; nothing writes it any more.)
+      { $addToSet: { participants: req.user.id } },
       { new: true }
     ).lean();
     if (!updated) {
@@ -92,7 +99,7 @@ router.post('/:id/enter', authenticateToken, async (req, res) => {
       await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: fee } });
       return res.status(409).json({ error: 'Already entered.' });
     }
-    res.json({ success: true, event: updated, prizePool: updated.prizePool || 0, goldenCoins: paid.goldenCoins });
+    res.json({ success: true, event: updated, goldenCoins: paid.goldenCoins });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

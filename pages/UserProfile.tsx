@@ -377,6 +377,20 @@ const UserProfile: React.FC = () => {
     return () => { active = false; };
   }, [userId]);
 
+  // Wallet audit M9: live refresh — the page used to fetch the user
+  // record ONCE, so balances went stale while open. Same 5s
+  // listenUser poller Profile uses: re-fetch the record (public
+  // projection for another user, full record for self) and refresh the
+  // profile state. Related lists (shouts/threads/posts) stay one-off.
+  useEffect(() => {
+    if (!userId) return;
+    const unsub = mongoService.listenUser(userId, (userData) => {
+      if (!userData) return;
+      setProfile(normalizeProfile(userData));
+    });
+    return unsub;
+  }, [userId]);
+
   const saveBio = useCallback(async () => {
     if (!profile) return;
     setProfile((p: any) => p ? { ...p, bio: bioText } : p);
@@ -487,30 +501,23 @@ const UserProfile: React.FC = () => {
     // deductions/spending); `totalAp` is lifetime AP earned (only ever
     // increased, never decreased). Same source family, different values.
     { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
-    { label: 'Total AP', value: profile.totalAp || profile.ap || 0, icon: '📊', color: '#c084fc' },
-    // FIX-06: "AP Balance" read the legacy balance_ap mirror, which
-    // forum awards never updated — read the canonical `ap` (M11).
-    { label: 'AP Balance', value: profile.ap || 0, icon: '💳', color: '#38bdf8' },
+    // Wallet audit E4: Total AP is lifetime AP earned — if totalAp is
+    // missing, show "—", never the spendable `ap` as a lifetime total.
+    { label: 'Total AP', value: typeof profile.totalAp === 'number' ? profile.totalAp : '—', icon: '📊', color: '#c084fc' },
     { label: 'Profile Points', value: profile.points || 0, icon: '⭐', color: '#fbbf24' },
     { label: 'Golden Coins', value: profile.goldenCoins || 0, icon: '🪙', color: '#f59e0b' },
     { label: 'Silver Points', value: profile.silverPoints || 0, icon: '🔘', color: '#94a3b8' },
     { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#3b82f6' },
-    { label: 'Magic Points', value: profile.magicPoints || 0, icon: '✨', color: '#3b82f6' },
     { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#3b82f6' },
-    // AUDIT-B: `total_plusses` is never written anywhere server-side
-    // while `plusses` is the live count — a lifetime total can never be
-    // below the current count, so show the max of the two stored values.
-    { label: 'Total Plusses', value: Math.max(profile.total_plusses || 0, profile.plusses || 0), icon: '📈', color: '#0284c7' },
+    // Wallet audit E8: "AP Balance" (same `ap` as Active Points) and
+    // "Total RP" (same `reputation_points` as Reputation) were
+    // duplicate tiles — removed. E6: "Total Plusses" was a dead counter
+    // (total_plusses is never written server-side) — removed. #4:
+    // "Magic Points" is a dead field (no server earn, no spend) —
+    // removed.
     // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
-    // 2026-12-09 cleanup: "Total RP" used to read `total_rp` (5) while
-    // the RP card below read `reputation_points` via GET /api/rp/profile
-    // (6) — a real contradiction. `reputation_points` is the canonical
-    // all-time RP (every RP credit $incs it; the RP leaderboard sorts by
-    // it); `total_rp` is a legacy mirror $inc'd only by /reputation/award
-    // and lotto, so it lags. Both tiles now read `reputation_points`.
-    { label: 'Total RP', value: formatReputation(profile.reputation_points), icon: '🏅', color: '#ea580c' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
     // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
     // see the card with locked tiles. The public projection never carries
@@ -639,11 +646,13 @@ const UserProfile: React.FC = () => {
                 </p>
               )}
 
-              {/* Level Bar */}
+              {/* Level Bar — Wallet audit E7: `points` is NOT in the
+                  server PUBLIC_FIELDS, so another user's record never
+                  carries it. Show "—", never a fake-looking 0. */}
               <div className="mt-4 px-2">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
                   <span>Level {lvl}</span>
-                  <span>{formatBalance(profile.points || 0)} / {lvl * 150} XP</span>
+                  <span>{typeof profile.points === 'number' ? formatBalance(profile.points) : '—'} / {lvl * 150} XP</span>
                 </div>
                 <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-500 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -746,11 +755,13 @@ const UserProfile: React.FC = () => {
                 </div>
               )}
 
-              {/* Quick Stats */}
+              {/* Quick Stats — Wallet audit E7: `ap` and `followers`
+                  are NOT in the server PUBLIC_FIELDS, so they arrive
+                  undefined for another user. Show "—", never a fake 0. */}
               <div className="grid grid-cols-2 gap-2 mt-5">
                 {[
-                  { icon: '⚡', label: 'AP', value: profile.ap || 0, color: '#f97316' },
-                  { icon: '👥', label: 'Followers', value: profile.followers?.length || 0, color: '#3b82f6' },
+                  { icon: '⚡', label: 'AP', value: typeof profile.ap === 'number' ? profile.ap : '—', color: '#f97316' },
+                  { icon: '👥', label: 'Followers', value: Array.isArray(profile.followers) ? profile.followers.length : '—', color: '#3b82f6' },
                   // AUDIT-B: "Posts" used to read shouts.length, so it
                   // showed 0 while the Activity tab's Posts (forum posts)
                   // showed 10. Same source as the Activity tab now.
@@ -957,8 +968,8 @@ const UserProfile: React.FC = () => {
                   Bar (lvl * 150 cap). */}
               <div className="mt-4">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
-                  <span>Level {lvl} · {formatBalance(profile.points || 0)} RP</span>
-                  <span>Level {lvl + 1} e aro {formatBalance(Math.max(0, lvl * 150 - (profile.points || 0)))} RP baki</span>
+                  <span>Level {lvl} · {typeof profile.points === 'number' ? formatBalance(profile.points) : '—'} XP</span>
+                  <span>Level {lvl + 1} e aro {typeof profile.points === 'number' ? formatBalance(Math.max(0, lvl * 150 - profile.points)) : '—'} XP baki</span>
                 </div>
                 <div className="h-2 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -970,13 +981,10 @@ const UserProfile: React.FC = () => {
             <div className="pf-card p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">🔥 Wallet</h2>
-                {/* Template-match (2026-12-07): LIVE badge from the
-                    template. (2026-12-09 cleanup: the Puro Wallet button
-                    that used to sit below this card is removed — the
-                    sidebar Wallet link and the Wallet category card stay.) */}
-                {isOwnProfile ? (
-                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">LIVE</span>
-                ) : (
+                {/* Wallet audit F11: the "LIVE" badge was a static label
+                    that never reflected the socket/poller state — dropped
+                    rather than faking a live status. */}
+                {!isOwnProfile && (
                   <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-[0.15em]">🔒 Private</span>
                 )}
               </div>

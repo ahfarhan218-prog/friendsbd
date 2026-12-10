@@ -129,10 +129,15 @@ async function safeIncReplyCount(threadId, delta, extraSet = {}) {
 // Awards `amount` AP. Returns true only when the AP was actually awarded.
 async function safeAwardAp(userId, amount, claimId) {
   try {
-    await User.findOneAndUpdate(
-      { id: userId },
-      { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } }
+    // Wallet audit E22: lastClaimId is checked AS A FILTER, not just
+    // set — a retry/concurrent call with the same claimId matches
+    // nothing and returns false instead of paying twice.
+    const awarded = await User.findOneAndUpdate(
+      { id: userId, lastClaimId: { $ne: claimId } },
+      { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } },
+      { new: true }
     );
+    if (!awarded) return false;
     // Template Shop: track AP earned today (Dhaka day) for the identity
     // card's "Today Active Point" box. Best-effort — never breaks the award.
     await recordApEarned(userId, amount);
@@ -147,10 +152,12 @@ async function safeAwardAp(userId, amount, claimId) {
         ap: num(u?.ap), balance_ap: num(u?.balance_ap),
         weeklyAp: num(u?.weeklyAp), totalAp: num(u?.totalAp),
       } });
-      await User.findOneAndUpdate(
-        { id: userId },
-        { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } }
+      const awarded = await User.findOneAndUpdate(
+        { id: userId, lastClaimId: { $ne: claimId } },
+        { $inc: { ap: amount, balance_ap: amount, weeklyAp: amount, totalAp: amount }, $set: { lastClaimId: claimId } },
+        { new: true }
       );
+      if (!awarded) return false;
       // Template Shop: same "Today Active Point" tracking as the first
       // attempt above — the award landed here, so todayAp must too.
       await recordApEarned(userId, amount);

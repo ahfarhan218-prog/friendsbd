@@ -109,11 +109,14 @@ const Referrals: React.FC = () => {
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="bg-white rounded-xl p-3">
               <p className="text-amber-600 font-bold">You (Referrer)</p>
-              <p className="text-slate-900/60 text-xs mt-1">+200 Points, +10 Golden Coins, +50 Silver Points</p>
+              {/* WALLET AUDIT E19 (2026-12-10): the server pays +100 /
+                  +50 Points only, no coins (server/routes/referrals.js).
+                  The old copy promised 2× points plus phantom coins. */}
+              <p className="text-slate-900/60 text-xs mt-1">+100 Points</p>
             </div>
             <div className="bg-white rounded-xl p-3">
               <p className="text-emerald-600 font-bold">Friend (Referred)</p>
-              <p className="text-slate-900/60 text-xs mt-1">+100 Points, +5 Golden Coins, +25 Silver Points</p>
+              <p className="text-slate-900/60 text-xs mt-1">+50 Points</p>
             </div>
           </div>
         </div>

@@ -386,6 +386,14 @@ router.post('/:id/revoke', authenticateToken, requireAdmin, async (req, res) => 
         { $inc: { rpPoolSpent: -rpAmount } }
       );
     }
+    // Wallet audit E1: mirror the revoke onto legacy total_rp, floored
+    // at 0 (best-effort — a diverged legacy value must not fail the
+    // revoke). Historical divergence still needs a live backfill.
+    if (rpAmount > 0) {
+      await User.updateOne({ id: approval.target_user_id }, [{
+        $set: { total_rp: { $max: [0, { $add: [{ $ifNull: ['$total_rp', 0] }, -rpAmount] }] } },
+      }]).catch(() => {});
+    }
     await logAdminAction({
       byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
       action: 'Reward Revoked',

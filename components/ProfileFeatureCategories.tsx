@@ -134,10 +134,10 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
     {
       id: 'wallet', icon: '💰', name: 'Wallet & Rewards', desc: 'Balances, level, streak & frame',
       rows: [
-        { icon: '🔥', label: 'Wallet', desc: 'All balances in one place', to: '/wallet' },
+        { icon: '🔥', label: 'Wallet', desc: 'All balances in one place', to: '/wallet', ownerOnly: true },
         { icon: '📈', label: 'Level Progress', desc: `Level ${lvl} — ${profile.points || 0} XP`, value: `${progress}% to next` },
         { icon: '🔥', label: 'Daily Streak', desc: 'Consecutive active days', value: `${profile.dailyStreakCount || 0}-day streak` },
-        { icon: '🖼️', label: 'Avatar Frame', desc: 'RP cosmetic frame', to: '/rp/cosmetics', value: profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none' ? profile.activeCosmetics.frame : 'No frame' },
+        { icon: '🖼️', label: 'Avatar Frame', desc: 'RP cosmetic frame', to: '/rp/cosmetics', value: profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none' ? profile.activeCosmetics.frame : (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none' ? profile.rpCosmetics.frame : 'No frame') },
       ],
     },
     {

@@ -67,7 +67,13 @@ router.post('/claim', authenticateToken, async (req, res) => {
       { id: refDoc.id },
       { $set: refDoc },
       { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    ).catch((e) => {
+      // Wallet audit E13: a concurrent second claim hits the unique
+      // referredId index — that is a 409 (already claimed), not a 500.
+      if (e && e.code === 11000) return null;
+      throw e;
+    });
+    if (!ref) return res.status(409).json({ error: 'Referral already claimed' });
 
     // Reward both users — contract amounts: inviter +100 points,
     // invitee +50 points, atomic, once per invitee (409 on re-claim
@@ -77,7 +83,12 @@ router.post('/claim', authenticateToken, async (req, res) => {
     await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: 50 } });
 
     res.json({ success: true, message: 'Referral reward claimed! Both you and your referrer got bonus points!' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    // Wallet audit E13: duplicate-key anywhere in the claim path is an
+    // already-claimed 409, never a 500.
+    if (err && err.code === 11000) return res.status(409).json({ error: 'Referral already claimed' });
+    res.status(500).json({ error: err.message });
+  }
 });
 
 module.exports = router;

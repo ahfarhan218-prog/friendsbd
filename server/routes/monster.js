@@ -72,25 +72,76 @@ const ZONES = {
   'Shadow Peak': { cost: 50, staminaCost: 60, durationMins: 90, probs: { Legendary: 50, Rare: 35, Uncommon: 10, Common: 5 } }
 };
 
-// Stamina Middleware
+// Stamina Middleware — Wallet audit E24: atomic. The old version
+// mutated the doc and called user.save(), so two concurrent requests
+// could both regen from the same stale lastStaminaUpdate and double
+// -count (or clobber each other's stamina). The regen now lands via a
+// conditional findOneAndUpdate keyed on the lastStaminaUpdate value
+// that was read; a lost race re-reads the winner's values.
 async function syncStamina(user) {
+  const missingDefaults = user.stamina === undefined || user.maxStamina === undefined || !user.lastStaminaUpdate;
   if (user.stamina === undefined) user.stamina = 100;
   if (user.maxStamina === undefined) user.maxStamina = 100;
   if (!user.lastStaminaUpdate) user.lastStaminaUpdate = Date.now();
 
   const now = Date.now();
+  // Persist missing defaults atomically first (a doc without stamina
+  // would fail every stamina-gated debit filter otherwise).
+  if (missingDefaults) {
+    const ensured = await User.findOneAndUpdate(
+      { id: user.id },
+      { $set: { stamina: user.stamina ?? 100, maxStamina: user.maxStamina ?? 100, lastStaminaUpdate: user.lastStaminaUpdate || now } },
+      { new: true }
+    ).lean();
+    if (ensured) { user.stamina = ensured.stamina; user.maxStamina = ensured.maxStamina; user.lastStaminaUpdate = ensured.lastStaminaUpdate; }
+  }
+
   const timePassed = now - user.lastStaminaUpdate;
   const regenAmount = Math.floor(timePassed / (10 * 60 * 1000));
 
   if (regenAmount > 0 && user.stamina < user.maxStamina) {
-    user.stamina = Math.min(user.maxStamina, user.stamina + regenAmount);
+    const newStamina = Math.min(user.maxStamina, user.stamina + regenAmount);
     // Keep remainder time
-    user.lastStaminaUpdate = now - (timePassed % (10 * 60 * 1000));
+    const newLast = now - (timePassed % (10 * 60 * 1000));
+    const updated = await User.findOneAndUpdate(
+      { id: user.id, lastStaminaUpdate: user.lastStaminaUpdate },
+      { $set: { stamina: newStamina, lastStaminaUpdate: newLast } },
+      { new: true }
+    ).lean();
+    if (updated) {
+      user.stamina = updated.stamina;
+      user.lastStaminaUpdate = updated.lastStaminaUpdate;
+    } else {
+      // Lost the race — another request regened first; take its values.
+      const fresh = await User.findOne({ id: user.id }).lean();
+      if (fresh) { user.stamina = fresh.stamina; user.maxStamina = fresh.maxStamina; user.lastStaminaUpdate = fresh.lastStaminaUpdate; }
+    }
   } else if (user.stamina >= user.maxStamina) {
+    await User.findOneAndUpdate(
+      { id: user.id, lastStaminaUpdate: user.lastStaminaUpdate },
+      { $set: { lastStaminaUpdate: now } }
+    ).catch(() => {});
     user.lastStaminaUpdate = now;
   }
-  
-  await user.save();
+}
+
+// Atomically add one monster to a user's collection (wallet audit E24).
+// First tries to $inc an owned entry (arrayFilters); the query filter
+// itself requires the monster to be present, so a returned doc means
+// the count moved. If the user does not own it yet, $push a new entry.
+// Returns the updated user doc (lean) or null.
+async function addMonsterToCollection(userId, monster) {
+  const owned = await User.findOneAndUpdate(
+    { id: userId, 'monsters.monsterName': monster.monsterName },
+    { $inc: { 'monsters.$[m].count': 1 } },
+    { arrayFilters: [{ 'm.monsterName': monster.monsterName }], new: true }
+  ).lean();
+  if (owned) return owned;
+  return User.findOneAndUpdate(
+    { id: userId },
+    { $push: { monsters: { monsterName: monster.monsterName, rarity: monster.rarity, element: monster.element, count: 1 } } },
+    { new: true }
+  ).lean();
 }
 
 function pickMonster(zoneName, useGoldenBall) {
@@ -240,21 +291,17 @@ router.post('/claim', authenticateToken, async (req, res) => {
 
     const { monsterName, rarity, element, apReward, plussesReward } = session.rewardData;
 
-    user.ap = (user.ap || 0) + apReward;
-    user.balance_ap = (user.balance_ap || 0) + apReward;
-    user.totalAp = (user.totalAp || 0) + apReward;
-    user.weeklyAp = (user.weeklyAp || 0) + apReward;
-    user.plusses = (user.plusses || 0) + plussesReward;
-
-    if (!user.monsters) user.monsters = [];
-    const monsterIndex = user.monsters.findIndex(m => m.monsterName === monsterName);
-    if (monsterIndex >= 0) {
-      user.monsters[monsterIndex].count += 1;
-    } else {
-      user.monsters.push({ monsterName, rarity, element, count: 1 });
-    }
-
-    await user.save();
+    // Wallet audit E24: atomic credit — the old read-then-write
+    // user.save() could lose concurrent updates, and it never called
+    // recordApEarned, so todayAp missed monster AP. The monster itself
+    // goes in via addMonsterToCollection (atomic $inc-or-$push).
+    await User.findOneAndUpdate(
+      { id: userId },
+      { $inc: { ap: apReward, balance_ap: apReward, totalAp: apReward, weeklyAp: apReward, plusses: plussesReward } }
+    );
+    await addMonsterToCollection(userId, { monsterName, rarity, element });
+    // Track AP earned today (Dhaka day) — best-effort, never breaks the claim.
+    await recordApEarned(userId, apReward);
 
     // findOneAndUpdate upsert — Notification.create()/save() on a NEW
     // document does not work with this model's {_id: false} schema
@@ -308,6 +355,12 @@ router.post('/shop/convert', authenticateToken, async (req, res) => {
     }
     const ballInc = isGolden ? { goldenBalls: count } : { colorBalls: count };
     const user = await User.findOneAndUpdate({ id: userId }, { $inc: ballInc }, { new: true });
+    if (!user) {
+      // Wallet audit E16: the ball credit failed after the plusses
+      // debit — refund the plusses instead of keeping them.
+      await User.findOneAndUpdate({ id: userId }, { $inc: { plusses: cost } });
+      return res.status(404).json({ error: 'User not found; Plusses refunded.' });
+    }
 
     res.json({ success: true, colorBalls: user.colorBalls, goldenBalls: user.goldenBalls, plusses: user.plusses });
   } catch (err) {
@@ -380,26 +433,31 @@ router.post('/fuse', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Need 3 copies of the same Common monster' });
     }
 
-    user.monsters[monsterIndex].count -= 3;
-    if (user.monsters[monsterIndex].count === 0) {
-      user.monsters.splice(monsterIndex, 1);
+    // Wallet audit E24: atomic fuse — the $elemMatch guard + arrayFilters
+    // $inc mean two concurrent fuses cannot both spend the same 3
+    // copies (the old user.save() could). Zero-count entries are pulled
+    // after, and the result goes in via addMonsterToCollection.
+    const decremented = await User.findOneAndUpdate(
+      { id: userId, monsters: { $elemMatch: { monsterName: commonMonsterName, rarity: 'Common', count: { $gte: 3 } } } },
+      { $inc: { 'monsters.$[m].count': -3 } },
+      { arrayFilters: [{ 'm.monsterName': commonMonsterName, 'm.rarity': 'Common' }], new: true }
+    ).lean();
+    if (!decremented) {
+      return res.status(400).json({ error: 'Need 3 copies of the same Common monster' });
     }
+    await User.updateOne(
+      { id: userId },
+      { $pull: { monsters: { monsterName: commonMonsterName, count: { $lte: 0 } } } }
+    );
 
     const uncommons = RARITY_DATA['Uncommon'].monsters;
     const resultObj = uncommons[Math.floor(Math.random() * uncommons.length)];
     const resultName = resultObj.name;
     const element = resultObj.element;
 
-    const resIndex = user.monsters.findIndex(m => m.monsterName === resultName);
-    if (resIndex >= 0) {
-      user.monsters[resIndex].count += 1;
-    } else {
-      user.monsters.push({ monsterName: resultName, rarity: 'Uncommon', element, count: 1 });
-    }
+    const withResult = await addMonsterToCollection(userId, { monsterName: resultName, rarity: 'Uncommon', element });
 
-    await user.save();
-
-    res.json({ success: true, resultName, rarity: 'Uncommon', collection: user.monsters });
+    res.json({ success: true, resultName, rarity: 'Uncommon', collection: withResult ? withResult.monsters : [] });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -497,9 +555,22 @@ router.post('/market/list', authenticateToken, async (req, res) => {
 
     const { rarity, element } = user.monsters[mIndex];
 
-    user.monsters[mIndex].count -= 1;
-    if (user.monsters[mIndex].count === 0) user.monsters.splice(mIndex, 1);
-    await user.save();
+    // Wallet audit E24: atomic removal from the collection — the
+    // $elemMatch guard + arrayFilters $inc mean the same copy cannot be
+    // listed twice (the old user.save() could). Zero-count entries are
+    // pulled after.
+    const listed = await User.findOneAndUpdate(
+      { id: userId, monsters: { $elemMatch: { monsterName, count: { $gte: 1 } } } },
+      { $inc: { 'monsters.$[m].count': -1 } },
+      { arrayFilters: [{ 'm.monsterName': monsterName }], new: true }
+    ).lean();
+    if (!listed) {
+      return res.status(400).json({ error: 'You do not own this monster.' });
+    }
+    await User.updateOne(
+      { id: userId },
+      { $pull: { monsters: { monsterName, count: { $lte: 0 } } } }
+    );
 
     const listing = new MonsterMarket({
       sellerId: userId,
@@ -545,19 +616,17 @@ router.post('/market/buy', authenticateToken, async (req, res) => {
       return res.status(404).json({ error: 'Listing no longer available.' });
     }
 
-    const buyer = await User.findOne({ id: userId });
-    const mIndex = buyer.monsters.findIndex(m => m.monsterName === listing.monsterName);
-    if (mIndex >= 0) {
-      buyer.monsters[mIndex].count += 1;
-    } else {
-      buyer.monsters.push({ monsterName: listing.monsterName, rarity: listing.rarity, element: listing.element, count: 1 });
-    }
-    await buyer.save();
+    // Wallet audit E24: atomic buyer add + seller credit — the old
+    // read-then-write user.save() on both sides could lose concurrent
+    // updates (and a concurrent buy of the same monster).
+    const buyerUpdated = await addMonsterToCollection(userId, { monsterName: listing.monsterName, rarity: listing.rarity, element: listing.element });
 
-    const seller = await User.findOne({ id: listing.sellerId });
+    const seller = await User.findOneAndUpdate(
+      { id: listing.sellerId },
+      { $inc: { plusses: listing.pricePlusses } },
+      { new: true }
+    ).lean();
     if (seller) {
-      seller.plusses = (seller.plusses || 0) + listing.pricePlusses;
-      await seller.save();
 
       // findOneAndUpdate upsert — Notification.create()/save() on a NEW
       // document does not work with this model's {_id: false} schema
@@ -582,7 +651,7 @@ router.post('/market/buy', authenticateToken, async (req, res) => {
       );
     }
 
-    res.json({ success: true, plusses: buyer.plusses });
+    res.json({ success: true, plusses: buyerUpdated ? buyerUpdated.plusses : undefined });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

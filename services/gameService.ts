@@ -197,6 +197,19 @@ export const gameService = {
     }
   },
 
+  // Wallet audit F6/#11: server-side winners list with the REAL
+  // apAwarded per claim (Elite pays double), newest first. Public
+  // endpoint — the coin pages render this instead of the per-browser
+  // localStorage logs. Returns [] on any failure (never local logs).
+  fetchWinners: async (type: 'silver' | 'golden' | 'color'): Promise<any[]> => {
+    try {
+      const rows = await apiFetch<any[]>(`/games/winners?type=${type}&limit=20`);
+      return Array.isArray(rows) ? rows : [];
+    } catch {
+      return [];
+    }
+  },
+
   claimCoin: async (userId: string, username: string, avatar: string): Promise<{ success: boolean, msg: string, dailyGrabs?: number, apAwarded?: number, dailyGrabLimit?: number }> => {
     const bdNow = getDhakaDate();
     const bdDateKey = `${bdNow.getFullYear()}-${String(bdNow.getMonth()+1).padStart(2,'0')}-${String(bdNow.getDate()).padStart(2,'0')}`;
@@ -236,7 +249,6 @@ export const gameService = {
       // single call (+20 AP for Elite, +10 otherwise). The client-side
       // limit check above remains only as a UX guard; no separate
       // /ap/adjust call is made for golden claims anymore.
-      const newDailyGrabs = todayGrabs + 1;
       const claimRes = await apiFetch<{ success: boolean; updated?: any; dailyGrabs?: number; apAwarded?: number; dailyGrabLimit?: number }>(`/users/${userId}/claim-coin`, {
         method: 'POST',
         body: JSON.stringify({
@@ -245,9 +257,11 @@ export const gameService = {
         })
       });
 
-      // The awarded AP comes from the server response (double for Elite)
-      // — never a hardcoded +10 here.
-      const apAwarded = claimRes.apAwarded ?? 10;
+      // Wallet audit F12: the awarded AP comes from the server response
+      // (double for Elite) — never a hardcoded +10 here, and never a
+      // local fallback. If the server omits it, it stays unknown.
+      const apAwarded = typeof claimRes.apAwarded === 'number' ? claimRes.apAwarded : undefined;
+      const apPart = apAwarded !== undefined ? ` & +${apAwarded} AP` : '';
 
       // Send reward notification
       await mongoService.addNotification(userId, {
@@ -255,18 +269,24 @@ export const gameService = {
         senderId: 'system', senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'REWARD',
-        message: `🪙 You grabbed a Golden Coin! +1 Coin & +${apAwarded} AP added to your profile.`,
+        message: `🪙 You grabbed a Golden Coin! +1 Coin${apPart} added to your profile.`,
         timestamp: Date.now(), isRead: false, link: '/coin-game'
       });
 
-      // Update local session from the server's authoritative response
+      // Update local session ONLY from the server's authoritative
+      // response. F12: the old code invented the new balance when the
+      // server omitted a field (`?? (session.goldenCoins||0)+1`) — a
+      // stale localStorage snapshot could then overwrite the real
+      // balance. Omitted value = keep the previous balance.
       const session = safeParse('user_session', {});
       if (session.id === userId) {
-        session.goldenCoins = claimRes.updated?.goldenCoins ?? (session.goldenCoins || 0) + 1;
+        if (typeof claimRes.updated?.goldenCoins === 'number') session.goldenCoins = claimRes.updated.goldenCoins;
         if (claimRes.updated?.ap !== undefined) session.ap = claimRes.updated.ap;
         if (claimRes.updated?.balance_ap !== undefined) session.balance_ap = claimRes.updated.balance_ap; // M11 mirror
-        if (!session.dailyGrabs) session.dailyGrabs = {};
-        session.dailyGrabs[bdDateKey] = claimRes.dailyGrabs ?? newDailyGrabs;
+        if (typeof claimRes.dailyGrabs === 'number') {
+          if (!session.dailyGrabs) session.dailyGrabs = {};
+          session.dailyGrabs[bdDateKey] = claimRes.dailyGrabs;
+        }
         localStorage.setItem('user_session', JSON.stringify(session));
         window.dispatchEvent(new Event('storage'));
       }
@@ -276,7 +296,7 @@ export const gameService = {
       // response). The old apService.awardAP(+10) here added +10 AGAIN
       // to localStorage only — phantom AP that Profile (server truth)
       // never showed. No local AP math: the server is the only writer.
-      return { success: true, msg: `LEGENDARY! +1 Golden Coin & +${apAwarded} AP 🌟`, dailyGrabs: claimRes.dailyGrabs ?? newDailyGrabs, apAwarded, dailyGrabLimit: claimRes.dailyGrabLimit ?? DAILY_LIMIT };
+      return { success: true, msg: `LEGENDARY! +1 Golden Coin${apPart} 🌟`, dailyGrabs: claimRes.dailyGrabs, apAwarded, dailyGrabLimit: claimRes.dailyGrabLimit ?? DAILY_LIMIT };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim coin.' };
@@ -319,35 +339,51 @@ export const gameService = {
           spawnTime: gameData.spawnTime
         })
       });
-      const apAwarded = claim.apAwarded ?? 5;
+      const apAwarded = typeof claim.apAwarded === 'number' ? claim.apAwarded : undefined;
+      // Wallet audit F12 / Silver-grab fix: sync ONLY from the server
+      // claim response. The old code invented the AP balance
+      // (`(userData.balance_ap||0) + apAwarded`) and the coin balance
+      // (`(session.silverPoints||0) + 1`) from local snapshots instead
+      // of reading claim.updated — so the +1 lived only in a
+      // localStorage copy that any other session writer (Profile
+      // poller, Layout online-time ticker) could overwrite with a stale
+      // snapshot, while Profile itself renders the server record. The
+      // server DOES credit +1 (claim-coin $inc silverPoints=1) and
+      // returns the full updated doc; this was the broken link.
+      // Omitted value = keep the previous balance, never invent one.
       const newBalanceAp = (claim.updated && typeof claim.updated.ap === 'number')
         ? claim.updated.ap
-        : (userData.balance_ap || 0) + apAwarded;
+        : (typeof userData.ap === 'number' ? userData.ap : undefined);
+      const apPart = apAwarded !== undefined ? ` +${apAwarded} AP` : '';
 
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         senderId: 'system', senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'REWARD',
-        message: `You successfully claimed a Silver Coin! +${apAwarded} AP 🔘`,
+        message: `You successfully claimed a Silver Coin!${apPart} 🔘`,
         timestamp: Date.now(), isRead: false, link: '/apps'
       });
 
       const session = safeParse('user_session', {});
       if (session.id === userId) {
-        session.silverPoints = (session.silverPoints || 0) + 1;
+        if (claim.updated && typeof claim.updated.silverPoints === 'number') {
+          session.silverPoints = claim.updated.silverPoints;
+        }
         // FIX-06: sync BOTH AP fields from the server claim response —
         // the old code only wrote balance_ap, so session.ap and
         // session.balance_ap drifted apart. (The +5 itself comes from
         // claim-coin; the removed awardAP(+5) below double-counted it
         // in localStorage only.)
-        session.ap = newBalanceAp;
-        session.balance_ap = newBalanceAp;
+        if (newBalanceAp !== undefined) {
+          session.ap = newBalanceAp;
+          session.balance_ap = newBalanceAp;
+        }
         localStorage.setItem('user_session', JSON.stringify(session));
         window.dispatchEvent(new Event('storage'));
       }
 
-      return { success: true, msg: `BOOM! +1 Silver Coin & +${apAwarded} AP 🔘`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
+      return { success: true, msg: `BOOM! +1 Silver Coin${apPart ? ` &${apPart}` : ''} 🔘`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim silver coin.' };
@@ -378,33 +414,41 @@ export const gameService = {
           spawnTime: gameData.spawnTime
         })
       });
-      const apAwarded = claim.apAwarded ?? 5;
+      const apAwarded = typeof claim.apAwarded === 'number' ? claim.apAwarded : undefined;
+      // Wallet audit F12: sync ONLY from the server claim response —
+      // same fix as silver (see claimSilverCoin): never invent the
+      // balance from a local snapshot. Omitted value = keep previous.
       const newBalanceAp = (claim.updated && typeof claim.updated.ap === 'number')
         ? claim.updated.ap
-        : (userData.balance_ap || 0) + apAwarded;
+        : (typeof userData.ap === 'number' ? userData.ap : undefined);
+      const apPart = apAwarded !== undefined ? ` +${apAwarded} AP` : '';
 
       await mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         senderId: 'system', senderName: 'System',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'REWARD',
-        message: `You successfully claimed a Color Ball! +${apAwarded} AP 🎨`,
+        message: `You successfully claimed a Color Ball!${apPart} 🎨`,
         timestamp: Date.now(), isRead: false, link: '/apps'
       });
 
       const session = safeParse('user_session', {});
       if (session.id === userId) {
-        session.colorBalls = (session.colorBalls || 0) + 1;
+        if (claim.updated && typeof claim.updated.colorBalls === 'number') {
+          session.colorBalls = claim.updated.colorBalls;
+        }
         // FIX-06: sync BOTH AP fields from the server claim response
         // (see Silver above — the removed awardAP(+5) double-counted
         // the AP that claim-coin already granted).
-        session.ap = newBalanceAp;
-        session.balance_ap = newBalanceAp;
+        if (newBalanceAp !== undefined) {
+          session.ap = newBalanceAp;
+          session.balance_ap = newBalanceAp;
+        }
         localStorage.setItem('user_session', JSON.stringify(session));
         window.dispatchEvent(new Event('storage'));
       }
 
-      return { success: true, msg: `BOOM! +1 Color Ball & +${apAwarded} AP 🎨`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
+      return { success: true, msg: `BOOM! +1 Color Ball${apPart ? ` &${apPart}` : ''} 🎨`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
 
     } catch (err: any) {
       return { success: false, msg: err.message || 'Failed to claim color ball.' };

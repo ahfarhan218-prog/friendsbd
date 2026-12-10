@@ -114,11 +114,11 @@ const Apps: React.FC = () => {
     'quiz',
     'winners',
     // Audit C (2026-12-05): 'premium' REMOVED — there is no /premium route
-    // in App.tsx, so it would 404. Do NOT re-add it: pages/Premium.tsx
-    // self-grants isPremium in localStorage on its simulated purchase
-    // (same class of problem as Elite, FIX-18), so it must stay unrouted
-    // until the purchase flow is a real verified one. The one live link
-    // to /premium (GoldenCoinGame.tsx) is outside this fix's file scope.
+    // in App.tsx, so it would 404. Do NOT re-add it: the old
+    // pages/Premium.tsx self-granted isPremium in localStorage on its
+    // simulated purchase (same class of problem as Elite, FIX-18), so
+    // it must stay unrouted until the purchase flow is a real verified
+    // one. WALLET AUDIT F3 (2026-12-10): Premium.tsx was DELETED.
     // Subscribe (2026-12-09): the real server-verified flow lives at
     // /subscribe now; /premium redirects there, and the GoldenCoinGame
     // link points at /subscribe.
@@ -152,13 +152,26 @@ const Apps: React.FC = () => {
     'gifts',
     'spin',
     'scheduled',
-    'duels'
+    'duels',
+    // WALLET AUDIT M8 (2026-12-10): 'convert' routes to /wallet via
+    // handleAppClick (conversion lives on the Wallet page) — there is
+    // no standalone /convert route.
+    'convert'
     // FIX-04: 'live-tv' removed 2026-12-04 — hidden until working streams
     // are secured (172/181 dead). Route /live-tv still exists for direct
     // access with the 9 verified channels.
   ]);
 
   const handleAppClick = (appId: string, name: string) => {
+    // WALLET AUDIT M8 (2026-12-10): 'convert' has no page of its own —
+    // conversion lives inside /wallet, so the tile opens the Wallet
+    // page (convert section) instead of the "under active development"
+    // toast. 'convert' is in VALID_ROUTES so the tile is treated as
+    // live; only its destination is remapped here.
+    if (appId === 'convert') {
+      navigate('/wallet');
+      return;
+    }
     if (VALID_ROUTES.has(appId)) {
       navigate(`/${appId}`);
     } else {

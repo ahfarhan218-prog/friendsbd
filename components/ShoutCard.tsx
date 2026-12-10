@@ -14,6 +14,7 @@ import { SmileyPicker } from './SmileyPicker';
 import { EliteName } from './EliteIdentity';
 import { singleSmileyCode } from '../services/smileyService';
 import { triggerToast } from './NotificationToast';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const REACTIONS = [
   { type: 'like',  icon: '👍', label: 'Like',  bg: 'from-blue-500 to-blue-600'   },
@@ -103,7 +104,39 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
   const [savedChecked, setSavedChecked] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [boostBusy, setBoostBusy] = useState(false);
+  const [reported, setReported] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
   const isBoosted = !!shout.boostUntil && shout.boostUntil > Date.now();
+
+  // WALLET AUDIT M11 (2026-12-10): the Report button rendered with
+  // no onClick at all — clicking did nothing. It now files a real
+  // report via POST /api/reports (server/routes/reports.js), which
+  // queues it into the mod queue for review.
+  const handleReport = async () => {
+    if (reported || reportBusy) return;
+    setReportBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/reports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          targetId: shout.id,
+          targetType: 'shout',
+          targetName: (shout as any).userName || (shout as any).username || '',
+          reason: 'Reported from shout',
+          details: typeof shout.content === 'string' ? shout.content.slice(0, 500) : '',
+        }),
+      });
+      if (!res.ok) throw new Error('Report failed');
+      setReported(true);
+      triggerToast({ id: 'report-' + Date.now(), senderId: 'system', senderName: 'Moderation', senderAvatar: '', type: 'SYSTEM', message: '🚩 Shout reported — a moderator will review it.', timestamp: Date.now(), isRead: false } as any);
+    } catch (e: any) {
+      triggerToast({ id: 'report-fail-' + Date.now(), senderId: 'system', senderName: 'Moderation', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
+    } finally {
+      setReportBusy(false);
+      setShowMenu(false);
+    }
+  };
 
   const checkSaved = async () => {
     if (savedChecked) return;
@@ -456,8 +489,9 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     </button>
                   )}
                   {!isOwner && !canDeleteShout && !canPinShout && (
-                    <button className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-600 hover:bg-blue-400/10 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3">
-                      🚩 Report
+                    <button onClick={handleReport} disabled={reported || reportBusy}
+                      className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-600 hover:bg-blue-400/10 hover:text-blue-700 rounded-xl transition-all flex flex-wrap items-center gap-3 disabled:opacity-50">
+                      {reported ? '✓ Reported' : '🚩 Report'}
                     </button>
                   )}
                 </motion.div>

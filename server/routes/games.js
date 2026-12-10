@@ -80,6 +80,94 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/games/winners?type=silver|golden|color&limit=20 — Wallet
+// audit F6/#11: server-side winners list with the REAL apAwarded per
+// claim (Elite pays double), newest first. Public (names + AP only).
+// NOTE: this route MUST stay above GET /:gameId below, or 'winners'
+// would match :gameId and 404.
+router.get('/winners', async (req, res) => {
+  try {
+    const type = req.query.type;
+    if (type !== undefined && !['silver', 'golden', 'color'].includes(type)) {
+      return res.status(400).json({ error: "type must be 'silver', 'golden' or 'color'." });
+    }
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 50) : 20;
+    const GameClaim = require('../models/GameClaim');
+    const filter = type ? { type } : {};
+    const rows = await GameClaim.find(filter).sort({ createdAt: -1 }).limit(limit).lean();
+    res.json(rows.map(r => ({
+      userId: r.userId, name: r.name || '', username: r.username || '',
+      avatar: r.avatar || '', type: r.type, apAwarded: r.apAwarded,
+      createdAt: r.createdAt,
+    })));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/games/castle/resolve {outcome:'win'|'trap'|'lose'} — Wallet
+// audit F4/#14: the Mystery Castle win/trap deltas, server-side. The
+// client used to add +25 silver / −5 points to localStorage only.
+// Amounts are fixed server-side, never client-supplied. Attempt limit
+// mirrors the client (5/day, Asia/Dhaka day, stored on the User doc as
+// castleAttempts + castleAttemptsDate) and is enforced atomically: the
+// filter only matches while attempts remain (or the day rolled over),
+// so concurrent resolves cannot exceed the cap. Win: +25 silverPoints.
+// Trap: −5 points floored at 0. Lose: no balance change. Returns
+// {silverPoints, points, attemptsLeft} or 429 when the cap is hit.
+router.post('/castle/resolve', authenticateToken, async (req, res) => {
+  try {
+    const { outcome } = req.body || {};
+    if (!['win', 'trap', 'lose'].includes(outcome)) {
+      return res.status(400).json({ error: "outcome must be 'win', 'trap' or 'lose'." });
+    }
+    const CASTLE_DAILY_LIMIT = 5;
+    const CASTLE_WIN_SILVER = 25;
+    const CASTLE_TRAP_POINTS = 5;
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+    // One pipeline update: reset the counter on a new day, else +1;
+    // silver/points move only for their outcome (trap floored at 0).
+    const updated = await User.findOneAndUpdate(
+      {
+        id: req.user.id,
+        $or: [
+          { castleAttemptsDate: { $ne: today } },
+          { castleAttempts: { $lt: CASTLE_DAILY_LIMIT } },
+          { castleAttempts: { $exists: false } },
+        ],
+      },
+      [{
+        $set: {
+          castleAttemptsDate: today,
+          castleAttempts: { $cond: [{ $eq: ['$castleAttemptsDate', today] }, { $add: [{ $ifNull: ['$castleAttempts', 0] }, 1] }, 1] },
+          silverPoints: outcome === 'win'
+            ? { $add: [{ $ifNull: ['$silverPoints', 0] }, CASTLE_WIN_SILVER] }
+            : { $ifNull: ['$silverPoints', 0] },
+          points: outcome === 'trap'
+            ? { $max: [0, { $subtract: [{ $ifNull: ['$points', 0] }, CASTLE_TRAP_POINTS] }] }
+            : { $ifNull: ['$points', 0] },
+        },
+      }],
+      { new: true }
+    ).lean();
+    if (!updated) {
+      const exists = await User.findOne({ id: req.user.id }).lean();
+      if (!exists) return res.status(404).json({ error: 'User not found.' });
+      return res.status(429).json({ error: `Daily castle limit reached (${CASTLE_DAILY_LIMIT}/day).`, attemptsLeft: 0 });
+    }
+    res.json({
+      success: true,
+      outcome,
+      silverPoints: updated.silverPoints || 0,
+      points: updated.points || 0,
+      attemptsLeft: Math.max(0, CASTLE_DAILY_LIMIT - (updated.castleAttempts || 0)),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET single game state — auto-create if missing to prevent 404 FetchErrors
 router.get('/:gameId', async (req, res) => {
   try {

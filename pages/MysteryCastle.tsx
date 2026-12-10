@@ -3,8 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { triggerToast } from '../components/NotificationToast';
-import { mongoService } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { apTransactionService } from '../services/apTransactionService';
+
+// Server-side daily limit (POST /api/games/castle/resolve enforces the
+// same 5/day, Asia/Dhaka day, atomically).
+const CASTLE_DAILY_LIMIT = 5;
 
 const MysteryCastle: React.FC = () => {
   const navigate = useNavigate();
@@ -13,17 +17,32 @@ const MysteryCastle: React.FC = () => {
   const [revealing, setRevealing] = useState<number | null>(null);
   const [result, setResult] = useState<'win' | 'lose' | 'trap' | null>(null);
 
+  // Wallet audit F4/#14: attempts + balances come from the SERVER
+  // only. The old code kept the attempt counter in localStorage
+  // (castle_stats, UTC date, client-resettable) and granted +25 silver
+  // / −5 points with local setState — none of it ever reached the
+  // server. Attempts left are read from the fresh server profile
+  // (castleAttempts + castleAttemptsDate, Dhaka day) on mount and from
+  // every /castle/resolve response after that.
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const saved = localStorage.getItem('castle_stats');
-    if (saved) {
-      const stats = JSON.parse(saved);
-      if (stats.date === today) {
-        setAttempts(stats.count);
-      } else {
-        localStorage.setItem('castle_stats', JSON.stringify({ date: today, count: 5 }));
+    try {
+      const saved = localStorage.getItem('user_session');
+      if (saved) {
+        const u = JSON.parse(saved);
+        setActiveUser(u);
+        if (u?.id) {
+          mongoService.getUser(u.id).then((fresh) => {
+            if (!fresh) return;
+            const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+            const used = (fresh as any).castleAttemptsDate === today ? ((fresh as any).castleAttempts || 0) : 0;
+            setAttempts(Math.max(0, CASTLE_DAILY_LIMIT - used));
+          }).catch(() => {});
+        }
       }
-    }
+    } catch (e) {}
+    // The local-only counter is retired: a stale castle_stats must
+    // never override the server count again.
+    try { localStorage.removeItem('castle_stats'); } catch (e) {}
   }, []);
 
   const handleDoorSelect = (index: number) => {
@@ -32,61 +51,108 @@ const MysteryCastle: React.FC = () => {
     setRevealing(index);
     const outcome = Math.random();
     const type = outcome > 0.7 ? 'win' : (outcome > 0.3 ? 'lose' : 'trap');
-    
-    setTimeout(() => {
-      setResult(type);
-      const newAttempts = attempts - 1;
-      setAttempts(newAttempts);
-      const today = new Date().toISOString().split('T')[0];
-      localStorage.setItem('castle_stats', JSON.stringify({ date: today, count: newAttempts }));
 
-      if (type === 'win') {
-        const updated = { ...activeUser, silverPoints: activeUser.silverPoints + 25 };
-        setActiveUser(updated);
-        localStorage.setItem('user_session', JSON.stringify(updated));
-        
-        apTransactionService.adjustUserAP(activeUser.id, 'MCG_COMPLETED')
-          .then(({ newBalance }) => {
-            const saved = localStorage.getItem('user_session');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              // FIX-06: newBalance is the canonical `ap` — sync both fields.
-              parsed.ap = newBalance;
-              parsed.balance_ap = newBalance;
-              localStorage.setItem('user_session', JSON.stringify(parsed));
-              setActiveUser(parsed);
-              window.dispatchEvent(new Event('storage'));
-            }
-          })
-          .catch(e => console.warn(e));
-
-        triggerToast({
-          id: 'castle-win', senderId: 'castle', senderName: 'Mystery Castle', senderAvatar: '',
-          type: 'REWARD', message: 'TREASURE FOUND! +25 Silver Points! 🏺', timestamp: Date.now(), isRead: false
+    // Resolve server-side FIRST: the server applies the fixed deltas
+    // (win +25 silver, trap −5 points floored at 0, lose nothing),
+    // enforces the 5/day cap atomically, and returns the new balances
+    // + attemptsLeft. The reveal below only plays out a successful
+    // resolve; a failed resolve (cap hit / server error) shows an
+    // honest message and consumes no attempt.
+    let serverData: { silverPoints: number; points: number; attemptsLeft: number } | null = null;
+    let serverError: string | null = null;
+    const resolvePromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/games/castle/resolve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({ outcome: type }),
         });
-
-        mongoService.addActivity({
-          id: 'act_' + Date.now(),
-          time: new Date().toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' }),
-          username: activeUser.username || activeUser.name,
-          msg: `found treasure in Mystery Castle!`,
-          timestamp: Date.now(),
-          link: `/castle`
-        });
-      } else if (type === 'trap') {
-         triggerToast({
-          id: 'castle-trap', senderId: 'castle', senderName: 'Mystery Castle', senderAvatar: '',
-          type: 'SYSTEM', message: 'IT WAS A TRAP! You lost 5 points! 💀', timestamp: Date.now(), isRead: false
-        });
-        const updated = { ...activeUser, points: Math.max(0, activeUser.points - 5) };
-        setActiveUser(updated);
-        localStorage.setItem('user_session', JSON.stringify(updated));
+        const data = await res.json().catch(() => ({} as any));
+        if (!res.ok) {
+          serverError = data?.error || `Castle resolve failed (${res.status}).`;
+          if (res.status === 429) {
+            setAttempts(0);
+            serverError = data?.error || 'Daily castle limit reached (5/day). Come back tomorrow!';
+          }
+          return;
+        }
+        serverData = {
+          silverPoints: data.silverPoints,
+          points: data.points,
+          attemptsLeft: data.attemptsLeft,
+        };
+      } catch (e: any) {
+        serverError = e?.message || 'Castle resolve failed.';
       }
+    })();
 
-      setTimeout(() => {
-        setRevealing(null);
-        setResult(null);
-      }, 2000);
+    setTimeout(() => {
+      void resolvePromise.then(() => {
+        if (serverError || !serverData) {
+          triggerToast({
+            id: 'castle-fail-' + Date.now(), senderId: 'castle', senderName: 'Mystery Castle', senderAvatar: '',
+            type: 'SYSTEM', message: serverError || 'Castle resolve failed — no attempt was used.', timestamp: Date.now(), isRead: false
+          });
+          setRevealing(null);
+          return;
+        }
+
+        const data = serverData as { silverPoints: number; points: number; attemptsLeft: number };
+        setResult(type);
+        // Render ONLY the server-returned balances + attemptsLeft.
+        setAttempts(typeof data.attemptsLeft === 'number' ? data.attemptsLeft : 0);
+        if (activeUser) {
+          const updated = { ...activeUser, silverPoints: data.silverPoints, points: data.points };
+          setActiveUser(updated);
+          localStorage.setItem('user_session', JSON.stringify(updated));
+          window.dispatchEvent(new Event('storage'));
+        }
+
+        if (type === 'win') {
+          // MCG_COMPLETED (+15 AP) is a real server-side AP rule
+          // (POST /ap/adjust) — keep it, syncing from its server
+          // newBalance, never from local math.
+          if (activeUser?.id) {
+            apTransactionService.adjustUserAP(activeUser.id, 'MCG_COMPLETED')
+              .then(({ newBalance }) => {
+                const saved = localStorage.getItem('user_session');
+                if (saved) {
+                  const parsed = JSON.parse(saved);
+                  parsed.ap = newBalance;
+                  parsed.balance_ap = newBalance;
+                  localStorage.setItem('user_session', JSON.stringify(parsed));
+                  setActiveUser(parsed);
+                  window.dispatchEvent(new Event('storage'));
+                }
+              })
+              .catch(e => console.warn(e));
+          }
+
+          triggerToast({
+            id: 'castle-win', senderId: 'castle', senderName: 'Mystery Castle', senderAvatar: '',
+            type: 'REWARD', message: 'TREASURE FOUND! +25 Silver Points! 🏺', timestamp: Date.now(), isRead: false
+          });
+
+          mongoService.addActivity({
+            id: 'act_' + Date.now(),
+            time: new Date().toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' }),
+            username: activeUser.username || activeUser.name,
+            msg: `found treasure in Mystery Castle!`,
+            timestamp: Date.now(),
+            link: `/castle`
+          });
+        } else if (type === 'trap') {
+          triggerToast({
+            id: 'castle-trap', senderId: 'castle', senderName: 'Mystery Castle', senderAvatar: '',
+            type: 'SYSTEM', message: 'IT WAS A TRAP! You lost 5 points! 💀', timestamp: Date.now(), isRead: false
+          });
+        }
+
+        setTimeout(() => {
+          setRevealing(null);
+          setResult(null);
+        }, 2000);
+      });
     }, 1000);
   };
 
@@ -161,7 +227,7 @@ const MysteryCastle: React.FC = () => {
                          </motion.span>
                          {result && (
                            <span className={`text-xs sm:text-sm font-black uppercase tracking-widest ${result === 'trap' ? 'text-white' : 'text-slate-900'}`}>
-                              {result === 'win' ? '+25 Points' : (result === 'trap' ? '-5 Points' : 'Empty')}
+                              {result === 'win' ? '+25 Silver' : (result === 'trap' ? '-5 Points' : 'Empty')}
                            </span>
                          )}
                       </motion.div>

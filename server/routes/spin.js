@@ -81,27 +81,34 @@ router.post('/', authenticateToken, async (req, res) => {
     const amount = prizeDef.amount * multiplier;
     const prize = { type: prizeDef.type, label: prizeDef.label };
     const frames = SHOP_CATALOG.filter(i => i.kind === 'frame');
-    if (prizeDef.type === 'silver') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { silverPoints: amount } });
-      prize.amount = amount;
-      prize.label = `+${amount} silver`;
-    } else if (prizeDef.type === 'points') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
-      prize.amount = amount;
-      prize.label = `+${amount} points`;
-    } else if (prizeDef.type === 'golden') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: amount } });
-      prize.amount = amount;
-      prize.label = `+${amount} golden`;
-    } else if (prizeDef.type === 'cosmetic') {
-      const frame = frames[Math.floor(Math.random() * frames.length)];
-      await User.findOneAndUpdate({ id: req.user.id }, { $addToSet: { cosmetics: frame.id } });
-      prize.itemId = frame.id;
-      prize.name = frame.name;
-    } else if (prizeDef.type === 'jackpot') {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
-      prize.amount = amount;
-      prize.label = `Jackpot! +${amount} points`;
+    // Wallet audit E16: the prize credit is a separate update after the
+    // debit — if it fails, refund the 20 silver instead of keeping it.
+    try {
+      if (prizeDef.type === 'silver') {
+        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { silverPoints: amount } });
+        prize.amount = amount;
+        prize.label = `+${amount} silver`;
+      } else if (prizeDef.type === 'points') {
+        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
+        prize.amount = amount;
+        prize.label = `+${amount} points`;
+      } else if (prizeDef.type === 'golden') {
+        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: amount } });
+        prize.amount = amount;
+        prize.label = `+${amount} golden`;
+      } else if (prizeDef.type === 'cosmetic') {
+        const frame = frames[Math.floor(Math.random() * frames.length)];
+        await User.findOneAndUpdate({ id: req.user.id }, { $addToSet: { cosmetics: frame.id } });
+        prize.itemId = frame.id;
+        prize.name = frame.name;
+      } else if (prizeDef.type === 'jackpot') {
+        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
+        prize.amount = amount;
+        prize.label = `Jackpot! +${amount} points`;
+      }
+    } catch (prizeErr) {
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { silverPoints: SPIN_COST_SILVER } });
+      return res.status(500).json({ error: 'Prize credit failed; spin cost refunded.' });
     }
 
     const recordId = `spin_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;

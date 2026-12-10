@@ -237,7 +237,8 @@ const userSchema = new mongoose.Schema({
     updatedAt: Number,
   },
   approvalStatus: { type: String, enum: ['approved', 'pending-approval', 'rejected'], default: 'approved' }, // join approval
-  spinDay: String, // Asia/Dhaka YYYY-MM-DD of the last spin (daily cap bookkeeping)
+  castleAttempts: { type: Number, default: 0 }, // Mystery Castle attempts today (Dhaka day)
+  castleAttemptsDate: String, // Dhaka YYYY-MM-DD the castleAttempts counter belongs to
   spinsToday: { type: Number, default: 0 },
   anonShoutDay: String, // Asia/Dhaka YYYY-MM-DD of the last anonymous shout (1/day)
   lastAnonShoutAt: Number,

@@ -179,11 +179,16 @@ router.post('/:id/result', authenticateToken, async (req, res) => {
     }
     if (other && other.winnerId === winnerId) {
       // Agreed result -> complete + award the winner server-side.
+      // Wallet audit E21: the flip carries a status:'accepted' filter,
+      // so a concurrent double-report cannot complete (and award) twice.
       const updated = await Duel.findOneAndUpdate(
-        { id: duel.id },
+        { id: duel.id, status: 'accepted' },
         { $set: { status: 'completed', winnerId, reports, completedAt: Date.now() } },
         { new: true }
       ).lean();
+      if (!updated) {
+        return res.status(409).json({ error: 'Duel was already settled.' });
+      }
       await awardWinner(duel, winnerId);
       const elite = duel.eliteOnly === true;
       const rp = elite ? ELITE_DUEL_WIN_RP : DUEL_WIN_RP;

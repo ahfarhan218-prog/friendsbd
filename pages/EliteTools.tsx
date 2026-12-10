@@ -506,8 +506,14 @@ const EliteTools: React.FC = () => {
     setClaimingGift(true);
     try {
       const res = await eliteApi.claimMonthlyGift();
-      const g = res?.gift || { goldenCoins: 5, reputation_points: 50 };
-      toast(`Monthly Elite gift claimed: +${g.goldenCoins} Golden Coins, +${g.reputation_points} RP!`);
+      // WALLET AUDIT F8 (2026-12-10): no hardcoded fallback gift —
+      // the old `{ goldenCoins: 5, reputation_points: 50 }` default
+      // made the toast announce invented numbers when the server
+      // response had no gift. Toast only what the server returned.
+      const g = res?.gift;
+      toast(g
+        ? `Monthly Elite gift claimed: +${g.goldenCoins} Golden Coins, +${g.reputation_points} RP!`
+        : 'Monthly Elite gift claimed!');
       const s = await eliteApi.status().catch(() => null);
       if (s) setEliteStatus(s);
     } catch (e: any) {
@@ -525,8 +531,12 @@ const EliteTools: React.FC = () => {
     setClaimingAnniversary(true);
     try {
       const res = await eliteApi.claimAnniversary();
-      const g = res?.gift || { goldenCoins: 10, reputation_points: 100, badge: 'elite_anniversary' };
-      toast(`Happy Elite anniversary! +${g.goldenCoins} Golden Coins, +${g.reputation_points} RP and the Elite Anniversary badge are yours.`);
+      // WALLET AUDIT F8 (2026-12-10): same as the monthly gift — no
+      // hardcoded { 10, 100 } fallback; toast only the server gift.
+      const g = res?.gift;
+      toast(g
+        ? `Happy Elite anniversary! +${g.goldenCoins} Golden Coins, +${g.reputation_points} RP and the Elite Anniversary badge are yours.`
+        : 'Happy Elite anniversary! Your reward has been claimed.');
       const s = await eliteApi.status().catch(() => null);
       if (s) setEliteStatus(s);
     } catch (e: any) {

@@ -49,9 +49,13 @@ const SilverCoinGame: React.FC = () => {
   const hours = bdNow.getHours();
   const isGameTime = hours >= 10 && hours < 15;
 
-  const loadWinners = () => {
-    const logs = JSON.parse(localStorage.getItem('friends_bd_silver_logs') || '[]');
-    setWinners(logs.slice(0, 5));
+  // Wallet audit F6/#11: winners come from the server
+  // (GET /api/games/winners?type=silver) with the REAL apAwarded per
+  // claim — never the per-browser localStorage logs, never a hardcoded
+  // AP chip. One row = one claimed coin.
+  const loadWinners = async () => {
+    const rows = await gameService.fetchWinners('silver');
+    setWinners(rows.slice(0, 5));
   };
 
   useEffect(() => {
@@ -135,6 +139,14 @@ const SilverCoinGame: React.FC = () => {
         msg: `grabbed a Silver Coin!`,
         timestamp: Date.now(),
         link: `/silver-game`
+      });
+    } else {
+      // A failed claim must say so: the old code showed nothing, so a
+      // failed grab looked exactly like a grab whose +1 never landed.
+      triggerToast({
+        id: 'silver-fail-' + Date.now(), senderId: 'system', senderName: 'System',
+        senderAvatar: 'https://picsum.photos/seed/sys/100', type: 'REWARD',
+        message: result.msg || 'Silver claim failed — no coin was added.', timestamp: Date.now(), isRead: false
       });
     }
     setIsClaiming(false);
@@ -246,13 +258,15 @@ const SilverCoinGame: React.FC = () => {
                              {w.userId === currentUser?.id ? 'You' : w.username}
                            </p>
                            <p className="text-xs font-bold text-slate-500">
-                              {formatClaimedAgo(w.timestamp)}
+                              {formatClaimedAgo(w.createdAt)}
                            </p>
                         </div>
                      </div>
                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="text-xs sm:text-sm font-black text-cyan-700 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg shadow-[0_0_10px_rgba(34,211,238,0.1)]">+{w.pointsWon} Coin</span>
-                        <span className="text-sm font-black text-blue-600 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-lg">+5 AP</span>
+                        <span className="text-xs sm:text-sm font-black text-cyan-700 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg shadow-[0_0_10px_rgba(34,211,238,0.1)]">+1 Coin</span>
+                        {typeof w.apAwarded === 'number' && (
+                          <span className="text-sm font-black text-blue-600 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-lg">+{w.apAwarded} AP</span>
+                        )}
                      </div>
                   </div>
                )) : (

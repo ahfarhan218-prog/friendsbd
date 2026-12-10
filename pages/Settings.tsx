@@ -421,7 +421,11 @@ const Settings: React.FC = () => {
   };
 
   const joinedDate = currentUser?.createdAt ? new Date(currentUser.createdAt).toLocaleDateString() : '-';
-  const reputation = currentUser?.total_rp ?? currentUser?.reputation_points ?? 0;
+  // WALLET AUDIT E2 (2026-12-10): prefer the canonical
+  // `reputation_points` — the legacy `total_rp` diverges from it
+  // (only some grant paths update both), so Settings must not show
+  // the stale legacy number while Profile/Leaderboard show the real one.
+  const reputation = currentUser?.reputation_points ?? currentUser?.total_rp ?? 0;
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] font-inter pb-4 sm:pb-24 overflow-x-hidden">
