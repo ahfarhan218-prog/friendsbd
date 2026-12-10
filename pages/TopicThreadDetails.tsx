@@ -397,13 +397,14 @@ const TopicThreadDetails: React.FC = () => {
 
     setSending(true);
     try {
-      const created = await forumService.createPost(threadId, currentUser, replyContent, currentUser.ap || 0, currentUser.totalAp || 0);
+      await forumService.createPost(threadId, currentUser, replyContent, currentUser.ap || 0, currentUser.totalAp || 0);
       // Record smiley usage for Trending (fire-and-forget).
       void recordUsage(extractSmileyCodes(replyContent));
       setReplyContent('');
-      // Only claim "+5 AP" when the server actually awarded it — at the
-      // 20-posts/day cap (or if the award failed) apAwarded is false.
-      triggerToast({ id: 'reply-ok-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: created?.apAwarded ? '💬 Reply posted! +5 AP' : '💬 Reply posted!', timestamp: Date.now(), isRead: false } as any);
+      // Reply-box copy never mentions an AP amount (user rule 2026-12-11):
+      // the toast stays a plain success message whether or not the server
+      // awarded AP for this reply (e.g. at the 20-posts/day cap).
+      triggerToast({ id: 'reply-ok-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '💬 Reply posted!', timestamp: Date.now(), isRead: false } as any);
       
       mongoService.addActivity({
         id: 'act_' + Date.now(),
@@ -746,7 +747,7 @@ const TopicThreadDetails: React.FC = () => {
                   <SmileyPicker onInsert={(code) => setReplyContent(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
                 )}
                 <div className="flex items-center justify-between">
-                  <span className="text-xs sm:text-sm text-slate-600 font-bold">{replyContent.length} chars · +5 AP on submit</span>
+                  <span className="text-xs sm:text-sm text-slate-600 font-bold">{replyContent.length} chars</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"

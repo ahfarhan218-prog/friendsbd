@@ -23,13 +23,19 @@ export const apTransactionService = {
    */
   adjustUserAP: async (userId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number; newPlusses?: number; apAwarded?: number; plussesAwarded?: number; isElite?: boolean }> => {
     try {
-      // Fetch the current user data for the cooldown pre-check (UX only).
-      const userRes = await fetch(`${API_BASE}/users/${userId}`);
-      if (!userRes.ok) throw new Error(`User ${userId} does not exist.`);
-      const userData = await userRes.json();
-
-      // Enforce cooldown for ARCHIVE_CREATED (UX pre-check; server enforces it too)
+      // Cooldown pre-check (UX only; server enforces it too) — only for
+      // ARCHIVE_CREATED, the one action whose UX guard needs user data.
+      // The user fetch MUST carry auth headers: GET /api/users/:userId
+      // requires authenticateToken (401 without a token). Fetching it
+      // unconditionally — as before — 401'd on every call and threw before
+      // the POST to /ap/adjust ever ran, so no client-driven AP grant
+      // (SHOUT_POSTED, MAIN_CHAT_POSTED, ...) ever fired.
       if (actionType === 'ARCHIVE_CREATED') {
+        const userRes = await fetch(`${API_BASE}/users/${userId}`, {
+          headers: { ...getAuthHeaders() }
+        });
+        if (!userRes.ok) throw new Error(`User ${userId} does not exist.`);
+        const userData = await userRes.json();
         const lastArchive = userData.last_archive_created_at;
         const cooldownCheck = validateArchiveCooldown(lastArchive);
         if (!cooldownCheck.allowed) {
@@ -75,11 +81,15 @@ export const apTransactionService = {
   ): Promise<{ amountDelta: number; newBalance: number }> => {
     const amountDelta = AP_RULES[actionType];
 
-    const userRes = await fetch(`${API_BASE}/users/${userId}`);
-    if (!userRes.ok) throw new Error(`User ${userId} does not exist.`);
-    const userData = await userRes.json();
-
+    // Cooldown pre-check (UX only; server enforces it too) — only for
+    // ARCHIVE_CREATED. See adjustUserAP: the user fetch requires auth
+    // headers and must not run for other actions, or the grant never fires.
     if (actionType === 'ARCHIVE_CREATED') {
+      const userRes = await fetch(`${API_BASE}/users/${userId}`, {
+        headers: { ...getAuthHeaders() }
+      });
+      if (!userRes.ok) throw new Error(`User ${userId} does not exist.`);
+      const userData = await userRes.json();
       const cooldownCheck = validateArchiveCooldown(userData.last_archive_created_at);
       if (!cooldownCheck.allowed) {
         throw new Error('Cooldown active. You can create only 1 archive every 6 hours.');

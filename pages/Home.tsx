@@ -275,6 +275,25 @@ const Home: React.FC = () => {
     };
   }, []);
 
+  // AP live fix (2026-12-11): the Home card showed a frozen localStorage
+  // `user_session` snapshot — XP / Today AP lagged the Profile page by
+  // minutes (live test 00:22–00:30: card 390 XP / 0 Today AP vs Profile
+  // 394 XP / 15 Today AP). Subscribe the same live source Profile uses
+  // (mongoService.listenUser, 5s poller of GET /users/:id) and merge the
+  // fresh server record into activeUser, so a fresh AP/XP change reaches
+  // the card within seconds. Same merge direction as Profile
+  // ({...session, ...userData} — the server record wins where present,
+  // local session fields survive where the record has none). A failed
+  // poll yields null and is skipped, never clobbering the card.
+  useEffect(() => {
+    if (!activeUser?.id) return;
+    const unsub = mongoService.listenUser(activeUser.id, (userData) => {
+      if (!userData) return;
+      setActiveUser(prev => (prev ? { ...prev, ...userData } : prev));
+    });
+    return unsub;
+  }, [activeUser?.id]);
+
   const pushShoutUpdate = (updatedShout: ShoutEntry) => {
     setShouts(prev => prev.map(s => s.id === updatedShout.id ? updatedShout : s));
     mongoService.addShout(JSON.parse(JSON.stringify(updatedShout))).catch((e: any) => {
