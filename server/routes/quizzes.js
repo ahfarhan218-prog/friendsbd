@@ -201,9 +201,23 @@ async function grantPerfectAp(userId, quiz, submissionId) {
     { new: true }
   ).lean();
   if (!claimed) return { rewardAp: 0, newBalanceAp: null, newTotalAp: null, alreadyGranted: true };
+  // E14 follow-up: weeklyAp must reset on week rollover (Monday,
+  // Dhaka) in the SAME atomic write — a plain $inc lets the Monday
+  // global reset (server/index.js resetLeaderboardPoints) wipe the
+  // week's first grant when it lands before the reset tick stamps
+  // lastWeeklyReset. Aggregation-pipeline update, same FIX-07
+  // 2-decimal rounding as /api/ap/adjust.
+  const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+  const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
   const updated = await User.findOneAndUpdate(
     { id: userId },
-    { $inc: { ap: rewardAp, balance_ap: rewardAp, totalAp: rewardAp, weeklyAp: rewardAp } },
+    [{ $set: {
+      ap: round2('ap', rewardAp),
+      balance_ap: round2('balance_ap', rewardAp),
+      totalAp: round2('totalAp', rewardAp),
+      weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp', rewardAp), { $round: [rewardAp, 2] }] },
+      lastWeeklyReset: weekKey,
+    } }],
     { new: true }
   ).lean();
   // Template Shop: track AP earned today (Dhaka day) for the identity

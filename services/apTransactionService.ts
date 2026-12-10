@@ -21,7 +21,7 @@ export const apTransactionService = {
    * ARCHIVE_CREATED cooldown is pre-checked here as a UX guard; the server
    * enforces it authoritatively.
    */
-  adjustUserAP: async (userId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number }> => {
+  adjustUserAP: async (userId: string, actionType: APRuleType): Promise<{ success: boolean; newBalance: number; newPlusses?: number; apAwarded?: number; plussesAwarded?: number; isElite?: boolean }> => {
     try {
       // Fetch the current user data for the cooldown pre-check (UX only).
       const userRes = await fetch(`${API_BASE}/users/${userId}`);
