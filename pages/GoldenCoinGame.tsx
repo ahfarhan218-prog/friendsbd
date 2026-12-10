@@ -51,24 +51,23 @@ const GoldenCoinGame: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [justGrabbed, setJustGrabbed] = useState(false);
   const [grabbers, setGrabbers] = useState<any[]>([]);
+  // AP awarded by the last successful grab, from the server claim
+  // response — the just-grabbed arena copy renders this, never a
+  // hardcoded +10 (wrong for Elite, who get +20).
+  const [lastApAwarded, setLastApAwarded] = useState<number | null>(null);
 
   const refreshTodayGrabs = (uid: string) => {
     const count = gameService.getTodayGrabCount(uid);
     setTodayGrabs(count);
   };
 
-  // Last 5 grabbers — same per-browser localStorage source as the
-  // Silver/Color lists (friends_bd_game_logs, newest first).
-  // NOTE (2026-12-09): the old AUDIT-E note removed this panel because the
-  // log is per-browser, but the user explicitly asked for the list back —
-  // it now matches the Silver/Color "Recent Hunters/Painters" lists.
-  const loadGrabbers = () => {
-    try {
-      const logs = JSON.parse(localStorage.getItem('friends_bd_game_logs') || '[]');
-      setGrabbers(logs.slice(0, 5));
-    } catch (e) {
-      setGrabbers([]);
-    }
+  // Last 5 grabbers — Wallet audit F6/#11: server-side winners list
+  // (GET /api/games/winners?type=golden) with the REAL apAwarded per
+  // claim, newest first. The old per-browser localStorage log showed
+  // each visitor only their own browser's grabs.
+  const loadGrabbers = async () => {
+    const rows = await gameService.fetchWinners('golden');
+    setGrabbers(rows.slice(0, 5));
   };
 
   useEffect(() => {
@@ -235,6 +234,7 @@ const GoldenCoinGame: React.FC = () => {
       }
       // Update local daily grabs count
       if (result.dailyGrabs !== undefined) setTodayGrabs(result.dailyGrabs);
+      if (typeof result.apAwarded === 'number') setLastApAwarded(result.apAwarded);
 
       setJustGrabbed(true);
       setTimeout(() => setJustGrabbed(false), 3000);
@@ -247,7 +247,7 @@ const GoldenCoinGame: React.FC = () => {
         senderName: 'Golden Coin',
         senderAvatar: 'https://picsum.photos/seed/goldcoin/100',
         type: 'REWARD',
-        message: `🏆 You grabbed a Golden Coin! +1 Coin & +${result.apAwarded ?? 10} AP added to your profile.`,
+        message: `🏆 You grabbed a Golden Coin! +1 Coin${typeof result.apAwarded === 'number' ? ` & +${result.apAwarded} AP` : ''} added to your profile.`,
         timestamp: Date.now(),
         isRead: false
       });
@@ -367,7 +367,7 @@ const GoldenCoinGame: React.FC = () => {
                game="gold"
                state="live"
                title="COIN GRABBED!"
-               sub="+1 Coin · +10 AP added to your wallet"
+               sub={lastApAwarded !== null ? `+1 Coin · +${lastApAwarded} AP added to your wallet` : '+1 Coin added to your wallet'}
              >
                {/* Celebration burst — top-level branch, NOT nested inside the
                   isActive branch: handleGrab sets isActive=false on a
@@ -384,8 +384,8 @@ const GoldenCoinGame: React.FC = () => {
                game="gold"
                state="live"
                title="COIN DETECTED!"
-               sub="First user to grab wins 1 coin & 10 AP"
-               rewardChip="First grab wins +1 Coin · +10 AP"
+               sub={`First user to grab wins 1 coin & ${isPremium ? 20 : 10} AP`}
+               rewardChip={`First grab wins +1 Coin · +${isPremium ? 20 : 10} AP`}
              >
                <button type="button" onClick={handleGrab} disabled={isClaiming} className="ca-grab">
                  {isClaiming ? 'Grabbing...' : 'Grab Your Coin Now'}
@@ -461,12 +461,14 @@ const GoldenCoinGame: React.FC = () => {
                       <p className="text-sm font-black text-slate-900 group-hover:text-amber-700 transition-colors truncate">
                         {g.userId === currentUser?.id ? 'You' : g.username}
                       </p>
-                      <p className="text-xs font-bold text-slate-500">{formatClaimedAgo(g.timestamp)}</p>
+                      <p className="text-xs font-bold text-slate-500">{formatClaimedAgo(g.createdAt)}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-black text-amber-700 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded-lg">🪙+{g.pointsWon || 1}</span>
-                    <span className="text-xs font-black text-amber-700 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded-lg">+10 AP</span>
+                    <span className="text-xs font-black text-amber-700 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded-lg">🪙+1</span>
+                    {typeof g.apAwarded === 'number' && (
+                      <span className="text-xs font-black text-amber-700 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded-lg">+{g.apAwarded} AP</span>
+                    )}
                   </div>
                 </motion.div>
               )) : (

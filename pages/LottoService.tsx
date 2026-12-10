@@ -59,7 +59,7 @@ const LottoService: React.FC = () => {
   const marqueeWinners = [...winners, ...winners, ...winners];
 
   const handleSubscribe = async () => {
-    if (activeUser.goldenCoins < 15) {
+    if (!activeUser || activeUser.goldenCoins < 15) {
       alert("Insufficient Golden Coins! Subscription costs 15 Golden Coins.");
       return;
     }
@@ -79,35 +79,26 @@ const LottoService: React.FC = () => {
 
       const data = await res.json();
 
-      const updatedUser = {
-        ...activeUser,
-        goldenCoins: data.newCoins,
-        lotto_active_until: data.lottoExpiry
-      };
-
-      if (data.prize.includes('Premium')) {
-        updatedUser.isPremium = true;
-        const currentPrem = activeUser.premiumExpiry || Date.now();
-        updatedUser.premiumExpiry = Math.max(Date.now(), currentPrem) + 7 * 24 * 60 * 60 * 1000;
-      } else if (data.prize.includes('RP')) {
-        updatedUser.reputation_points = (activeUser.reputation_points || 0) + 5;
-      } else if (data.prize.includes('Plusses')) {
-        updatedUser.plusses = (activeUser.plusses || 0) + 250;
-      }
+      // Wallet audit F5/#14: sync ONLY from the server-returned values
+      // ({prize, newCoins, lottoExpiry, reputation_points, total_rp,
+      // plusses, isPremium, premiumExpiry}). The old code computed the
+      // prize grant from the prize LABEL string (+5 RP / +250 Plusses /
+      // 7-day premium by substring) and then PATCHed economy fields
+      // the server silently drops — the displayed grant was
+      // client-invented. A field the server omits keeps its previous
+      // value; nothing is derived from the label.
+      const updatedUser: any = { ...activeUser };
+      if (typeof data.newCoins === 'number') updatedUser.goldenCoins = data.newCoins;
+      if (data.lottoExpiry) updatedUser.lotto_active_until = data.lottoExpiry;
+      if (typeof data.reputation_points === 'number') updatedUser.reputation_points = data.reputation_points;
+      if (typeof data.total_rp === 'number') updatedUser.total_rp = data.total_rp;
+      if (typeof data.plusses === 'number') updatedUser.plusses = data.plusses;
+      if (typeof data.isPremium === 'boolean') updatedUser.isPremium = data.isPremium;
+      if (data.premiumExpiry !== undefined) updatedUser.premiumExpiry = data.premiumExpiry;
 
       setActiveUser(updatedUser);
       localStorage.setItem('user_session', JSON.stringify(updatedUser));
       window.dispatchEvent(new Event('storage'));
-
-      const updateData: Record<string, any> = {
-        goldenCoins: updatedUser.goldenCoins,
-        isPremium: updatedUser.isPremium || false,
-        premiumExpiry: updatedUser.premiumExpiry || null,
-        reputation_points: updatedUser.reputation_points || 0,
-        plusses: updatedUser.plusses || 0
-      };
-      if (updatedUser.lotto_active_until) updateData.lotto_active_until = updatedUser.lotto_active_until;
-      await mongoService.updateUser(activeUser.id, updateData as any);
 
       triggerToast({
         id: 'subscribe-lotto-' + Date.now(),
@@ -234,8 +225,13 @@ const LottoService: React.FC = () => {
                   <li className="flex flex-wrap items-start gap-3">
                     <span className="text-[#2563eb] text-base shrink-0">⚡</span>
                     <div>
-                      <strong className="text-slate-900 block">3x AP Boost Multiplier</strong>
-                      Boost hourly online duration rewards from 5 Plusses to 15 Plusses per hour automatically.
+                      {/* Wallet audit F9/#14: the old line promised a
+                          "5 → 15 Plusses per hour" hourly boost — no
+                          server-side hourly Plusses grant exists, so
+                          lotto cannot boost it. The perk is the 7-day
+                          lotto entry itself. */}
+                      <strong className="text-slate-900 block">7-Day Lotto Entry</strong>
+                      Your lotto subscription stays active for 7 days after subscribing.
                     </div>
                   </li>
                   <li className="flex flex-wrap items-start gap-3">

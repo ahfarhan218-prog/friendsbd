@@ -166,14 +166,17 @@ router.get('/list', async (req, res) => {
     }
     
     if (type === 'top-profile-viewers') {
-      // Assuming profile_views or falling back to reputation points
-      const users = await User.find({ total_rp: { $gt: 0 } })
-        .sort({ total_rp: -1 })
+      // Wallet audit E1: this list is the RP leaderboard, NOT profile
+      // views — sort AND report the canonical reputation_points (the
+      // legacy total_rp diverges: quiz approvals never credited it).
+      // The `type` string is kept unchanged so client refs don't break.
+      const users = await User.find({ reputation_points: { $gt: 0 } })
+        .sort({ reputation_points: -1 })
         .skip(s).limit(l)
-        .select({ ...userProjection, total_rp: 1 });
+        .select({ ...userProjection, reputation_points: 1 });
       return res.json({
         type,
-        data: users.map(u => ({ ...u.toObject(), metricValue: u.total_rp }))
+        data: users.map(u => ({ ...u.toObject(), metricValue: u.reputation_points }))
       });
     }
 

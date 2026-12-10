@@ -8,9 +8,7 @@ import { triggerToast } from '../components/NotificationToast';
 const Rewards: React.FC = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null);
-  const [activeTab, setActiveTab] = useState<'earn' | 'redeem'>('earn');
   const [checkedIn, setCheckedIn] = useState(false);
-  const [claimedRewards, setClaimedRewards] = useState<string[]>([]);
   // ── 47 site features: VIP day pass (100 golden / 24h, server-charged) ──
   const [vipBusy, setVipBusy] = useState(false);
   const [vipUntil, setVipUntil] = useState<number | null>(null);
@@ -40,10 +38,6 @@ const Rewards: React.FC = () => {
     if (saved) {
       const userData = JSON.parse(saved);
       setUser(userData);
-      const savedRewards = localStorage.getItem(`rewards_${userData.id}`);
-      const localClaimed: string[] = savedRewards ? JSON.parse(savedRewards) : [];
-      const serverClaimed: string[] = Array.isArray(userData.claimedRewards) ? userData.claimedRewards : [];
-      setClaimedRewards(Array.from(new Set([...localClaimed, ...serverClaimed])));
       // Daily bonus already claimed today (server-side lastCheckIn)?
       if (userData.lastCheckIn) {
         const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
@@ -58,9 +52,9 @@ const Rewards: React.FC = () => {
   // and no auth header; `points` is not in that route's self-update
   // allow-list, so the deduction was silently dropped and reverted on
   // reload while the item stayed OWNED in localStorage only.)
-  const syncSession = (points: number, claimed?: string[]) => {
+  const syncSession = (points: number) => {
     if (!user) return;
-    const updatedUser = { ...user, points, ...(claimed ? { claimedRewards: claimed } : {}) };
+    const updatedUser = { ...user, points };
     setUser(updatedUser);
     localStorage.setItem('user_session', JSON.stringify(updatedUser));
   };
@@ -76,23 +70,6 @@ const Rewards: React.FC = () => {
     } catch { alert('Check-in failed. Please try again.'); }
   };
 
-  const handleRedeem = async (id: string, cost: number) => {
-    if (!user || user.points < cost || claimedRewards.includes(id)) return;
-    try {
-      const res = await fetch(`${API_BASE}/rewards/redeem`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ itemId: id }),
-      });
-      const data = await res.json().catch(() => ({} as any));
-      if (!res.ok) { alert(data.error || 'Redeem failed.'); return; }
-      const newClaimed = [...claimedRewards, id];
-      setClaimedRewards(newClaimed);
-      localStorage.setItem(`rewards_${user.id}`, JSON.stringify(newClaimed));
-      syncSession(data.points, newClaimed);
-    } catch { alert('Redeem failed. Please try again.'); }
-  };
-
   const earnTasks = [
     { id: 'shout', label: 'Post a Shout', desc: 'Share your thoughts with the community', pts: 15, icon: '📢', color: 'bg-blue-500/10 text-blue-600' },
     { id: 'quiz', label: 'Win a Quiz', desc: 'Get all answers correct in a quiz', pts: 50, icon: '🧠', color: 'bg-green-500/10 text-green-600' },
@@ -100,12 +77,12 @@ const Rewards: React.FC = () => {
     { id: 'premium', label: 'Go Premium', desc: 'Unlock the ultimate social status', pts: 500, icon: '👑', color: 'bg-amber-500/10 text-amber-600' },
   ];
 
-  const redeemItems = [
-    { id: 'gold_name', label: 'Golden Name', desc: 'Stand out in the shoutbox', cost: 200, icon: '✨' },
-    { id: 'double_xp', label: '2X XP Booster', desc: 'Double your level gains for 24h', cost: 500, icon: '⚡' },
-    { id: 'chat_bubble', label: 'Neon Bubble', desc: 'Custom chat message style', cost: 350, icon: '💬' },
-    { id: 'exclusive_tag', label: 'Elite Tag', desc: 'Exclusive profile badge', cost: 1000, icon: '🎗️' },
-  ];
+  // Wallet audit M7 (2026-12-10): the Redeem Shop is REMOVED. Its four
+  // items (Golden Name 200, 2X XP Booster 500, Neon Bubble 350, Elite
+  // Tag 1000) debited real points but did nothing — claimedRewards was
+  // never consumed by any render or server rule. No points are taken
+  // for nothing anymore; the earn tasks, daily check-in and VIP pass
+  // above are the working rewards on this page.
 
   if (!user) return null;
 
@@ -171,21 +148,10 @@ const Rewards: React.FC = () => {
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="bg-white p-2 rounded-[2rem] border border-[#cfe0f5] grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-2">
-          <button onClick={() => setActiveTab('earn')}
-            className={`py-3 rounded-2xl text-sm font-black transition-all flex flex-wrap items-center justify-center gap-2 ${activeTab === 'earn' ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30' : 'text-slate-500 hover:bg-blue-50'}`}>
-            <span>⭐</span> EARN POINTS
-          </button>
-          <button onClick={() => setActiveTab('redeem')}
-            className={`py-3 rounded-2xl text-sm font-black transition-all flex flex-wrap items-center justify-center gap-2 ${activeTab === 'redeem' ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30' : 'text-slate-500 hover:bg-blue-50'}`}>
-            <span>🎁</span> REDEEM SHOP
-          </button>
-        </div>
-
-        {/* Content */}
+        {/* Content — earn tasks only. The Redeem Shop tab is removed
+            (wallet audit M7): its items debited real points for zero
+            effect, so there is nothing to redeem here anymore. */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-md">
-          {activeTab === 'earn' ? (
             <div className="space-y-3 sm:space-y-6">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Available Tasks</h4>
@@ -210,41 +176,6 @@ const Rewards: React.FC = () => {
                 ))}
               </div>
             </div>
-          ) : (
-            <div className="space-y-3 sm:space-y-6">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Redeem Rewards</h4>
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-xs sm:text-sm text-slate-500">Balance:</span>
-                  <span className="text-xs sm:text-sm font-black text-amber-700">💰 {user.points}</span>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-4">
-                {redeemItems.map((item) => {
-                  const isOwned = claimedRewards.includes(item.id);
-                  const canAfford = user.points >= item.cost;
-                  return (
-                    <div key={item.id} className={`p-4 rounded-3xl border transition-all flex items-center justify-between ${isOwned ? 'bg-white border-[#cfe0f5] opacity-60' : 'bg-white border-[#cfe0f5] hover:border-blue-500/30'}`}>
-                      <div className="flex flex-wrap items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-500/10 flex items-center justify-center text-2xl">
-                          {item.icon}
-                        </div>
-                        <div>
-                          <h5 className="font-bold text-slate-900 text-sm">{item.label}</h5>
-                          <p className="text-xs sm:text-sm text-slate-600">{item.desc}</p>
-                        </div>
-                      </div>
-                      <button onClick={() => handleRedeem(item.id, item.cost)} disabled={isOwned || !canAfford}
-                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black uppercase tracking-tighter transition-all ${
-                          isOwned ? 'bg-emerald-500/10 text-emerald-600 cursor-default' : canAfford ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30 hover:opacity-90 active:scale-95' : 'bg-white text-slate-500 cursor-not-allowed border border-[#cfe0f5]'}`}>
-                        {isOwned ? 'OWNED' : `REDEEM ${item.cost}`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Level Progress */}

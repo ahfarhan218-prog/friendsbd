@@ -78,41 +78,43 @@ const Challenges: React.FC = () => {
         body: JSON.stringify({ userId })
       });
       if (!res.ok) throw new Error('Claim failed');
-      setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true } : t));
-      const session = JSON.parse(localStorage.getItem('user_session') || '{}');
-      // M-10: the server never credits challenge points and never
-      // validates completion — the old code bumped localStorage points
-      // here, which was fake (it inflated the displayed balance without
-      // any server credit). Removed: the claim state + the REWARD
-      // notification below are the only local effects now.
-      const pointsBefore = typeof session.points === 'number' ? session.points : 0;
-      const pointsAfter = pointsBefore;
+      const data = await res.json().catch(() => ({}));
       const claimedTitle = tasks.find(t => t.id === id)?.title || 'a challenge';
-      // NEW: the reward is now a real in-app notification too (previously
+      // WALLET AUDIT E9 (2026-12-10): the server returns
+      // { granted: false } by design — completion is not verified
+      // server-side and nothing is credited. The old code marked the
+      // task claimed and notified "+N pts claimed" anyway. On a
+      // granted:false response the task stays unclaimed and the user
+      // gets an honest "not yet available" state, never a fake earn.
+      if (data && data.granted === false) {
+        triggerToast({
+          id: 'challenge-pending-' + Date.now(), senderId: 'system', senderName: 'Challenges',
+          senderAvatar: '', type: 'SYSTEM',
+          message: `“${claimedTitle}” reward is not available yet — challenge rewards are still being wired up, so no points were credited.`,
+          timestamp: Date.now(), isRead: false
+        });
+        return;
+      }
+      const grantedReward = typeof data?.reward === 'number' ? data.reward : reward;
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true } : t));
+      // The reward is now a real in-app notification too (previously
       // only a toast) — REWARD self-notification via the existing path.
+      const session = JSON.parse(localStorage.getItem('user_session') || '{}');
       mongoService.addNotification(userId, {
         id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         senderId: userId,
         senderName: session.name || 'You',
         senderAvatar: session.avatar || '',
         type: 'REWARD',
-        message: `Claimed +${reward} pts from ${claimedTitle}!`,
+        message: `Claimed +${grantedReward} pts from ${claimedTitle}!`,
         link: '/challenges',
         timestamp: Date.now(),
         isRead: false
       });
-      // NEW: level-up check — 150 XP / level, same rule as Profile.
-      import('../services/notificationService').then(({ notificationService }) => {
-        notificationService.maybeLevelUp(
-          { id: userId, name: session.name || '', avatar: session.avatar || '' },
-          pointsBefore,
-          pointsAfter
-        );
-      }).catch(err => console.warn('Level-up notification error:', err));
       triggerToast({
         id: 'challenge-claim-' + Date.now(), senderId: 'system', senderName: 'Challenges',
         senderAvatar: '', type: 'REWARD',
-        message: `Claimed +${reward} pts from ${tasks.find(t => t.id === id)?.title}!`,
+        message: `Claimed +${grantedReward} pts from ${tasks.find(t => t.id === id)?.title}!`,
         timestamp: Date.now(), isRead: false
       });
     } catch (err) {
@@ -219,7 +221,10 @@ const Challenges: React.FC = () => {
                 >
                   ⏰
                 </button>
-                <span className="text-sm font-black text-orange-600 bg-orange-50 px-3 py-1 rounded-full">+{task.reward} Pts</span>
+                {/* WALLET AUDIT E9: the server returns granted:false and
+                    credits nothing, so the reward is labelled pending —
+                    never presented as already-earned points. */}
+                <span className="text-sm font-black text-orange-600 bg-orange-50 px-3 py-1 rounded-full">⏳ {task.reward} pts · pending</span>
               </div>
             </div>
 

@@ -317,7 +317,15 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
           } else {
             update.$inc.weeklyPoints = 2;
           }
-          await User.findOneAndUpdate({ id: req.user.id }, update);
+          // Wallet audit E22: atomic filter on the credit itself — on a
+          // same-day shout the update only applies while today's shout
+          // points are still under the 50-shout cap (50 × 2 pts), so two
+          // concurrent shouts past the cap cannot both credit.
+          const shoutFilter = { id: req.user.id };
+          if (user && user.lastDailyReset === bd) {
+            shoutFilter.dailyPoints = { $lt: SHOUT_POINTS_PER_DAY * 2 };
+          }
+          await User.findOneAndUpdate(shoutFilter, update);
         }
       }
       if (global.__socketEmitter) {

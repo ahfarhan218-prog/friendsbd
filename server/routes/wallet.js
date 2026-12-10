@@ -13,14 +13,31 @@ router.get('/transactions', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/wallet/rates — Wallet audit E18/#12: the convert rates,
+// disclosed so the client can show them BEFORE confirming a convert.
+// These are the exact rates POST /convert uses (wallet.js rates table):
+// taka→golden 10:1, golden→taka 5:1, taka→AP 1:1, AP→taka 100:1.
+// `in` = units of the source currency per 1 unit out. Public (no user data).
+router.get('/rates', (req, res) => {
+  res.json({
+    takaToGolden: { in: 10, out: 1 },
+    goldenToTaka: { in: 5, out: 1 },
+    takaToAp: { in: 1, out: 1 },
+    apToTaka: { in: 100, out: 1 },
+  });
+});
+
 router.post('/deposit', authenticateToken, async (req, res) => {
   try {
     const { method, amount, reference } = req.body;
     if (!['bkash', 'nagad', 'rocket'].includes(method)) {
       return res.status(400).json({ error: 'Invalid payment method. Use bkash, nagad, or rocket.' });
     }
-    if (!amount || amount < 10) return res.status(400).json({ error: 'Minimum deposit 10 taka' });
-    if (amount > 50000) return res.status(400).json({ error: 'Maximum deposit 50,000 taka' });
+    // Wallet audit E15: integer-validate the deposit amount — fractional
+    // taka must be rejected, not stored.
+    const amountNum = Number(amount);
+    if (!Number.isInteger(amountNum) || amountNum < 10) return res.status(400).json({ error: 'Minimum deposit 10 taka (whole taka only)' });
+    if (amountNum > 50000) return res.status(400).json({ error: 'Maximum deposit 50,000 taka' });
 
     // findOneAndUpdate upsert — WalletTransaction.create()/save() on a
     // NEW document does not work with this model's {_id: false} schema
@@ -30,7 +47,7 @@ router.post('/deposit', authenticateToken, async (req, res) => {
     // convert-history upsert in this file (PR #51).
     const txnDoc = {
       id: `txn_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`,
-      userId: req.user.id, type: 'deposit', method, amount,
+      userId: req.user.id, type: 'deposit', method, amount: amountNum,
       currency: 'taka', status: 'pending', reference: reference || ''
     };
     const txn = await WalletTransaction.findOneAndUpdate(

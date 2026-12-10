@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 const REQUIRED_POINTS = 34;
 
 const GenieCave: React.FC = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<any>(null);
-  const [magicPoints, setMagicPoints] = useState<number>(0.1);
-  const [isOpening, setIsOpening] = useState(false);
-  const [caveOpened, setCaveOpened] = useState(false);
+  // Wallet audit #4: Magic Points has no server earn path — the
+  // balance is the real record value or 0, never an invented 0.1.
+  const [magicPoints, setMagicPoints] = useState<number>(0);
 
   useEffect(() => {
     const session = localStorage.getItem('user_session');
@@ -24,24 +24,6 @@ const GenieCave: React.FC = () => {
   }, [user]);
 
   const progress = Math.min(100, (magicPoints / REQUIRED_POINTS) * 100);
-
-  const simulateEarn = () => {
-    const earned = parseFloat((Math.random() * 5 + 1).toFixed(1));
-    const nextPoints = parseFloat((magicPoints + earned).toFixed(1));
-    setMagicPoints(nextPoints);
-
-    if (nextPoints >= REQUIRED_POINTS && !caveOpened) {
-      triggerDrama();
-    }
-  };
-
-  const triggerDrama = () => {
-    setIsOpening(true);
-    setTimeout(() => {
-      setIsOpening(false);
-      setCaveOpened(true);
-    }, 4000); // 4 seconds of maximum drama
-  };
 
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
@@ -121,74 +103,16 @@ const GenieCave: React.FC = () => {
                </div>
                
                <div className="text-center text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-widest">
-                 {caveOpened ? <span className="text-amber-700 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">✨ Cave Opened! ✨</span> : 'Need More Magic Points'}
+                 {/* WALLET AUDIT §2.6 (2026-12-10): Magic Points have no
+                     server earn path and no spend path — the old
+                     "Simulate Earn Magic" button only did a local
+                     setState "earn" with no server grant, so it was
+                     removed. The quest is paused until a real earn path
+                     exists; the progress shown is the real record value. */}
+                 Magic Points can't be earned yet — this quest is paused
                </div>
             </div>
          </div>
-
-         {/* ACTION BUTTONS */}
-         {!caveOpened && (
-           <motion.button 
-             className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-black py-5 rounded-3xl shadow-[0_0_20px_rgba(37,99,235,0.3)] uppercase tracking-[0.2em] text-sm hover:shadow-[0_0_30px_rgba(37,99,235,0.5)] disabled:opacity-50 transition-all border border-blue-400/50"
-             whileHover={{ scale: 1.02 }}
-             whileTap={{ scale: 0.98 }}
-             onClick={simulateEarn}
-             disabled={isOpening}
-           >
-             {isOpening ? 'Opening Cave...' : '✨ Simulate Earn Magic'}
-           </motion.button>
-         )}
-
-         {/* DRAMA OVERLAY */}
-         <AnimatePresence>
-           {isOpening && (
-             <motion.div 
-               className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-xl flex items-center justify-center"
-               initial={{ opacity: 0 }}
-               animate={{ opacity: 1 }}
-               exit={{ opacity: 0 }}
-             >
-               <motion.div 
-                 className="text-center"
-                 initial={{ scale: 0.5, rotate: -10 }}
-                 animate={{ scale: [1, 1.2, 1], rotate: [0, 5, -5, 0] }}
-                 transition={{ duration: 4 }}
-               >
-                 <motion.div 
-                   className="text-[6rem] mb-6 drop-shadow-[0_0_30px_rgba(37, 99, 235,0.5)] inline-block"
-                   animate={{ rotate: 360 }}
-                   transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                 >
-                   🌪️
-                 </motion.div>
-                 <h2 className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-400 drop-shadow-[0_0_15px_rgba(251,191,36,0.5)] mb-3">UNLEASHING THE MAGIC!</h2>
-                 <p className="text-slate-300 text-sm font-bold tracking-widest uppercase">The Genie is opening the cave...</p>
-               </motion.div>
-             </motion.div>
-           )}
-
-           {caveOpened && (
-             <motion.div 
-               className="bg-gradient-to-br from-emerald-500 to-teal-700 p-4 sm:p-8 rounded-[3rem] shadow-[0_0_30px_rgba(16,185,129,0.4)] text-center border border-emerald-400 mt-6 relative overflow-hidden"
-               initial={{ opacity: 0, y: 50 }}
-               animate={{ opacity: 1, y: 0 }}
-               transition={{ delay: 0.2 }}
-             >
-               <div className="absolute inset-0 bg-blue-100 w-full h-full animate-pulse pointer-events-none"></div>
-               <div className="text-6xl mb-4 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.6)]">💎</div>
-               <h2 className="text-xl sm:text-2xl font-black text-white italic tracking-tighter mb-2 drop-shadow-md">THE CAVE IS OPEN!</h2>
-               <p className="text-emerald-100 text-sm font-medium mb-6">You have proved your worth to the Awakened Genie.</p>
-               <motion.button 
-                 className="bg-white text-teal-800 font-black py-4 px-4 sm:px-8 rounded-2xl shadow-xl uppercase tracking-widest text-sm hover:bg-emerald-50 transition-colors"
-                 whileHover={{ scale: 1.05 }}
-                 whileTap={{ scale: 0.95 }}
-                 onClick={() => alert('Treasure claimed!')}
-               >
-                 Enter Cave
-               </motion.button>
-             </motion.div>
-           )}
-         </AnimatePresence>
       </div>
     </div>
   );

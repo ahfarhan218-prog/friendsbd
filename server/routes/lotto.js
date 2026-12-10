@@ -65,15 +65,35 @@ router.post('/subscribe', authenticateToken, async (req, res) => {
     const updateDoc = { $set: setFields };
     if (incFields) updateDoc.$inc = incFields;
     const updated = await User.findOneAndUpdate({ id: userId }, updateDoc, { new: true }).lean();
+    if (!updated) {
+      // Wallet audit E16: the prize update failed (user vanished after
+      // the debit) — refund the 15 goldenCoins, never keep the money.
+      await User.findOneAndUpdate({ id: userId }, { $inc: { goldenCoins: LOTTO_COST } });
+      return res.status(404).json({ error: 'User not found; entry fee refunded.' });
+    }
 
     const winnerId = `winner_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    // Best-effort winner row: a failure here must not 500 a subscribe
+    // whose debit + prize already landed.
     await LottoWinner.findOneAndUpdate(
       { id: winnerId },
       { $set: { id: winnerId, uid: userId, username: user.username || user.name || 'anonymous', prize_won: prizeWon, created_at: Date.now() } },
       { upsert: true }
-    );
+    ).catch(() => {});
 
-    res.json({ prize: prizeWon, newCoins: updated ? updated.goldenCoins : user.goldenCoins, lottoExpiry });
+    // Wallet audit F5/#14: return the SERVER-credited values alongside
+    // the prize label, so the client never computes the grant from the
+    // label string (premium/RP/plusses were client-derived before).
+    res.json({
+      prize: prizeWon,
+      newCoins: updated.goldenCoins,
+      lottoExpiry,
+      reputation_points: updated.reputation_points || 0,
+      total_rp: updated.total_rp || 0,
+      plusses: updated.plusses || 0,
+      isPremium: updated.isPremium || false,
+      premiumExpiry: updated.premiumExpiry || null,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

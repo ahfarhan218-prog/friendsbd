@@ -200,6 +200,11 @@ async function approveApproval(approval, approver) {
     newStreak = rp.nextStreak(target.rpStreak, wonPrev);
   }
   const inc = { reputation_points: dRp, rpSeason: dRp, plusses: dPlusses };
+  // Wallet audit E1: mirror total_rp on ADDs so the legacy field stops
+  // diverging from reputation_points. MINUS grants are mirrored
+  // separately below (floored at 0, best-effort) so a historically
+  // diverged total_rp can never block the credit itself.
+  if (dRp > 0) inc.total_rp = dRp;
   inc[`rpByCategory.${category}`] = dRp;
   if (placement && isAdd) inc.rpWins = 1;
   const set = {};
@@ -214,6 +219,15 @@ async function approveApproval(approval, approver) {
     // with no credit unnoticed — log loudly; admin can revoke/retry.
     console.warn(`RP approve: credit failed after flip for approval ${approval.id}`);
     throw { status: 400, message: 'Credit failed: insufficient balance.' };
+  }
+
+  if (dRp < 0) {
+    // Wallet audit E1: mirror the MINUS onto legacy total_rp, floored
+    // at 0 (best-effort — a diverged legacy value must not fail the
+    // approval). Historical divergence still needs a live backfill.
+    await User.updateOne({ id: approval.target_user_id }, [{
+      $set: { total_rp: { $max: [0, { $add: [{ $ifNull: ['$total_rp', 0] }, dRp] }] } },
+    }]).catch(() => {});
   }
 
   // 4) Auto-grant titles whose threshold the new all-time total crosses.

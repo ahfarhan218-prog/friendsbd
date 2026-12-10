@@ -155,7 +155,13 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     };
     if (amountDelta > 0) {
       setStage.totalAp = round2('totalAp');
-      setStage.weeklyAp = round2('weeklyAp');
+      // Wallet audit E14: weeklyAp resets on week rollover (Monday,
+      // Dhaka day) — otherwise it accumulates forever. The pipeline
+      // $cond derives the reset from the stored lastWeeklyReset at
+      // write time, so concurrent grants cannot lose the reset.
+      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      setStage.weeklyAp = { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp'), amountDelta] };
+      setStage.lastWeeklyReset = weekKey;
     }
     if (archiveSet) Object.assign(setStage, archiveSet);
 
@@ -211,7 +217,11 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     const setStage = { ap: round2('ap'), balance_ap: round2('balance_ap') };
     if (amountDelta > 0) {
       setStage.totalAp = round2('totalAp');
-      setStage.weeklyAp = round2('weeklyAp');
+      // Wallet audit E14: weeklyAp resets on week rollover (same rule
+      // as /adjust above).
+      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      setStage.weeklyAp = { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp'), amountDelta] };
+      setStage.lastWeeklyReset = weekKey;
     }
     const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
     if (!updated) {

@@ -5,7 +5,7 @@ import { triggerToast } from '../components/NotificationToast';
 
 // Server price table (server/routes/elite.js) — the client only sends
 // `days`; the cost is looked up and debited on the server. These tiers
-// mirror the server table exactly. Do NOT use the old Premium.tsx plans
+// mirror the server table exactly. Do NOT use the old Premium plans
 // (7 days ৳10 / 30 days ৳30) — they do not match the server.
 const RP_TIERS = [
   { days: 30, cost: 20 },

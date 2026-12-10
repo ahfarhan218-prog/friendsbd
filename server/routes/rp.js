@@ -245,13 +245,19 @@ router.get('/titles', (req, res) => {
 });
 
 // RP cosmetics catalog (RP only — no money involved).
+//
+// Wallet audit M6 (2026-12-10): the three BADGE items (badge-gold /
+// badge-sapphire / badge-emerald) are REMOVED from sale —
+// `rpCosmetics.badgeColor` is never read by any page, component or
+// render, so a bought badge color displayed nowhere. Frames and titles
+// stay: the equipped frame renders on the owner's Profile avatar
+// (ProfileAvatarFrame) and the equipped title renders as a chip under
+// the name (pages/Profile.tsx). Users who already bought a badge keep
+// the stored value, which remains inert.
 const COSMETICS = [
   { id: 'frame-golden', name: 'Golden Frame', kind: 'frame', priceRp: 200, preview: 'gold' },
   { id: 'frame-sapphire', name: 'Sapphire Frame', kind: 'frame', priceRp: 150, preview: 'sapphire' },
   { id: 'frame-emerald', name: 'Emerald Frame', kind: 'frame', priceRp: 120, preview: 'emerald' },
-  { id: 'badge-gold', name: 'Gold Badge Color', kind: 'badge', priceRp: 100, preview: 'gold' },
-  { id: 'badge-sapphire', name: 'Sapphire Badge Color', kind: 'badge', priceRp: 75, preview: 'sapphire' },
-  { id: 'badge-emerald', name: 'Emerald Badge Color', kind: 'badge', priceRp: 50, preview: 'emerald' },
   { id: 'title-quiz-royalty', name: 'Quiz Royalty', kind: 'title', priceRp: 300, preview: 'Quiz Royalty' },
   { id: 'title-forum-star', name: 'Forum Star', kind: 'title', priceRp: 200, preview: 'Forum Star' },
   { id: 'title-trivia-ace', name: 'Trivia Ace', kind: 'title', priceRp: 100, preview: 'Trivia Ace' },

@@ -28,11 +28,13 @@ const { authenticateToken } = require('../middleware/auth');
 // the client copy is never trusted for amounts.
 const DAILY_MISSIONS = [
   { id: 'daily_login',   rewardType: 'points',       rewardAmount: 50 },
-  { id: 'visit_forum',   rewardType: 'silverPoints', rewardAmount: 10 },
   { id: 'play_game',     rewardType: 'goldenCoins',  rewardAmount: 2  },
   { id: 'send_message',  rewardType: 'silverPoints', rewardAmount: 15 },
-  { id: 'visit_profile', rewardType: 'points',       rewardAmount: 25 },
 ];
+// Wallet audit E20: visit_forum / visit_profile REMOVED from the
+// catalog — no per-user server record of forum/profile visits exists,
+// so verifyRequirement always returned false and the rewards could
+// never pay. Do not re-add them without a real server-side record.
 
 // Never leak sensitive fields in the returned user record (same list as
 // server/routes/users.js SENSITIVE_FIELDS, plus email which is self-only).
@@ -89,13 +91,6 @@ async function verifyRequirement(missionId, user, bd) {
         ? { verified: true }
         : { verified: false, reason: 'No message sent yet today.' };
     }
-    case 'visit_forum':
-    case 'visit_profile':
-      // No per-user server-side record of forum/profile visits exists
-      // (forum thread `views` is an aggregate counter, not per-user;
-      // profile visits are not tracked at all), so these can never be
-      // verified. They stay unrewarded rather than trusting a client claim.
-      return { verified: false, reason: 'This mission cannot be verified server-side yet, so no reward is granted.' };
     default:
       return { verified: false, reason: 'Unknown mission.' };
   }

@@ -16,9 +16,21 @@ function txId() {
 async function logSpend(userId, field, amount, note) {
   try {
     const id = txId();
+    // Wallet audit E12: log the HONEST currency — points / silver /
+    // RP spends used to be mislabelled as 'ap'. The WalletTransaction
+    // currency enum now covers those fields (see the model).
+    const currencyByField = {
+      balance_taka: 'taka',
+      goldenCoins: 'goldenCoins',
+      points: 'points',
+      silverPoints: 'silverPoints',
+      reputation_points: 'reputation_points',
+      ap: 'ap',
+    };
+    const currency = currencyByField[field] || 'ap';
     await WalletTransaction.findOneAndUpdate(
       { id },
-      { $set: { id, userId, type: 'purchase', method: 'system', amount: -Math.abs(amount), currency: field === 'balance_taka' ? 'taka' : field === 'goldenCoins' ? 'goldenCoins' : 'ap', status: 'completed', note: note || '', createdAt: Date.now() } },
+      { $set: { id, userId, type: 'purchase', method: 'system', amount: -Math.abs(amount), currency, status: 'completed', note: note || '', createdAt: Date.now() } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
   } catch (e) {

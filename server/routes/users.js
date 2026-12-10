@@ -880,22 +880,35 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
     if (alreadyToday + points > AWARD_POINTS_MAX_PER_DAY) {
       return res.status(429).json({ error: `Daily award limit reached (${AWARD_POINTS_MAX_PER_DAY} points/day).`, awardedToday: alreadyToday });
     }
-    const isNewDay = user.awardPointsDay !== bd;
-    const update = { $inc: { points, dailyPoints: points, weeklyPoints: points }, $set: { awardPointsDay: bd } };
-    if (user.lastDailyReset !== bd) { update.$set.lastDailyReset = bd; }
-    if (user.lastWeeklyReset !== weekKey) { update.$set.lastWeeklyReset = weekKey; }
-    if (isNewDay) {
-      // First award of the day: reset the daily counter to this award
-      // instead of incrementing yesterday's total.
-      update.$set.awardPointsToday = points;
-    } else {
-      update.$inc.awardPointsToday = points;
-    }
-    const filter = { id: req.params.userId };
-    if (user.awardPointsDay === bd) {
-      filter.awardPointsToday = { $lte: AWARD_POINTS_MAX_PER_DAY - points };
-    }
-    const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
+    // Wallet audit E14+E22: ONE aggregation-pipeline update, so the
+    // day/week rollover zeroes and the daily-cap accounting are atomic.
+    // The old read-then-branch code let two concurrent NEW-DAY calls
+    // both $set awardPointsToday=points while $inc-ing points twice;
+    // the pipeline $cond derives everything from the stored doc at
+    // write time, and the filter only matches while today is still
+    // under the cap (same-day) or the stored day is not today (new
+    // day — the first writer flips awardPointsDay, the second then
+    // matches the same-day branch and is capped correctly).
+    const pipelineUpdate = [{
+      $set: {
+        points: { $add: [{ $ifNull: ['$points', 0] }, points] },
+        dailyPoints: { $cond: [{ $eq: ['$lastDailyReset', bd] }, { $add: [{ $ifNull: ['$dailyPoints', 0] }, points] }, points] },
+        weeklyPoints: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, { $add: [{ $ifNull: ['$weeklyPoints', 0] }, points] }, points] },
+        weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, { $ifNull: ['$weeklyAp', 0] }, 0] },
+        awardPointsToday: { $cond: [{ $eq: ['$awardPointsDay', bd] }, { $add: [{ $ifNull: ['$awardPointsToday', 0] }, points] }, points] },
+        awardPointsDay: bd,
+        lastDailyReset: bd,
+        lastWeeklyReset: weekKey,
+      },
+    }];
+    const filter = {
+      id: req.params.userId,
+      $or: [
+        { awardPointsDay: bd, awardPointsToday: { $lte: AWARD_POINTS_MAX_PER_DAY - points } },
+        { awardPointsDay: { $ne: bd } },
+      ],
+    };
+    const updated = await User.findOneAndUpdate(filter, pipelineUpdate, { new: true }).lean();
     if (!updated) {
       return res.status(429).json({ error: `Daily award limit reached (${AWARD_POINTS_MAX_PER_DAY} points/day).` });
     }
@@ -1022,11 +1035,17 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         // dailyGrabs is keyed by Dhaka date, so no reset is needed for it.
     }
     // Reset weekly logic for all coins
+    // Wallet audit E14: weeklyAp ALSO resets on week rollover (it
+    // accumulated forever before). The reset lands in $set (= this
+    // claim's award) instead of $inc, so no $inc/$set conflict.
+    let weeklyApReset = false;
     if (user.lastWeeklyReset !== weekKey) {
         update.$set.lastWeeklyReset = weekKey;
         update.$set.weeklyGoldenCoins = 0;
         update.$set.weeklySilverPoints = 0;
         update.$set.weeklyColorBalls = 0;
+        update.$set.weeklyAp = apAward;
+        weeklyApReset = true;
     }
 
     if (type === 'golden') {
@@ -1040,7 +1059,7 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         update.$inc.ap = apAward;
         update.$inc.balance_ap = apAward; // M11 mirror of canonical `ap`
         update.$inc.totalAp = apAward;
-        update.$inc.weeklyAp = apAward;
+        if (!weeklyApReset) update.$inc.weeklyAp = apAward; // E14: on week rollover weeklyAp was $set above (= apAward)
     } else if (type === 'silver') {
         update.$inc.silverPoints = 1;
         update.$inc.dailySilverPoints = 1;
@@ -1051,7 +1070,7 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         update.$inc.ap = apAward;
         update.$inc.balance_ap = apAward;
         update.$inc.totalAp = apAward;
-        update.$inc.weeklyAp = apAward;
+        if (!weeklyApReset) update.$inc.weeklyAp = apAward; // E14: on week rollover weeklyAp was $set above (= apAward)
     } else if (type === 'color') {
         update.$inc.colorBalls = 1;
         update.$inc.dailyColorBalls = 1;
@@ -1061,7 +1080,7 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         update.$inc.ap = apAward;
         update.$inc.balance_ap = apAward;
         update.$inc.totalAp = apAward;
-        update.$inc.weeklyAp = apAward;
+        if (!weeklyApReset) update.$inc.weeklyAp = apAward; // E14: on week rollover weeklyAp was $set above (= apAward)
     }
 
     if (spawnTime) {
@@ -1114,6 +1133,20 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     // 2026-12-10) — kept because it is harmless and may be used later.
     // Best-effort — never breaks the claim.
     await recordApEarned(req.params.userId, apAward);
+    // Wallet audit F6/#11: record the claim server-side so GET
+    // /api/games/winners can serve the real apAwarded per claim.
+    // Best-effort — a failed write must never break the claim.
+    try {
+      const claimId = `gclaim_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+      const GameClaim = require('../models/GameClaim');
+      await GameClaim.findOneAndUpdate(
+        { id: claimId },
+        { $set: { id: claimId, userId: req.params.userId, name: user.name || '', username: user.username || '', avatar: user.avatar || '', type, apAwarded: apAward, createdAt: Date.now() } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    } catch (e) {
+      console.warn('[claim-coin] GameClaim write failed (non-fatal):', e.message);
+    }
     // Today's count for this coin type, from the post-update doc — the
     // coin pages render their "Today's Grabs" pips from this, never from
     // a client-side count.
@@ -1820,10 +1853,15 @@ router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => 
     const newUntil = Math.max(currentUntil, now) + plan.days * 24 * 60 * 60 * 1000;
 
     const updated = await User.findOneAndUpdate(
-      { id: req.params.userId },
+      // Wallet audit E10: $gte guard — concurrent subscribes can no
+      // longer overdraw plusses below zero (was check-then-act).
+      { id: req.params.userId, plusses: { $gte: plan.cost } },
       { $set: { goldenRevealUntil: newUntil }, $inc: { plusses: -plan.cost } },
       { new: true }
     ).lean();
+    if (!updated) {
+      return res.status(400).json({ error: `Insufficient plusses. You need ${plan.cost} plusses.` });
+    }
 
     res.json({
       success: true,

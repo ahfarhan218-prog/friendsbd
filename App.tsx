@@ -128,21 +128,6 @@ import { mongoService } from './services/mongoService';
 import { disconnectSocket } from './services/socketService';
 import { registerServiceWorker } from './services/pushService';
 
-const isLottoActive = (userData: any) => {
-  if (!userData?.lotto_active_until) return false;
-  let time = 0;
-  if (typeof userData.lotto_active_until === 'number') {
-    time = userData.lotto_active_until;
-  } else if (userData.lotto_active_until.seconds) {
-    time = userData.lotto_active_until.seconds * 1000;
-  } else if (typeof userData.lotto_active_until.toMillis === 'function') {
-    time = userData.lotto_active_until.toMillis();
-  } else {
-    time = new Date(userData.lotto_active_until).getTime();
-  }
-  return time > Date.now();
-};
-
 const PUBLIC_PATHS = ['/welcome', '/login', '/signup', '/verify-email', '/reset-password'];
 
 // Non-privileged guest placeholder for logged-out renders of the Layout
@@ -394,43 +379,22 @@ const AppContent: React.FC = () => {
               senderName: 'System',
               senderAvatar: 'https://i.pravatar.cc/100?img=12',
               type: 'REWARD',
-              message: `You earned +10 AP for active session duration! ⚡`,
+              // WALLET AUDIT F2/F10 (2026-12-10): no hardcoded amount —
+              // the server returns the new balance, not the delta, and
+              // the old "+10 AP" was never verified against it.
+              message: `You earned AP for 60m online! ⚡`,
               timestamp: Date.now(),
               isRead: false
             } as any);
           })
           .catch(err => console.warn('Failed to reward online AP:', err));
 
-        // Lotto Boosted Plusses Reward Engine
-        const lottoBoost = isLottoActive(user);
-        const plussesEarned = lottoBoost ? 15 : 5;
-
-        // Fetch current plusses and increment locally
-        const currentPlusses = user?.plusses || 0;
-        mongoService.updateUser(user.id, { plusses: currentPlusses + plussesEarned })
-          .then(() => {
-            const saved = localStorage.getItem('user_session');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              parsed.plusses = (parsed.plusses || 0) + plussesEarned;
-              localStorage.setItem('user_session', JSON.stringify(parsed));
-              setUser(parsed);
-              window.dispatchEvent(new Event('storage'));
-            }
-            triggerToast({
-              id: 'plusses-online-' + Date.now(),
-              senderId: 'system',
-              senderName: 'Lotto Boost',
-              senderAvatar: 'https://i.pravatar.cc/100?img=15',
-              type: 'REWARD',
-              message: lottoBoost
-                ? `Lotto active! You earned +15 Plusses for 60m online! 🎫`
-                : `You earned +5 Plusses for 60m online!`,
-              timestamp: Date.now(),
-              isRead: false
-            } as any);
-          })
-          .catch(err => console.warn('Failed to reward online Plusses:', err));
+        // WALLET AUDIT F2 (2026-12-10): the hourly +5/+15 Plusses
+        // "grant" that used to live here is DELETED. It only wrote the
+        // local session (plusses is not in the server PATCH allow-list,
+        // so the server never credited it) and toasted a fake earn. No
+        // server-side hourly Plusses grant exists; do not re-add one
+        // client-side.
       } else {
         localStorage.setItem(`ap_session_seconds_${user.id}`, nextSecs.toString());
       }

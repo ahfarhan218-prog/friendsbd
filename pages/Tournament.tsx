@@ -257,7 +257,10 @@ const Tournament: React.FC = () => {
                  <span className="text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)] text-lg">SEASON 1</span>
               </h3>
               <p className="text-xs sm:text-sm text-blue-100 font-medium leading-relaxed max-w-[240px] mx-auto mt-4 px-4 bg-black/20 rounded-2xl py-3 border border-[#cfe0f5] backdrop-blur-sm">
-                 {event ? `${event.description || 'Tap on a team to advance them through the bracket. Experience the journey to glory!'} ${event.prize ? `Prize pool: ${event.prize}.` : ''}` : 'Tap on a team to advance them through the bracket. Experience the journey to glory!'}
+                 {/* Wallet audit E23: no prize-pool text — entry fees
+                     accumulate server-side but no payout exists, so no
+                     prize is promised here either. */}
+                 {event ? (event.description || 'Tap on a team to advance them through the bracket. Experience the journey to glory!') : 'Tap on a team to advance them through the bracket. Experience the journey to glory!'}
               </p>
               {event && (
                 <p className="text-xs sm:text-sm text-blue-100 font-bold mt-3">
@@ -472,13 +475,15 @@ const Tournament: React.FC = () => {
 
                 {/* 47 site features: contract tournament entry + ticket.
                     Entry fee defaults to 50 golden, ticket to 50 golden;
-                    both are charged server-side. Prize pool grows by the
-                    entry fee (server-side). */}
+                    both are charged server-side. Wallet audit E23: the
+                    prize-pool display is REMOVED — entry fees accumulate
+                    in Event.prizePool server-side but no winner-selection
+                    or payout endpoint exists, so showing a pool promises
+                    a prize that is never distributed. */}
                 {event && (
                   <div className="bg-white/90 backdrop-blur-xl rounded-[2rem] p-5 shadow-lg border border-[#cfe0f5] space-y-3 mt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-slate-700">
                       <span>🎟️ Entry fee: <span className="text-blue-600">{event.entryFeeGolden ?? 50} 🪙 golden</span></span>
-                      <span>🏆 Prize pool: <span className="text-amber-700">{event.prizePool ?? event.prize ?? '—'}</span></span>
                       <span>👥 {entrants.length} entered</span>
                     </div>
                     <div className="flex flex-col sm:flex-row gap-2">

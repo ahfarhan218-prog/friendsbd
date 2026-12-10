@@ -10,6 +10,13 @@ const reputationLogSchema = new mongoose.Schema({
   createdAt: { type: Number, default: () => Date.now() }
 });
 
+// Wallet audit E11: unique (userId, action, sourceId) so the 11000
+// catch in POST /api/reputation/award can actually fire — two
+// concurrent awards for the same event can no longer both credit.
+// NOTE: if live data already holds duplicates, index creation fails
+// until they are de-duplicated; that is a live-DB cleanup, not code.
+reputationLogSchema.index({ userId: 1, action: 1, sourceId: 1 }, { unique: true });
+
 reputationLogSchema.set('toJSON', {
   transform: function(doc, ret) {
     ret.id = ret._id.toString();

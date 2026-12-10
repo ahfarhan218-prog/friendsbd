@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { API_BASE, mongoService } from '../services/mongoService';
 import { formatBalance } from '../utils/formatNumber';
 import { fetchWithTimeout } from '../utils/loadTimeout';
@@ -57,6 +58,50 @@ const WalletInner: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // WALLET AUDIT E18 (2026-12-10): convert rates were never shown
+  // before confirming — and the pairs are lossy (taka→golden 10:1,
+  // golden→taka 5:1, taka→AP 1:1, AP→taka 100:1). The server worker
+  // is adding GET /api/wallet/rates in parallel; until it exists the
+  // rates below are the static values from server/routes/wallet.js
+  // (the authority — do not change them here, change the server).
+  const STATIC_RATES: Record<string, { in: number; out: number }> = {
+    takaToGolden: { in: 10, out: 1 },
+    goldenToTaka: { in: 5, out: 1 },
+    takaToAp: { in: 1, out: 1 },
+    apToTaka: { in: 100, out: 1 },
+  };
+  const [rates, setRates] = useState<Record<string, { in: number; out: number }>>(STATIC_RATES);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await fetchWithTimeout(`${API_BASE}/wallet/rates`, { headers: { 'Authorization': `Bearer ${token}` } });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!cancelled && d && typeof d === 'object') {
+          const next = { ...STATIC_RATES };
+          for (const k of Object.keys(STATIC_RATES)) {
+            if (d[k] && typeof d[k].in === 'number' && typeof d[k].out === 'number') next[k] = d[k];
+          }
+          setRates(next);
+        }
+      } catch { /* endpoint not deployed yet — the static rates stand */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // WALLET AUDIT M10: balances only refreshed via the 5s poller after
+  // a convert/deposit, so a successful action could show a stale
+  // balance. Re-fetch the live server record immediately on success.
+  const refreshBalances = async () => {
+    if (!session?.id) return;
+    try {
+      const u = await mongoService.getUser(session.id);
+      if (u) setWalletUser(u);
+    } catch { /* the poller will pick it up */ }
+  };
+
   const handleDeposit = async () => {
     if (!amount || Number(amount) < 10) { setMsg('Minimum deposit 10 taka'); return; }
     setMsg(''); setLoading(true);
@@ -67,7 +112,7 @@ const WalletInner: React.FC = () => {
       });
       const d = await r.json();
       setMsg(d.message || (d.error || 'Failed'));
-      if (r.ok) { setTimeout(loadTxns, 3000); setAmount(''); }
+      if (r.ok) { loadTxns(); refreshBalances(); setAmount(''); }
     } catch (e: any) { setMsg(e.message); }
     finally { setLoading(false); }
   };
@@ -82,19 +127,35 @@ const WalletInner: React.FC = () => {
       });
       const d = await r.json();
       setMsg(d.message || (d.error || 'Failed'));
-      if (r.ok) setConvAmount('');
+      if (r.ok) { loadTxns(); refreshBalances(); setConvAmount(''); }
     } catch (e: any) { setMsg(e.message); }
     finally { setLoading(false); }
   };
+
+  // Convert-rate display (E18): label + rate for the selected pair,
+  // plus the reverse rate so the loss on a round trip is visible.
+  const CUR_LABEL: Record<string, string> = { taka: 'taka', goldenCoins: 'Golden Coin', ap: 'AP' };
+  const rateKey = fromCur === 'taka' && toCur === 'goldenCoins' ? 'takaToGolden'
+    : fromCur === 'goldenCoins' && toCur === 'taka' ? 'goldenToTaka'
+    : fromCur === 'taka' && toCur === 'ap' ? 'takaToAp'
+    : fromCur === 'ap' && toCur === 'taka' ? 'apToTaka' : '';
+  const rate = rateKey ? rates[rateKey] : null;
+  const reverseRate = rateKey ? rates[
+    rateKey === 'takaToGolden' ? 'goldenToTaka'
+    : rateKey === 'goldenToTaka' ? 'takaToGolden'
+    : rateKey === 'takaToAp' ? 'apToTaka' : 'takaToAp'
+  ] : null;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-4xl mx-auto">
         <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">💰 Wallet</h1>
-        <p className="text-sm text-slate-500 mb-6">Deposit, convert, and track transactions</p>
+        <p className="text-sm text-slate-500 mb-2">Deposit, convert, and track transactions</p>
+        {/* WALLET AUDIT M2: the page had no way back to Profile. */}
+        <Link to="/profile" className="inline-block text-sm font-bold text-blue-700 hover:text-blue-900 mb-6">← Back to Profile</Link>
 
         {session && (
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Taka</p>
               <p className="text-xl font-black text-slate-900">{formatBalance((bal as any).balance_taka || 0)}</p>
@@ -110,6 +171,35 @@ const WalletInner: React.FC = () => {
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Silver Points</p>
               <p className="text-xl font-black text-slate-600">{formatBalance(bal?.silverPoints || 0)}</p>
+            </div>
+            {/* WALLET AUDIT M1 (2026-12-10): /wallet showed only 4 of
+                the 13 balances. The missing spendable ones are shown
+                here from the same live server record. Magic Points is
+                deliberately NOT shown — it is a dead field with no earn
+                and no spend path, and is being removed, not displayed. */}
+            <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
+              <p className="text-xs text-slate-500">RP</p>
+              <p className="text-xl font-black text-violet-600">{formatBalance(bal?.reputation_points || 0)}</p>
+            </div>
+            <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
+              <p className="text-xs text-slate-500">Profile Points</p>
+              <p className="text-xl font-black text-emerald-600">{formatBalance(bal?.points || 0)}</p>
+            </div>
+            <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
+              <p className="text-xs text-slate-500">Color Balls</p>
+              <p className="text-xl font-black text-rose-600">{formatBalance(bal?.colorBalls || 0)}</p>
+            </div>
+            <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
+              <p className="text-xs text-slate-500">Plusses</p>
+              <p className="text-xl font-black text-orange-600">{formatBalance(bal?.plusses || 0)}</p>
+            </div>
+            <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
+              <p className="text-xs text-slate-500">Golden Balls</p>
+              <p className="text-xl font-black text-yellow-600">{formatBalance(bal?.goldenBalls || 0)}</p>
+            </div>
+            <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
+              <p className="text-xs text-slate-500">Total AP</p>
+              <p className="text-xl font-black text-sky-600">{formatBalance(bal?.totalAp || 0)}</p>
             </div>
           </div>
         )}
@@ -147,6 +237,16 @@ const WalletInner: React.FC = () => {
                 </select>
               </div>
               <input className="w-full bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" type="number" placeholder="Amount" value={convAmount} onChange={e => setConvAmount(e.target.value)} />
+              {fromCur === toCur ? (
+                <p className="text-xs font-bold text-slate-500">Pick two different currencies to convert.</p>
+              ) : rate ? (
+                <div className="bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-3 text-xs leading-relaxed">
+                  <p className="font-black text-slate-900">Rate: {rate.in} {CUR_LABEL[fromCur]} → {rate.out} {CUR_LABEL[toCur]}</p>
+                  {reverseRate && (
+                    <p className="font-bold text-amber-700 mt-1">⚠️ Lossy: converting back costs {reverseRate.in} {CUR_LABEL[toCur]} for {reverseRate.out} {CUR_LABEL[fromCur]} — a round trip loses value.</p>
+                  )}
+                </div>
+              ) : null}
               <button onClick={handleConvert} disabled={loading} className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-3 rounded-xl text-sm">Convert</button>
             </div>
           </div>

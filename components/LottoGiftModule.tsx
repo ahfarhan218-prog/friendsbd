@@ -108,13 +108,17 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
         throw new Error(err.error || 'Failed to send gift.');
       }
       const data = await res.json();
-      const newCoinsBalance = data.newCoins || currentUser.goldenCoins - 15;
-
-      // Update Local State and trigger UI update
-      onCoinsUpdated(newCoinsBalance);
-      const updatedUser = { ...currentUser, goldenCoins: newCoinsBalance };
-      localStorage.setItem('user_session', JSON.stringify(updatedUser));
-      window.dispatchEvent(new Event('storage'));
+      // Wallet audit F5/#14: use the SERVER-returned newCoins only.
+      // The old `|| currentUser.goldenCoins - 15` fallback invented a
+      // balance when the server omitted the value. If the server omits
+      // it, leave the balance untouched (the next server refresh
+      // corrects it) instead of guessing.
+      if (typeof data.newCoins === 'number') {
+        onCoinsUpdated(data.newCoins);
+        const updatedUser = { ...currentUser, goldenCoins: data.newCoins };
+        localStorage.setItem('user_session', JSON.stringify(updatedUser));
+        window.dispatchEvent(new Event('storage'));
+      }
 
       apTransactionService.adjustUserAP(currentUser.id, 'SENDING_GIFT')
         .catch(e => console.warn('Failed to add AP for gifting:', e));
@@ -166,7 +170,7 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
       <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-6 shadow-sm">
         <h4 className="text-sm font-black text-black uppercase tracking-wider mb-2">🎁 Gift Lotto to Friend</h4>
         <p className="text-sm text-slate-500 font-medium mb-4">
-          Deduct 15 Golden Coins from your balance to activate 7 days of 3x AP lotto boost for a friend.
+          Deduct 15 Golden Coins from your balance to activate a 7-day lotto subscription for a friend.
         </p>
 
         <div className="flex flex-wrap gap-2">

@@ -158,7 +158,10 @@ const ForumCreateThread: React.FC = () => {
         senderName: 'Forums',
         senderAvatar: activeUser.avatar,
         type: 'SYSTEM',
-        message: '🚀 New topic published successfully! +15 AP',
+        // WALLET AUDIT F10 (2026-12-10): no hardcoded "+15 AP" — the
+        // create-thread response carries no AP amount, and the server
+        // grant (capped 5/day) is not guaranteed on every publish.
+        message: '🚀 New topic published successfully!',
         timestamp: Date.now(),
         isRead: false
       } as any);

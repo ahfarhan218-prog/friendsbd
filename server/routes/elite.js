@@ -211,8 +211,13 @@ router.post('/upgrade-via-rp', authenticateToken, async (req, res) => {
       if (!exists) return res.status(404).json({ error: 'User not found.' });
       return res.status(400).json({ error: 'Insufficient Reputation Points.' });
     }
-    const result = await applyUpgrade(userId, days);
-    if (!result) return res.status(404).json({ error: 'User not found.' });
+    const result = await applyUpgrade(userId, days).catch(() => null);
+    if (!result) {
+      // Wallet audit E16: the upgrade failed after the RP debit — refund
+      // the RP instead of keeping it (user vanished / write failed).
+      await User.findOneAndUpdate({ id: userId }, { $inc: { reputation_points: cost } });
+      return res.status(404).json({ error: 'User not found; Reputation Points refunded.' });
+    }
     res.json({ success: true, newRp: result.updated.reputation_points, eliteExpiry: result.eliteExpiry });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -239,8 +244,13 @@ router.post('/upgrade-via-wallet', authenticateToken, async (req, res) => {
       if (!exists) return res.status(404).json({ error: 'User not found.' });
       return res.status(400).json({ error: 'Insufficient Taka balance.' });
     }
-    const result = await applyUpgrade(userId, days);
-    if (!result) return res.status(404).json({ error: 'User not found.' });
+    const result = await applyUpgrade(userId, days).catch(() => null);
+    if (!result) {
+      // Wallet audit E16: the upgrade failed after the taka debit — refund
+      // the taka instead of keeping it.
+      await User.findOneAndUpdate({ id: userId }, { $inc: { balance_taka: cost } });
+      return res.status(404).json({ error: 'User not found; Taka refunded.' });
+    }
     res.json({ success: true, newTaka: result.updated.balance_taka, eliteExpiry: result.eliteExpiry });
   } catch (err) {
     res.status(500).json({ error: err.message });

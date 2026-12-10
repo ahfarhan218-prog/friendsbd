@@ -78,9 +78,13 @@ const ColorBallGame: React.FC = () => {
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   })();
 
-  const loadWinners = () => {
-    const logs = JSON.parse(localStorage.getItem('friends_bd_color_logs') || '[]');
-    setWinners(logs.slice(0, 5));
+  // Wallet audit F6/#11: winners come from the server
+  // (GET /api/games/winners?type=color) with the REAL apAwarded per
+  // claim — never the per-browser localStorage logs, never a hardcoded
+  // ×5. The full 20 are kept so the "Recent AP" stat sums real awards.
+  const loadWinners = async () => {
+    const rows = await gameService.fetchWinners('color');
+    setWinners(rows);
   };
 
   useEffect(() => {
@@ -275,7 +279,10 @@ const ColorBallGame: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           {[
             { icon: '🎨', label: 'My Balls', value: currentUser?.colorBalls || 0, color: 'from-blue-50 to-blue-50 border-[#cfe0f5]' },
-            { icon: '⚡', label: 'AP Earned', value: `+${winners.reduce((s,w)=>s+(w.pointsWon||0),0)*5}`, color: 'from-blue-50 to-blue-50 border-[#cfe0f5]' },
+            // "Recent AP" sums the REAL apAwarded of the last 20 server
+            // claims (Elite pays double) — the old ×5 on per-browser
+            // logs was wrong for Elite and counted only this browser.
+            { icon: '⚡', label: 'Recent AP', value: `+${winners.reduce((s, w) => s + (typeof w.apAwarded === 'number' ? w.apAwarded : 0), 0)}`, color: 'from-blue-50 to-blue-50 border-[#cfe0f5]' },
           ].map(s => (
             <div key={s.label} className={`bg-gradient-to-br ${s.color} border rounded-2xl p-3 text-center`}>
               <span className="text-lg block mb-0.5">{s.icon}</span>
@@ -295,7 +302,7 @@ const ColorBallGame: React.FC = () => {
             <span className="text-xs font-bold text-slate-500 bg-blue-50 px-2 py-1 rounded-full">{winners.length} claims</span>
           </div>
           <div className="space-y-2">
-            {winners.length > 0 ? winners.map((w, idx) => (
+            {winners.length > 0 ? winners.slice(0, 5).map((w, idx) => (
               <motion.div
                 key={idx} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.05 }}
                 className="flex items-center justify-between p-3 bg-blue-50 border border-[#cfe0f5] rounded-2xl hover:bg-blue-100 hover:border-blue-500/30 transition-all group"
@@ -306,12 +313,14 @@ const ColorBallGame: React.FC = () => {
                     <p className="text-sm font-black text-slate-900 group-hover:text-blue-700 transition-colors truncate">
                       {w.userId === currentUser?.id ? 'You' : w.username}
                     </p>
-                    <p className="text-xs font-bold text-slate-500">{formatClaimedAgo(w.timestamp)}</p>
+                    <p className="text-xs font-bold text-slate-500">{formatClaimedAgo(w.createdAt)}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-black text-blue-600 bg-blue-500/10 border border-blue-500/20 px-2 py-1 rounded-lg">🎨+{w.pointsWon}</span>
-                  <span className="text-xs font-black text-amber-700 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-lg">+5 AP</span>
+                  <span className="text-xs font-black text-blue-600 bg-blue-500/10 border border-blue-500/20 px-2 py-1 rounded-lg">🎨+1</span>
+                  {typeof w.apAwarded === 'number' && (
+                    <span className="text-xs font-black text-amber-700 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-lg">+{w.apAwarded} AP</span>
+                  )}
                 </div>
               </motion.div>
             )) : (
