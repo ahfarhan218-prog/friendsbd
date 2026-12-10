@@ -4,8 +4,11 @@
 // Activity Points balance. The legacy `balance_ap` field is kept only as a
 // mirror (always written to the same value as `ap`) because older client code
 // still reads it; no logic should ever treat `balance_ap` as authoritative.
-// `totalAp` is lifetime AP earned (only ever increased, never decreased by
-// deductions) and `weeklyAp` is the current-week AP earned (same rule).
+// `totalAp` is lifetime AP earned minus AP reversed when the earning
+// content is deleted (2026-12-11 delete-reversal rule: a deletion deducts
+// the exact grant from ap, totalAp and todayAp; weeklyAp is NOT touched
+// by deductions). `weeklyAp` is the current-week AP earned (only ever
+// increased).
 // Every AP mutation must go through this route (or the claim-coin route,
 // which grants its AP atomically with the coin) using atomic $inc — never by
 // trusting a client-supplied balance.
@@ -18,7 +21,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { isPremiumActive } = require('../utils/membership');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
-const { recordApEarned } = require('../utils/apToday');
+const { recordApEarned, recordApDeducted } = require('../utils/apToday');
 
 // Server-side AP rule table. MUST be kept in sync with utils/apEconomyRules.ts
 // (AP_RULES). The server never trusts a client-supplied amount: the delta is
@@ -215,6 +218,13 @@ function parseTimestamp(value) {
 router.post('/adjust', authenticateToken, async (req, res) => {
   try {
     const { actionType } = req.body;
+    // AP delete-reversal (2026-12-11): optional sourceId labels the
+    // transaction row with the content id (shout id for SHOUT_POSTED), so
+    // a later delete can tie its deduction to this exact grant. It never
+    // influences the amount — the delta still comes from AP_RULES alone.
+    const sourceId = typeof req.body.sourceId === 'string' && req.body.sourceId.length > 0 && req.body.sourceId.length <= 128
+      ? req.body.sourceId
+      : undefined;
 
     if (!actionType || !Object.prototype.hasOwnProperty.call(AP_RULES, actionType)) {
       return res.status(400).json({ error: 'Invalid or missing actionType.' });
@@ -265,9 +275,11 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     }
 
     // Atomic update on the canonical `ap` balance (mirrored to
-    // `balance_ap`). A deduction can never push the balance below zero:
-    // the query filter refuses the update when the balance is
-    // insufficient.
+    // `balance_ap`). AP delete-reversal (2026-12-11): a deduction no
+    // longer refuses the update when the balance is insufficient — ap /
+    // balance_ap clamp at 0 in the pipeline below, and totalAp / todayAp
+    // are still reversed by the FULL amount, so a user who already spent
+    // the AP keeps the lifetime/today correction.
     // FIX-07: AP deltas are fractional (SHOUT_POSTED +0.3,
     // MAIN_CHAT_POSTED +0.1), and repeated binary-float $inc produced
     // stored values like 15.700000000000001. The update is an
@@ -278,13 +290,14 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     const filter = isHourly
       ? hourlyClaimFilter(userId, hourlyNow, hourlyToday)
       : { id: userId };
-    if (amountDelta < 0) filter.ap = { $gte: -amountDelta };
 
     const round2 = (field) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, amountDelta] }, 2] });
-    const setStage = {
-      ap: round2('ap'),
-      balance_ap: round2('balance_ap'),
-    };
+    // Deductions reverse totalAp too (floored at 0); ap/balance_ap clamp
+    // at 0 instead of the old $gte filter refusing the whole update.
+    const clamp0 = (expr) => ({ $max: [expr, 0] });
+    const setStage = amountDelta < 0
+      ? { ap: clamp0(round2('ap')), balance_ap: clamp0(round2('balance_ap')), totalAp: clamp0(round2('totalAp')) }
+      : { ap: round2('ap'), balance_ap: round2('balance_ap') };
     if (amountDelta > 0) {
       setStage.totalAp = round2('totalAp');
       // Wallet audit E14: weeklyAp resets on week rollover (Monday,
@@ -317,17 +330,21 @@ router.post('/adjust', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Insufficient AP balance for this action.' });
     }
 
-    // Log transaction
+    // Log transaction (sourceId labels the grant so a later delete can
+    // tie its reversal to this exact item).
     await ApTransaction.create({
       user_id: userId,
       amount_delta: amountDelta,
       action_type: actionType,
+      ...(sourceId ? { sourceId } : {}),
       timestamp: Date.now()
     });
 
     // Template Shop: track AP earned today (Dhaka day) for the identity
     // card's "Today Active Point" box. Positive grants only; best-effort.
+    // Delete-reversal: a deduction subtracts the same amount from todayAp.
     if (amountDelta > 0) await recordApEarned(userId, amountDelta);
+    if (amountDelta < 0) await recordApDeducted(userId, -amountDelta);
 
     // Hourly grant: return the server-decided amounts so the client can
     // sync Plusses (and display the real award) without guessing.
@@ -360,6 +377,12 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     if (!actionType || !Object.prototype.hasOwnProperty.call(AP_RULES, actionType)) {
       return res.status(400).json({ error: 'Invalid or missing actionType.' });
     }
+    // Same sourceId labelling as /adjust (see above): the content id this
+    // adjustment belongs to, for delete-reversal lookup. Never affects
+    // the amount.
+    const sourceId = typeof req.body.sourceId === 'string' && req.body.sourceId.length > 0 && req.body.sourceId.length <= 128
+      ? req.body.sourceId
+      : undefined;
     const caller = await User.findOne({ id: req.user.id }).lean();
     if (!caller || (caller.role !== 'admin' && caller.role !== 'moderator')) {
       return res.status(403).json({ error: 'Only admins and moderators can adjust another user\'s AP.' });
@@ -391,11 +414,16 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     const filter = isHourly
       ? hourlyClaimFilter(targetUserId, hourlyNow, hourlyToday)
       : { id: targetUserId };
-    if (amountDelta < 0) filter.ap = { $gte: -amountDelta };
+    // AP delete-reversal (2026-12-11): no $gte refusal on deductions —
+    // ap/balance_ap clamp at 0 in the pipeline below, totalAp/todayAp
+    // still reverse the full amount (see /adjust above).
     // FIX-07: same atomic 2-decimal rounding as /adjust above — a
     // fractional delta must never leave a raw float in the DB.
     const round2 = (field) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, amountDelta] }, 2] });
-    const setStage = { ap: round2('ap'), balance_ap: round2('balance_ap') };
+    const clamp0 = (expr) => ({ $max: [expr, 0] });
+    const setStage = amountDelta < 0
+      ? { ap: clamp0(round2('ap')), balance_ap: clamp0(round2('balance_ap')), totalAp: clamp0(round2('totalAp')) }
+      : { ap: round2('ap'), balance_ap: round2('balance_ap') };
     if (amountDelta > 0) {
       setStage.totalAp = round2('totalAp');
       // Wallet audit E14: weeklyAp resets on week rollover (same rule
@@ -423,11 +451,14 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
       user_id: targetUserId,
       amount_delta: amountDelta,
       action_type: actionType,
+      ...(sourceId ? { sourceId } : {}),
       timestamp: Date.now()
     });
     // Template Shop: same "Today Active Point" tracking as /adjust —
-    // a positive grant to the TARGET counts toward the target's today.
+    // a positive grant to the TARGET counts toward the target's today;
+    // a deduction subtracts from it.
     if (amountDelta > 0) await recordApEarned(targetUserId, amountDelta);
+    if (amountDelta < 0) await recordApDeducted(targetUserId, -amountDelta);
     if (isHourly) {
       return res.json({
         success: true,

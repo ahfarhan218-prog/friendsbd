@@ -40,4 +40,30 @@ async function recordApEarned(userId, amount, now = Date.now()) {
   }
 }
 
-module.exports = { dhakaDay, recordApEarned };
+// ── AP delete-reversal (2026-12-11) ─────────────────────────────────────
+// Subtract path for todayAp: deleting an AP-earning item deducts the exact
+// AP it earned from todayAp too. Only when todayApDate is today — a grant
+// from a previous day is not part of today's figure, so a stale todayAp
+// is left alone (today's earnings are effectively 0). Floored at 0, and
+// best-effort like recordApEarned: a failure never breaks the reversal.
+async function recordApDeducted(userId, amount, now = Date.now()) {
+  if (!userId || !Number.isFinite(amount) || amount <= 0) return;
+  const day = dhakaDay(now);
+  try {
+    await User.updateOne({ id: userId }, [{
+      $set: {
+        todayAp: {
+          $cond: [
+            { $eq: ['$todayApDate', day] },
+            { $max: [{ $round: [{ $subtract: [{ $ifNull: ['$todayAp', 0] }, amount] }, 2] }, 0] },
+            { $ifNull: ['$todayAp', 0] },
+          ],
+        },
+      },
+    }]);
+  } catch (err) {
+    console.error('[apToday] deduct failed for user', userId, err.message);
+  }
+}
+
+module.exports = { dhakaDay, recordApEarned, recordApDeducted };

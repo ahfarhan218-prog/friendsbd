@@ -304,7 +304,7 @@ const ShoutHistory: React.FC = () => {
       setShoutType('normal');
       localStorage.setItem('shout_id_counter', counter.toString());
 
-      apTransactionService.adjustUserAP(activeUser.id, 'SHOUT_POSTED').catch(e => console.warn('AP Add Failed:', e));
+      apTransactionService.adjustUserAP(activeUser.id, 'SHOUT_POSTED', newShout.id).catch(e => console.warn('AP Add Failed:', e));
 
       mongoService.addActivity({
         id: 'act_' + Date.now(),
@@ -472,7 +472,11 @@ const ShoutHistory: React.FC = () => {
         timestamp: Date.now()
       }).catch(e => console.warn('Failed to log deletion:', e));
 
-      apTransactionService.adjustUserAP(shoutToDelete.userId, 'SHOUT_DELETED').catch(e => console.warn('AP Subtract Failed:', e));
+      // AP delete-reversal (2026-12-11): the server deducts the shout's
+      // recorded +0.3 from the AUTHOR on DELETE. The old code called
+      // adjustUserAP here, which always deducted from the CALLER — so an
+      // admin deleting someone else's shout from Shout History lost 0.3
+      // AP themselves while the author kept it. No client deduction now.
     }
     mongoService.deleteShout(id);
     setShouts(shouts.filter(x => x.id !== id));
