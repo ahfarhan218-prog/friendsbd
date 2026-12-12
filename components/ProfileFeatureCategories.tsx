@@ -8,13 +8,20 @@ import { Link } from 'react-router-dom';
 // dead link. Values shown inline are computed from data the profile page
 // already loaded (profile record, shouts, posts) — nothing is invented.
 //
-// Visibility (approved plan):
-//   Own only — Profile Complete meter, Privacy, Profile Views.
+// Visibility (approved plan, updated 2026-12-12):
+//   Own only — Profile Complete meter, Privacy, Profile Views, and the
+//     WHOLE Profile Design category card (fully hidden from visitors —
+//     no card, no count, no hint; the server also strips its data).
 //   Publish (everyone sees) — Pinned Shout, Shout of the Week, Photo
 //     Gallery, Shouts/Posts/Topics lists, Guestbook.
-//   Public — everything else.
+//   Public — everything else, Wallet included: a visitor sees the
+//     visited user's balances (Wallet card + the Wallet row below), but
+//     rows that open the VIEWER's own pages (/wallet, /friends,
+//     /rp/cosmetics) are links only on the owner's own profile — on
+//     someone else's profile they are display-only, never a link into
+//     the viewer's account dressed as the visited user's.
 //   Admin/Moderator only — User Management link (rendered by the pages,
-//     not here). Wallet balances stay owner-only in the Wallet card itself.
+//     not here).
 
 export interface ProfileFeatureCounts {
   topics?: number;
@@ -85,7 +92,10 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
   const [active, setActive] = useState<string | null>(null);
   const now = new Date();
   const lvl = profile.level || 1;
-  const progress = xpProgress(profile.points || 0, lvl);
+  // Unknown XP shows "—", never a fake 0 (points is public since
+  // 2026-12-12, so this only fires on a malformed/legacy record).
+  const hasPoints = typeof profile.points === 'number';
+  const progress = hasPoints ? xpProgress(profile.points, lvl) : null;
 
   // Birthday countdown — from the real dateOfBirth (epoch ms).
   let birthdayValue: string | undefined;
@@ -134,10 +144,16 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
     {
       id: 'wallet', icon: '💰', name: 'Wallet & Rewards', desc: 'Balances, level, streak & frame',
       rows: [
-        { icon: '🔥', label: 'Wallet', desc: 'All balances in one place', to: '/wallet', ownerOnly: true },
-        { icon: '📈', label: 'Level Progress', desc: `Level ${lvl} — ${profile.points || 0} XP`, value: `${progress}% to next` },
-        { icon: '🔥', label: 'Daily Streak', desc: 'Consecutive active days', value: `${profile.dailyStreakCount || 0}-day streak` },
-        { icon: '🖼️', label: 'Avatar Frame', desc: 'RP cosmetic frame', to: '/rp/cosmetics', value: profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none' ? profile.activeCosmetics.frame : (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none' ? profile.rpCosmetics.frame : 'No frame') },
+        // Wallet is public incl. balances (2026-12-12): visitors see the
+        // row + the visited user's AP here and full balances in the
+        // Wallet card; only the owner gets the /wallet link (that page
+        // is always the viewer's own wallet).
+        isOwner
+          ? { icon: '🔥', label: 'Wallet', desc: 'All balances in one place', to: '/wallet' }
+          : { icon: '🔥', label: 'Wallet', desc: 'Balances shown in the Wallet card above', value: typeof profile.ap === 'number' ? `${profile.ap} AP` : '—' },
+        { icon: '📈', label: 'Level Progress', desc: `Level ${lvl} — ${hasPoints ? profile.points : '—'} XP`, value: progress === null ? '—' : `${progress}% to next` },
+        { icon: '🔥', label: 'Daily Streak', desc: 'Consecutive active days', value: typeof profile.dailyStreakCount === 'number' ? `${profile.dailyStreakCount}-day streak` : '—' },
+        { icon: '🖼️', label: 'Avatar Frame', desc: 'RP cosmetic frame', to: isOwner ? '/rp/cosmetics' : undefined, value: profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none' ? profile.activeCosmetics.frame : (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none' ? profile.rpCosmetics.frame : (profile.activeCosmetics || profile.rpCosmetics ? 'No frame' : '—')) },
       ],
     },
     {
@@ -167,7 +183,9 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
     {
       id: 'friends', icon: '👥', name: 'Friends & Community', desc: 'People & guestbook',
       rows: [
-        { icon: '👥', label: 'Friends', desc: 'Your friends list', to: '/friends', value: counts.friends !== undefined ? `${counts.friends} following` : undefined },
+        // /friends is always the viewer's own list — link only for the
+        // owner; visitors see the visited user's following count.
+        { icon: '👥', label: 'Friends', desc: isOwner ? 'Your friends list' : 'Following count', to: isOwner ? '/friends' : undefined, value: counts.friends !== undefined ? `${counts.friends} following` : undefined },
         { icon: '⭐', label: 'Top Friends', desc: 'Your closest circle', comingSoon: true },
         {
           icon: '💬', label: 'Guestbook', desc: 'Messages visitors left on this profile',
@@ -196,10 +214,15 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
     },
   ];
 
-  const visibleCategories = categories.map((c) => ({
-    ...c,
-    rows: c.rows.filter((r) => !r.ownerOnly || isOwner),
-  }));
+  // Profile Design = Only Me (2026-12-12): the whole category is
+  // removed for visitors — not greyed out, not counted, no hint it
+  // exists. (Server-side, its data never reaches a non-owner either.)
+  const visibleCategories = categories
+    .filter((c) => isOwner || c.id !== 'design')
+    .map((c) => ({
+      ...c,
+      rows: c.rows.filter((r) => !r.ownerOnly || isOwner),
+    }));
   const activeCat = active ? visibleCategories.find((c) => c.id === active) : null;
 
   const renderFeatureRows = (rows: FeatureRow[]) => (
@@ -261,7 +284,7 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
 
       {!activeCat ? (
         <div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div className={`grid grid-cols-2 md:grid-cols-3 gap-2.5 ${isOwner ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
             {visibleCategories.map((c) => (
               <button
                 key={c.id}
@@ -275,7 +298,7 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
               </button>
             ))}
           </div>
-          <p className="text-xs text-slate-500 mt-3">5 ta category dekhacche — list dekhte jekono category te tap koro.</p>
+          <p className="text-xs text-slate-500 mt-3">{visibleCategories.length} ta category dekhacche — list dekhte jekono category te tap koro.</p>
         </div>
       ) : (
         <div>

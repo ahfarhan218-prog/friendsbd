@@ -395,7 +395,7 @@ const UserProfile: React.FC = () => {
     if (!profile) return;
     setProfile((p: any) => p ? { ...p, bio: bioText } : p);
     await mongoService.updateUser(profile.id, { bio: bioText } as any);
-    try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); localStorage.setItem('user_session', JSON.stringify({ ...s, bio: bioText })); } catch {}
+    try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, bio: bioText })); } catch {}
     setEditingBio(false);
   }, [profile, bioText]);
 
@@ -403,7 +403,7 @@ const UserProfile: React.FC = () => {
     if (!profile) return;
     setProfile((p: any) => ({ ...p, ...updates }));
     await mongoService.updateUser(profile.id, updates as any);
-    try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); localStorage.setItem('user_session', JSON.stringify({ ...s, ...updates })); } catch {}
+    try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, ...updates })); } catch {}
   }, [profile]);
 
   const handleReaction = async (shoutId: string, reaction: string) => {
@@ -494,21 +494,28 @@ const UserProfile: React.FC = () => {
     guestbookRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // Wallet PUBLIC including balances (user decision 2026-12-10, built
+  // 2026-12-12): a visitor sees the VISITED user's balances — the server
+  // public projection carries them now. Unknown values show "—", never
+  // a fake 0 and never the viewer's numbers. Same tiles as Profile.tsx.
+  const bal = (v: any) => (typeof v === 'number' ? v : '—');
   const walletItems = [
     // 2026-12-09 cleanup (AP check): ACTIVE POINTS (`ap`) and TOTAL AP
     // (`totalAp`) are genuinely DIFFERENT fields, so both rows stay.
     // `ap` is the spendable balance (server/routes/ap.js: decreased by
     // deductions/spending); `totalAp` is lifetime AP earned (only ever
     // increased, never decreased). Same source family, different values.
-    { label: 'Active Points', value: profile.ap || 0, icon: '⚡', color: '#f97316' },
+    { label: 'Active Points', value: bal(profile.ap), icon: '⚡', color: '#f97316' },
     // Wallet audit E4: Total AP is lifetime AP earned — if totalAp is
     // missing, show "—", never the spendable `ap` as a lifetime total.
-    { label: 'Total AP', value: typeof profile.totalAp === 'number' ? profile.totalAp : '—', icon: '📊', color: '#c084fc' },
-    { label: 'Profile Points', value: profile.points || 0, icon: '⭐', color: '#fbbf24' },
-    { label: 'Golden Coins', value: profile.goldenCoins || 0, icon: '🪙', color: '#f59e0b' },
-    { label: 'Silver Points', value: profile.silverPoints || 0, icon: '🔘', color: '#94a3b8' },
-    { label: 'Color Balls', value: profile.colorBalls || 0, icon: '🎨', color: '#3b82f6' },
-    { label: 'Plusses', value: profile.plusses || 0, icon: '➕', color: '#3b82f6' },
+    { label: 'Total AP', value: bal(profile.totalAp), icon: '📊', color: '#c084fc' },
+    { label: 'Today AP', value: bal(profile.todayAp), icon: '📅', color: '#0ea5e9' },
+    { label: 'Profile Points', value: bal(profile.points), icon: '⭐', color: '#fbbf24' },
+    { label: 'Golden Coins', value: bal(profile.goldenCoins), icon: '🪙', color: '#f59e0b' },
+    { label: 'Silver Points', value: bal(profile.silverPoints), icon: '🔘', color: '#94a3b8' },
+    { label: 'Color Balls', value: bal(profile.colorBalls), icon: '🎨', color: '#3b82f6' },
+    { label: 'Golden Balls', value: bal(profile.goldenBalls), icon: '🏐', color: '#eab308' },
+    { label: 'Plusses', value: bal(profile.plusses), icon: '➕', color: '#3b82f6' },
     // Wallet audit E8: "AP Balance" (same `ap` as Active Points) and
     // "Total RP" (same `reputation_points` as Reputation) were
     // duplicate tiles — removed. E6: "Total Plusses" was a dead counter
@@ -518,15 +525,8 @@ const UserProfile: React.FC = () => {
     // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
-    { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
-    // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
-    // see the card with locked tiles. The public projection never carries
-    // wallet fields anyway (server/routes/users.js PUBLIC_FIELDS audit),
-    // so the lock is display honesty, not the security boundary — the
-    // server is. (On another user's profile isOwnProfile is false; if a
-    // user opens their own profile via /profile/:id it is true and the
-    // balances correctly show.)
-  ].map((item) => (isOwnProfile ? item : { ...item, value: '🔒' }));
+    { label: 'Taka Balance', value: bal(profile.balance_taka), icon: '💵', color: '#22c55e' },
+  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-sans pb-4 sm:pb-20 overflow-x-hidden text-slate-900">
@@ -646,9 +646,8 @@ const UserProfile: React.FC = () => {
                 </p>
               )}
 
-              {/* Level Bar — Wallet audit E7: `points` is NOT in the
-                  server PUBLIC_FIELDS, so another user's record never
-                  carries it. Show "—", never a fake-looking 0. */}
+              {/* Level Bar — `points` is public since 2026-12-12; the
+                  "—" guard stays for malformed/legacy records. */}
               <div className="mt-4 px-2">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
                   <span>Level {lvl}</span>
@@ -755,13 +754,12 @@ const UserProfile: React.FC = () => {
                 </div>
               )}
 
-              {/* Quick Stats — Wallet audit E7: `ap` and `followers`
-                  are NOT in the server PUBLIC_FIELDS, so they arrive
-                  undefined for another user. Show "—", never a fake 0. */}
+              {/* Quick Stats — visited user's real AP + follower count
+                  (public since 2026-12-12); "—" only if truly unknown. */}
               <div className="grid grid-cols-2 gap-2 mt-5">
                 {[
                   { icon: '⚡', label: 'AP', value: typeof profile.ap === 'number' ? profile.ap : '—', color: '#f97316' },
-                  { icon: '👥', label: 'Followers', value: Array.isArray(profile.followers) ? profile.followers.length : '—', color: '#3b82f6' },
+                  { icon: '👥', label: 'Followers', value: Array.isArray(profile.followers) ? profile.followers.length : (typeof profile.followersCount === 'number' ? profile.followersCount : '—'), color: '#3b82f6' },
                   // AUDIT-B: "Posts" used to read shouts.length, so it
                   // showed 0 while the Activity tab's Posts (forum posts)
                   // showed 10. Same source as the Activity tab now.
@@ -888,7 +886,7 @@ const UserProfile: React.FC = () => {
                     ...(isSystemAdminAccount(profile) ? [] : [
                       { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
                     ]),
-                    { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
+                    { icon: '📍', label: 'Location', val: profile.fromCountry || 'Not specified' },
                     { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
                     { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
                     { icon: '💼', label: 'Work', val: profile.work || 'Not specified' },
@@ -984,13 +982,10 @@ const UserProfile: React.FC = () => {
                 {/* Wallet audit F11: the "LIVE" badge was a static label
                     that never reflected the socket/poller state — dropped
                     rather than faking a live status. */}
-                {!isOwnProfile && (
-                  <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-[0.15em]">🔒 Private</span>
-                )}
               </div>
-              {!isOwnProfile && (
-                <p className="text-xs text-slate-500 mb-3">Balances are private — only {profile.name} can see them.</p>
-              )}
+              {/* Wallet public (2026-12-12): balances above are the
+                  visited user's. No /wallet link for visitors — that
+                  page is always the viewer's own wallet. */}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
                 {walletItems.map((s, i) => (
                   <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-3 border border-[#cfe0f5] flex flex-wrap items-center gap-3 hover:bg-[#eff6ff] transition-all">
@@ -1007,9 +1002,11 @@ const UserProfile: React.FC = () => {
                   </div>
                 ))}
               </div>
-              {/* 2026-12-09 cleanup: the "👛 Puro Wallet page khulo →"
-                  link duplicated the sidebar Wallet link and the Wallet
-                  category card below — removed; both stay. */}
+              {isOwnProfile && (
+                <Link to="/wallet" className="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-blue-700 hover:text-blue-900">
+                  👛 Puro Wallet page khulo →
+                </Link>
+              )}
             </div>
 
             {/* Profile Design 2026-12-07 — 5 category cards; default shows
@@ -1024,7 +1021,7 @@ const UserProfile: React.FC = () => {
                 topics: userThreads.length,
                 posts: userPosts.length,
                 shouts: shouts.length,
-                friends: profile.following?.length || 0,
+                friends: Array.isArray(profile.following) ? profile.following.length : (typeof profile.followingCount === 'number' ? profile.followingCount : undefined),
                 badges: earned.length,
                 guestbook: visitorMessages.length,
               }}
@@ -1205,8 +1202,11 @@ const UserProfile: React.FC = () => {
             </div>
             )}
 
-            {/* Premium Tools */}
-            {premiumActive && (
+            {/* Premium Tools — OWNER only. This used to render whenever
+                the VISITED user was Elite, handing every visitor Ghost
+                Mode / Hidden Visits toggles wired to the visited user's
+                id (and writing the result into the viewer's session). */}
+            {isOwnProfile && premiumActive && (
               <div className="pf-card p-5">
                 <h2 className="text-lg font-black text-slate-900 mb-4">💎 Elite Tools</h2>
                 <div className="space-y-3">

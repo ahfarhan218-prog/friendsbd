@@ -56,8 +56,8 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
   return safe;
 }
 
-// H-7: public projection for OTHER users. Economy, moderation and activity
-// fields are never in it. Extra fields vs. the audit's minimum are load-
+// H-7: public projection for OTHER users. Moderation fields are never
+// in it; economy fields joined 2026-12-12 (Wallet public, see below). Extra fields vs. the audit's minimum are load-
 // bearing, not leakage: lastActiveTime + isOnline + ghostMode + isBot drive
 // the shared presence rule (services/presence.ts — a missing timestamp
 // means "offline"), gender drives the Members Male/Female filters, and
@@ -74,7 +74,34 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // heartbeat stamps; the client needs the date to tell a stale
 // todayOnlineTime from today's). totalOnlineTime stays: the stats
 // leaderboard and Manage User still read it.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'uiTemplates', 'musicStatus', 'activeCosmetics', 'receivedGifts', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'todayAp', 'todayApDate', 'currentLocation'];
+// Profile phase (2026-12-12, user decisions 2026-12-10): the Wallet is
+// PUBLIC including balances — anyone visiting a profile sees THAT user's
+// balances — so the wallet/stat fields the profile cards render join the
+// projection (points/ap/totalAp/goldenCoins/silverPoints/colorBalls/
+// goldenBalls/plusses/reputation_points/balance_taka + dailyStreakCount,
+// badges, education, work). Without them another user's profile showed
+// locked tiles, "—" or fake zeros (the other-profile data bug).
+// premiumExpiry/premiumUntil join so isPremiumActive() on a visited
+// profile can tell an expired Elite from a live one (a missing expiry
+// means "never expires", so withholding it faked active Elite).
+// rpCosmetics is the EQUIPPED frame/title the profile renders — display
+// data, like activeCosmetics. user_role is the public display tier.
+// Profile Design is Only Me (below): 'uiTemplates' is deliberately NOT
+// here any more — those slots are how the owner sees the SITE (sidebar /
+// mobile nav / home), not how their profile renders, so a visitor must
+// never receive them. profileTheme/coverPhoto/coverType/activeCosmetics
+// stay: they are what renders the visited profile's appearance.
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'todayAp', 'todayApDate', 'currentLocation'];
+
+// Profile Design card = Only Me (2026-12-12): the card's data — owned
+// design ids (cosmetics) and the owner's site-template choices
+// (uiTemplates) — is stripped server-side for every non-owner requester,
+// admins included, on every viewOf() response (list + single profile).
+// Equipped/rendering fields (profileTheme, coverPhoto, coverType,
+// activeCosmetics, rpCosmetics) are NOT stripped: they render the
+// visited profile's appearance. The staff Manage endpoint
+// (GET /:userId/manage) is a separate admin/mod tool and is unchanged.
+const PROFILE_DESIGN_OWNER_ONLY_FIELDS = ['cosmetics', 'uiTemplates'];
 
 function publicUser(user) {
   if (!user) return user;
@@ -84,6 +111,11 @@ function publicUser(user) {
   }
   // The frontend reads both `fromCountry` and `country` in places.
   if (out.country === undefined && user.fromCountry !== undefined) out.country = user.fromCountry;
+  // Friends are public, but only the COUNTS are needed to render a
+  // profile — the raw follower/following id lists stay out of the
+  // projection (they were withheld before, so counts showed fake 0/"—").
+  out.followersCount = Array.isArray(user.followers) ? user.followers.length : 0;
+  out.followingCount = Array.isArray(user.following) ? user.following.length : 0;
   return out;
 }
 
@@ -95,10 +127,18 @@ async function isAdminUser(userId) {
 
 function viewOf(user, reqUserId, requesterIsAdmin) {
   if (!user) return user;
+  let view;
   if (requesterIsAdmin || reqUserId === user.id) {
-    return sanitizeUser(user, reqUserId === user.id, true);
+    view = sanitizeUser(user, reqUserId === user.id, true);
+  } else {
+    view = publicUser(user);
   }
-  return publicUser(user);
+  // Profile Design = Only Me: even an admin reading a profile through
+  // this endpoint does not receive another user's design-card data.
+  if (reqUserId !== user.id) {
+    for (const f of PROFILE_DESIGN_OWNER_ONLY_FIELDS) delete view[f];
+  }
+  return view;
 }
 
 async function requireAdmin(req, res, next) {
@@ -587,7 +627,7 @@ router.get('/:userId/manage', authenticateToken, requireAdminOrMod, async (req, 
 // to the site defaults where they are unowned or expired. List
 // endpoints (GET /) do not pay this cost — profiles are the only place
 // the theme renders (the identity card itself has no template variants).
-async function applyEffectiveTemplates(view, user) {
+async function applyEffectiveTemplates(view, user, reqUserId) {
   if (!view || !user) return view;
   try {
     const now = Date.now();
@@ -597,11 +637,23 @@ async function applyEffectiveTemplates(view, user) {
     if (view.profileTheme !== undefined) {
       view.profileTheme = tpl.effectiveProfileTheme(user);
     }
-    view.uiTemplates = tpl.effectiveTemplates(user, purchases, defaults, now);
+    // Profile Design = Only Me: effective uiTemplates are the OWNER's
+    // site-layout choices — only the owner receives them. A visitor's
+    // response carries no uiTemplates at all (profileTheme above stays:
+    // it renders the visited profile itself).
+    if (reqUserId === user.id) {
+      view.uiTemplates = tpl.effectiveTemplates(user, purchases, defaults, now);
+    } else {
+      delete view.uiTemplates;
+    }
   } catch (err) {
     // Never fail a profile load over template resolution: fall back to
     // the built-in defaults so the page still renders.
-    view.uiTemplates = { ...tpl.DEFAULT_TEMPLATES };
+    if (reqUserId === user.id) {
+      view.uiTemplates = { ...tpl.DEFAULT_TEMPLATES };
+    } else {
+      delete view.uiTemplates;
+    }
     if (view.profileTheme !== undefined && view.profileTheme !== 'default') {
       view.profileTheme = 'default';
     }
@@ -610,7 +662,8 @@ async function applyEffectiveTemplates(view, user) {
 }
 
 // GET single user by id field — H-7: authenticated only; others get the
-// public projection (economy/moderation fields are self/admin only).
+// public projection (moderation fields self/admin only; wallet balances
+// public since 2026-12-12, Profile Design data owner-only).
 router.get('/:userId', authenticateToken, async (req, res) => {
   try {
     const user = await User.findOne({
@@ -618,7 +671,7 @@ router.get('/:userId', authenticateToken, async (req, res) => {
     }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
     const admin = await isAdminUser(req.user.id);
-    res.json(await applyEffectiveTemplates(viewOf(user, req.user.id, admin), user));
+    res.json(await applyEffectiveTemplates(viewOf(user, req.user.id, admin), user, req.user.id));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -630,7 +683,7 @@ router.get('/by-username/:username', authenticateToken, async (req, res) => {
     const users = await User.find({ username: req.params.username }).lean();
     const admin = await isAdminUser(req.user.id);
     const views = [];
-    for (const u of users) views.push(await applyEffectiveTemplates(viewOf(u, req.user.id, admin), u));
+    for (const u of users) views.push(await applyEffectiveTemplates(viewOf(u, req.user.id, admin), u, req.user.id));
     res.json(views);
   } catch (err) {
     res.status(500).json({ error: err.message });
