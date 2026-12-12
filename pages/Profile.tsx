@@ -561,12 +561,10 @@ const Profile: React.FC = () => {
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },
     { label: 'Taka Balance', value: profile.balance_taka || 0, icon: '💵', color: '#22c55e' },
-    // Profile Design 2026-12-07: balances are OWNER-ONLY. Other viewers
-    // see the card with locked tiles. The public projection never carries
-    // wallet fields anyway (server/routes/users.js PUBLIC_FIELDS audit),
-    // so the lock is display honesty, not the security boundary — the
-    // server is.
-  ].map((item) => (isOwnProfile ? item : { ...item, value: '🔒' }));
+    // Wallet PUBLIC including balances (2026-12-12): no locked tiles —
+    // a visitor sees the visited user's balances (server projection
+    // carries them; see pages/UserProfile.tsx).
+  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] font-sans pb-4 sm:pb-20 overflow-x-hidden text-slate-900">
@@ -940,7 +938,7 @@ const Profile: React.FC = () => {
                     ...(isSystemAdminAccount(profile) ? [] : [
                       { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
                     ]),
-                    { icon: '📍', label: 'Location', val: profile.fromCountry || 'Bangladesh' },
+                    { icon: '📍', label: 'Location', val: profile.fromCountry || 'Not specified' },
                     { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
                     { icon: '🎓', label: 'Education', val: profile.education || 'Not specified' },
                     { icon: '💼', label: 'Work', val: profile.work || 'Not specified' },
@@ -1037,13 +1035,7 @@ const Profile: React.FC = () => {
                 {/* Wallet audit F11: the "LIVE" badge was a static label
                     that never reflected the socket/poller state — dropped
                     rather than faking a live status. */}
-                {!isOwnProfile && (
-                  <span className="text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-[0.15em]">🔒 Private</span>
-                )}
               </div>
-              {!isOwnProfile && (
-                <p className="text-xs text-slate-500 mb-3">Balances are private — only {profile.name} can see them.</p>
-              )}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
                 {walletItems.map((s, i) => (
                   <div key={i} className="bg-[#eff6ff]/50 rounded-xl p-3 border border-[#cfe0f5] flex flex-wrap items-center gap-3 hover:bg-[#eff6ff] transition-all">
@@ -1064,9 +1056,12 @@ const Profile: React.FC = () => {
               {/* Wallet audit M2/#10: link to the full Wallet page —
                   the button removed 2026-12-09 is restored (the sidebar
                   link alone was not discoverable from this card). */}
-              <Link to="/wallet" className="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-blue-700 hover:text-blue-900">
-                👛 Puro Wallet page khulo →
-              </Link>
+              {/* /wallet is always the viewer's own wallet — owner only. */}
+              {isOwnProfile && (
+                <Link to="/wallet" className="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-blue-700 hover:text-blue-900">
+                  👛 Puro Wallet page khulo →
+                </Link>
+              )}
             </div>
 
             {/* Profile Design 2026-12-07 — 5 category cards; default shows

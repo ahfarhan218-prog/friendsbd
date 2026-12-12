@@ -21,9 +21,10 @@ const TEXT_FIELDS = [
 
 const NUMBER_FIELDS = [
   'level', 'points', 'ap', 'totalAp', 'balance_ap', 'balance_taka',
-  'goldenCoins', 'silverPoints', 'colorBalls', 'magicPoints', 'plusses',
+  'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'magicPoints', 'plusses',
   'total_plusses', 'reputation_points', 'total_rp', 'totalOnlineTime',
-  'todayOnlineTime', 'dailyStreakCount', 'userId',
+  'todayOnlineTime', 'todayAp', 'dailyStreakCount', 'userId',
+  'followersCount', 'followingCount',
 ];
 
 const DATE_FIELDS = ['dateOfBirth', 'createdAt', 'lastActiveTime'];
