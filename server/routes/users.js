@@ -1800,7 +1800,7 @@ router.post('/:userId/change-password', authenticateToken, requireAdmin, async (
 // while role/premium/ban management needs absolute sets.
 // { field, delta, reason }. `ap` deltas also mirror to balance_ap (the
 // M11 canonical mirror, same as claim-coin).
-const ADJUSTABLE_FIELDS = ['points', 'ap', 'plusses', 'goldenCoins', 'silverPoints', 'colorBalls', 'balance_ap', 'balance_taka', 'reputation_points'];
+const ADJUSTABLE_FIELDS = ['points', 'ap', 'plusses', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'balance_ap', 'balance_taka', 'reputation_points'];
 router.post('/:userId/adjust-balance', authenticateToken, requirePermission('balance.adjust'), async (req, res) => {
   try {
     const { field, delta, reason } = req.body;
@@ -1812,6 +1812,14 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
     }
     if (!reason || typeof reason !== 'string' || !reason.trim()) {
       return res.status(400).json({ error: 'Reason is required' });
+    }
+    // Golden Balls (2026-12-13, user rule): ADDING Golden Balls is
+    // Admin-only. A moderator holding balance.adjust may still Take
+    // (delta < 0) and adjust every other currency; only the give
+    // direction is gated, checked against the actor's DB role
+    // (req.adminUser is loaded fresh by requirePermission).
+    if (field === 'goldenBalls' && delta > 0 && req.adminUser?.role !== 'admin') {
+      return res.status(403).json({ error: 'Golden Balls can only be added by an Admin.' });
     }
     const inc = { [field]: delta };
     const filter = { id: req.params.userId };
