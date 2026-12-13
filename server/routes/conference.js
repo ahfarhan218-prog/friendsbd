@@ -4,6 +4,7 @@ const ConferenceRoom = require('../models/ConferenceRoom');
 const ConferenceMessage = require('../models/ConferenceMessage');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const rules = require('../utils/conferenceRules');
 
 // Security (C-2): every conference route requires auth and derives the
 // acting user from the token. Rooms are visible only to members/invitees
@@ -15,9 +16,7 @@ async function isAdmin(userId) {
   return !!u && u.role === 'admin';
 }
 
-function isMember(room, userId) {
-  return room.creatorId === userId || (room.members || []).includes(userId);
-}
+const isMember = rules.isMember;
 
 // Fetch rooms for the token holder
 router.get('/rooms', authenticateToken, async (req, res) => {
@@ -35,8 +34,7 @@ router.get('/rooms', authenticateToken, async (req, res) => {
       rooms = await ConferenceRoom.find({
         $or: [
           { creatorId: userId },
-          { members: userId },
-          { invites: userId }
+          { members: userId }
         ]
       }).lean();
     }
@@ -96,8 +94,8 @@ router.delete('/rooms/:id', authenticateToken, async (req, res) => {
     const { id } = req.params;
     const room = await ConferenceRoom.findOne({ id });
     if (!room) return res.status(404).json({ error: 'Room not found' });
-    if (room.creatorId !== req.user.id && !(await isAdmin(req.user.id))) {
-      return res.status(403).json({ error: 'Only the room creator or an admin can delete this room.' });
+    if (!rules.canDeleteRoom(room, req.user.id, await isAdmin(req.user.id))) {
+      return res.status(403).json({ error: 'Only the conference creator or an admin can delete this conference.' });
     }
     await ConferenceRoom.deleteOne({ id });
     await ConferenceMessage.deleteMany({ roomId: id });
@@ -107,8 +105,8 @@ router.delete('/rooms/:id', authenticateToken, async (req, res) => {
   }
 });
 
-// Invite a user (creator or admin only)
-router.post('/rooms/:id/invite', authenticateToken, async (req, res) => {
+// Add a member directly (creator only — no invite/join flow)
+async function addMemberHandler(req, res) {
   try {
     const { id } = req.params;
     const { userId } = req.body;
@@ -117,23 +115,45 @@ router.post('/rooms/:id/invite', authenticateToken, async (req, res) => {
     }
     const room = await ConferenceRoom.findOne({ id });
     if (!room) return res.status(404).json({ error: 'Room not found' });
-    if (room.creatorId !== req.user.id && !(await isAdmin(req.user.id))) {
-      return res.status(403).json({ error: 'Only the room creator or an admin can invite.' });
+    if (!rules.canAddMember(room, req.user.id)) {
+      return res.status(403).json({ error: 'Only the conference creator can add members.' });
     }
-    const invited = await User.findOne({ id: userId }).lean();
-    if (!invited) return res.status(404).json({ error: 'User not found' });
+    const added = await User.findOne({ id: userId }).lean();
+    if (!added) return res.status(404).json({ error: 'User not found' });
+    if (!room.members.includes(userId)) room.members.push(userId);
+    room.invites = (room.invites || []).filter(m => m !== userId);
+    await room.save();
+    res.json(room);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+router.post('/rooms/:id/members', authenticateToken, addMemberHandler);
+// Legacy invite path kept as an alias with the new direct-add semantics.
+router.post('/rooms/:id/invite', authenticateToken, addMemberHandler);
 
-    if (!room.members.includes(userId) && !room.invites.includes(userId)) {
-      room.invites.push(userId);
-      await room.save();
+// Rename a conference (creator only)
+router.patch('/rooms/:id', authenticateToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'name is required.' });
     }
+    const room = await ConferenceRoom.findOne({ id });
+    if (!room) return res.status(404).json({ error: 'Room not found' });
+    if (!rules.canRename(room, req.user.id)) {
+      return res.status(403).json({ error: 'Only the conference creator can rename this conference.' });
+    }
+    room.name = name.trim().slice(0, 200);
+    await room.save();
     res.json(room);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// Remove a user (creator/admin, or the user removing themselves)
+// Remove a member (creator only, or the member leaving themselves)
 router.post('/rooms/:id/remove', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
@@ -143,37 +163,15 @@ router.post('/rooms/:id/remove', authenticateToken, async (req, res) => {
     }
     const room = await ConferenceRoom.findOne({ id });
     if (!room) return res.status(404).json({ error: 'Room not found' });
-    const selfRemove = userId === req.user.id;
-    if (!selfRemove && room.creatorId !== req.user.id && !(await isAdmin(req.user.id))) {
-      return res.status(403).json({ error: 'Only the room creator or an admin can remove members.' });
-    }
     if (room.creatorId === userId) {
-      return res.status(400).json({ error: 'The creator cannot be removed. Delete the room instead.' });
+      return res.status(400).json({ error: 'The creator cannot be removed. Delete the conference instead.' });
     }
-
+    if (!rules.canRemoveMember(room, req.user.id, userId)) {
+      return res.status(403).json({ error: 'Only the conference creator can remove members.' });
+    }
     room.members = room.members.filter(m => m !== userId);
+    room.invites = (room.invites || []).filter(m => m !== userId);
     await room.save();
-    res.json(room);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Join a room (token holder must be invited, creator, or admin)
-router.post('/rooms/:id/join', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.user.id;
-    const room = await ConferenceRoom.findOne({ id });
-    if (!room) return res.status(404).json({ error: 'Room not found' });
-
-    if ((room.invites.includes(userId) || room.creatorId === userId) && !room.members.includes(userId)) {
-      room.invites = room.invites.filter(m => m !== userId);
-      room.members.push(userId);
-      await room.save();
-    } else if (!room.members.includes(userId)) {
-      return res.status(403).json({ error: 'You are not invited to this room.' });
-    }
     res.json(room);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -263,7 +261,7 @@ router.delete('/messages/:msgId', authenticateToken, async (req, res) => {
     if (!msg) return res.status(404).json({ error: 'Message not found' });
     const room = await ConferenceRoom.findOne({ id: msg.roomId }).lean();
     const isCreator = room && room.creatorId === req.user.id;
-    if (msg.senderId !== req.user.id && !isCreator && !(await isAdmin(req.user.id))) {
+    if (!rules.canDeleteMessage(room, msg, req.user.id, await isAdmin(req.user.id))) {
       return res.status(403).json({ error: 'Only the sender, room creator, or an admin can delete this message.' });
     }
     await ConferenceMessage.deleteOne({ id: msgId });
@@ -287,18 +285,19 @@ router.patch('/messages/:msgId', authenticateToken, async (req, res) => {
     const isSender = msg.senderId === req.user.id;
 
     if (text !== undefined) {
-      // Only the sender may edit the text.
-      if (!isSender) return res.status(403).json({ error: 'Only the sender can edit this message.' });
+      // Sender or admin may edit the text.
+      if (!rules.canEditMessage(room, msg, req.user.id, admin)) return res.status(403).json({ error: 'Only the sender or an admin can edit this message.' });
       if (typeof text !== 'string') return res.status(400).json({ error: 'Invalid text.' });
       msg.text = text.slice(0, 5000);
       msg.isEdited = true;
     }
     if (isPinned !== undefined) {
       // Only the room creator or an admin may pin.
-      if (!isCreator && !admin) return res.status(403).json({ error: 'Only the room creator or an admin can pin messages.' });
+      if (!rules.canPinMessage(room, req.user.id, admin)) return res.status(403).json({ error: 'Only the conference creator or an admin can pin messages.' });
       msg.isPinned = isPinned === true;
     }
     if (reaction) {
+      if (!rules.canReact(room, req.user.id, admin)) return res.status(403).json({ error: 'You are not a member of this conference.' });
       // Reactions are always attributed to the token holder.
       const reactionUserId = req.user.id;
       if (!msg.reactions) msg.reactions = new Map();
