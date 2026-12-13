@@ -28,6 +28,7 @@ export interface User {
   isShadowBanned?: boolean;
   isBanned?: boolean;
   role?: 'admin' | 'moderator' | 'user';
+  user_role?: string; // display tier (admin/moderator tiers/elite_vip/…), public payload
   // Power Checklist (per-user moderator powers, assigned by an admin in
   // Manage User). Admins hold every power implicitly; a moderator holds
   // only the ticked keys. Comes from GET /auth/me for the logged-in user

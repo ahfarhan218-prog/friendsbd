@@ -77,6 +77,33 @@ const getPageLocationLabel = (pathname: string): string => {
   if (pathname === '/live-tv') return 'Live TV';
   if (pathname === '/gallery') return 'Gallery';
   if (pathname === '/stories') return 'Stories';
+  if (pathname === '/forum' || pathname.startsWith('/forum/')) return 'Forum';
+  if (pathname === '/highlights') return 'Highlights';
+  if (pathname === '/today-active') return 'Today Active List';
+  if (pathname === '/members') return 'Members';
+  if (pathname === '/stats' || pathname.startsWith('/stats/')) return 'Statistics';
+  if (pathname === '/subscribe') return 'Subscribe';
+  if (pathname === '/elite-tools') return 'Elite Tools';
+  if (pathname === '/templates') return 'Templates';
+  if (pathname === '/inbox') return 'Inbox';
+  if (pathname === '/monster-catcher') return 'Monster Catcher';
+  if (pathname === '/colorball') return 'Color Ball';
+  if (pathname === '/shop') return 'Shop';
+  if (pathname === '/support') return 'Support';
+  if (pathname === '/challenges') return 'Challenges';
+  if (pathname === '/timeline') return 'Timeline';
+  if (pathname === '/requests') return 'Requests';
+  if (pathname === '/winners') return 'Winners';
+  if (pathname === '/staff') return 'Staff';
+  if (pathname === '/saved') return 'Saved';
+  if (pathname === '/rooms' || pathname.startsWith('/rooms/')) return 'Rooms';
+  if (pathname === '/memories') return 'Memories';
+  if (pathname === '/gifts') return 'Gifts';
+  if (pathname === '/spin') return 'Spin';
+  if (pathname === '/scheduled') return 'Scheduled';
+  if (pathname === '/duels') return 'Duels';
+  if (pathname === '/clan-wars') return 'Clan Wars';
+  if (pathname === '/smiley') return 'Smiley';
   return 'Browsing';
 };
 
@@ -95,6 +122,13 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
 
   const lastActivityRef = useRef<number>(Date.now());
+  // The activity interval below is created once per user, so it must read
+  // the CURRENT pathname through a ref — closing over `location` froze
+  // currentLocation at the page where the session started (usually Home),
+  // which made Profile "Last Page" (and Today Active's last-page pill)
+  // stale after navigation.
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
 
   useEffect(() => {
     if (!user.id) return;
@@ -141,7 +175,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         if (accumulatedSeconds >= 10) {
           const dateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-          const currentLoc = getPageLocationLabel(location.pathname);
+          const currentLoc = getPageLocationLabel(pathnameRef.current);
           mongoService.incrementUserOnlineTime(user.id, accumulatedSeconds, dateStr);
           // FIX-11: presence via the heartbeat endpoint. The old
           // updateUser call PATCHed { lastActiveTime, isOnline } too,
