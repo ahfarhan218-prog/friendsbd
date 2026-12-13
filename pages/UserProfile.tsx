@@ -756,12 +756,21 @@ const UserProfile: React.FC = () => {
                 </div>
               )}
 
-              {/* Quick Stats (2026-12-13, user decision): USER RANK /
+              {/* Profile Design 2026-12-07: the standalone Total Online Time
+                  box is replaced by the Last Show box — Last Seen + Last
+                  Page from real server data, and Online Time showing
+                  TODAY's total (2026-12-09 cleanup), not the cumulative. */}
+              <div className="mt-5">
+                <ProfileLastShow profile={profile} />
+              </div>
+
+              {/* Quick Stats (2026-12-13, user decision; moved below the
+                  Last Show box same day per user order): USER RANK /
                   FOLLOWERS / TOTAL ONLINE TIME / BADGES — the visited
                   member's real values; AP and POSTS tiles removed (AP
                   stays in the wallet card). User Rank is the
                   server-computed combined rank; "—" only if unknown. */}
-              <div className="grid grid-cols-2 gap-2 mt-5">
+              <div className="grid grid-cols-2 gap-2 mt-3">
                 {[
                   { icon: '🏆', label: 'User Rank', value: typeof profile.userRank === 'number' ? `#${profile.userRank}` : '—', color: '#f59e0b' },
                   { icon: '👥', label: 'Followers', value: Array.isArray(profile.followers) ? profile.followers.length : (typeof profile.followersCount === 'number' ? profile.followersCount : '—'), color: '#3b82f6' },
@@ -774,14 +783,6 @@ const UserProfile: React.FC = () => {
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
                 ))}
-              </div>
-
-              {/* Profile Design 2026-12-07: the standalone Total Online Time
-                  box is replaced by the Last Show box — Last Seen + Last
-                  Page from real server data, and Online Time showing
-                  TODAY's total (2026-12-09 cleanup), not the cumulative. */}
-              <div className="mt-3">
-                <ProfileLastShow profile={profile} />
               </div>
 
               {/* Template-match (2026-12-07): profile-complete meter,
