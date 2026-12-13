@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { rpService } from '../services/rpService';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
@@ -333,30 +332,40 @@ const TopicThreadDetails: React.FC = () => {
     forumService.fetchRelatedThreads(threadId).then(setRelatedThreads).catch(() => {});
   }, [threadId]);
 
-  // ── RP Reward System: quiz linked to this thread ───────────────────────
-  const [linkedQuiz, setLinkedQuiz] = useState<any | null>(null);
+  // ── RP Reward System: forum topic reward ──────────────────────────────
+  // Decoupled from the Quiz Board: every topic has a 🏆 Reward tab and
+  // winners are picked only from this topic's repliers.
   const [showRewardModal, setShowRewardModal] = useState(false);
 
-  useEffect(() => {
-    if (!threadId) return;
-    let cancelled = false;
-    rpService.getQuizByThread(threadId)
-      .then(q => { if (!cancelled) setLinkedQuiz(q); })
-      .catch(() => { if (!cancelled) setLinkedQuiz(null); });
-    return () => { cancelled = true; };
-  }, [threadId]);
-
-  // FIX (2026-12-09, forum thread blank page): `isStaff` must be declared
-  // BEFORE `canGiveRewardForThread` reads it — both are `const` in the same
-  // scope, so the old order threw `ReferenceError: Cannot access 'isStaff'
-  // before initialization` on every render (TDZ), blanking the whole app.
   const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
 
-  const canGiveRewardForThread =
-    isStaff || (currentUser?.id && linkedQuiz?.creatorId === currentUser.id);
+  // Topic rewards are given manually by Admin/Moderator only.
+  const canGiveReward = isStaff;
 
   const mainPost = posts.length > 0 ? posts[0] : null;
   const replies = mainPost ? posts.filter(p => p.id !== mainPost.id) : [];
+
+  // Winner candidates: this topic's reply authors only (the OP author
+  // counts only if they also replied), deduped with a reply count.
+  // Deleted and system posts never make someone a candidate.
+  const repliers = (() => {
+    const byAuthor = new Map<string, { userId: string; username: string; avatar?: string; replyCount: number }>();
+    for (const reply of replies) {
+      if (reply.is_deleted || reply.isSystemPost || !reply.authorId) continue;
+      const existing = byAuthor.get(reply.authorId);
+      if (existing) {
+        existing.replyCount += 1;
+      } else {
+        byAuthor.set(reply.authorId, {
+          userId: reply.authorId,
+          username: reply.authorUsername || reply.authorName,
+          avatar: reply.authorAvatar,
+          replyCount: 1,
+        });
+      }
+    }
+    return Array.from(byAuthor.values());
+  })();
 
   const handleSendReply = async () => {
     if (!replyContent.trim() || !threadId || !currentUser) return;
@@ -834,8 +843,7 @@ const TopicThreadDetails: React.FC = () => {
           onQuote={() => mainPost && handleQuote(mainPost)}
           onClose={() => setShowOptions(false)}
           onShare={() => setShowShare(true)}
-          linkedQuiz={linkedQuiz}
-          canGiveReward={!!canGiveRewardForThread}
+          canGiveReward={canGiveReward}
           onGiveReward={() => setShowRewardModal(true)}
           winnersRefreshKey={winnersRefreshKey}
         />
@@ -852,20 +860,15 @@ const TopicThreadDetails: React.FC = () => {
         />
       )}
 
-      {/* RP: Give Reward modal for the linked quiz */}
-      {showRewardModal && linkedQuiz && currentUser && (
+      {/* RP: Give Reward modal for this topic (winner from repliers) */}
+      {showRewardModal && thread && currentUser && (
         <RpGiveRewardModal
-          quiz={{ ...linkedQuiz, forumLink: linkedQuiz.forumLink || `#/forum/thread/${threadId}` }}
+          topic={{ threadId: thread.id, title: thread.title, repliers }}
           currentUser={currentUser}
           onClose={() => setShowRewardModal(false)}
           onSubmitted={() => {
-            // Refresh winners in the 🏆 Reward tab + the quiz pool.
+            // Refresh winners in the 🏆 Reward tab.
             setWinnersRefreshKey(k => k + 1);
-            if (threadId) {
-              rpService.getQuizByThread(threadId)
-                .then(q => { if (q) setLinkedQuiz(q); })
-                .catch(() => {});
-            }
           }}
         />
       )}

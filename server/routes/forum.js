@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { ForumCategory, ForumThread, ForumPost } = require('../models/Forum');
 const User = require('../models/User');
+const RewardApproval = require('../models/RewardApproval');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
@@ -327,6 +328,43 @@ router.get('/threads/:threadId/related', async (req, res) => {
       id: { $ne: thread.id }
     }).sort({ lastActivity: -1 }).limit(4).lean();
     res.json(related);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/forum/threads/:threadId/winners — public: approved forum
+// topic placement rewards for this topic (decoupled from the Quiz
+// Board; quiz_id is '' on these rows, forum_thread_id identifies the
+// topic). givenByRole is null on legacy rows (granted_by_role unset).
+router.get('/threads/:threadId/winners', async (req, res) => {
+  try {
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    const wins = await RewardApproval.find({
+      forum_thread_id: thread.id, status: 'Approved', bonusType: null, position: { $ne: null },
+    }).sort({ position: 1 }).lean();
+    const users = await User.find(
+      { id: { $in: wins.map(w => w.target_user_id) } },
+      { id: 1, username: 1, name: 1, avatar: 1 }
+    ).lean();
+    const byId = new Map(users.map(u => [u.id, u]));
+    res.json(wins.map(w => {
+      const u = byId.get(w.target_user_id) || {};
+      return {
+        position: w.position, userId: w.target_user_id,
+        username: w.target_username || u.username || u.name || '',
+        avatar: u.avatar || '',
+        rp: w.rp_amount, rp_amount: w.rp_amount,
+        plusses_amount: w.plusses_amount ?? 0,
+        reason: w.reason,
+        approvedAt: w.actioned_at, actioned_at: w.actioned_at,
+        created_at: w.actioned_at ?? w.created_at,
+        threadTitle: w.forum_thread_title || thread.title || '',
+        givenByName: w.approved_by_username || '',
+        givenByRole: w.granted_by_role || null,
+      };
+    }));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

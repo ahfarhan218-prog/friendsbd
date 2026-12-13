@@ -8,7 +8,6 @@ import { triggerToast } from './NotificationToast';
 import { BBCodeParser } from './BBCodeParser';
 import { hasPermission } from '../services/permissions';
 import RpWinnersSection from './RpWinnersSection';
-import { computeRp } from '../services/rpService';
 
 interface TopicOptionsPaneProps {
   thread: ForumThread;
@@ -21,8 +20,8 @@ interface TopicOptionsPaneProps {
   onClose: () => void;
   /** Share-to-Shout: opens the shared sheet above this pane (z-10000). */
   onShare?: () => void;
-  /** Quiz linked to this thread — the 🏆 Reward tab shows only when set. */
-  linkedQuiz?: any | null;
+  /** 🏆 Reward tab shows on EVERY topic (decoupled from the Quiz Board);
+   *  the Give Reward button inside it is admin/moderator only. */
   canGiveReward?: boolean;
   onGiveReward?: () => void;
   /** Bump after a grant so the winners list in the Reward tab refreshes. */
@@ -51,7 +50,6 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
   onQuote,
   onClose,
   onShare,
-  linkedQuiz,
   canGiveReward,
   onGiveReward,
   winnersRefreshKey,
@@ -189,8 +187,9 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
     { id: 'edit',    label: 'Edit Post', icon: '✏️', show: !!canEdit && !!mainPost },
     { id: 'manage',  label: 'Manage',    icon: '🛡️', show: !!canManage },
     // 🏆 Reward lives inside Topic Options (user rule 2026-12-13) and
-    // shows only when a quiz is linked to this thread.
-    { id: 'reward',  label: 'Reward',    icon: '🏆', show: !!linkedQuiz },
+    // shows on EVERY topic — forum rewards are decoupled from the
+    // Quiz Board; winners come from this topic's repliers.
+    { id: 'reward',  label: 'Reward',    icon: '🏆', show: true },
     { id: 'info',    label: 'Info',      icon: 'ℹ️',  show: true },
   ];
   const TABS = allTabs.filter(t => t.show);
@@ -565,43 +564,37 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
             )}
 
             {/* ━━━━━ 🏆 REWARD TAB ━━━━━
-                Linked Quiz + winners live here, not in the thread body
-                (user rule 2026-12-13). Shown only with a linked quiz. */}
-            {activeTab === 'reward' && linkedQuiz && (
+                Topic reward + winners live here, not in the thread body
+                (user rule 2026-12-13). Shown on EVERY topic — decoupled
+                from the Quiz Board, no linked quiz / prize pool here. */}
+            {activeTab === 'reward' && (
               <motion.div key="reward" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <div className="forum-card p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-start gap-3">
-                    <span className="forum-icon-tile w-12 h-12 text-2xl bg-gradient-to-tr from-[#1e3a8a] to-[#2563eb]">❓</span>
+                    <span className="forum-icon-tile w-12 h-12 text-2xl bg-gradient-to-tr from-[#1e3a8a] to-[#2563eb]">🏆</span>
                     <div className="flex-1 min-w-0">
-                      <p className="forum-eyebrow">Linked Quiz</p>
-                      <h3 className="text-base font-black text-slate-900 truncate">{linkedQuiz.title}</h3>
+                      <p className="forum-eyebrow">Topic Reward</p>
+                      <h3 className="text-base font-black text-slate-900 truncate">{thread.title}</h3>
                       <p className="text-sm text-slate-500">
-                        🏆 Prize Pool: {linkedQuiz.rpPool ?? 220} RP — 🥇 1st {computeRp(1, linkedQuiz.difficulty || 'normal')}, 🥈 2nd {computeRp(2, linkedQuiz.difficulty || 'normal')}, 🥉 3rd {computeRp(3, linkedQuiz.difficulty || 'normal')} RP
-                        {' · '}{Math.max((linkedQuiz.rpPool ?? 220) - (linkedQuiz.rpPoolCommitted ?? linkedQuiz.rpPoolSpent ?? 0), 0)} RP left
+                        Rewards are given manually by Admin/Moderator to members who replied to this topic.
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2 shrink-0">
-                      <button
-                        onClick={() => { navigate('/quiz'); onClose(); }}
-                        className="forum-btn-ghost px-4 py-2.5 min-h-[44px] text-sm normal-case tracking-normal"
-                      >
-                        ▶ Play Quiz
-                      </button>
-                      {canGiveReward && onGiveReward && (
+                    {canGiveReward && onGiveReward && (
+                      <div className="flex flex-wrap gap-2 shrink-0">
                         <button
                           onClick={onGiveReward}
                           className="forum-btn-primary px-4 py-2.5 min-h-[44px] text-sm normal-case tracking-normal"
                         >
                           🎁 Give Reward
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <RpWinnersSection
                   key={winnersRefreshKey ?? 0}
-                  quizId={linkedQuiz.id}
-                  quizTitle={linkedQuiz.title}
+                  threadId={thread.id}
+                  threadTitle={thread.title}
                 />
               </motion.div>
             )}

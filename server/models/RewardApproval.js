@@ -13,6 +13,16 @@ const rewardApprovalSchema = new mongoose.Schema({
   quiz_id: String,
   quiz_title: String,
   quiz_link: String,
+  // Forum topic reward (2026-12-13): decoupled from the Quiz Board.
+  // Set ONLY on topic grants (quiz_id stays '' there); null/missing on
+  // quiz and generic grants, which keeps them out of the partial
+  // unique indexes below ($type 'string' excludes null/missing).
+  forum_thread_id: { type: String, index: true },
+  forum_thread_title: String, // topic title snapshot at grant time
+  // Snapshot of the giver's role at grant time:
+  // 'admin' | 'moderator' | 'host' (quiz host) | 'user'. Null/missing
+  // on legacy rows created before this field existed.
+  granted_by_role: String,
   status: { type: String, enum: ['Pending', 'Approved', 'Rejected', 'Revoked'], default: 'Pending' },
   approved_by_id: String,
   approved_by_username: String,
@@ -47,5 +57,26 @@ const rewardApprovalSchema = new mongoose.Schema({
   revokedBy: String,
   revokedAt: Number,
 }, { _id: false });
+
+// One active (Pending/Approved) placement reward per position per
+// forum topic, and one per user per topic. $in IS a supported
+// partialFilterExpression operator (MongoDB partial-index docs);
+// bonusType:null equality also matches a missing bonusType, and the
+// $type:'string' guard keeps quiz/generic rows (forum_thread_id
+// null/missing) out entirely. Rejected/Revoked rows fall out of the
+// partial filter, so a retry after a failed/revoked grant is allowed.
+const topicActivePartial = {
+  forum_thread_id: { $type: 'string' },
+  bonusType: null,
+  status: { $in: ['Pending', 'Approved'] },
+};
+rewardApprovalSchema.index(
+  { forum_thread_id: 1, position: 1 },
+  { unique: true, partialFilterExpression: topicActivePartial, name: 'uniq_forum_thread_position_active' }
+);
+rewardApprovalSchema.index(
+  { forum_thread_id: 1, target_user_id: 1 },
+  { unique: true, partialFilterExpression: topicActivePartial, name: 'uniq_forum_thread_user_active' }
+);
 
 module.exports = mongoose.model('RewardApproval', rewardApprovalSchema);

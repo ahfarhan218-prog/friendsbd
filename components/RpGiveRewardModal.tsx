@@ -18,8 +18,24 @@ export interface GiveRewardQuiz {
   creatorName?: string;
 }
 
+export interface GiveRewardTopicReplier {
+  userId: string;
+  username: string;
+  avatar?: string;
+  replyCount: number;
+}
+
+export interface GiveRewardTopic {
+  threadId: string;
+  title: string;
+  repliers: GiveRewardTopicReplier[];
+}
+
 interface RpGiveRewardModalProps {
-  quiz: GiveRewardQuiz;
+  /** Quiz Board mode. Existing quiz call sites pass only this. */
+  quiz?: GiveRewardQuiz;
+  /** Forum topic mode — decoupled from the Quiz Board. */
+  topic?: GiveRewardTopic;
   currentUser: any;
   onClose: () => void;
   onSubmitted?: () => void;
@@ -28,8 +44,13 @@ interface RpGiveRewardModalProps {
 const RP_POOL_DEFAULT = 220;
 
 /** Auto-generated reward reason (server stores exactly this). */
-const autoReason = (position: number, quizTitle: string) =>
-  `${positionLabel(position)} Winner Of ${quizTitle}`;
+const autoReason = (position: number, title: string) =>
+  `${positionLabel(position)} Winner Of ${title}`;
+
+/** Plusses input → payload value: empty is 0, always a whole number ≥ 0. */
+const plussesValue = (v: number | ''): number => (v === '' ? 0 : Math.round(v));
+const plussesValid = (v: number | ''): boolean =>
+  v === '' || (Number.isInteger(v) && v >= 0);
 
 /**
  * Give Reward form — host/admin/mod only (parent hides it otherwise).
@@ -39,41 +60,56 @@ const autoReason = (position: number, quizTitle: string) =>
  * Position 1st–3rd only; RP pre-filled from preset × difficulty and
  * editable; the reason is a read-only auto preview. Bulk mode: pick
  * 1st/2nd/3rd from the ranked table and grant all at once.
+ *
+ * Topic mode (admin/moderator only): single grant, winner picked ONLY
+ * from the topic's repliers, RP entered manually (empty input, no pool,
+ * no preset), reason preview uses the topic title.
+ *
+ * Both modes carry an optional Plusses amount — ALWAYS default 0,
+ * whole number ≥ 0, empty treated as 0.
  */
-const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser, onClose, onSubmitted }) => {
+const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, topic, currentUser, onClose, onSubmitted }) => {
+  const isTopic = !!topic;
   const [participants, setParticipants] = useState<QuizParticipant[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isTopic);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [mode, setMode] = useState<'single' | 'bulk'>('single');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [position, setPosition] = useState(1);
-  const [rpAmount, setRpAmount] = useState<number | ''>(() => computeRp(1, quiz.difficulty || 'normal'));
+  // Quiz: preset pre-fill. Topic: empty — the giver enters RP manually.
+  const [rpAmount, setRpAmount] = useState<number | ''>(() =>
+    topic ? '' : computeRp(1, quiz?.difficulty || 'normal'));
+  const [plussesAmount, setPlussesAmount] = useState<number | ''>(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [doneDetails, setDoneDetails] = useState<string[]>([]);
 
   // Bulk: one editable RP amount per placement row (pre-filled from the
-  // preset); the reason per row is the read-only auto preview.
-  const [bulkRows, setBulkRows] = useState<{ userId: string; position: number; rpAmount: number | '' }[]>([]);
+  // preset) plus a Plusses amount (default 0); the reason per row is
+  // the read-only auto preview.
+  const [bulkRows, setBulkRows] = useState<{ userId: string; position: number; rpAmount: number | ''; plussesAmount: number | '' }[]>([]);
 
-  const difficulty: RpDifficulty = quiz.difficulty || 'normal';
-  const pool = typeof quiz.rpPool === 'number' ? quiz.rpPool : RP_POOL_DEFAULT;
-  const poolCommitted = typeof quiz.rpPoolCommitted === 'number'
+  const title = topic?.title || quiz?.title || '';
+  const difficulty: RpDifficulty = quiz?.difficulty || 'normal';
+  const pool = typeof quiz?.rpPool === 'number' ? quiz.rpPool : RP_POOL_DEFAULT;
+  const poolCommitted = typeof quiz?.rpPoolCommitted === 'number'
     ? quiz.rpPoolCommitted
-    : (typeof quiz.rpPoolSpent === 'number' ? quiz.rpPoolSpent : 0);
+    : (typeof quiz?.rpPoolSpent === 'number' ? quiz.rpPoolSpent : 0);
   const poolLeft = Math.max(pool - poolCommitted, 0);
-  const forumLink = quiz.forumLink || (quiz.forumThreadId ? `#/forum/thread/${quiz.forumThreadId}` : '');
+  const forumLink = quiz?.forumLink || (quiz?.forumThreadId ? `#/forum/thread/${quiz.forumThreadId}` : '');
 
   // Re-prefill the RP amount whenever the position (or difficulty) changes;
-  // the host can still edit it before confirming.
+  // the host can still edit it before confirming. Quiz mode only — topic
+  // RP is manual and must never be pre-filled.
   useEffect(() => {
+    if (isTopic) return;
     setRpAmount(computeRp(position, difficulty));
-  }, [position, difficulty]);
+  }, [position, difficulty, isTopic]);
 
   useEffect(() => {
-    if (!quiz.id) return;
+    if (!quiz?.id) return;
     let cancelled = false;
     setLoading(true);
     rpService.getQuizParticipants(quiz.id)
@@ -87,18 +123,25 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
           userId: ranked[i]?.userId || '',
           position: pos,
           rpAmount: computeRp(pos, difficulty),
+          plussesAmount: 0,
         })));
         setLoadError(null);
       })
       .catch(err => { if (!cancelled) setLoadError(err?.message || 'Could not load participants.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [quiz.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [quiz?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedParticipant = participants.find(p => p.userId === selectedUserId);
+  const selectedReplier = topic?.repliers.find(r => r.userId === selectedUserId);
   const isSelf = selectedUserId && currentUser?.id && selectedUserId === currentUser.id;
-  const rpValid = typeof rpAmount === 'number' && Number.isFinite(rpAmount) && rpAmount > 0;
-  const reasonPreview = autoReason(position, quiz.title);
+  // Topic RP is manual: required whole number ≥ 1. Quiz RP keeps its
+  // existing > 0 rule (preset pre-fill, rounded on submit).
+  const rpValid = isTopic
+    ? typeof rpAmount === 'number' && Number.isInteger(rpAmount) && rpAmount >= 1
+    : typeof rpAmount === 'number' && Number.isFinite(rpAmount) && rpAmount > 0;
+  const singlePlussesValid = plussesValid(plussesAmount);
+  const reasonPreview = autoReason(position, title);
 
   const toast = (message: string, type: 'SYSTEM' | 'REWARD' = 'SYSTEM') => triggerToast({
     id: `rp-${Date.now()}`, senderId: 'system', senderName: 'RP Rewards',
@@ -116,23 +159,38 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
   };
 
   const handleSingleSubmit = async () => {
-    if (!selectedUserId || !rpValid || isSelf) return;
+    if (!selectedUserId || !rpValid || !singlePlussesValid || isSelf) return;
+    if (!topic && !quiz) return;
     setSubmitting(true);
     setError(null);
     try {
-      const res = await rpService.createRewardApproval({
-        target_user_id: selectedUserId,
-        quiz_id: quiz.id,
-        quiz_title: quiz.title,
-        quiz_link: forumLink || undefined,
-        position,
-        rp_amount: Math.round(rpAmount as number),
-      });
+      const res = topic
+        ? await rpService.createTopicRewardApproval({
+            target_user_id: selectedUserId,
+            forum_thread_id: topic.threadId,
+            position,
+            rp_amount: rpAmount as number,
+            plusses_amount: plussesValue(plussesAmount),
+          })
+        : await rpService.createRewardApproval({
+            target_user_id: selectedUserId,
+            quiz_id: quiz!.id,
+            quiz_title: quiz!.title,
+            quiz_link: forumLink || undefined,
+            position,
+            rp_amount: Math.round(rpAmount as number),
+            plusses_amount: plussesValue(plussesAmount),
+          });
       const grantedRp = typeof res?.rp_amount === 'number' ? res.rp_amount : (rpAmount as number);
+      const grantedPlusses = typeof res?.plusses_amount === 'number'
+        ? res.plusses_amount
+        : plussesValue(plussesAmount);
       const grantedReason = res?.reason || reasonPreview;
-      setDone(`✅ Reward granted to @${selectedParticipant?.username || selectedUserId} — +${grantedRp} RP (${grantedReason}).`);
+      const winnerName = selectedReplier?.username || selectedParticipant?.username || selectedUserId;
+      const plussesText = grantedPlusses > 0 ? ` +${grantedPlusses} Plusses` : '';
+      setDone(`✅ Reward granted to @${winnerName} — +${grantedRp} RP${plussesText} (${grantedReason}).`);
       setDoneDetails([]);
-      toast(`Reward granted — +${grantedRp} RP for ${positionLabel(position)} place.`, 'REWARD');
+      toast(`Reward granted — +${grantedRp} RP${plussesText} for ${positionLabel(position)} place.`, 'REWARD');
       onSubmitted?.();
     } catch (err: any) {
       setError(serverErrorText(err, 'Could not grant the reward.'));
@@ -142,6 +200,7 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
   };
 
   const handleBulkSubmit = async () => {
+    if (!quiz) return;
     const rows = bulkRows.map(r => ({
       userId: r.userId,
       position: r.position,
@@ -170,14 +229,26 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
       toast(msg);
       return;
     }
+    const invalidPlussesRow = bulkRows.find(r =>
+      r.userId && r.userId !== currentUser?.id && !plussesValid(r.plussesAmount));
+    if (invalidPlussesRow) {
+      const msg = `Enter Plusses as a whole number, 0 or more, for ${positionLabel(invalidPlussesRow.position)} place.`;
+      setError(msg);
+      toast(msg);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const grants = plan.grants.map(g => ({
-        target_user_id: g.target_user_id,
-        position: g.position,
-        rp_amount: Math.round(bulkRows.find(r => r.position === g.position)?.rpAmount as number),
-      }));
+      const grants = plan.grants.map(g => {
+        const row = bulkRows.find(r => r.position === g.position);
+        return {
+          target_user_id: g.target_user_id,
+          position: g.position,
+          rp_amount: Math.round(row?.rpAmount as number),
+          plusses_amount: plussesValue(row?.plussesAmount ?? 0),
+        };
+      });
       const res = await rpService.createBulkRewardApprovals({ quiz_id: quiz.id, grants });
       const results = Array.isArray(res.results) ? res.results : [];
       const grantedCount = typeof res.granted === 'number'
@@ -198,9 +269,16 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
         toast(msg);
         return;
       }
-      setDone(`✅ Bulk granted: ${grantedCount} reward(s) granted${problems.length ? `, ${problems.length} skipped` : ''}.`);
+      // Plusses actually granted: server per-row amounts when present,
+      // otherwise the entered amounts for the rows that were sent.
+      const grantedPlusses = results.some(r => typeof r.plusses_amount === 'number')
+        ? results.filter(r => r.granted)
+            .reduce((sum, r) => sum + (r.plusses_amount || 0), 0)
+        : grants.reduce((sum, g) => sum + g.plusses_amount, 0);
+      const plussesText = grantedPlusses > 0 ? ` (+${grantedPlusses} Plusses)` : '';
+      setDone(`✅ Bulk granted: ${grantedCount} reward(s) granted${plussesText}${problems.length ? `, ${problems.length} skipped` : ''}.`);
       setDoneDetails(problems);
-      toast(`Bulk reward granted for ${grantedCount} winner(s).`, 'REWARD');
+      toast(`Bulk reward granted for ${grantedCount} winner(s)${plussesText}.`, 'REWARD');
       onSubmitted?.();
     } catch (err: any) {
       setError(serverErrorText(err, 'Could not grant the bulk reward.'));
@@ -215,6 +293,11 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
   const bulkTotal = bulkRows
     .filter(r => r.userId && r.userId !== currentUser?.id)
     .reduce((sum, r) => sum + (typeof r.rpAmount === 'number' ? r.rpAmount : 0), 0);
+  const bulkPlussesTotal = bulkRows
+    .filter(r => r.userId && r.userId !== currentUser?.id)
+    .reduce((sum, r) => sum + plussesValue(r.plussesAmount), 0);
+
+  if (!quiz && !topic) return null;
 
   return (
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-[#0f2040]/70 backdrop-blur-md overflow-y-auto" onClick={onClose}>
@@ -225,12 +308,13 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
             <h2 className="text-lg font-black text-slate-900">🎁 Give Reward</h2>
-            <p className="text-sm text-slate-500 truncate">{quiz.title}</p>
+            <p className="text-sm text-slate-500 truncate">{title}</p>
           </div>
           <button onClick={onClose} className="forum-icon-btn w-11 h-11 min-w-11 aspect-square shrink-0 font-black">✕</button>
         </div>
 
-        {/* Pool meter */}
+        {/* Pool meter — Quiz Board only; topic rewards have no pool. */}
+        {!isTopic && (
         <div className="mb-4 p-3 bg-gradient-to-br from-[#f0f7ff] to-white border border-[#cfe0f5] rounded-2xl">
           <div className="flex items-center justify-between text-sm font-bold">
             <span className="text-slate-600">Prize Pool</span>
@@ -243,6 +327,7 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
             Difficulty {difficulty} (×{difficulty === 'easy' ? '1' : difficulty === 'normal' ? '1.5' : '2'}) · 1st {computeRp(1, difficulty)} · 2nd {computeRp(2, difficulty)} · 3rd {computeRp(3, difficulty)} RP
           </p>
         </div>
+        )}
 
         {done ? (
           <div className="space-y-4">
@@ -263,7 +348,13 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
           </div>
         ) : loadError ? (
           <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-sm font-bold text-rose-700">{loadError}</div>
-        ) : participants.length === 0 ? (
+        ) : isTopic && topic!.repliers.length === 0 ? (
+          <div className="py-6 sm:py-10 text-center">
+            <span className="text-3xl block mb-2">👥</span>
+            <p className="text-sm font-black text-slate-900">Nobody has replied to this topic yet</p>
+            <p className="text-xs text-slate-500 mt-1">Topic rewards can only go to members who replied — pick a winner from the repliers once someone replies.</p>
+          </div>
+        ) : !isTopic && participants.length === 0 ? (
           <div className="py-6 sm:py-10 text-center">
             <span className="text-3xl block mb-2">👥</span>
             <p className="text-sm font-black text-slate-900">Nobody has played this quiz yet</p>
@@ -271,7 +362,8 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
           </div>
         ) : (
           <>
-            {/* Mode toggle */}
+            {/* Mode toggle — Quiz Board only; topic rewards are single. */}
+            {!isTopic && (
             <div className="flex bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-1 mb-4">
               {([['single', '🎁 Single reward'], ['bulk', '🏆 Bulk — top 3']] as const).map(([m, label]) => (
                 <button
@@ -283,29 +375,39 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
                 </button>
               ))}
             </div>
+            )}
 
             {mode === 'single' ? (
               <div className="space-y-4">
                 <div>
-                  <label className="forum-eyebrow block mb-1.5">Winner (from players)</label>
+                  <label className="forum-eyebrow block mb-1.5">{isTopic ? 'Winner (from replies)' : 'Winner (from players)'}</label>
                   <select
                     value={selectedUserId}
                     onChange={e => setSelectedUserId(e.target.value)}
                     className="forum-input min-h-[44px] px-3 py-2.5 text-sm font-bold"
                   >
-                    {participants.map((p, i) => (
+                    {isTopic ? (
+                      <>
+                        <option value="">Select a winner</option>
+                        {topic!.repliers.map(r => (
+                          <option key={r.userId} value={r.userId}>
+                            @{r.username} — {r.replyCount} {r.replyCount === 1 ? 'reply' : 'replies'}
+                          </option>
+                        ))}
+                      </>
+                    ) : participants.map((p, i) => (
                       <option key={p.userId} value={p.userId}>
                         #{i + 1} @{p.username} — {p.score} pts{p.flagged ? ' ⚠️ flagged' : ''}
                       </option>
                     ))}
                   </select>
-                  {selectedParticipant?.flagged && (
+                  {!isTopic && selectedParticipant?.flagged && (
                     <p className="text-xs font-bold text-rose-600 mt-1.5">⚠️ Anti-cheat flag on this player — double-check before granting, RP is credited immediately.</p>
                   )}
                   {isSelf && <p className="text-xs font-bold text-rose-600 mt-1.5">You can&apos;t reward yourself.</p>}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="forum-eyebrow block mb-1.5">Position</label>
                     <select
@@ -325,16 +427,41 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
                         type="number"
                         inputMode="numeric"
                         min={1}
+                        step={1}
+                        placeholder={isTopic ? 'Enter RP' : undefined}
                         value={rpAmount}
                         onChange={e => setRpAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                        className="forum-input min-h-[44px] px-3 py-2.5 text-base font-black text-center"
+                        className="forum-input flex-1 min-w-0 min-h-[44px] px-3 py-2.5 text-base font-black text-center"
                       />
                       <span className="shrink-0 px-2.5 py-1.5 rounded-full text-xs font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">RP</span>
                     </div>
-                    {!rpValid && <p className="text-xs font-bold text-rose-600 mt-1.5">Enter an RP amount above 0.</p>}
-                    {rpValid && (rpAmount as number) > poolLeft && (
+                    {!rpValid && (
+                      <p className="text-xs font-bold text-rose-600 mt-1.5">
+                        {isTopic ? 'Enter an RP amount (whole number, at least 1).' : 'Enter an RP amount above 0.'}
+                      </p>
+                    )}
+                    {!isTopic && rpValid && (rpAmount as number) > poolLeft && (
                       <p className="text-xs font-bold text-rose-600 mt-1.5">⚠️ Exceeds the remaining pool ({poolLeft} RP).</p>
                     )}
+                  </div>
+                  <div>
+                    <label className="forum-eyebrow block mb-1.5">Plusses amount</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        value={plussesAmount}
+                        onChange={e => setPlussesAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                        className="forum-input flex-1 min-w-0 min-h-[44px] px-3 py-2.5 text-base font-black text-center"
+                        aria-label="Plusses amount"
+                      />
+                      <span className="shrink-0 px-2.5 py-1.5 rounded-full text-xs font-black text-[#1e3a8a] bg-[#f0f7ff] border border-[#93b8ec]">➕ Plusses</span>
+                    </div>
+                    {!singlePlussesValid
+                      ? <p className="text-xs font-bold text-rose-600 mt-1.5">Enter Plusses as a whole number, 0 or more.</p>
+                      : <p className="text-xs text-slate-500 mt-1.5">Optional — leave 0 for none.</p>}
                   </div>
                 </div>
 
@@ -362,41 +489,64 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
                           <option key={p.userId} value={p.userId}>#{i + 1} @{p.username} — {p.score} pts</option>
                         ))}
                       </select>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        value={row.rpAmount}
-                        onChange={e => setBulkRows(prev => prev.map((r, i) => i === idx
-                          ? { ...r, rpAmount: e.target.value === '' ? '' : Number(e.target.value) }
-                          : r))}
-                        className="forum-input w-20 shrink-0 min-h-[44px] bg-white px-2 py-2 text-sm font-black text-center"
-                        aria-label={`RP amount for ${positionLabel(row.position)} place`}
-                      />
-                      <span className="shrink-0 px-2.5 py-1.5 rounded-full text-xs font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">
-                        RP
-                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          value={row.rpAmount}
+                          onChange={e => setBulkRows(prev => prev.map((r, i) => i === idx
+                            ? { ...r, rpAmount: e.target.value === '' ? '' : Number(e.target.value) }
+                            : r))}
+                          className="forum-input flex-1 min-w-0 min-h-[44px] bg-white px-2 py-2 text-sm font-black text-center"
+                          aria-label={`RP amount for ${positionLabel(row.position)} place`}
+                        />
+                        <span className="shrink-0 px-2.5 py-1.5 rounded-full text-xs font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">
+                          RP
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          step={1}
+                          value={row.plussesAmount}
+                          onChange={e => setBulkRows(prev => prev.map((r, i) => i === idx
+                            ? { ...r, plussesAmount: e.target.value === '' ? '' : Number(e.target.value) }
+                            : r))}
+                          className="forum-input flex-1 min-w-0 min-h-[44px] bg-white px-2 py-2 text-sm font-black text-center"
+                          aria-label={`Plusses amount for ${positionLabel(row.position)} place`}
+                        />
+                        <span className="shrink-0 px-2.5 py-1.5 rounded-full text-xs font-black text-[#1e3a8a] bg-white border border-[#93b8ec]">
+                          ➕ Plusses
+                        </span>
+                      </div>
                     </div>
                     <p className="text-xs font-bold text-[#1e3a8a] bg-white/70 border border-dashed border-[#93b8ec] rounded-xl px-3 py-2">
-                      {positionMedal(row.position)} {autoReason(row.position, quiz.title)}
+                      {positionMedal(row.position)} {autoReason(row.position, title)}
                     </p>
                     {row.userId && row.userId === currentUser?.id && (
                       <p className="text-xs font-bold text-rose-600">⚠️ You can&apos;t reward yourself — this row will be skipped.</p>
                     )}
                   </div>
                 ))}
-                <p className="text-sm font-bold text-slate-700 text-right">Bulk total: <span className="text-[#1e3a8a]">{bulkTotal} RP</span> (pool left: {poolLeft} RP)</p>
+                <p className="text-sm font-bold text-slate-700 text-right">Bulk total: <span className="text-[#1e3a8a]">{bulkTotal} RP{bulkPlussesTotal > 0 ? ` + ${bulkPlussesTotal} Plusses` : ''}</span> (pool left: {poolLeft} RP)</p>
                 {bulkTotal > poolLeft && (
                   <p className="text-xs font-bold text-rose-600">⚠️ Bulk total exceeds the remaining pool — the server will reject the overage.</p>
                 )}
               </div>
             )}
 
-            <div className="mt-4">
-              <label className="forum-eyebrow block mb-1.5">Forum link (auto)</label>
-              <input value={forumLink || 'No forum thread linked'} readOnly
-                className="forum-input bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-500" />
-            </div>
+            {!isTopic && (
+              <div className="mt-4">
+                <label className="forum-eyebrow block mb-1.5">Forum link (auto)</label>
+                <input value={forumLink || 'No forum thread linked'} readOnly
+                  className="forum-input bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-500" />
+              </div>
+            )}
 
             {error && <p className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-sm font-bold text-rose-700">{error}</p>}
 
@@ -409,13 +559,17 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, currentUser
               </button>
               <button
                 onClick={mode === 'single' ? handleSingleSubmit : handleBulkSubmit}
-                disabled={submitting || (mode === 'single' && (!selectedUserId || !rpValid || !!isSelf))}
+                disabled={submitting || (mode === 'single' && (!selectedUserId || !rpValid || !singlePlussesValid || !!isSelf))}
                 className="forum-btn-primary flex-1 px-5 py-3 min-h-[44px] text-sm normal-case tracking-normal"
               >
                 {submitting ? 'Granting…' : 'Confirm & Grant'}
               </button>
             </div>
-            <p className="text-xs text-slate-400 text-center mt-3">Rewards are given manually by Admin/Host — confirming credits the RP immediately.</p>
+            <p className="text-xs text-slate-400 text-center mt-3">
+              {isTopic
+                ? 'Rewards are given manually by Admin/Moderator — confirming credits the reward immediately.'
+                : 'Rewards are given manually by Admin/Host — confirming credits the RP immediately.'}
+            </p>
           </>
         )}
       </div>
