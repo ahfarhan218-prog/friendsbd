@@ -347,7 +347,15 @@ const Highlights: React.FC = () => {
                   <div className="space-y-4">
                     {todayShouts.slice(0, 10).map(s => (
                       <div key={s.id} className="p-4 bg-[#f0f7ff] rounded-3xl border border-[#cfe0f5] flex flex-wrap gap-3">
-                        <img src={s.avatar} className="w-9 h-9 rounded-xl object-cover shrink-0 border border-[#cfe0f5]" alt="" />
+                        <div className="relative shrink-0">
+                          <img src={s.avatar} className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5]" alt="" />
+                          {s.authorOnline !== null && !s.isAnonymous && s.userId !== 'anonymous' && (
+                            <span
+                              title={s.authorOnline ? 'Online' : 'Offline'}
+                              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 border-2 border-white rounded-full ${s.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                            />
+                          )}
+                        </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5 mb-1">
                             <span className="text-sm font-black text-slate-900 truncate"><EliteName user={{ isPremium: s.isPremium, activeCosmetics: { nameColor: s.nameColor } }} name={s.user} showBadge className="text-sm font-black" /></span>

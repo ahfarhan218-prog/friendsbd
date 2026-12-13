@@ -315,6 +315,10 @@ export interface ShoutReply {
   // Animated name colour id ('name_gold'|'name_rainbow'|''), live-Elite
   // gated server-side in GET /shouts; '' for non-Elite/anonymous.
   nameColor?: string;
+  // Presence of the reply author, enriched server-side in GET /shouts
+  // (shared rule: bot online, ghost offline, socket/fresh heartbeat).
+  // null = anonymous reply — no indicator shown.
+  authorOnline?: boolean | null;
 }
 
 export interface ShoutEntry {
@@ -349,6 +353,11 @@ export interface ShoutEntry {
   // Animated name colour id ('name_gold'|'name_rainbow'|''), live-Elite
   // gated server-side on feed/top-reacted/socket payloads.
   nameColor?: string;
+  // Presence of the shout author, enriched server-side on feed/
+  // top-reacted/socket payloads (shared rule: bot online, ghost
+  // offline, socket/fresh heartbeat). null = anonymous shout — the
+  // indicator is suppressed so presence cannot leak identity.
+  authorOnline?: boolean | null;
 }
 
 export interface SiteNotification {

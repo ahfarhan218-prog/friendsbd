@@ -8,6 +8,7 @@ const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { deductBalance } = require('../utils/economy');
 const { isPremiumActive } = require('../utils/membership');
+const { isOnlineNow, socketOnlineIds } = require('../utils/presence');
 // AP delete-reversal (2026-12-11): deducts a recorded shout grant from
 // ap + totalAp + todayAp when the shout is deleted.
 const { ApTransaction } = require('../models/ApTransaction');
@@ -123,12 +124,21 @@ async function enrichShoutElite(shouts) {
   // Animated name (nameColor): paired with LIVE Elite status, exactly
   // like isPremium — a stored nameColor on a lapsed/non-Elite author is
   // suppressed (''), and an anonymous shout never leaks its author's.
-  const byId = new Map(); // userId -> { elite, nameColor }
+  const byId = new Map(); // userId -> { elite, nameColor, online }
   if (ids.size) {
-    const authors = await User.find({ id: { $in: [...ids] } }).lean().select('id isPremium premiumExpiry premiumUntil activeCosmetics');
+    const authors = await User.find({ id: { $in: [...ids] } }).lean()
+      .select('id username isBot ghostMode isOnline lastActiveTime isPremium premiumExpiry premiumUntil activeCosmetics');
+    const socketIds = socketOnlineIds();
+    const now = Date.now();
     for (const a of authors) {
       const elite = isPremiumActive(a);
-      byId.set(a.id, { elite, nameColor: elite ? (a.activeCosmetics?.nameColor || '') : '' });
+      byId.set(a.id, {
+        elite,
+        nameColor: elite ? (a.activeCosmetics?.nameColor || '') : '',
+        // Presence (2026-12-13): real online state per the shared rule
+        // (bot always online, ghost never, socket or fresh heartbeat).
+        online: isOnlineNow(a, socketIds, now),
+      });
     }
   }
   const isAnon = (s) => s.userId === 'anonymous' || s.isAnonymous === true;
@@ -136,10 +146,14 @@ async function enrichShoutElite(shouts) {
     ...s,
     isPremium: isAnon(s) ? false : (byId.has(s.userId) ? byId.get(s.userId).elite : !!s.isPremium),
     nameColor: isAnon(s) ? '' : (byId.get(s.userId)?.nameColor || ''),
+    // Anonymous shouts get null — no presence indicator may leak the
+    // hidden author's online state. Unknown/deleted author = offline.
+    authorOnline: isAnon(s) ? null : (byId.get(s.userId)?.online === true),
     replies: (s.replies || []).map(r => ({
       ...r,
       isPremium: byId.get(r.userId)?.elite === true,
       nameColor: r.userId === 'anonymous' ? '' : (byId.get(r.userId)?.nameColor || ''),
+      authorOnline: r.userId === 'anonymous' ? null : (byId.get(r.userId)?.online === true),
     })),
   }));
 }
@@ -155,7 +169,8 @@ async function emitShoutUpdated(shout) {
     payload = (await enrichShoutElite([shout]))[0] || shout;
   } catch (err) {
     console.error('emitShoutUpdated enrich error:', err.message);
-    payload = { ...shout, nameColor: '' };
+    payload = { ...shout, nameColor: '', authorOnline: null,
+      replies: (shout.replies || []).map(r => ({ ...r, authorOnline: null })) };
   }
   global.__socketEmitter.emitToRoom('shouts', 'shout:updated', payload);
 }
