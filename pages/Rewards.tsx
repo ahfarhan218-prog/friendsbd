@@ -4,6 +4,7 @@ import { User } from '../types';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { shopApi, sfErr } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
+import { xpBadgeForPoints } from '../utils/xpBadge';
 
 const Rewards: React.FC = () => {
   const navigate = useNavigate();
@@ -178,19 +179,19 @@ const Rewards: React.FC = () => {
             </div>
         </div>
 
-        {/* Level Progress */}
+        {/* XP Badge Progress */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 text-slate-900 shadow-xl mb-6 overflow-hidden relative border border-[#cfe0f5]">
           <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-blue-50 rounded-full blur-2xl" />
           <div className="relative z-10">
             <div className="flex justify-between items-end mb-4">
               <div>
-                <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500">Level Progress</p>
-                <h4 className="text-xl font-black text-[#1e3a8a]">Level {user.level} <span className="text-sm text-slate-500 ml-1">→ Level {(user.level || 1) + 1}</span></h4>
+                <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500">Badge Progress</p>
+                <h4 className="text-xl font-black text-[#1e3a8a]">{xpBadgeForPoints(user.points).name} <span className="text-sm text-slate-500 ml-1">{xpBadgeForPoints(user.points).nextName ? `→ ${xpBadgeForPoints(user.points).nextName}` : ''}</span></h4>
               </div>
-              <p className="text-sm font-bold text-slate-700">{user.points}/5000 XP</p>
+              <p className="text-sm font-bold text-slate-700">{user.points}{xpBadgeForPoints(user.points).nextThreshold ? `/${xpBadgeForPoints(user.points).nextThreshold}` : ''} XP</p>
             </div>
             <div className="h-2.5 bg-blue-100 rounded-full overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] transition-all duration-1000" style={{ width: `${Math.min((user.points / 5000) * 100, 100)}%` }} />
+              <div className="h-full bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] transition-all duration-1000" style={{ width: `${xpBadgeForPoints(user.points).progress}%` }} />
             </div>
           </div>
         </div>

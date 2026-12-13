@@ -12,6 +12,7 @@ import NewBadge from '../components/NewBadge';
 import { connectSocket, getSocket } from '../services/socketService';
 import { suggestionsApi, blocksApi, sfErr, Suggestion, BlockEntry } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
+import { xpBadgeName } from '../utils/xpBadge';
 
 // ── Members page — redesigned 2026-12-01 ────────────────────────────────────
 // A polished, standard member directory in the app's light-blue identity
@@ -112,7 +113,7 @@ const groupOnlineByCategory = (online: User[]): Record<OnlineCategory, User[]> =
 
 // ── Member card ──────────────────────────────────────────────────────────────
 // The one card design used everywhere on this page: avatar with a status
-// ring, name, @username, status / role badges, Lv / XP / country, Message
+// ring, name, @username, status / role badges, Badge / XP / country, Message
 // button. The single member list renders these cards, grouped by
 // category, so each online member appears exactly once.
 const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activeUser: User | null; navigate: (to: string) => void; blockKind?: 'mute' | 'block' | null; onToggleBlock?: (userId: string, kind: 'mute' | 'block') => void }> = ({ u, isOnline, timeTick, activeUser, navigate, blockKind, onToggleBlock }) => {
@@ -175,7 +176,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
       </div>
 
       <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold bg-[#f0f7ff] rounded-xl px-3 py-2.5">
-        <span className="text-slate-900">Lv.{u.level || 1}</span>
+        <span className="text-slate-900">{xpBadgeName(u.points)}</span>
         <span className="text-slate-300">|</span>
         <span>{u.points || 0} XP</span>
         <span className="text-slate-300">|</span>

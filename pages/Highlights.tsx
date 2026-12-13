@@ -6,6 +6,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, mongoService } from '../services/mongoService';
 import { photoTagsApi, sfErr } from '../services/siteFeatures';
 import { EliteName } from '../components/EliteIdentity';
+import { xpBadgeName } from '../utils/xpBadge';
 
 interface HighlightPhoto {
   id: string;
@@ -415,7 +416,7 @@ const Highlights: React.FC = () => {
 
                         <div className="text-right shrink-0">
                           <span className="text-sm font-bold text-slate-400 uppercase tracking-widest block">
-                            Global Lv. {usr.level || 1}
+                            {xpBadgeName(usr.points)}
                           </span>
                         </div>
                       </div>

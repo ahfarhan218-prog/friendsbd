@@ -1,5 +1,6 @@
 import { mongoService, API_BASE, getAuthHeaders } from './mongoService';
 import { User, SiteNotification } from '../types';
+import { xpBadgeForPoints } from '../utils/xpBadge';
 
 const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -11,8 +12,9 @@ const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
   return res.json();
 };
 
-// XP needed per level — matches the 150 XP / level rule in pages/Profile.tsx
-// (xpProgress: base = (level - 1) * 150, cap = level * 150).
+// XP badge titles replace Level (2026-12-14): thresholds double from
+// 300 XP — see utils/xpBadge.ts. XP_PER_LEVEL/levelFromPoints remain
+// only as legacy internal helpers (no user-facing Level text).
 export const XP_PER_LEVEL = 150;
 export const levelFromPoints = (points: number): number =>
   Math.max(1, Math.floor((points || 0) / XP_PER_LEVEL) + 1);
@@ -28,7 +30,7 @@ export const notificationService = {
     message: string,
     link?: string
   ): Promise<void> => {
-    // LEVEL_UP is a self-notification (the user levelled up) — self-send is
+    // LEVEL_UP is a self-notification (new XP badge) — self-send is
     // allowed for it; every other type skips self-notifications.
     if (!targetUserId || (targetUserId === sender.id && type !== 'LEVEL_UP')) return;
 
@@ -48,10 +50,9 @@ export const notificationService = {
   },
 
   /**
-   * Level-up check: call after an action that increases a user's points.
-   * Compares the level implied by the points before/after (150 XP / level,
-   * same rule as Profile) and sends a LEVEL_UP notification to the user
-   * themselves when they cross into a new level. No-op otherwise.
+   * Badge-up check: call after an action that increases a user's points.
+   * Compares the XP badge before/after (2x thresholds from 300 XP) and
+   * sends a LEVEL_UP notification when they cross into a new badge.
    */
   maybeLevelUp: async (
     user: { id: string; name: string; avatar: string },
@@ -59,20 +60,23 @@ export const notificationService = {
     pointsAfter: number
   ): Promise<void> => {
     try {
-      const before = levelFromPoints(pointsBefore);
-      const after = levelFromPoints(pointsAfter);
-      if (after <= before) return;
+      const before = xpBadgeForPoints(pointsBefore);
+      const after = xpBadgeForPoints(pointsAfter);
+      if (after.index <= before.index) return;
       await notificationService.sendNotification(
         user.id,
         'LEVEL_UP',
         { id: 'system', name: 'FriendsBD', avatar: user.avatar },
-        `🎉 You reached Level ${after}! Keep earning XP to climb higher.`,
+        `🎉 New badge: ${after.name}! Keep earning XP to climb higher.`,
         '/profile'
       );
     } catch (err) {
-      console.warn('Level-up notification error:', err);
+      console.warn('Badge-up notification error:', err);
     }
   },
+
+  maybeBadgeUp: async (user: { id: string; name: string; avatar: string }, pointsBefore: number, pointsAfter: number): Promise<void> =>
+    notificationService.maybeLevelUp(user, pointsBefore, pointsAfter),
 
   /**
    * Parses text content for @username tags, resolves usernames to user IDs via API,

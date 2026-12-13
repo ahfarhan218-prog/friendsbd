@@ -12,6 +12,7 @@ import {
 import { invalidateSession } from '../services/sessionService';
 import SecuritySettings from '../components/siteFeatures/SecuritySettings';
 import { formatSerialUserId } from '../utils/serialUserId';
+import { xpBadgeName } from '../utils/xpBadge';
 
 // ── Per-type notification preferences ──────────────────────────────────────
 // Reactions / Replies / Mentions are server-side preferences now (GET +
@@ -32,7 +33,7 @@ const NOTIF_TYPES = [
   { key: 'notifFriendRequests', label: 'Friend requests', desc: 'New friend requests and follows', icon: '👥' },
   { key: 'notifMessages', label: 'Messages', desc: 'New chat messages', icon: '✉️' },
   { key: 'notifShouts', label: 'Shouts', desc: 'New shouts from people you follow', icon: '📣' },
-  { key: 'notifRewards', label: 'Rewards & levels', desc: 'Coins, rewards and level-ups', icon: '🏆' },
+  { key: 'notifRewards', label: 'Rewards & badges', desc: 'Coins, rewards and new badges', icon: '🏆' },
   { key: 'notifGames', label: 'Quiz & games', desc: 'Live quiz starts and game alerts', icon: '🎮' },
   { key: 'notifSystem', label: 'System notices', desc: 'Announcements from FriendsBD admins', icon: '📢' },
 ] as const;
@@ -495,8 +496,8 @@ const Settings: React.FC = () => {
           {/* Stats row */}
           <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 -mb-1">
             <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{currentUser?.level ?? '-'}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Level</p>
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{xpBadgeName(currentUser?.points)}</p>
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Badge</p>
             </div>
             <div className="flex-1 text-center px-2">
               <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{reputation}</p>
@@ -549,7 +550,7 @@ const Settings: React.FC = () => {
                 { label: 'User ID', value: formatSerialUserId(currentUser?.userId) },
                 { label: 'Role', value: currentUser?.role },
                 { label: 'Joined', value: joinedDate },
-                { label: 'Level', value: currentUser?.level },
+                { label: 'Badge', value: xpBadgeName(currentUser?.points) },
                 { label: 'Reputation', value: reputation },
               ].map(item => (
                 <div key={item.label} className="flex flex-wrap justify-between items-center gap-2">

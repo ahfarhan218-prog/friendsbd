@@ -62,12 +62,9 @@ import { safeText } from '../utils/safeProfile';
 // shared 6-check helper (utils/profileComplete) so the category row and
 // the identity-card meter always agree.
 import { profileCompletePct } from '../utils/profileComplete';
+import { xpBadgeForPoints } from '../utils/xpBadge';
 
-function xpProgress(points: number, level: number) {
-  const base = (level - 1) * 150;
-  const cap = level * 150;
-  return Math.min(100, Math.max(0, Math.round(((points - base) / (cap - base)) * 100)));
-}
+
 
 function daysUntilNext(month: number, day: number, now: Date): number {
   const thisYear = new Date(now.getFullYear(), month, day).getTime();
@@ -91,11 +88,11 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
 }) => {
   const [active, setActive] = useState<string | null>(null);
   const now = new Date();
-  const lvl = profile.level || 1;
+  const badge = xpBadgeForPoints(profile.points);
   // Unknown XP shows "—", never a fake 0 (points is public since
   // 2026-12-12, so this only fires on a malformed/legacy record).
   const hasPoints = typeof profile.points === 'number';
-  const progress = hasPoints ? xpProgress(profile.points, lvl) : null;
+  const progress = hasPoints ? Math.round(badge.progress) : null;
 
   // Birthday countdown — from the real dateOfBirth (epoch ms).
   let birthdayValue: string | undefined;
@@ -142,7 +139,7 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
 
   const categories: { id: string; icon: string; name: string; desc: string; rows: FeatureRow[] }[] = [
     {
-      id: 'wallet', icon: '💰', name: 'Wallet & Rewards', desc: 'Balances, level, streak & frame',
+      id: 'wallet', icon: '💰', name: 'Wallet & Rewards', desc: 'Balances, badge, streak & frame',
       rows: [
         // Wallet is public incl. balances (2026-12-12): visitors see the
         // row + the visited user's AP here and full balances in the
@@ -151,7 +148,7 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
         isOwner
           ? { icon: '🔥', label: 'Wallet', desc: 'All balances in one place', to: '/wallet' }
           : { icon: '🔥', label: 'Wallet', desc: 'Balances shown in the Wallet card above', value: typeof profile.ap === 'number' ? `${profile.ap} AP` : '—' },
-        { icon: '📈', label: 'Level Progress', desc: `Level ${lvl} — ${hasPoints ? profile.points : '—'} XP`, value: progress === null ? '—' : `${progress}% to next` },
+        { icon: '📈', label: 'Badge Progress', desc: `${badge.name} — ${hasPoints ? profile.points : '—'} XP`, value: progress === null ? '—' : badge.nextName ? `${progress}% to ${badge.nextName}` : 'Top badge' },
         { icon: '🔥', label: 'Daily Streak', desc: 'Consecutive active days', value: typeof profile.dailyStreakCount === 'number' ? `${profile.dailyStreakCount}-day streak` : '—' },
         { icon: '🖼️', label: 'Avatar Frame', desc: 'RP cosmetic frame', to: isOwner ? '/rp/cosmetics' : undefined, value: profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none' ? profile.activeCosmetics.frame : (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none' ? profile.rpCosmetics.frame : (profile.activeCosmetics || profile.rpCosmetics ? 'No frame' : '—')) },
       ],

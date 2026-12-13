@@ -293,10 +293,11 @@ const userSchema = new mongoose.Schema({
   // pushQuietHours: { enabled, start, end } — HH:MM 24h, Asia/Dhaka.
   // Default enabled 00:00–06:00; suppresses ALL pushes, no bypass.
   pushQuietHours: { type: mongoose.Schema.Types.Mixed, default: { enabled: true, start: '00:00', end: '06:00' } },
-  // lastPushLevel: highest level a level-up push was already sent for —
-  // the watermark that keeps maybeNotifyLevelUp from re-firing on a
-  // points drop + re-climb. Level = floor(points / 150) + 1 (client rule).
+  // lastPushLevel: legacy watermark (pre-badge Level pushes) — kept for
+  // old docs, no longer read. lastPushBadge: highest XP badge index a
+  // badge-up push was already sent for (utils/xpBadge thresholds).
   lastPushLevel: { type: Number, default: 1 },
+  lastPushBadge: { type: Number, default: -1 },
   // ── Fake-ID detection (2026-12-09) ───────────────────────────────
   // Server-side only — never in PUBLIC_FIELDS, never sent to the client.
   // Old accounts get partial data (only what is recorded from now on).

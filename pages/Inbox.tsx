@@ -14,6 +14,7 @@ import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 import { duelsApi, sfErr, sessionUser } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
+import { xpBadgeName } from '../utils/xpBadge';
 
 interface InboxLetter {
   id: string;
@@ -769,7 +770,7 @@ const InboxInner: React.FC = () => {
             <div className="flex-1 min-w-0">
               <h1 className="text-xl font-black tracking-tight text-[#1e3a8a] truncate">Chats</h1>
               <p className="text-xs text-blue-700 font-bold truncate">
-                Level {currentUser?.level || 1} • {currentUser?.points || 0} pts
+                {xpBadgeName(currentUser?.points)} • {currentUser?.points || 0} pts
               </p>
             </div>
             <span className="shrink-0 bg-amber-500/10 text-amber-700 font-black border border-amber-500/20 text-xs px-2.5 py-2 rounded-full whitespace-nowrap">
