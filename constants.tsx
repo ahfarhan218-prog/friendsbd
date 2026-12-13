@@ -165,7 +165,7 @@ export const APP_DRAWER_DATA = [
     apps: [
       { id: AppRoute.RANKS, name: 'Leaderboard', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Moved 2026-12-13 from Store to Ranks & Rewards (user order).
-      { id: AppRoute.TOP_MEMBERS, name: 'Top Member', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.TOP_MEMBERS, name: 'Top Member', icon: '👑', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.MOST_LOVED, name: 'Most Loved', icon: '❤️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.AP_LEADERBOARD, name: 'AP Board', icon: '🔮', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.REWARDS, name: 'Rewards', icon: '🎗️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -173,7 +173,7 @@ export const APP_DRAWER_DATA = [
       // Re-added 2026-12-06: real quizzes exist now (RP Reward System, PR #61).
       // No hardcoded badge — Apps.tsx shows the real quiz count.
       { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'winners', name: 'Winners', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '18' },
+      { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '18' },
     ]
   },
   {
