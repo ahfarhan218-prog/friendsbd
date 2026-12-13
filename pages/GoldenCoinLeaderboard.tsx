@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { mongoService } from '../services/mongoService';
+import { xpBadgeName } from '../utils/xpBadge';
 
 const TABS = [
   { key: 'alltime', label: 'All Time', icon: '🏆' },
@@ -173,7 +174,7 @@ const GoldenCoinLeaderboard: React.FC = () => {
                             {rank.name} {isSelf && <span className="text-amber-700 text-xs">(You)</span>}
                             {rank.isVerified && <span className="ml-1 text-blue-600">✓</span>}
                           </h4>
-                          <p className="text-xs text-slate-500 font-medium">Level {rank.level || 1}</p>
+                          <p className="text-xs text-slate-500 font-medium">{xpBadgeName(rank.points)}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">

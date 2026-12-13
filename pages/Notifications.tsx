@@ -32,7 +32,7 @@ const TYPE_META: Record<string, { emoji: string; color: string; bg: string; labe
   MENTION:    { emoji: '📢',  color: '#6366f1', bg: 'rgba(99,102,241,0.12)', label: 'Mention' },
   FRIEND_REQ: { emoji: '👥',  color: '#16a34a', bg: 'rgba(22,163,74,0.10)',  label: 'Friend Request' },
   REWARD:     { emoji: '🎁',  color: '#d97706', bg: 'rgba(217,119,6,0.10)',  label: 'Reward' },
-  LEVEL_UP:   { emoji: '🏆',  color: '#b45309', bg: 'rgba(180,83,9,0.10)',   label: 'Level Up' },
+  LEVEL_UP:   { emoji: '🏆',  color: '#b45309', bg: 'rgba(180,83,9,0.10)',   label: 'New Badge' },
   GAME_ALERT: { emoji: '🎮',  color: '#3b82f6', bg: 'rgba(59,130,246,0.12)', label: 'Game' },
   SYSTEM:     { emoji: '🔔',  color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)', label: 'System' },
   MESSAGE:    { emoji: '💬',  color: '#0ea5e9', bg: 'rgba(14,165,233,0.12)', label: 'Message' },

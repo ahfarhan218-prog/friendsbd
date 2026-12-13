@@ -27,6 +27,7 @@
 // the REAL send path through these injections.
 const PushSubscription = require('../models/PushSubscription');
 const User = require('../models/User');
+const { xpBadgeForPoints } = require('./xpBadge');
 
 // ── Push types (25) ────────────────────────────────────────────────────
 // Key + label. The client implements against exactly these keys.
@@ -43,7 +44,7 @@ const PUSH_TYPES = [
   { key: 'live-quiz', label: 'Live quiz starting' },
   { key: 'coin-drop', label: 'Coin drops' },
   { key: 'duel-challenge', label: 'Duel / challenge invites' },
-  { key: 'level-up', label: 'Level ups' },
+  { key: 'level-up', label: 'New badges' },
   { key: 'streak-reminder', label: 'Daily streak reminders' },
   { key: 'birthday', label: 'Birthdays' },
   { key: 'daily-digest', label: 'Daily digest' },
@@ -70,9 +71,8 @@ const LEGACY_PREF_KEY = {
 const DEFAULT_QUIET_HOURS = { enabled: true, start: '00:00', end: '06:00' };
 const PUSH_ICON = '/friends_bd_logo.png';
 
-// Level rule, mirrored from the client (services/notificationService.ts:
-// XP_PER_LEVEL = 150; levelFromPoints = floor(points / 150) + 1, min 1;
-// same rule as pages/Profile.tsx xpProgress).
+// Legacy level rule, kept only for internal compatibility exports.
+// User-facing progression is the XP badge (utils/xpBadge, 2x from 300).
 const XP_PER_LEVEL = 150;
 function levelFromPoints(points) {
   return Math.max(1, Math.floor((Number(points) || 0) / XP_PER_LEVEL) + 1);
@@ -325,31 +325,31 @@ function firePushToAll(type, opts) {
   sendPushToAllUsers(type, opts).catch(() => {});
 }
 
-// ── Level-up ───────────────────────────────────────────────────────────
-// Call with the user's points before/after a credit. Fires a level-up
-// push ONLY on a real level increase (150 XP / level, client rule), and
-// only once per level — lastPushLevel on the User doc is the watermark
-// (a points drop + re-climb never re-fires). Never throws.
+// ── Badge-up ───────────────────────────────────────────────────────────
+// Call with the user's points before/after a credit. Fires a badge-up
+// push ONLY on crossing into a new XP badge (2x thresholds from 300),
+// once per badge — lastPushBadge is the watermark. Never throws.
+// (Function/type key names keep 'level-up' for compatibility.)
 async function maybeNotifyLevelUp(userId, beforePoints, afterPoints) {
   try {
     const { User: UserModel } = getModels();
-    const beforeLevel = levelFromPoints(beforePoints);
-    const afterLevel = levelFromPoints(afterPoints);
+    const beforeBadge = xpBadgeForPoints(beforePoints);
+    const afterBadge = xpBadgeForPoints(afterPoints);
     const user = await UserModel.findOne({ id: userId }).lean();
     if (!user) return { fired: false };
-    const last = Number(user.lastPushLevel) || 1;
-    const newLast = Math.max(last, afterLevel);
+    const last = Number.isFinite(Number(user.lastPushBadge)) ? Number(user.lastPushBadge) : -1;
+    const newLast = Math.max(last, afterBadge.index);
     if (newLast !== last) {
-      await UserModel.findOneAndUpdate({ id: userId }, { $set: { lastPushLevel: newLast } }).catch(() => {});
+      await UserModel.findOneAndUpdate({ id: userId }, { $set: { lastPushBadge: newLast } }).catch(() => {});
     }
-    if (afterLevel > beforeLevel && afterLevel > last) {
+    if (afterBadge.index > beforeBadge.index && afterBadge.index > last) {
       firePush(userId, 'level-up', {
-        title: `🎉 You reached Level ${afterLevel}!`,
-        body: `${user.name || user.username || 'You'} levelled up to Level ${afterLevel}. Keep going!`,
+        title: `🎉 New badge: ${afterBadge.name}!`,
+        body: `${user.name || user.username || 'You'} earned the ${afterBadge.name} badge. Keep going!`,
         url: '/profile',
-        tag: `friendsbd:level-up:${afterLevel}`,
+        tag: `friendsbd:badge-up:${afterBadge.index}`,
       });
-      return { fired: true, level: afterLevel };
+      return { fired: true, badge: afterBadge.name, badgeIndex: afterBadge.index };
     }
     return { fired: false };
   } catch (err) {

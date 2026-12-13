@@ -12,6 +12,7 @@ import { isPremiumActive } from '../services/membership';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { triggerToast } from '../components/NotificationToast';
 import { formatSerialUserId } from '../utils/serialUserId';
+import { xpBadgeName } from '../utils/xpBadge';
 
 // Manage User (User Edit) — tabbed admin page.
 // Tabs: Profile | Roles & Permissions | Wallet & Coins | Moderation | History.
@@ -891,8 +892,8 @@ const AdminUserManagement: React.FC = () => {
                     <p className="text-xl font-black text-slate-900">{formatTime(targetUser.totalOnlineTime || 0)}</p>
                   </div>
                   <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Level</p>
-                    <p className="text-xl font-black text-blue-600">Lvl {targetUser.level || 1}</p>
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Badge</p>
+                    <p className="text-xl font-black text-blue-600">{xpBadgeName(targetUser.points)}</p>
                   </div>
                   <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4">
                     <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Points</p>

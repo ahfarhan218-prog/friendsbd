@@ -75,6 +75,7 @@ import Avatar from '../components/Avatar';
 import RpApprovalCard from '../components/RpApprovalCard';
 import { rpService } from '../services/rpService';
 import SiteFeaturesAdminTabs, { SITE_FEATURE_ADMIN_TABS } from '../components/siteFeatures/AdminFeatureSections';
+import { xpBadgeName } from '../utils/xpBadge';
 
 const ROLES = [
   'user', 'starter', 'trusted_member', 'veteran_member', 'premium', 'elite_vip',
@@ -291,7 +292,7 @@ interface AdminStats {
   onlineNow: number;
   onlineUserIds?: string[];
   shoutsToday: number;
-  topUsersByAp: { id: string; name: string; username: string; avatar: string; ap: number; level: number }[];
+  topUsersByAp: { id: string; name: string; username: string; avatar: string; ap: number; points?: number; level: number }[];
   // FIX-12: this list carries `points`, not `ap` — the old type said `ap`
   // and both renders printed `u.ap` (undefined → "0 pts" for everyone).
   topUsersByPoints: { id: string; name: string; username: string; avatar: string; points: number; level: number }[];
@@ -1470,7 +1471,7 @@ const AdminPanel: React.FC = () => {
                           <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByAp || []).map(x => x.ap ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
-                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · Lv.{u.level}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · {xpBadgeName((u as any).points)}</span>
                         </div>
                       ))}
                       {(!adminStats || adminStats.topUsersByAp.length === 0) && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
@@ -1484,7 +1485,7 @@ const AdminPanel: React.FC = () => {
                           <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByPoints || []).map(x => x.points ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
-                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · Lv.{u.level}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · {xpBadgeName(u.points)}</span>
                         </div>
                       ))}
                       {(!adminStats || adminStats.topUsersByPoints.length === 0) && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
@@ -1547,7 +1548,7 @@ const AdminPanel: React.FC = () => {
                             {(u as any).strikes ? <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-black">⚠️ {(u as any).strikes} strike(s)</span> : null}
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${online ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{online ? 'Online' : (lastSeenLabel(u) || 'Offline')}</span>
                           </div>
-                          <p className="text-xs text-slate-500 font-bold mt-0.5">Rank #{leaderboardRanks[u.id] ?? '—'} · @{u.username} · {formatBalance(u.points || 0)} pts · Lv.{u.level || 1} · RP: {((u as any).reputation_points || 0) > 0 ? formatBalance((u as any).reputation_points) : '—'} · 🥇: {formatBalance((u as any).goldenCoins || 0)} · ৳{formatBalance((u as any).balance_taka || 0)}</p>
+                          <p className="text-xs text-slate-500 font-bold mt-0.5">Rank #{leaderboardRanks[u.id] ?? '—'} · @{u.username} · {formatBalance(u.points || 0)} pts · {xpBadgeName(u.points)} · RP: {((u as any).reputation_points || 0) > 0 ? formatBalance((u as any).reputation_points) : '—'} · 🥇: {formatBalance((u as any).goldenCoins || 0)} · ৳{formatBalance((u as any).balance_taka || 0)}</p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                           <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)}
@@ -2423,7 +2424,7 @@ const AdminPanel: React.FC = () => {
                 <div className="flex-1 overflow-y-auto pr-2 space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                     {[
-                      { label: 'Level', key: 'level' },
+                      { label: 'Legacy Level (internal)', key: 'level' },
                       { label: 'Points (XP)', key: 'points' },
                       { label: 'Plusses', key: 'plusses' },
                       { label: 'Golden Coins', key: 'goldenCoins' },

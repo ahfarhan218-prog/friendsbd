@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { User } from '../types';
 import Avatar from '../components/Avatar';
+import { xpBadgeName } from '../utils/xpBadge';
 
 // FIX-05: the Friends page never loaded suggestions. Root causes:
 //  1. It fetched GET /users with NO auth headers. Since the security work
@@ -223,7 +224,7 @@ const Friends: React.FC = () => {
                     {friend.isVerified && <span className="text-blue-600 text-sm">✓</span>}
                     {friend.isPremium && <span className="text-sm bg-amber-500/10 text-amber-600 px-1.5 py-0.5 rounded-full font-bold">👑</span>}
                   </div>
-                  <p className="text-xs sm:text-sm text-gray-500 font-bold">@{friend.username} · Level {friend.level || 1}</p>
+                  <p className="text-xs sm:text-sm text-gray-500 font-bold">@{friend.username} · {xpBadgeName(friend.points)}</p>
                 </div>
                 <svg className="w-5 h-5 text-gray-600 group-hover:text-blue-600 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
               </div>

@@ -48,7 +48,7 @@ export const PUSH_TYPES: PushTypeDef[] = [
   { key: 'live-quiz', label: 'Live quiz starts' },
   { key: 'coin-drop', label: 'Golden Coin drops' },
   { key: 'duel-challenge', label: 'Duel & challenge invites' },
-  { key: 'level-up', label: 'Level-ups' },
+  { key: 'level-up', label: 'New badges' },
   { key: 'streak-reminder', label: 'Daily streak reminders' },
   { key: 'birthday', label: 'Birthdays' },
   { key: 'daily-digest', label: 'Daily digest' },

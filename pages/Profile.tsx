@@ -38,6 +38,7 @@ import { EliteName, effectiveProfileTheme } from '../components/EliteIdentity';
 // history sections, and the NEW badge for accounts under 7 days old.
 import LinkedAccountsSection from '../components/LinkedAccountsSection';
 import NewBadge from '../components/NewBadge';
+import { xpBadgeForPoints } from '../utils/xpBadge';
 
 function timeAgo(ts: number) {
   const s = Math.floor((Date.now() - ts) / 1000);
@@ -47,17 +48,13 @@ function timeAgo(ts: number) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function xpProgress(points: number, level: number) {
-  const base = (level - 1) * 150;
-  const cap = level * 150;
-  return Math.min(100, Math.round(((points - base) / (cap - base)) * 100));
-}
+
 
 const ACHIEVEMENTS = [
   { id: 'veteran', icon: '🏅', label: 'Veteran', desc: '500 XP', check: (u: any) => (u.points || 0) >= 500 },
   { id: 'premium', icon: '💎', label: 'FriendsBD Elite', desc: 'Elite', check: (u: any) => !!u.isPremium },
   { id: 'verified', icon: '✅', label: 'Verified', desc: 'Verified', check: (u: any) => !!u.isVerified },
-  { id: 'elite', icon: '💎', label: 'Elite', desc: 'Lv.10', check: (u: any) => (u.level || 0) >= 10 },
+  { id: 'elite', icon: '💎', label: 'Elite', desc: '1,350 XP', check: (u: any) => (u.points || 0) >= 1350 },
   { id: 'goldrush', icon: '🪙', label: 'Gold Rush', desc: '10 coins', check: (u: any) => (u.goldenCoins || 0) >= 10 },
   { id: 'social', icon: '💬', label: 'Social', desc: '50 plusses', check: (u: any) => (u.plusses || 0) >= 50 },
   { id: 'ap_king', icon: '⚡', label: 'AP King', desc: '500 AP', check: (u: any) => (u.ap || 0) >= 500 },
@@ -486,8 +483,8 @@ const Profile: React.FC = () => {
   // — the stored id, but only while the owner is active Elite.
   const profileTheme = effectiveProfileTheme(profile);
   const earned = ACHIEVEMENTS.filter(a => a.check(profile));
-  const lvl = profile.level || 1;
-  const progress = xpProgress(profile.points || 0, lvl);
+  const badge = xpBadgeForPoints(profile.points);
+  const progress = badge.progress;
   const online = isUserOnline(profile);
   const onlineLabel = isBotUser(profile) ? 'Always online' : profile.ghostMode ? 'Offline' : online ? 'Online now' : (lastSeenLabel(profile) || 'Offline');
   const shareProfile = async () => {
@@ -745,11 +742,11 @@ const Profile: React.FC = () => {
                 <button onClick={() => setEditingMusic(true)} className="text-xs font-bold text-blue-600 hover:text-blue-800 mt-2">🎵 Share what you&apos;re listening to</button>
               ) : null}
 
-              {/* Level Bar */}
+              {/* XP Badge Bar */}
               <div className="mt-4 px-2">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
-                  <span>Level {lvl}</span>
-                  <span>{formatBalance(profile.points || 0)} / {lvl * 150} XP</span>
+                  <span>{badge.name}</span>
+                  <span>{formatBalance(profile.points || 0)}{badge.nextThreshold ? ` / ${formatBalance(badge.nextThreshold)}` : ''} XP</span>
                 </div>
                 <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-500 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -997,13 +994,11 @@ const Profile: React.FC = () => {
                   </div>
                 ))}
               </div>
-              {/* Template-match (2026-12-07): level progress bar from the
-                  real XP data — same formula as the identity card's Level
-                  Bar (lvl * 150 cap). */}
+              {/* XP badge progress bar — next badge threshold (2x). */}
               <div className="mt-4">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
-                  <span>Level {lvl} · {formatBalance(profile.points || 0)} XP</span>
-                  <span>Level {lvl + 1} e aro {formatBalance(Math.max(0, lvl * 150 - (profile.points || 0)))} XP baki</span>
+                  <span>{badge.name} · {formatBalance(profile.points || 0)} XP</span>
+                  <span>{badge.nextName ? `${badge.nextName} e aro ${formatBalance(badge.remaining)} XP baki` : 'Top badge'}</span>
                 </div>
                 <div className="h-2 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500" style={{ width: `${progress}%` }} />

@@ -7,6 +7,7 @@ import { shoutNotifApi, ReactionLeaderEntry, leaderboardApi, EliteLeaderboard } 
 import Avatar from '../components/Avatar';
 // Elite Tools (Phase 2): animated nickname + crown on the leaderboard.
 import { EliteName } from '../components/EliteIdentity';
+import { xpBadgeName } from '../utils/xpBadge';
 
 const RP_CATEGORIES = [
   { key: '', label: 'All', icon: '🏆' },
@@ -541,7 +542,7 @@ const Leaderboard: React.FC = () => {
                             {rank.isBot && <span className="ml-1 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">BOT</span>}
                             {rank.isVerified && <span className="ml-1 text-blue-600">✓</span>}
                           </h4>
-                          <p className="text-xs text-slate-500 font-medium">Level {rank.level || 1}</p>
+                          <p className="text-xs text-slate-500 font-medium">{xpBadgeName(rank.points)}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">

@@ -33,6 +33,7 @@ import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 import ProfileCompleteMeter from '../components/ProfileCompleteMeter';
 import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileAboutExtras';
 import { membershipYears } from '../utils/profileComplete';
+import { xpBadgeForPoints } from '../utils/xpBadge';
 
 // 2026-12-09 cleanup: formatOnlineTime lived here only for the About Me
 // Online Time row, which is removed (the Last Show box shows today's
@@ -40,11 +41,7 @@ import { membershipYears } from '../utils/profileComplete';
 // own copy.
 
 
-function xpProgress(points: number, level: number) {
-  const base = (level - 1) * 150;
-  const cap = level * 150;
-  return Math.min(100, Math.round(((points - base) / (cap - base)) * 100));
-}
+
 
 const ROLE_META: Record<string, { label: string; color: string; bg: string; emoji: string }> = {
   admin:     { label: 'Admin',     color: '#f43f5e', bg: 'rgba(244,63,94,0.12)',    emoji: '🛡️' },
@@ -56,7 +53,7 @@ const ACHIEVEMENTS = [
   { id: 'veteran',  icon: '🏅', label: 'Veteran',     desc: '500 XP',   check: (u: any) => (u.points||0) >= 500 },
   { id: 'premium',  icon: '💎', label: 'FriendsBD Elite', desc: 'Elite',  check: (u: any) => !!u.isPremium },
   { id: 'verified', icon: '✅', label: 'Verified',    desc: 'Verified', check: (u: any) => !!u.isVerified },
-  { id: 'elite',    icon: '💎', label: 'Elite',       desc: 'Lv.10',    check: (u: any) => (u.level||0) >= 10 },
+  { id: 'elite',    icon: '💎', label: 'Elite',       desc: '1,350 XP',    check: (u: any) => (u.points||0) >= 1350 },
   { id: 'goldrush', icon: '🪙', label: 'Gold Rush',   desc: '10 coins', check: (u: any) => (u.goldenCoins||0) >= 10 },
   { id: 'social',   icon: '💬', label: 'Social',      desc: '50 plusses',check: (u: any) => (u.plusses||0) >= 50 },
   { id: 'ap_king',  icon: '⚡', label: 'AP King',     desc: '500 AP',   check: (u: any) => (u.ap||0) >= 500 },
@@ -470,9 +467,8 @@ const UserProfile: React.FC = () => {
 
   const roleMeta = ROLE_META[profile.role || 'user'] || ROLE_META.user;
   const earned = ACHIEVEMENTS.filter(a => a.check(profile));
-  const lvl = profile.level || 1;
-  const pts = profile.points || 0;
-  const progress = xpProgress(pts, lvl);
+  const badge = xpBadgeForPoints(profile.points);
+  const progress = badge.progress;
   const online = isUserOnline(profile);
   const onlineLabel = isBotUser(profile) ? 'Always online' : profile.ghostMode ? 'Offline' : online ? 'Online now' : (lastSeenLabel(profile) || 'Offline');
   const shareProfile = async () => {
@@ -648,12 +644,12 @@ const UserProfile: React.FC = () => {
                 </p>
               )}
 
-              {/* Level Bar — `points` is public since 2026-12-12; the
+              {/* XP Badge Bar — `points` is public since 2026-12-12; the
                   "—" guard stays for malformed/legacy records. */}
               <div className="mt-4 px-2">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
-                  <span>Level {lvl}</span>
-                  <span>{typeof profile.points === 'number' ? formatBalance(profile.points) : '—'} / {lvl * 150} XP</span>
+                  <span>{typeof profile.points === 'number' ? badge.name : '—'}</span>
+                  <span>{typeof profile.points === 'number' ? formatBalance(profile.points) : '—'}{badge.nextThreshold ? ` / ${formatBalance(badge.nextThreshold)}` : ''} XP</span>
                 </div>
                 <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-500 transition-all duration-500" style={{ width: `${progress}%` }} />
@@ -961,13 +957,11 @@ const UserProfile: React.FC = () => {
                   </div>
                 ))}
               </div>
-              {/* Template-match (2026-12-07): level progress bar from the
-                  real XP data — same formula as the identity card's Level
-                  Bar (lvl * 150 cap). */}
+              {/* XP badge progress bar — next badge threshold (2x). */}
               <div className="mt-4">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
-                  <span>Level {lvl} · {typeof profile.points === 'number' ? formatBalance(profile.points) : '—'} XP</span>
-                  <span>Level {lvl + 1} e aro {typeof profile.points === 'number' ? formatBalance(Math.max(0, lvl * 150 - profile.points)) : '—'} XP baki</span>
+                  <span>{typeof profile.points === 'number' ? badge.name : '—'} · {typeof profile.points === 'number' ? formatBalance(profile.points) : '—'} XP</span>
+                  <span>{typeof profile.points !== 'number' ? '—' : badge.nextName ? `${badge.nextName} e aro ${formatBalance(badge.remaining)} XP baki` : 'Top badge'}</span>
                 </div>
                 <div className="h-2 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500" style={{ width: `${progress}%` }} />

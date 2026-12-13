@@ -7,7 +7,7 @@
 // NO Sign Out on this card (sign-out lives on Profile/Settings only).
 //
 // Stat order is IDENTICAL in all 3 designs, left to right:
-//   XP, Level (Lv.15), Today AP, Today Online.
+//   XP, XP badge name, Today AP, Today Online.
 // All four values are REAL only — never the preview's mock +128 AP /
 // 2h 33m. Today AP is guarded by todayApDate === today's Dhaka date
 // (else 0); Today Online Time is guarded by lastOnlineDate === today's
@@ -17,6 +17,7 @@
 import React, { useEffect, useState } from 'react';
 import Avatar from './Avatar';
 import type { User } from '../types';
+import { xpBadgeName } from '../utils/xpBadge';
 
 export type HomeProfileCardDesign = 'royal-navy' | 'clean-light' | 'compact-slim';
 
@@ -76,7 +77,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
   const onlineLabel = formatOnlineTime(onlineSeconds);
 
   const xp = user.points || 0;
-  const level = user.level || 1;
+  const badge = xpBadgeName(xp);
   const isElite = !!user.isPremium;
   const isVerified = !!user.isVerified;
   const compact = d === 'compact-slim';
@@ -164,8 +165,8 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
           <span style={statLabel}>XP</span>
         </div>
         <div style={{ ...cell, ...divider }}>
-          <span className="hpc-stat-value" style={statValue}>Lv.{level}</span>
-          <span style={statLabel}>Level</span>
+          <span className="hpc-stat-value" style={statValue}>{badge}</span>
+          <span style={statLabel}>Badge</span>
         </div>
         <div style={{ ...cell, ...divider }}>
           <span className="hpc-stat-value" style={{ ...statValue, color: '#fcd34d' }}>{todayAp}</span>
@@ -192,8 +193,8 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
             <span style={midLabel}>XP</span>
           </div>
           <div style={midCell}>
-            <span className="hpc-stat-value" style={statValue}>Lv.{level}</span>
-            <span style={midLabel}>Level</span>
+            <span className="hpc-stat-value" style={statValue}>{badge}</span>
+            <span style={midLabel}>Badge</span>
           </div>
         </div>
         <div className="hpc-stats hpc-tiles" style={{ marginLeft: 'auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, flexShrink: 0 }}>
@@ -227,8 +228,8 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
           <span style={pillLabel}>XP</span>
         </span>
         <span style={pill}>
-          <span className="hpc-pill-value">Lv.{level}</span>
-          <span style={pillLabel}>Level</span>
+          <span className="hpc-pill-value">{badge}</span>
+          <span style={pillLabel}>Badge</span>
         </span>
         <span style={{ ...pill, background: '#fff7e0', border: '1px solid #fde68a', color: '#92400e' }}>
           <span className="hpc-pill-value">{todayAp}</span>
