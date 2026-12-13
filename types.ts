@@ -28,6 +28,9 @@ export interface User {
   isShadowBanned?: boolean;
   isBanned?: boolean;
   role?: 'admin' | 'moderator' | 'user';
+  // Public display tier (server PUBLIC_FIELDS) — drives the status
+  // badge (utils/authorStatus.ts) on Top Members / forum posts.
+  user_role?: string;
   // Power Checklist (per-user moderator powers, assigned by an admin in
   // Manage User). Admins hold every power implicitly; a moderator holds
   // only the ticked keys. Comes from GET /auth/me for the logged-in user
@@ -177,7 +180,9 @@ export enum AppRoute {
   // the real own-profile route; /profile/me is kept as a redirect alias in
   // App.tsx for old links/bookmarks.
   MY_PROFILE = 'profile',
-  MONSTER_CATCHER = 'monster-catcher'
+  MONSTER_CATCHER = 'monster-catcher',
+  // Top Members (2026-12-13): Apps Center tile → full User-Rank list.
+  TOP_MEMBERS = 'top-members'
 }
 
 export interface ForumCategory {
