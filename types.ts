@@ -28,8 +28,9 @@ export interface User {
   isShadowBanned?: boolean;
   isBanned?: boolean;
   role?: 'admin' | 'moderator' | 'user';
-  // Public display tier (server PUBLIC_FIELDS) — drives the status
-  // badge (utils/authorStatus.ts) on Top Members / forum posts.
+  // Public display tier (server PUBLIC_FIELDS; admin/moderator tiers/
+  // elite_vip/…) — drives the status badge (utils/authorStatus.ts) on
+  // Top Members, forum posts, and Today Active List.
   user_role?: string;
   // Power Checklist (per-user moderator powers, assigned by an admin in
   // Manage User). Admins hold every power implicitly; a moderator holds

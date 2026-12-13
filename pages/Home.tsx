@@ -6,6 +6,7 @@ import ShoutCard from '../components/ShoutCard';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline } from '../services/presence';
+import { selectTodayActive } from '../utils/todayActive';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
@@ -603,6 +604,9 @@ const Home: React.FC = () => {
   const premiumOnlineCount = onlineUsers.filter(u => isPremiumActive(u)).length;
   const staffOnlineCount = onlineUsers.filter(u => isStaffUser(u)).length;
   const newestUser = usersList.length > 0 ? usersList[usersList.length - 1] : activeUser;
+  // Today Active List row count — same selector/source as the
+  // /today-active page, so the row number always equals the list length.
+  const todayActiveCount = selectTodayActive(usersList, nowMs, socketOnlineIds).length;
   
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
@@ -1203,6 +1207,7 @@ const Home: React.FC = () => {
               { icon: '🏆', label: 'Top Shouter', value: topShouter.name, sub: `${topShouter.count} shouts`, onClick: () => navigate('/highlights?tab=shouter') },
               { icon: '👥', label: 'Newest Member', value: newestUser.username || newestUser.name, sub: 'Just joined!', onClick: () => navigate(`/profile/${newestUser.username}`) },
               { icon: '📸', label: 'Gallery', value: `${todayPhotos.length} photos`, sub: 'View photos', onClick: () => navigate('/highlights?tab=photos') },
+              { icon: '🟢', label: 'Today Active List', value: `${todayActiveCount} Active Today`, sub: 'View list →', onClick: () => navigate('/today-active') },
             ].map(item => (
               <button key={item.label} onClick={item.onClick}
                 className="w-full flex items-center gap-3 p-3 rounded-xl bg-blue-50/60 border border-blue-100 hover:bg-blue-50 hover:border-blue-300 text-left min-w-0">
