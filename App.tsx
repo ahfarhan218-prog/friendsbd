@@ -114,6 +114,7 @@ import ResetPassword from './pages/ResetPassword';
 // New Feature Pages
 import ClanWars from './pages/ClanWars';
 import Wallet from './pages/Wallet';
+import Converter from './pages/Converter';
 import Referrals from './pages/Referrals';
 import VideoCall from './pages/VideoCall';
 import CricketMultiplayer from './pages/CricketMultiplayer';
@@ -550,6 +551,7 @@ const AppContent: React.FC = () => {
           {/* New Feature Routes */}
           <Route path="/clan-wars"         element={protect(<ClanWars />)} />
           <Route path="/wallet"            element={protect(<Wallet />)} />
+          <Route path="/converter"         element={protect(<Converter />)} />
           <Route path="/referrals"         element={protect(<Referrals />)} />
           <Route path="/video-call/:userId" element={protect(<VideoCall />)} />
 

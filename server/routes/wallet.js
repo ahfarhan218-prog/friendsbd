@@ -5,6 +5,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requirePermission, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const WalletTransaction = require('../models/WalletTransaction');
 const { firePush } = require('../utils/pushSender');
+const { PAIRS, MINIMUMS, LABELS, computeExchange } = require('../utils/converterRates');
 
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
@@ -13,18 +14,25 @@ router.get('/transactions', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// GET /api/wallet/rates — Wallet audit E18/#12: the convert rates,
-// disclosed so the client can show them BEFORE confirming a convert.
-// These are the exact rates POST /convert uses (wallet.js rates table):
-// taka→golden 10:1, golden→taka 5:1, taka→AP 1:1, AP→taka 100:1.
-// `in` = units of the source currency per 1 unit out. Public (no user data).
+// GET /api/wallet/rates — Currency Converter rate table, disclosed so
+// the client can build its UI and show rates BEFORE confirming an
+// exchange. Single source of truth: server/utils/converterRates.js —
+// these are the exact pairs/minimums POST /convert enforces. AP and
+// Taka Balance never convert and are absent from the table. Public
+// (no user data).
+// Shape: { pairs: { "from>to": { in, out } }, minimums: { from: min } }
 router.get('/rates', (req, res) => {
-  res.json({
-    takaToGolden: { in: 10, out: 1 },
-    goldenToTaka: { in: 5, out: 1 },
-    takaToAp: { in: 1, out: 1 },
-    apToTaka: { in: 100, out: 1 },
-  });
+  res.json({ pairs: PAIRS, minimums: MINIMUMS });
+});
+
+// GET /api/wallet/exchange-history — the caller's own Currency
+// Converter exchanges, newest first (max 50).
+router.get('/exchange-history', authenticateToken, async (req, res) => {
+  try {
+    const txns = await WalletTransaction.find({ userId: req.user.id, type: 'exchange' })
+      .sort({ createdAt: -1 }).limit(50).lean();
+    res.json(txns);
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 router.post('/deposit', authenticateToken, async (req, res) => {
@@ -69,66 +77,84 @@ router.post('/deposit', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// POST /api/wallet/convert — Currency Converter exchange.
+// Body: { fromCurrency, toCurrency, amount } where the currencies are
+// User model field names (reputation_points, plusses, goldenCoins,
+// silverPoints, colorBalls, goldenBalls) and amount is a positive
+// whole number of from-currency units the user offers.
+//
+// Final rules (server/utils/converterRates.js is the single source):
+// AP and Taka Balance NEVER convert; RP converts OUT only (nothing
+// converts back into RP); Golden Balls exchange only with Gold Coins
+// (plus Plusses/RP); no fee; no daily limit. Whole-rate only: any
+// leftover that does not make a full rate unit stays in the balance
+// and is never deducted.
 router.post('/convert', authenticateToken, async (req, res) => {
   try {
-    const { fromCurrency, toCurrency, amount } = req.body;
-    const user = await User.findOne({ id: req.user.id });
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    const { fromCurrency, toCurrency, amount } = req.body || {};
 
-    const rates = {
-      'taka_to_goldenCoins': 10,
-      'goldenCoins_to_taka': 5,
-      'ap_to_taka': 100,
-      'taka_to_ap': 1
-    };
-
-    const rateKey = `${fromCurrency}_to_${toCurrency}`;
-    const rate = rates[rateKey];
-    if (!rate) return res.status(400).json({ error: 'Invalid conversion pair' });
-    if (!amount || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ error: 'Invalid amount' });
+    // Forbidden currencies first, with clear messages. The PAIRS table
+    // alone would reject all of these too (they are absent from it).
+    const neverConvert = ['ap', 'balance_ap', 'taka', 'balance_taka'];
+    if (neverConvert.includes(fromCurrency) || neverConvert.includes(toCurrency)) {
+      return res.status(400).json({ error: 'AP and Taka Balance cannot be converted.' });
     }
-    // Whole-unit conversions only: a fractional amount could be rounded
-    // in the caller's favour on repeated conversions.
-    const wholeAmount = Math.floor(amount);
-    if (wholeAmount <= 0) return res.status(400).json({ error: 'Invalid amount' });
-
-    const deductField = fromCurrency === 'taka' ? 'balance_taka' : fromCurrency === 'goldenCoins' ? 'goldenCoins' : 'ap';
-    const addField = toCurrency === 'taka' ? 'balance_taka' : toCurrency === 'goldenCoins' ? 'goldenCoins' : 'ap';
-    const converted = Math.floor(wholeAmount / rate);
-    if (converted <= 0) return res.status(400).json({ error: 'Amount too small to convert.' });
-
-    // H-5: atomic conditional debit — the debit only applies while the
-    // balance still covers the amount at update time, and the credit is
-    // applied in the SAME update. Two concurrent conversions can no
-    // longer both pass a stale JS balance check and overdraw the account.
-    // (For `ap` the canonical balance is debited and `balance_ap` is
-    // mirrored in the same update so the two never diverge.)
-    const inc = { [deductField]: -wholeAmount, [addField]: converted };
-    if (deductField === 'ap' || addField === 'ap') {
-      // Keep the balance_ap mirror in step with the canonical `ap`.
-      if (deductField === 'ap') inc.balance_ap = (inc.balance_ap || 0) - wholeAmount;
-      if (addField === 'ap') inc.balance_ap = (inc.balance_ap || 0) + converted;
+    if (toCurrency === 'reputation_points') {
+      return res.status(400).json({ error: 'Converting back into RP is not allowed.' });
     }
+    const rate = PAIRS[`${fromCurrency}>${toCurrency}`];
+    if (!rate) return res.status(400).json({ error: 'Invalid conversion pair.' });
+
+    // Positive whole units only — a fractional amount could be rounded
+    // in the caller's favour on repeated exchanges.
+    if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Amount must be a positive whole number.' });
+    }
+
+    const minimum = MINIMUMS[fromCurrency];
+    if (amount < minimum) {
+      return res.status(400).json({
+        error: `Minimum exchange is ${minimum} ${LABELS[fromCurrency] || fromCurrency}.`,
+      });
+    }
+
+    const { spent, received, leftover } = computeExchange(fromCurrency, toCurrency, amount);
+    if (received < 1) {
+      return res.status(400).json({
+        error: `Amount too small to convert. You need at least ${rate.in} ${LABELS[fromCurrency] || fromCurrency} for this exchange.`,
+      });
+    }
+
+    // Atomic conditional debit + credit in ONE update: the exchange
+    // only applies while the from-balance still covers `spent` at
+    // update time, so concurrent exchanges cannot overdraw. Only the
+    // two balance fields move — total_rp / total_plusses are lifetime
+    // EARNED mirrors and an exchange is a spend/convert, not an earn,
+    // so they are deliberately untouched (same as the existing RP /
+    // Plusses spend paths).
     const updated = await User.findOneAndUpdate(
-      { id: req.user.id, [deductField]: { $gte: wholeAmount } },
-      { $inc: inc },
+      { id: req.user.id, [fromCurrency]: { $gte: spent } },
+      { $inc: { [fromCurrency]: -spent, [toCurrency]: received } },
       { new: true }
     );
     if (!updated) {
       return res.status(400).json({ error: 'Insufficient balance' });
     }
 
-    // findOneAndUpdate upsert — WalletTransaction.create() (which calls
-    // save() internally) does not work with this model's {_id: false}
-    // schema, so the convert threw a 500 AFTER the balance had already
-    // moved, with no history row. Same proven pattern as Activity
-    // (PR #48) and Shout.
+    const note = `Exchanged ${spent} ${LABELS[fromCurrency] || fromCurrency} → ${received} ${LABELS[toCurrency] || toCurrency}`;
+
+    // findOneAndUpdate upsert — WalletTransaction.create()/save() on a
+    // NEW document does not work with this model's {_id: false} schema
+    // (Mongoose throws "document must have an _id before saving"), so
+    // the exchange would throw a 500 AFTER the balance had already
+    // moved, with no history row. Same proven pattern as the deposit
+    // upsert in this file.
     const txnDoc = {
-      id: `convert_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      userId: req.user.id, type: 'purchase', method: 'system',
-      amount: wholeAmount, currency: fromCurrency, status: 'completed',
-      note: `Converted ${wholeAmount} ${fromCurrency} to ${converted} ${toCurrency}`
+      id: `exchange_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      userId: req.user.id, type: 'exchange', method: 'system',
+      amount: spent, currency: fromCurrency,
+      toCurrency, toAmount: received,
+      status: 'completed', note,
     };
     await WalletTransaction.findOneAndUpdate(
       { id: txnDoc.id },
@@ -136,7 +162,19 @@ router.post('/convert', authenticateToken, async (req, res) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    res.json({ success: true, message: `Converted ${wholeAmount} ${fromCurrency} to ${converted} ${toCurrency}` });
+    res.json({
+      success: true,
+      message: note,
+      fromCurrency,
+      toCurrency,
+      spent,
+      received,
+      leftover,
+      balances: {
+        [fromCurrency]: updated[fromCurrency],
+        [toCurrency]: updated[toCurrency],
+      },
+    });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
