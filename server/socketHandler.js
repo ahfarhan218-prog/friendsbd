@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const User = require('./models/User');
 const Conversation = require('./models/Conversation');
+const ConferenceRoom = require('./models/ConferenceRoom');
+const conferenceRules = require('./utils/conferenceRules');
 const { JWT_SECRET } = require('./middleware/auth');
 const { notifyFollowersOnline } = require('./utils/pushSender');
 
@@ -237,7 +239,15 @@ module.exports = function setupSocket(io) {
     });
 
     // ── Conference Events ──
-    guarded('conference:join', (roomId) => { if (isValidId(roomId)) socket.join(`conference:${roomId}`); });
+    guarded('conference:join', async (roomId) => {
+      if (!isValidId(roomId)) return;
+      // Members (or admin) only — non-members cannot enter the socket room.
+      const room = await ConferenceRoom.findOne({ id: roomId }).lean().catch(() => null);
+      if (!room) return;
+      const me = await User.findOne({ id: userId }).select('role').lean().catch(() => null);
+      if (!conferenceRules.canSeeRoom(room, userId, me && me.role === 'admin')) return;
+      socket.join(`conference:${roomId}`);
+    });
     guarded('conference:leave', (roomId) => { if (isValidId(roomId)) socket.leave(`conference:${roomId}`); });
     guarded('conference:signal', ({ roomId, signal }) => {
       if (!isValidId(roomId) || !signal) return;

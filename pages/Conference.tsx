@@ -1,10 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ConferenceRoom, RoomMessage, User } from '../types';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
+
+// Conference room — PAGE system, not chat (2026-12-14 rules):
+// post cards + pinned on top + pagination; composer BELOW the pager,
+// never sticky/frozen; BBCode toolbar on PC only (no shortcuts on
+// mobile); member list at the bottom as a dropdown. Only the creator
+// adds/removes members, renames, pins and deletes their conference;
+// admin sees all and can edit/delete any post and delete a conference.
+const PAGE_SIZE = 10;
 
 const Conference: React.FC = () => {
   const { roomId } = useParams<{ roomId: string }>();
@@ -12,13 +19,18 @@ const Conference: React.FC = () => {
   const [room, setRoom] = useState<ConferenceRoom | null>(null);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [inputText, setInputText] = useState('');
-  const [showMembers, setShowMembers] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [allUsers, setAllUsers] = useState<User[]>([]);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(1);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [addSearch, setAddSearch] = useState('');
+  const [showRename, setShowRename] = useState(false);
+  const [renameText, setRenameText] = useState('');
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
-  // Fetch all users for member/invite display
   useEffect(() => {
     fetch(`${API_BASE}/users`)
       .then(res => res.ok ? res.json() : [])
@@ -26,7 +38,6 @@ const Conference: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Load Data
   useEffect(() => {
     const session = localStorage.getItem('user_session');
     let currentUser: User | null = null;
@@ -37,459 +48,409 @@ const Conference: React.FC = () => {
       navigate('/login');
       return;
     }
-
     const loadData = async () => {
       try {
-        // Fetch room
-        const roomRes = await fetch(`${API_BASE}/conference/rooms?userId=${currentUser?.id}`, { headers: getAuthHeaders() });
+        const roomRes = await fetch(`${API_BASE}/conference/rooms`, { headers: getAuthHeaders() });
         if (roomRes.ok) {
           const rooms = await roomRes.json();
-          const foundRoom = rooms.find((r: ConferenceRoom) => r.id === roomId);
-          
-          if (!foundRoom) {
-            navigate('/conference');
-            return;
-          }
-
-          const isAdmin = currentUser?.role === 'admin';
-          const isInvited = foundRoom.invites.includes(currentUser?.id);
-          const isMember = foundRoom.members.includes(currentUser?.id);
-          
-          // Automatically join if invited
-          if (isInvited && !isMember) {
-            await fetch(`${API_BASE}/conference/rooms/${roomId}/join`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-              body: JSON.stringify({ userId: currentUser?.id })
-            });
-            foundRoom.members.push(currentUser?.id);
-          }
-          setRoom(foundRoom);
+          const found = (Array.isArray(rooms) ? rooms : []).find((r: ConferenceRoom) => r.id === roomId);
+          if (!found) { navigate('/conference'); return; }
+          setRoom(found);
         }
-
-        // Fetch messages
-        const msgRes = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages?userId=${currentUser?.id}`, { headers: getAuthHeaders() });
+        const msgRes = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages`, { headers: getAuthHeaders() });
         if (msgRes.ok) {
-          const msgData = await msgRes.json();
-          setMessages(msgData);
+          const data = await msgRes.json();
+          setMessages(Array.isArray(data) ? data : []);
+        } else if (msgRes.status === 403) {
+          navigate('/conference');
         }
       } catch (err) {
         console.error('Error loading conference data', err);
       }
     };
-
     loadData();
-    const interval = setInterval(loadData, 3000); // Poll every 3 seconds
+    const interval = setInterval(loadData, 5000);
     return () => clearInterval(interval);
   }, [roomId, navigate]);
 
-  useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, messages.length]);
+  const totalPages = Math.max(1, Math.ceil(messages.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageMessages = messages.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pinnedMessages = messages.filter(m => m.isPinned);
 
-  const handleSend = async () => {
+  const wrapBBCode = (open: string, close: string) => {
+    const el = composerRef.current;
+    if (!el) { setInputText(t => t + open + close); return; }
+    const start = el.selectionStart ?? inputText.length;
+    const end = el.selectionEnd ?? inputText.length;
+    const selected = inputText.slice(start, end) || 'text';
+    setInputText(inputText.slice(0, start) + open + selected + close + inputText.slice(end));
+    requestAnimationFrame(() => el.focus());
+  };
+
+  const handlePost = async () => {
     if (!inputText.trim() || !room || !activeUser) return;
-
-    if (editingId) {
-      try {
-        await fetch(`${API_BASE}/conference/messages/${editingId}`, {
+    try {
+      if (editingId) {
+        const res = await fetch(`${API_BASE}/conference/messages/${editingId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({ text: inputText })
         });
-        setMessages(messages.map(m => m.id === editingId ? { ...m, text: inputText, isEdited: true } : m));
+        if (res.ok) setMessages(ms => ms.map(m => m.id === editingId ? { ...m, text: inputText, isEdited: true } : m));
         setEditingId(null);
-      } catch (err) {
-        console.error('Error editing message', err);
-      }
-    } else {
-      try {
+      } else {
         const res = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({
-            senderId: activeUser.id,
-            senderName: activeUser.name,
-            senderAvatar: activeUser.avatar,
-            text: inputText
-          })
+          body: JSON.stringify({ text: inputText })
         });
         if (res.ok) {
           const newMessage = await res.json();
-          setMessages([...messages, newMessage]);
+          setMessages(ms => {
+            const next = [...ms, newMessage];
+            setPage(Math.max(1, Math.ceil(next.length / PAGE_SIZE)));
+            return next;
+          });
         }
-      } catch (err) {
-        console.error('Error sending message', err);
       }
+    } catch (err) {
+      console.error('Error posting', err);
     }
     setInputText('');
   };
 
   const handleDeleteMessage = async (id: string) => {
+    if (!window.confirm('Delete this post?')) return;
     try {
-      await fetch(`${API_BASE}/conference/messages/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
-      setMessages(messages.filter(m => m.id !== id));
-    } catch (err) {
-      console.error('Error deleting message', err);
-    }
+      const res = await fetch(`${API_BASE}/conference/messages/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      if (res.ok) setMessages(ms => ms.filter(m => m.id !== id));
+    } catch (err) { console.error('Error deleting message', err); }
   };
 
   const handlePinMessage = async (id: string) => {
     const msg = messages.find(m => m.id === id);
     if (!msg) return;
     try {
-      await fetch(`${API_BASE}/conference/messages/${id}`, {
+      const res = await fetch(`${API_BASE}/conference/messages/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isPinned: !msg.isPinned })
       });
-      setMessages(messages.map(m => m.id === id ? { ...m, isPinned: !m.isPinned } : m));
-    } catch (err) {
-      console.error('Error pinning message', err);
-    }
+      if (res.ok) setMessages(ms => ms.map(m => m.id === id ? { ...m, isPinned: !m.isPinned } : m));
+    } catch (err) { console.error('Error pinning message', err); }
   };
 
   const handleReact = async (msgId: string, emoji: string) => {
     if (!activeUser) return;
     try {
-      await fetch(`${API_BASE}/conference/messages/${msgId}`, {
+      const res = await fetch(`${API_BASE}/conference/messages/${msgId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ reaction: emoji, reactionUserId: activeUser.id })
+        body: JSON.stringify({ reaction: emoji })
       });
-      
-      setMessages(messages.map(m => {
-        if (m.id === msgId) {
-          const newReactions = { ...m.reactions };
-          if (newReactions[activeUser.id] === emoji) {
-            delete newReactions[activeUser.id];
-          } else {
-            newReactions[activeUser.id] = emoji;
-          }
-          return { ...m, reactions: newReactions };
-        }
-        return m;
+      if (!res.ok) return;
+      setMessages(ms => ms.map(m => {
+        if (m.id !== msgId) return m;
+        const reactions = { ...(m.reactions || {}) };
+        if (reactions[activeUser.id] === emoji) delete reactions[activeUser.id];
+        else reactions[activeUser.id] = emoji;
+        return { ...m, reactions };
       }));
-    } catch (err) {
-      console.error('Error reacting to message', err);
-    }
+    } catch (err) { console.error('Error reacting', err); }
   };
 
-  const handleInvite = async (friendId: string) => {
+  const handleAddMember = async (friendId: string) => {
     try {
-      await fetch(`${API_BASE}/conference/rooms/${roomId}/invite`, {
+      const res = await fetch(`${API_BASE}/conference/rooms/${roomId}/members`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: friendId })
       });
-      if (room) {
-        setRoom({ ...room, invites: [...room.invites, friendId] });
+      if (res.ok) {
+        const updated = await res.json();
+        setRoom(updated);
+        const added = allUsers.find(u => u.id === friendId);
+        triggerToast({
+          id: 'member-added-' + Date.now(), senderId: 'system', senderName: 'System',
+          senderAvatar: '', type: 'SYSTEM',
+          message: `${added?.name || 'Member'} added to the conference.`,
+          timestamp: Date.now(), isRead: false
+        });
       }
-    } catch (err) {
-      console.error('Error inviting user', err);
-    }
+    } catch (err) { console.error('Error adding member', err); }
   };
 
   const handleRemoveMember = async (memberId: string) => {
-    if (!activeUser || memberId === activeUser.id) return;
-    
     const mUser = [...allUsers, activeUser].find(u => u?.id === memberId);
-    if (!window.confirm(`Revoke conference access for ${mUser?.name || 'this operative'}?`)) return;
-
+    if (!window.confirm(`Remove ${mUser?.name || 'this member'} from the conference?`)) return;
     try {
-      await fetch(`${API_BASE}/conference/rooms/${roomId}/remove`, {
+      const res = await fetch(`${API_BASE}/conference/rooms/${roomId}/remove`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ userId: memberId })
       });
-      
-      if (room) {
-        setRoom({ ...room, members: room.members.filter(id => id !== memberId) });
-      }
+      if (res.ok) setRoom(await res.json());
+    } catch (err) { console.error('Error removing member', err); }
+  };
 
-      triggerToast({
-        id: 'member-removed-' + Date.now(),
-        senderId: 'system',
-        senderName: 'System',
-        senderAvatar: 'https://picsum.photos/seed/sys/100',
-        type: 'SYSTEM',
-        message: `${mUser?.name || 'Member'} has been removed from the session.`,
-        timestamp: Date.now(),
-        isRead: false
+  const handleRename = async () => {
+    if (!renameText.trim()) return;
+    try {
+      const res = await fetch(`${API_BASE}/conference/rooms/${roomId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ name: renameText.trim() })
       });
-    } catch (err) {
-      console.error('Error removing user', err);
-    }
+      if (res.ok) { setRoom(await res.json()); setShowRename(false); }
+    } catch (err) { console.error('Error renaming', err); }
   };
 
   const handleDeleteRoom = async () => {
-    if (!window.confirm("Terminate this conference permanently?")) return;
+    if (!window.confirm('Delete this conference permanently?')) return;
     try {
-      await fetch(`${API_BASE}/conference/rooms/${roomId}`, { method: 'DELETE', headers: getAuthHeaders() });
-      navigate('/conference');
-    } catch (err) {
-      console.error('Error deleting room', err);
-    }
+      const res = await fetch(`${API_BASE}/conference/rooms/${roomId}`, { method: 'DELETE', headers: getAuthHeaders() });
+      if (res.ok) navigate('/conference');
+    } catch (err) { console.error('Error deleting room', err); }
   };
 
   if (!room || !activeUser) return null;
 
   const isOwner = room.creatorId === activeUser.id;
   const isAdmin = activeUser.role === 'admin';
-  const pinnedMessages = messages.filter(m => m.isPinned);
+  const userById = (id: string) => [...allUsers, activeUser].find(u => u?.id === id);
+  const onlineCount = room.members.filter(id => {
+    const u: any = userById(id);
+    return u && (u.isOnline || (u.lastActiveTime && Date.now() - u.lastActiveTime < 5 * 60 * 1000));
+  }).length;
+  const addCandidates = allUsers.filter(u =>
+    u.id && !room.members.includes(u.id) &&
+    (!addSearch.trim() || (u.name || '').toLowerCase().includes(addSearch.trim().toLowerCase()) || (u.username || '').toLowerCase().includes(addSearch.trim().toLowerCase()))
+  );
+
+  const postCard = (m: RoomMessage, pinned = false) => {
+    const isMe = m.senderId === activeUser.id;
+    const canEdit = isMe || isAdmin;
+    const canDelete = isMe || isOwner || isAdmin;
+    const canPin = isOwner || isAdmin;
+    return (
+      <article key={(pinned ? 'pin-' : '') + m.id} className={`w-full bg-white rounded-3xl border p-4 sm:p-5 shadow-sm ${pinned ? 'border-amber-300 bg-amber-50/60' : 'border-[#cfe0f5]'}`}>
+        <div className="flex items-start gap-3">
+          <img src={m.senderAvatar || userById(m.senderId)?.avatar || ''} className="w-10 h-10 rounded-2xl border border-[#cfe0f5] shrink-0 object-cover" alt="" />
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <p className="font-black text-[#1e3a8a] break-words">{m.senderName || 'Member'}{isMe ? ' (You)' : ''}</p>
+              {pinned && <span className="text-[11px] font-black uppercase text-amber-600">📌 Pinned</span>}
+              {m.isEdited && <span className="text-[11px] font-bold uppercase text-slate-400">Edited</span>}
+            </div>
+            <p className="text-xs font-bold text-slate-400">
+              {new Date(m.timestamp).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 text-[15px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words w-full">
+          <BBCodeParser rawText={m.text} />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button onClick={() => handleReact(m.id, '👍')} className="px-2.5 py-1 rounded-full bg-blue-50 border border-[#cfe0f5] text-sm">👍 {Object.values(m.reactions || {}).filter(e => e === '👍').length || ''}</button>
+          <button onClick={() => handleReact(m.id, '❤️')} className="px-2.5 py-1 rounded-full bg-blue-50 border border-[#cfe0f5] text-sm">❤️ {Object.values(m.reactions || {}).filter(e => e === '❤️').length || ''}</button>
+          <span className="flex-1" />
+          {canPin && (
+            <button onClick={() => handlePinMessage(m.id)} className="text-xs font-black uppercase text-amber-600 px-2 py-1">{m.isPinned ? 'Unpin' : '📌 Pin'}</button>
+          )}
+          {canEdit && (
+            <button onClick={() => { setInputText(m.text); setEditingId(m.id); composerRef.current?.focus(); composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className="text-xs font-black uppercase text-[#2563eb] px-2 py-1">Edit</button>
+          )}
+          {canDelete && (
+            <button onClick={() => handleDeleteMessage(m.id)} className="text-xs font-black uppercase text-rose-600 px-2 py-1">Delete</button>
+          )}
+        </div>
+      </article>
+    );
+  };
 
   return (
-    <div className="h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] flex flex-col font-inter text-slate-900 overflow-x-hidden">
-      
-      {/* HEADER */}
-      <header className="relative z-50 bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-blue-500/20 p-4 sm:p-6 pb-6 shadow-[0_4px_30px_rgba(37,99,235,0.15)] shrink-0">
-         <div className="flex justify-between items-center mb-4">
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-               <button onClick={() => navigate('/conference')} className="p-2 bg-blue-50 hover:bg-blue-100 rounded-xl active:scale-90 border border-[#cfe0f5] transition-colors">
-                  <svg className="w-5 h-5 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
-               </button>
-               <div>
-                  <h2 className="text-lg sm:text-xl font-black italic tracking-tighter text-[#1e3a8a]">{room.name}</h2>
-                  <div className="flex flex-wrap items-center gap-2 mt-1">
-                     <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
-                     <p className="text-sm sm:text-xs sm:text-sm font-black uppercase tracking-widest text-emerald-600">{room.members.length} Secure Connections</p>
-                  </div>
-               </div>
+    <div className="min-h-screen bg-[#f0f7ff] font-inter text-slate-900">
+      <header className="bg-white/90 backdrop-blur border-b border-[#cfe0f5] p-4 sm:p-6">
+        <div className="max-w-4xl mx-auto flex items-center gap-3">
+          <button onClick={() => navigate('/conference')} className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-xl shrink-0" aria-label="Back">
+            <svg className="w-5 h-5 text-[#2563eb]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg sm:text-xl font-black text-[#1e3a8a] break-words">{room.name}</h2>
+            <p className="text-xs font-bold text-emerald-600">● {onlineCount} online · {room.members.length} members</p>
+          </div>
+          {(isOwner || isAdmin) && (
+            <div className="relative shrink-0">
+              <button onClick={() => setMenuOpen(o => !o)} className="w-10 h-10 bg-blue-50 border border-[#cfe0f5] rounded-xl text-xl font-black text-[#1e3a8a]" aria-label="Conference options">⋮</button>
+              {menuOpen && (
+                <div className="absolute right-0 top-12 z-50 w-56 bg-white border border-[#cfe0f5] rounded-2xl shadow-xl p-2">
+                  {isOwner && (
+                    <>
+                      <button onClick={() => { setRenameText(room.name); setShowRename(true); setMenuOpen(false); }} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50 font-bold text-sm">✏️ Change name</button>
+                      <button onClick={() => { setShowAdd(true); setMenuOpen(false); }} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50 font-bold text-sm">➕ Add member</button>
+                    </>
+                  )}
+                  <button onClick={() => { setMenuOpen(false); handleDeleteRoom(); }} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-rose-50 font-bold text-sm text-rose-600">🗑️ Delete conference</button>
+                </div>
+              )}
             </div>
-            <div className="flex flex-wrap gap-2">
-               {(isOwner || isAdmin) && (
-                 <button onClick={handleDeleteRoom} className="w-10 h-10 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 rounded-xl border border-rose-500/30 flex items-center justify-center transition-colors">🗑️</button>
-               )}
-               <button onClick={() => setShowMembers(true)} className="w-10 h-10 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl border border-blue-500/30 flex items-center justify-center transition-colors shadow-[0_0_15px_rgba(37,99,235,0.2)]">👥</button>
-            </div>
-         </div>
-
-         {/* PINNED MESSAGES SECTION */}
-         <AnimatePresence>
-            {pinnedMessages.length > 0 && (
-              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="space-y-2 mt-2">
-                 {pinnedMessages.map(pm => (
-                   <div key={pm.id} className="bg-white/60 backdrop-blur-md border border-amber-500/20 rounded-2xl p-3 flex flex-wrap items-center gap-3 shadow-[0_0_15px_rgba(245,158,11,0.1)]">
-                      <span className="text-amber-600">📌</span>
-                      <div className="flex-1 min-w-0">
-                         <p className="text-xs sm:text-sm font-black text-amber-600 uppercase tracking-widest">{pm.senderName}</p>
-                         <p className="text-xs sm:text-sm font-medium text-slate-600 truncate">{pm.text}</p>
-                      </div>
-                      {(isOwner || isAdmin) && (
-                        <button onClick={() => handlePinMessage(pm.id)} className="text-sm font-black text-slate-500 hover:text-slate-900 uppercase transition-colors">Unpin</button>
-                      )}
-                   </div>
-                 ))}
-              </motion.div>
-            )}
-         </AnimatePresence>
+          )}
+        </div>
       </header>
 
-      {/* CHAT AREA */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 sm:space-y-6 custom-scrollbar relative z-10">
-         {messages.length === 0 ? (
-           <div className="h-full flex flex-col items-center justify-center text-center p-4 sm:p-6 sm:p-12 opacity-50">
-              <div className="text-6xl mb-6 drop-shadow-[0_0_20px_rgba(37, 99, 235,0.5)]">🛡️</div>
-              <h3 className="text-sm font-black uppercase tracking-[0.2em] text-blue-700">Encrypted Tunnel Active</h3>
-              <p className="text-xs sm:text-sm font-bold text-slate-500 mt-2">All data is ephemeral and secured locally.</p>
-           </div>
-         ) : messages.map((m) => {
-           const isMe = m.senderId === activeUser.id;
-           return (
-             <div key={m.id} className={`flex flex-wrap items-end gap-3 group animate-in fade-in slide-in-from-bottom-2 ${isMe ? 'flex flex-wrap-row-reverse' : ''}`}>
-                <img src={m.senderAvatar} className="w-8 h-8 sm:w-10 sm:h-10 rounded-[1rem] shadow-lg border border-[#cfe0f5]" alt="" />
-                
-                <div className={`flex flex-col max-w-[85%] sm:max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
-                   {/* Name & Time */}
-                   <div className={`flex flex-wrap items-center gap-2 mb-1 px-1 ${isMe ? 'flex flex-wrap-row-reverse' : ''}`}>
-                      <p className="text-xs sm:text-sm font-black text-blue-700 uppercase tracking-widest">{isMe ? 'YOU' : m.senderName}</p>
-                      <p className="text-sm font-bold text-slate-500 uppercase">{new Date(m.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' })}</p>
-                      {m.isEdited && <span className="text-[7px] font-bold text-slate-500 uppercase">Edited</span>}
-                   </div>
-                   
-                   {/* Bubble */}
-                   <div className="relative group">
-                     {/* Actions (Hover) */}
-                     <div className={`absolute -top-8 ${isMe ? 'right-0' : 'left-0'} opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap gap-1 bg-[#f0f7ff]/90 backdrop-blur-md border border-[#cfe0f5] p-1 rounded-xl z-20`}>
-                        {(isMe || isAdmin) && (
-                          <>
-                            <button onClick={() => { setInputText(m.text); setEditingId(m.id); }} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-blue-600 transition-colors bg-blue-50 rounded-lg">✏️</button>
-                            <button onClick={() => handleDeleteMessage(m.id)} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-rose-600 transition-colors bg-blue-50 rounded-lg">🗑️</button>
-                          </>
-                        )}
-                        {(isOwner || isAdmin) && (
-                          <button onClick={() => handlePinMessage(m.id)} className={`w-8 h-8 flex items-center justify-center text-xs sm:text-sm transition-colors bg-blue-50 rounded-lg ${m.isPinned ? 'text-amber-500' : 'text-slate-500 hover:text-amber-600'}`}>📌</button>
-                        )}
-                        <button onClick={() => handleReact(m.id, '👍')} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">👍</button>
-                        <button onClick={() => handleReact(m.id, '❤️')} className="w-8 h-8 flex items-center justify-center text-xs sm:text-sm text-slate-500 hover:text-slate-900 transition-colors bg-blue-50 rounded-lg">❤️</button>
-                     </div>
-
-                     {/* Message Content */}
-                     <div className={`px-4 sm:px-5 py-3 sm:py-4 rounded-[1.5rem] shadow-xl relative z-10 ${
-                       isMe 
-                         ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-br-sm border border-blue-400/30' 
-                         : 'bg-white/80 backdrop-blur-md text-slate-700 rounded-bl-sm border border-[#cfe0f5]'
-                     }`}>
-                        <div className="text-sm font-medium leading-relaxed whitespace-pre-wrap break-words">
-                          <BBCodeParser rawText={m.text} />
-                        </div>
-                        
-                        {/* REACTIONS DISPLAY */}
-                        {Object.keys(m.reactions).length > 0 && (
-                          <div className={`mt-2 flex flex-wrap gap-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                             {Object.entries(Object.values(m.reactions).reduce((acc: Record<string, number>, emoji: string) => {
-                               acc[emoji] = (acc[emoji] || 0) + 1;
-                               return acc;
-                             }, {})).map(([emoji, count]) => (
-                               <button key={emoji} onClick={() => handleReact(m.id, emoji)} className="bg-blue-50 border border-[#cfe0f5] rounded-lg px-2 py-0.5 flex flex-wrap items-center gap-1.5 hover:bg-blue-100 transition-colors">
-                                  <span className="text-xs sm:text-sm">{emoji}</span>
-                                  <span className="text-sm font-black text-slate-700">{count}</span>
-                               </button>
-                             ))}
-                          </div>
-                        )}
-                     </div>
-                   </div>
-
-                   {/* SEEN BY DISPLAY */}
-                   <div className={`mt-1 flex items-center px-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                      {m.seenBy.length > 1 && (
-                        <div className="flex -space-x-1.5 opacity-60 hover:opacity-100 transition-opacity">
-                          {m.seenBy.filter(id => id !== m.senderId).slice(0, 3).map(id => (
-                            <div key={id} className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#f0f7ff] border border-[#cfe0f5] flex items-center justify-center overflow-hidden">
-                               <img src={`https://picsum.photos/seed/${id}/20`} alt="" className="w-full h-full object-cover" />
-                            </div>
-                          ))}
-                          {m.seenBy.length > 4 && <span className="text-[6px] font-black text-slate-500 pl-2">+{m.seenBy.length - 4} Seen</span>}
-                        </div>
-                      )}
-                   </div>
-                </div>
-             </div>
-           );
-         })}
-         <div ref={scrollRef} />
-      </div>
-
-      {/* INPUT AREA */}
-      <div className="p-4 sm:p-6 bg-[#f0f7ff]/80 backdrop-blur-xl border-t border-blue-500/20 shrink-0 shadow-[0_-10px_40px_rgba(37,99,235,0.15)] z-50">
-         <div className="flex flex-wrap items-center gap-2 sm:gap-3 max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
-            {/* Attachment Placeholders */}
-            <button className="w-10 h-10 shrink-0 bg-blue-50 hover:bg-blue-100 rounded-full flex items-center justify-center text-slate-500 transition-colors" title="Attach File (Simulated)">📎</button>
-            <button className="hidden sm:flex w-10 h-10 shrink-0 bg-blue-50 hover:bg-blue-100 rounded-full items-center justify-center text-slate-500 transition-colors" title="Audio Message (Simulated)">🎤</button>
-
-            <div className={`flex-1 bg-[#f0f7ff] border ${editingId ? 'border-amber-500/50' : 'border-blue-500/30'} focus-within:border-blue-500/70 rounded-full px-5 py-1.5 flex items-center transition-all shadow-inner`}>
-               <input 
-                 value={inputText}
-                 onChange={e => setInputText(e.target.value)}
-                 onKeyPress={e => e.key === 'Enter' && handleSend()}
-                 placeholder={editingId ? "Editing message..." : "Type your message..."}
-                 className="flex-1 bg-transparent border-none text-sm font-medium py-2.5 text-slate-900 outline-none placeholder-slate-500"
-               />
-               {editingId && <button onClick={() => { setEditingId(null); setInputText(''); }} className="text-rose-600 hover:text-rose-600 text-xs sm:text-sm font-black uppercase px-2 transition-colors">Cancel</button>}
-            </div>
-
-            <button 
-              onClick={handleSend}
-              disabled={!inputText.trim()}
-              className="bg-blue-600 hover:bg-blue-500 text-white w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(37, 99, 235,0.4)] transition-all active:scale-90 disabled:opacity-50 disabled:shadow-none hover:shadow-[0_0_30px_rgba(37, 99, 235,0.6)]"
-            >
-               <svg className="w-5 h-5 sm:w-6 sm:h-6 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
-            </button>
-         </div>
-      </div>
-
-      {/* MEMBER SIDEBAR / DRAWER */}
-      <AnimatePresence>
-        {showMembers && (
-          <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowMembers(false)} className="fixed inset-0 bg-[#0f2040]/70 backdrop-blur-md z-[200]" />
-            <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25 }} className="fixed inset-y-0 right-0 w-full max-w-[20rem] sm:w-80 bg-[#f0f7ff] border-l border-blue-500/20 z-[201] p-4 sm:p-6 sm:p-8 flex flex-col rounded-l-[2rem] sm:rounded-l-[3rem] shadow-[0_0_50px_rgba(37,99,235,0.25)]">
-               <div className="flex items-center justify-between mb-8 sm:mb-10">
-                  <div>
-                    <h2 className="text-xl font-black italic tracking-tighter text-slate-900">Personnel</h2>
-                    <p className="text-xs sm:text-sm text-blue-600/80 font-bold uppercase tracking-widest">Active Operatives</p>
-                  </div>
-                  <button onClick={() => setShowMembers(false)} className="w-10 h-10 rounded-xl bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-slate-600 transition-colors">✕</button>
-               </div>
-
-               <div className="flex-1 overflow-y-auto space-y-3 sm:space-y-6 custom-scrollbar pr-2">
-                  {/* CURRENT MEMBERS */}
-                  <div className="space-y-3">
-                     <h3 className="text-sm font-black text-slate-500 uppercase tracking-[0.2em] px-2">Members ({room.members.length})</h3>
-                     {room.members.map(mid => {
-                       const mUser = [...allUsers, activeUser].find(u => u?.id === mid);
-                       return (
-                         <div key={mid} className="bg-white/60 p-3 sm:p-4 rounded-2xl flex items-center justify-between border border-[#cfe0f5]">
-                            <div className="flex flex-wrap items-center gap-3">
-                               <img src={mUser?.avatar || `https://picsum.photos/seed/${mid}/50`} className="w-9 h-9 rounded-xl shadow-md border border-[#cfe0f5]" alt="" />
-                               <div>
-                                  <p className="text-sm font-black text-slate-900">{mUser?.name || 'Unknown'}</p>
-                                  <p className={`text-sm font-bold uppercase ${mid === room.creatorId ? 'text-amber-600' : 'text-blue-600'}`}>{mid === room.creatorId ? 'Owner' : 'Operative'}</p>
-                               </div>
-                            </div>
-                            {(isOwner || isAdmin) && mid !== room.creatorId && (
-                              <button onClick={() => handleRemoveMember(mid)} className="w-9 h-9 bg-blue-50 hover:bg-rose-500/20 text-xs sm:text-sm rounded-lg border border-[#cfe0f5] flex items-center justify-center text-slate-500 hover:text-rose-600 transition-colors">✕</button>
-                            )}
-                         </div>
-                       );
-                     })}
-                  </div>
-
-                  {/* INVITE SECTION */}
-                  {(isOwner || isAdmin) && (
-                    <div className="space-y-3">
-                       <h3 className="text-sm font-black text-blue-600 uppercase tracking-[0.2em] px-2">Secure Invite</h3>
-                       <div className="space-y-2">
-                          {allUsers.filter(f => f.id && !room.members.includes(f.id) && !room.invites.includes(f.id)).map(f => (
-                            <button key={f.id} onClick={() => handleInvite(f.id)} className="w-full flex items-center justify-between p-3 sm:p-4 bg-blue-500/10 rounded-2xl border border-blue-500/20 hover:bg-blue-500/20 transition-colors group">
-                               <div className="flex flex-wrap items-center gap-3">
-                                  <img src={f.avatar} className="w-8 h-8 rounded-lg border border-[#cfe0f5]" alt="" />
-                                  <p className="text-sm font-black text-slate-900">{f.name}</p>
-                               </div>
-                               <span className="text-sm font-black text-blue-600 group-hover:scale-125 transition-transform">➕</span>
-                            </button>
-                          ))}
-                          {room.invites.length > 0 && (
-                            <div className="pt-4 space-y-2 opacity-60">
-                               <p className="text-sm font-black uppercase text-slate-500 px-2 tracking-widest">Pending Invites</p>
-                               {room.invites.map(iid => {
-                                 const iUser = allUsers.find(u => u.id === iid);
-                                 return (
-                                   <div key={iid} className="flex flex-wrap items-center gap-3 p-3 border border-dashed border-[#cfe0f5] rounded-xl grayscale opacity-70">
-                                      <img src={iUser?.avatar || `https://picsum.photos/seed/${iid}/30`} className="w-6 h-6 rounded-lg" alt="" />
-                                      <p className="text-xs sm:text-sm font-bold text-slate-500">{iUser?.name || 'Unknown'}</p>
-                                   </div>
-                                 );
-                               })}
-                            </div>
-                          )}
-                       </div>
-                    </div>
-                  )}
-               </div>
-            </motion.aside>
-          </>
+      <main className="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 pb-24 w-full">
+        {pinnedMessages.length > 0 && (
+          <section className="space-y-3">
+            {pinnedMessages.map(m => postCard(m, true))}
+          </section>
         )}
-      </AnimatePresence>
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 6px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: rgba(37, 99, 235,0.2);
-          border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: rgba(37, 99, 235,0.4);
-        }
-      `}</style>
+
+        {messages.length === 0 ? (
+          <div className="bg-white border border-dashed border-[#cfe0f5] rounded-3xl p-10 text-center">
+            <div className="text-5xl mb-3">🛡️</div>
+            <p className="font-black text-[#1e3a8a]">No posts yet</p>
+            <p className="text-sm text-slate-500 mt-1">Write the first post below. BBCode works.</p>
+          </div>
+        ) : (
+          <section className="space-y-3 w-full">
+            {pageMessages.map(m => postCard(m))}
+          </section>
+        )}
+
+        {/* Pager — normal flow, not sticky */}
+        <nav className="flex items-center justify-center gap-2 pt-2" aria-label="Pages">
+          <span className="text-sm font-bold text-slate-500 mr-1">Page {safePage}/{totalPages}</span>
+          <button disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="px-3 py-2 rounded-full bg-white border border-[#cfe0f5] font-black text-sm disabled:opacity-40">‹ Prev</button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+            .map(p => (
+              <button key={p} onClick={() => setPage(p)} className={`w-9 h-9 rounded-full font-black text-sm ${p === safePage ? 'bg-[#2563eb] text-white' : 'bg-white border border-[#cfe0f5]'}`}>{p}</button>
+            ))}
+          <button disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} className="px-3 py-2 rounded-full bg-white border border-[#cfe0f5] font-black text-sm disabled:opacity-40">Next ›</button>
+        </nav>
+
+        {/* Composer — below the pager, not sticky/frozen */}
+        <section className="bg-white border border-[#cfe0f5] rounded-3xl p-4 shadow-sm">
+          {/* BBCode shortcuts: PC only, hidden on mobile */}
+          <div className="hidden sm:flex flex-wrap gap-1.5 mb-3">
+            {[
+              ['B', '[b]', '[/b]'], ['I', '[i]', '[/i]'], ['U', '[u]', '[/u]'],
+              ['Color', '[color=blue]', '[/color]'], ['Link', '[url=https://]', '[/url]'],
+              ['Image', '[img]', '[/img]'], ['Quote', '[quote]', '[/quote]'], ['Big', '[big]', '[/big]'],
+            ].map(([label, open, close]) => (
+              <button key={label} onClick={() => wrapBBCode(open, close)} className="px-2.5 py-1 rounded-lg bg-blue-50 border border-[#cfe0f5] text-xs font-black text-[#1e3a8a] hover:bg-blue-100">{label}</button>
+            ))}
+          </div>
+          <textarea
+            ref={composerRef}
+            value={inputText}
+            onChange={e => setInputText(e.target.value)}
+            placeholder={editingId ? 'Edit post... BBCode works' : 'Write a post... BBCode works'}
+            rows={3}
+            className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-[#2563eb] rounded-2xl p-4 text-[15px] outline-none resize-y"
+          />
+          <div className="flex items-center justify-between gap-3 mt-3">
+            <p className="text-sm font-bold text-slate-500 break-words">Posting as {activeUser.name}</p>
+            <div className="flex gap-2 shrink-0">
+              {editingId && (
+                <button onClick={() => { setEditingId(null); setInputText(''); }} className="px-4 py-2.5 rounded-full bg-blue-50 border border-[#cfe0f5] font-black text-sm text-slate-600">Cancel</button>
+              )}
+              <button onClick={handlePost} disabled={!inputText.trim()} className="px-6 py-2.5 rounded-full bg-[#2563eb] hover:bg-blue-700 disabled:opacity-50 text-white font-black text-sm">
+                {editingId ? 'Save' : 'Post'}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Member list — bottom, dropdown */}
+        <section className="bg-white border border-[#cfe0f5] rounded-3xl shadow-sm overflow-hidden">
+          <button onClick={() => setShowMembers(o => !o)} className="w-full flex items-center justify-between px-4 sm:px-5 py-4">
+            <span className="font-black text-[#1e3a8a]">Members ({room.members.length})</span>
+            <span className="flex items-center gap-2 text-sm font-bold text-emerald-600">● {onlineCount} online <span className="text-slate-400">{showMembers ? '▴' : '▾'}</span></span>
+          </button>
+          {showMembers && (
+            <div className="border-t border-[#cfe0f5] divide-y divide-blue-50">
+              {room.members.map(mid => {
+                const mUser: any = userById(mid);
+                const online = mUser && (mUser.isOnline || (mUser.lastActiveTime && Date.now() - mUser.lastActiveTime < 5 * 60 * 1000));
+                return (
+                  <div key={mid} className="flex items-center gap-3 px-4 sm:px-5 py-3">
+                    <div className="relative shrink-0">
+                      <img src={mUser?.avatar || ''} className="w-9 h-9 rounded-xl border border-[#cfe0f5] object-cover" alt="" />
+                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${online ? 'bg-emerald-400' : 'bg-slate-300'}`} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-black text-sm text-slate-900 break-words">{mUser?.name || 'Member'}{mid === activeUser.id ? ' (You)' : ''}</p>
+                      <p className={`text-[11px] font-black uppercase ${mid === room.creatorId ? 'text-amber-600' : 'text-[#2563eb]'}`}>
+                        {mid === room.creatorId ? '👑 Creator' : online ? 'Online' : 'Offline'}
+                      </p>
+                    </div>
+                    {isOwner && mid !== room.creatorId && (
+                      <button onClick={() => handleRemoveMember(mid)} className="shrink-0 w-8 h-8 rounded-lg bg-blue-50 border border-[#cfe0f5] text-slate-500 hover:text-rose-600 hover:bg-rose-50" aria-label="Remove member">✕</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Add member modal (creator only) */}
+      {showAdd && isOwner && (
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
+          <div onClick={() => setShowAdd(false)} className="fixed inset-0 bg-[#0f2040]/60 backdrop-blur-sm" />
+          <div className="relative bg-white border border-[#cfe0f5] w-full max-w-sm rounded-3xl p-6 shadow-xl max-h-[85vh] flex flex-col">
+            <h3 className="text-lg font-black text-[#1e3a8a] mb-1">Add member</h3>
+            <p className="text-xs font-bold text-slate-500 mb-4">Only you can add members. They join immediately — no invite or join step.</p>
+            <input
+              autoFocus
+              value={addSearch}
+              onChange={e => setAddSearch(e.target.value)}
+              placeholder="Search member..."
+              className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-[#2563eb] rounded-2xl px-4 py-3 text-sm font-bold outline-none mb-3"
+            />
+            <div className="overflow-y-auto space-y-2">
+              {addCandidates.slice(0, 50).map(u => (
+                <button key={u.id} onClick={() => handleAddMember(u.id)} className="w-full flex items-center gap-3 p-3 bg-blue-50/60 hover:bg-blue-50 rounded-2xl border border-[#cfe0f5] text-left">
+                  <img src={u.avatar} className="w-9 h-9 rounded-xl border border-[#cfe0f5] object-cover" alt="" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-black text-sm break-words">{u.name}</span>
+                    <span className="block text-xs font-bold text-slate-500 break-words">@{u.username}</span>
+                  </span>
+                  <span className="font-black text-[#2563eb]">➕ Add</span>
+                </button>
+              ))}
+              {addCandidates.length === 0 && <p className="text-sm font-bold text-slate-500 text-center py-4">No member found.</p>}
+            </div>
+            <button onClick={() => setShowAdd(false)} className="mt-4 w-full py-3 bg-blue-50 border border-[#cfe0f5] font-black text-sm rounded-2xl uppercase text-slate-600">Done</button>
+          </div>
+        </div>
+      )}
+
+      {/* Rename modal (creator only) */}
+      {showRename && isOwner && (
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
+          <div onClick={() => setShowRename(false)} className="fixed inset-0 bg-[#0f2040]/60 backdrop-blur-sm" />
+          <div className="relative bg-white border border-[#cfe0f5] w-full max-w-sm rounded-3xl p-6 shadow-xl">
+            <h3 className="text-lg font-black text-[#1e3a8a] mb-4">Change name</h3>
+            <input
+              autoFocus
+              value={renameText}
+              onChange={e => setRenameText(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleRename()}
+              className="w-full bg-[#f0f7ff] border-2 border-[#cfe0f5] focus:border-[#2563eb] rounded-2xl p-4 text-sm font-bold outline-none mb-5"
+            />
+            <div className="flex gap-3">
+              <button onClick={() => setShowRename(false)} className="flex-1 py-3 bg-blue-50 border border-[#cfe0f5] font-black text-sm rounded-2xl uppercase text-slate-600">Cancel</button>
+              <button onClick={handleRename} disabled={!renameText.trim()} className="flex-1 py-3 bg-[#2563eb] disabled:opacity-50 text-white font-black text-sm rounded-2xl uppercase">Save</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 export default Conference;
-
