@@ -60,7 +60,7 @@ const StatsList: React.FC = () => {
     if (user.metricValue !== null && user.metricValue !== undefined) return formatLargeNumber(user.metricValue);
     
     // For roles/booleans where metric is purely presence
-    if (type === 'staff') return <span className="inline-block max-w-full px-2 py-0.5 bg-red-500/10 text-red-600 rounded-md uppercase text-xs sm:text-sm font-black break-words">{user.role}</span>;
+    if (type === 'staff') return <span className="inline-block px-1.5 sm:px-2 py-0.5 bg-red-500/10 text-red-600 rounded-md uppercase text-[10px] sm:text-sm font-black whitespace-nowrap">{user.role}</span>;
     if (type === 'verified') return '✅';
     if (type === 'premium') return '💎';
     if (type === 'banned') return '🔨';
@@ -142,9 +142,9 @@ const StatsList: React.FC = () => {
                   </div>
                   
                   {/* Metric */}
-                  <div className="text-right shrink-0 w-16 sm:w-auto">
-                    <div className="text-[10px] sm:text-sm font-black text-slate-500 uppercase tracking-[0.12em] sm:tracking-[0.2em] mb-1 break-words">{metricLabel}</div>
-                    <div className="text-sm sm:text-base font-black text-[#2563eb] break-words">
+                  <div className="text-right shrink-0 min-w-16 sm:min-w-0 sm:w-auto">
+                    <div className="text-[10px] sm:text-sm font-black text-slate-500 uppercase tracking-[0.12em] sm:tracking-[0.2em] mb-1 max-w-16 sm:max-w-none ml-auto break-words">{metricLabel}</div>
+                    <div className="text-sm sm:text-base font-black text-[#2563eb] whitespace-nowrap">
                       {getMetricDisplay(user)}
                     </div>
                   </div>
