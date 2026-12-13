@@ -1,8 +1,8 @@
-import React from 'react';
-import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
+import React, { useEffect, useState } from 'react';
+import { isUserOnline, lastSeenLabel, idleTimeLabel, isBotUser } from '../services/presence';
 
 // Profile Design (2026-12-07) — "Last Show" box.
-// Three rows, all from real server data, nothing invented:
+// Four rows, all from real server data, nothing invented:
 //   Last Seen      — shared presence rule (services/presence.ts):
 //                    bots always online, ghost-mode never online, otherwise
 //                    online when lastActiveTime is within 5 minutes.
@@ -11,6 +11,11 @@ import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 //                    defaults it to 'Home Page' at registration). Display
 //                    only — it is NOT a link (2026-12-09 cleanup: the
 //                    "Home Page ↗" link duplicated the sidebar Home link).
+//   Idle Time      — how long since last activity, in words ("3 min
+//                    ago" / "1 day ago"), from the same lastActiveTime
+//                    (2026-12-14 user order, above Online Time). Ghost
+//                    members show "Hidden" — same privacy as Last Seen;
+//                    the bot is never idle ("Active now").
 //   Online Time    — TODAY's online time only (2026-12-09 cleanup: the
 //                    cumulative total moved out — it duplicated the About
 //                    Me row, which is removed). `todayOnlineTime` seconds,
@@ -38,14 +43,21 @@ function formatOnlineTime(seconds?: number): string {
 }
 
 export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
-  const online = isUserOnline(profile);
+  // Re-render every 30s so Idle Time / Last Seen age live while the
+  // profile stays open instead of freezing at page load.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const online = isUserOnline(profile, now);
   const onlineLabel = isBotUser(profile)
     ? 'Always online'
     : profile.ghostMode
       ? 'Offline'
       : online
         ? 'Online now'
-        : (lastSeenLabel(profile) || 'Offline');
+        : (lastSeenLabel(profile, now) || 'Offline');
   // Last page the user is on — the `currentLocation` page label (string).
   // Coerce defensively: a non-string stored value must never reach the
   // render (React #310 — live crash 2026-12-07). An object with a label
@@ -83,6 +95,11 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
           ) : (
             <span className="flex-1 min-w-0 text-right truncate text-slate-400 font-medium">Not shared yet</span>
           )}
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-base shrink-0">💤</span>
+          <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-28 shrink-0 whitespace-nowrap">Idle Time</span>
+          <span className="flex-1 min-w-0 text-right truncate text-slate-600 font-medium">{idleTimeLabel(profile, now)}</span>
         </div>
         <div className="flex items-center gap-2.5">
           <span className="text-base shrink-0">⏱️</span>

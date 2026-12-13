@@ -128,6 +128,36 @@ export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()):
   return `${Math.floor(h / 24)}d ago`;
 }
 
+// Idle time for the profile "Last Show" box (2026-12-14 user order):
+// how long since the member was last active, in words — "3 min ago",
+// "2 hours ago", "1 day ago". Privacy follows the Last Seen row exactly:
+// ghost-mode members show "Hidden" (their real last activity must never
+// leak — Last Seen already shows them as plain "Offline"), and the bot
+// is always online so it is never idle. A member who is online but has
+// not acted for a few minutes still shows those minutes ("3 min ago")
+// — that is the point of the row; only sub-minute activity (or a
+// future/clock-skewed timestamp) reads "Active now". No usable
+// timestamp → "—", nothing invented.
+export function idleTimeLabel(u: Partial<User> | any, now: number = Date.now()): string {
+  if (!u) return '—';
+  if (isBotUser(u)) return 'Active now';
+  if ((u as any).ghostMode) return 'Hidden';
+  const last = parseLastActiveTime(u);
+  if (last === null) return '—';
+  const s = Math.floor((now - last) / 1000);
+  if (s < 60) return 'Active now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? '1 hour ago' : `${h} hours ago`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return d === 1 ? '1 day ago' : `${d} days ago`;
+  const mo = Math.floor(d / 30);
+  if (mo < 12) return mo === 1 ? '1 month ago' : `${mo} months ago`;
+  const y = Math.floor(mo / 12);
+  return y === 1 ? '1 year ago' : `${y} years ago`;
+}
+
 export function countOnline(
   users: (Partial<User> | any)[],
   now: number = Date.now(),
