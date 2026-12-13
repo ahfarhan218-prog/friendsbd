@@ -186,7 +186,17 @@ const ColorBallGame: React.FC = () => {
         link: `/colorball`
       });
     } else {
-      alert(result.msg);
+      // Sync the pips from the failed claim too (a daily-limit 429
+      // carries the real count/limit), and show the clean friendly
+      // message as a toast like the other coin games — never a raw
+      // alert() with technical text.
+      if (typeof result.dailyCount === 'number') setTodayCount(result.dailyCount);
+      if (typeof result.dailyGrabLimit === 'number') setDailyLimit(result.dailyGrabLimit);
+      triggerToast({
+        id: 'color-fail-' + Date.now(), senderId: 'system', senderName: 'System',
+        senderAvatar: 'https://picsum.photos/seed/sys/100', type: 'SYSTEM',
+        message: result.msg || 'Color Ball claim failed — no ball was added.', timestamp: Date.now(), isRead: false
+      });
     }
     setIsClaiming(false);
     setIsActive(false);

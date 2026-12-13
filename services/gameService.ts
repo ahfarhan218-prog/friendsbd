@@ -36,30 +36,101 @@ const getDhakaDate = (): Date => {
   return new Date(utc + 3600000 * 6);
 };
 
+// A failed game API call. `message` is ALWAYS safe to show the user:
+// the server's own clean reason when it sent one (e.g. the claim-coin
+// 429 body "Daily limit reached! You've grabbed 7/7 silver coins
+// today."), otherwise a friendly generic line. Technical detail (path,
+// status) rides along as properties for logic/console only — it must
+// never be baked into the message: the old apiFetch threw
+// "Game API /users/<id>/claim-coin failed: 429 — <reason>" and then
+// wrapped its own error again as "FetchError (<path>): ...", and the
+// coin pages toasted that verbatim, so hitting the daily limit showed
+// members a raw technical string instead of the limit message.
+export class GameApiError extends Error {
+  status?: number;
+  body?: any;
+  serverMessage?: string;
+  isNetworkError?: boolean;
+  constructor(message: string, opts?: { status?: number; body?: any; serverMessage?: string; isNetworkError?: boolean }) {
+    super(message);
+    this.name = 'GameApiError';
+    this.status = opts?.status;
+    this.body = opts?.body;
+    this.serverMessage = opts?.serverMessage;
+    this.isNetworkError = opts?.isNetworkError;
+  }
+}
+
 const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
+  let res: Response;
   try {
-    const res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${API_BASE}${path}`, {
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       ...options
     });
-    if (!res.ok) {
-      // Surface the server's reason (e.g. { error: 'Outside the spawn
-      // window for this game.' }) instead of a bare status: the Admin
-      // Panel toast shows this message, and a bare "failed: 409" tells
-      // the admin nothing. Non-JSON / empty / reason-less bodies fall
-      // back to the old status-only format.
-      let reason = '';
-      try {
-        const body: any = await res.json();
-        const msg = typeof body === 'string' ? body : (body?.error || body?.message);
-        if (typeof msg === 'string' && msg.trim()) reason = ` — ${msg.trim()}`;
-      } catch { /* keep the status-only format */ }
-      throw new Error(`Game API ${path} failed: ${res.status}${reason}`);
-    }
-    return res.json();
   } catch (err: any) {
-    throw new Error(`FetchError (${path}): ${err.message}`);
+    // Network-level failure (offline, DNS, server unreachable): the
+    // raw TypeError text ("Failed to fetch") means nothing to a
+    // member — friendly line out, technical detail to console only.
+    console.error(`Game API network error (${path}):`, err);
+    throw new GameApiError('Network problem — check your connection and try again.', { isNetworkError: true });
   }
+  if (!res.ok) {
+    // Surface the server's reason (e.g. { error: 'Daily limit
+    // reached! ...' }) as the message itself — clean, with the
+    // server's real numbers. Non-JSON / empty / reason-less bodies
+    // fall back to a friendly generic line; path + status go to the
+    // console and the error properties, never into the message.
+    let body: any = null;
+    let serverMessage = '';
+    try {
+      body = await res.json();
+      const msg = typeof body === 'string' ? body : (body?.error || body?.message);
+      if (typeof msg === 'string' && msg.trim()) serverMessage = msg.trim();
+    } catch { /* keep the generic friendly format */ }
+    console.error(`Game API ${path} failed: ${res.status}${serverMessage ? ` — ${serverMessage}` : ''}`);
+    throw new GameApiError(serverMessage || 'Something went wrong. Please try again.', {
+      status: res.status,
+      body,
+      serverMessage: serverMessage || undefined,
+    });
+  }
+  return res.json();
+};
+
+// Turn a failed claim into the exact line the member sees. The server
+// messages are already human; this only adds warmth where it helps
+// and guarantees no technical text can leak through.
+export const friendlyClaimMessage = (err: any, fallback: string): string => {
+  if (err instanceof GameApiError) {
+    if (err.isNetworkError) return err.message;
+    if (err.status === 429 && err.serverMessage) {
+      // Daily limit, with the server's actual grabbed/limit numbers.
+      return `🪙 ${err.serverMessage} Come back tomorrow!`;
+    }
+    if (err.status === 400 && /already claimed|not active/i.test(err.serverMessage || '')) {
+      return 'Too slow! Already claimed.';
+    }
+    if (err.serverMessage) return err.serverMessage;
+    return 'Something went wrong. Please try again.';
+  }
+  console.error('Unexpected claim error:', err);
+  return fallback;
+};
+
+// Daily count/limit carried on a failed claim's response body (the
+// 429 limit body includes dailyGrabLimit; golden also dailyGrabs), so
+// the coin pages can sync their "Today's Grabs" pips even on failure.
+const claimCountsFromError = (err: any): { dailyCount?: number; dailyGrabLimit?: number } => {
+  const body = err instanceof GameApiError ? err.body : null;
+  if (!body || typeof body !== 'object') return {};
+  const dailyGrabLimit = typeof body.dailyGrabLimit === 'number' ? body.dailyGrabLimit : undefined;
+  let dailyCount = typeof body.dailyCount === 'number' ? body.dailyCount
+    : typeof body.dailyGrabs === 'number' ? body.dailyGrabs
+    : undefined;
+  // Limit reached: grabbed == limit (the server message says 7/7).
+  if (dailyCount === undefined && err.status === 429) dailyCount = dailyGrabLimit;
+  return { dailyCount, dailyGrabLimit };
 };
 
 // Fetch game state from API
@@ -237,7 +308,7 @@ export const gameService = {
       const todayGrabs = dailyGrabData[bdDateKey] || 0;
       const DAILY_LIMIT = eliteLimit(userData);
       if (todayGrabs >= DAILY_LIMIT) {
-        return { success: false, msg: `Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_LIMIT} coins today.`, dailyGrabs: todayGrabs, dailyGrabLimit: DAILY_LIMIT };
+        return { success: false, msg: `🪙 Daily limit reached! You've grabbed ${todayGrabs}/${DAILY_LIMIT} coins today. Come back tomorrow!`, dailyGrabs: todayGrabs, dailyGrabLimit: DAILY_LIMIT };
       }
 
       // Claim the coin — claim-coin verifies the spawn against the Game
@@ -299,7 +370,8 @@ export const gameService = {
       return { success: true, msg: `LEGENDARY! +1 Golden Coin${apPart} 🌟`, dailyGrabs: claimRes.dailyGrabs, apAwarded, dailyGrabLimit: claimRes.dailyGrabLimit ?? DAILY_LIMIT };
 
     } catch (err: any) {
-      return { success: false, msg: err.message || 'Failed to claim coin.' };
+      const counts = claimCountsFromError(err);
+      return { success: false, msg: friendlyClaimMessage(err, 'Failed to claim coin.'), dailyGrabs: counts.dailyCount, dailyGrabLimit: counts.dailyGrabLimit };
     }
   },
 
@@ -386,7 +458,8 @@ export const gameService = {
       return { success: true, msg: `BOOM! +1 Silver Coin${apPart ? ` &${apPart}` : ''} 🔘`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
 
     } catch (err: any) {
-      return { success: false, msg: err.message || 'Failed to claim silver coin.' };
+      const counts = claimCountsFromError(err);
+      return { success: false, msg: friendlyClaimMessage(err, 'Failed to claim silver coin.'), dailyCount: counts.dailyCount, dailyGrabLimit: counts.dailyGrabLimit };
     }
   },
 
@@ -451,7 +524,8 @@ export const gameService = {
       return { success: true, msg: `BOOM! +1 Color Ball${apPart ? ` &${apPart}` : ''} 🎨`, apAwarded, dailyCount: claim.dailyCount, dailyGrabLimit: claim.dailyGrabLimit };
 
     } catch (err: any) {
-      return { success: false, msg: err.message || 'Failed to claim color ball.' };
+      const counts = claimCountsFromError(err);
+      return { success: false, msg: friendlyClaimMessage(err, 'Failed to claim color ball.'), dailyCount: counts.dailyCount, dailyGrabLimit: counts.dailyGrabLimit };
     }
   },
 

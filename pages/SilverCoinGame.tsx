@@ -141,8 +141,12 @@ const SilverCoinGame: React.FC = () => {
         link: `/silver-game`
       });
     } else {
-      // A failed claim must say so: the old code showed nothing, so a
-      // failed grab looked exactly like a grab whose +1 never landed.
+      // Sync the pips from the failed claim too (a daily-limit 429
+      // carries the real count/limit), then say what happened: the old
+      // code showed nothing, so a failed grab looked exactly like a
+      // grab whose +1 never landed.
+      if (typeof result.dailyCount === 'number') setTodayCount(result.dailyCount);
+      if (typeof result.dailyGrabLimit === 'number') setDailyLimit(result.dailyGrabLimit);
       triggerToast({
         id: 'silver-fail-' + Date.now(), senderId: 'system', senderName: 'System',
         senderAvatar: 'https://picsum.photos/seed/sys/100', type: 'REWARD',
