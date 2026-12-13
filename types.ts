@@ -47,6 +47,12 @@ export interface User {
   // PUBLIC_FIELDS — the type must carry them too.
   totalOnlineTime?: number; // seconds, server heartbeat increments
   todayOnlineTime?: number; // seconds today
+  // Combined User Rank (2026-12-13): server-computed unique rank from
+  // RP/AP/Plusses/XP/online-time (server/utils/userRank.js), attached
+  // to profile + list payloads. Absent = unknown → render "—".
+  userRank?: number;
+  userRankScore?: number;
+  userRankTotal?: number;
   // Template Shop (2026-12-10): Today Active Point (AP earned today,
   // Asia/Dhaka day — server-tracked, never invented client-side) and the
   // active template choices per slot (server-resolved).

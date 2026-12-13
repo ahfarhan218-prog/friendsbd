@@ -9,6 +9,7 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
+import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeVisitorMessage } from '../utils/safeProfile';
 import { isSystemAdminAccount } from '../utils/systemAdmin';
 import Avatar from '../components/Avatar';
@@ -754,23 +755,20 @@ const UserProfile: React.FC = () => {
                 </div>
               )}
 
-              {/* Quick Stats — visited user's real AP + follower count
-                  (public since 2026-12-12); "—" only if truly unknown. */}
+              {/* Quick Stats (2026-12-13, user decision): USER RANK /
+                  FOLLOWERS / TOTAL ONLINE TIME / BADGES — the visited
+                  member's real values; AP and POSTS tiles removed (AP
+                  stays in the wallet card). User Rank is the
+                  server-computed combined rank; "—" only if unknown. */}
               <div className="grid grid-cols-2 gap-2 mt-5">
                 {[
-                  { icon: '⚡', label: 'AP', value: typeof profile.ap === 'number' ? profile.ap : '—', color: '#f97316' },
+                  { icon: '🏆', label: 'User Rank', value: typeof profile.userRank === 'number' ? `#${profile.userRank}` : '—', color: '#f59e0b' },
                   { icon: '👥', label: 'Followers', value: Array.isArray(profile.followers) ? profile.followers.length : (typeof profile.followersCount === 'number' ? profile.followersCount : '—'), color: '#3b82f6' },
-                  // AUDIT-B: "Posts" used to read shouts.length, so it
-                  // showed 0 while the Activity tab's Posts (forum posts)
-                  // showed 10. Same source as the Activity tab now.
-                  { icon: '📝', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
-                  { icon: '🏆', label: 'Badges', value: earned.length, color: '#f59e0b' },
+                  { icon: '🕐', label: 'Total Online Time', value: formatTotalOnlineTime(profile.totalOnlineTime), color: '#0ea5e9' },
+                  { icon: '🏅', label: 'Badges', value: earned.length, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} className="pf-mini-stat">
                     <div className="text-lg mb-1" style={{ color: s.color }}>{s.icon}</div>
-                    {/* AUDIT-B: the AP quick-stat rendered the raw value
-                        (e.g. 15.700000000000001). All stats go through
-                        formatBalance (≤ 2 decimals); counts are unaffected. */}
                     <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : safeText(s.value)}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
