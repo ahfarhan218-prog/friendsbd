@@ -1813,13 +1813,21 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
     if (!reason || typeof reason !== 'string' || !reason.trim()) {
       return res.status(400).json({ error: 'Reason is required' });
     }
-    // Golden Balls (2026-12-13, user rule): ADDING Golden Balls is
-    // Admin-only. A moderator holding balance.adjust may still Take
-    // (delta < 0) and adjust every other currency; only the give
-    // direction is gated, checked against the actor's DB role
-    // (req.adminUser is loaded fresh by requirePermission).
-    if (field === 'goldenBalls' && delta > 0 && req.adminUser?.role !== 'admin') {
-      return res.status(403).json({ error: 'Golden Balls can only be added by an Admin.' });
+    // Admin-only give (2026-12-13, user rule): ADDING AP, Golden Balls
+    // or Taka Balance is Admin-only. A moderator holding balance.adjust
+    // may still Take (delta < 0) those and adjust every other currency;
+    // only the give direction is gated, checked against the actor's DB
+    // role (req.adminUser is loaded fresh by requirePermission).
+    // balance_ap is the AP mirror field, so it carries the same gate —
+    // otherwise a moderator could give AP through the mirror.
+    const ADMIN_ONLY_GIVE = {
+      ap: 'AP can only be added by an Admin.',
+      balance_ap: 'AP can only be added by an Admin.',
+      goldenBalls: 'Golden Balls can only be added by an Admin.',
+      balance_taka: 'Taka Balance can only be added by an Admin.',
+    };
+    if (ADMIN_ONLY_GIVE[field] && delta > 0 && req.adminUser?.role !== 'admin') {
+      return res.status(403).json({ error: ADMIN_ONLY_GIVE[field] });
     }
     const inc = { [field]: delta };
     const filter = { id: req.params.userId };
