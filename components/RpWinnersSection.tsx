@@ -3,8 +3,23 @@ import { rpService, QuizWinner, positionMedal, positionLabel } from '../services
 import RpCertificate from './RpCertificate';
 
 interface RpWinnersSectionProps {
-  quizId: string;
+  /** Quiz Board winners (GET /api/quizzes/:quizId/winners). */
+  quizId?: string;
   quizTitle?: string;
+  /** Forum topic winners (GET /api/forum/threads/:threadId/winners). */
+  threadId?: string;
+  threadTitle?: string;
+}
+
+/** "Given manually by …" line from the server's givenByRole/givenByName.
+ *  Legacy rows (null role) keep the original Admin wording. */
+function givenByLabel(w: QuizWinner): string {
+  if (w.givenByRole === 'admin') return '🎁 Given manually by Admin';
+  if (w.givenByRole === 'moderator') return '🎁 Given manually by Moderator';
+  if (w.givenByRole === 'host' || w.givenByRole === 'user') {
+    return `🎁 Given manually by ${w.givenByName || 'Admin'}`;
+  }
+  return '🎁 Given manually by Admin';
 }
 
 function fmtDate(ts?: number | string): string {
@@ -14,25 +29,28 @@ function fmtDate(ts?: number | string): string {
 }
 
 /**
- * Winners for one quiz — medal + username + RP + reason + date.
- * Loads granted winners from GET /api/quizzes/:quizId/winners.
- * Rewards are given manually by Admin/Host (never auto-granted).
+ * Winners for one quiz or forum topic — medal + username + RP
+ * (+ Plusses when > 0) + reason + given-by + date.
+ * Loads granted winners from GET /api/quizzes/:quizId/winners or
+ * GET /api/forum/threads/:threadId/winners.
+ * Rewards are given manually (never auto-granted).
  */
-const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }) => {
+const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle, threadId, threadTitle }) => {
+  const isTopic = !!threadId;
   const [winners, setWinners] = useState<QuizWinner[]>([]);
   const [loading, setLoading] = useState(true);
   const [certWinner, setCertWinner] = useState<QuizWinner | null>(null);
 
   useEffect(() => {
-    if (!quizId) return;
+    if (!threadId && !quizId) return;
     let cancelled = false;
     setLoading(true);
-    rpService.getQuizWinners(quizId)
+    (threadId ? rpService.getTopicWinners(threadId) : rpService.getQuizWinners(quizId!))
       .then(list => { if (!cancelled) setWinners(list); })
       .catch(() => { if (!cancelled) setWinners([]); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [quizId]);
+  }, [quizId, threadId]);
 
   if (loading) {
     return (
@@ -50,7 +68,11 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
       <div className="forum-card p-5 text-center">
         <span className="text-2xl block mb-1">🏆</span>
         <p className="text-sm font-black text-slate-900">No winners yet</p>
-        <p className="text-xs text-slate-500 mt-1">Rewards for this quiz will show here once granted.</p>
+        <p className="text-xs text-slate-500 mt-1">
+          {isTopic
+            ? 'Rewards for this topic will show here once granted.'
+            : 'Rewards for this quiz will show here once granted.'}
+        </p>
       </div>
     );
   }
@@ -78,13 +100,18 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
               </p>
               {w.reason && <p className="text-xs text-slate-500 truncate">“{w.reason}”</p>}
               <p className="flex flex-wrap items-center gap-1.5 mt-1">
-                <span className="forum-badge bg-blue-50 text-[#1e3a8a] border-[#cfe0f5] normal-case tracking-normal">🎁 Given manually by Admin</span>
+                <span className="forum-badge bg-blue-50 text-[#1e3a8a] border-[#cfe0f5] normal-case tracking-normal">{givenByLabel(w)}</span>
                 {w.created_at && <span className="text-xs text-slate-400 font-bold">{fmtDate(w.created_at)}</span>}
               </p>
             </div>
             <span className="shrink-0 px-3 py-1.5 rounded-full text-sm font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] shadow-[0_10px_22px_-10px_rgba(37,99,235,0.8)]">
               +{w.rp_amount} RP
             </span>
+            {(w.plusses_amount ?? 0) > 0 && (
+              <span className="shrink-0 px-3 py-1.5 rounded-full text-sm font-black text-[#1e3a8a] bg-[#f0f7ff] border border-[#93b8ec]">
+                +{w.plusses_amount} Plusses
+              </span>
+            )}
             <button
               onClick={() => setCertWinner(w)}
               className="forum-btn-ghost shrink-0 px-3 py-2 text-xs min-h-[44px] normal-case tracking-normal"
@@ -97,7 +124,10 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
       {certWinner && (
         <RpCertificate
           winner={certWinner}
-          quizTitle={quizTitle || certWinner.quiz_title || 'Quiz'}
+          quizTitle={isTopic
+            ? (threadTitle || certWinner.threadTitle || 'Topic')
+            : (quizTitle || certWinner.quiz_title || 'Quiz')}
+          variant={isTopic ? 'topic' : 'quiz'}
           onClose={() => setCertWinner(null)}
         />
       )}

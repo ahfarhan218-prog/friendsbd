@@ -736,16 +736,30 @@ router.get('/:quizId/winners', async (req, res) => {
     const wins = await RewardApproval.find({
       quiz_id: quiz.id, status: 'Approved', bonusType: null, position: { $ne: null },
     }).sort({ position: 1 }).lean();
+    const users = await User.find(
+      { id: { $in: wins.map(w => w.target_user_id) } },
+      { id: 1, username: 1, name: 1, avatar: 1 }
+    ).lean();
+    const byId = new Map(users.map(u => [u.id, u]));
     // Backward-compatible fields (rp / approvedAt) PLUS the aliases
     // the client expects (rp_amount / created_at) — shape bug fix.
-    res.json(wins.map(w => ({
-      position: w.position, userId: w.target_user_id, username: w.target_username,
-      rp: w.rp_amount, rp_amount: w.rp_amount,
-      reason: w.reason,
-      approvedAt: w.actioned_at, actioned_at: w.actioned_at,
-      created_at: w.actioned_at ?? w.created_at,
-      quizTitle: w.quiz_title,
-    })));
+    // givenByRole is null on legacy rows (granted_by_role unset).
+    res.json(wins.map(w => {
+      const u = byId.get(w.target_user_id) || {};
+      return {
+        position: w.position, userId: w.target_user_id,
+        username: w.target_username || u.username || u.name || '',
+        avatar: u.avatar || '',
+        rp: w.rp_amount, rp_amount: w.rp_amount,
+        plusses_amount: w.plusses_amount ?? 0,
+        reason: w.reason,
+        approvedAt: w.actioned_at, actioned_at: w.actioned_at,
+        created_at: w.actioned_at ?? w.created_at,
+        quizTitle: w.quiz_title,
+        givenByName: w.approved_by_username || '',
+        givenByRole: w.granted_by_role || null,
+      };
+    }));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

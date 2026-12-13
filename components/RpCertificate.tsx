@@ -3,7 +3,9 @@ import { QuizWinner, positionLabel } from '../services/rpService';
 
 interface RpCertificateProps {
   winner: QuizWinner;
+  /** Quiz title, or topic title when variant is 'topic'. */
   quizTitle: string;
+  variant?: 'quiz' | 'topic';
   onClose: () => void;
 }
 
@@ -18,7 +20,7 @@ function fmtDate(ts?: number | string): string {
  * A modal shows the certificate design; Print opens window.print() with a
  * print stylesheet that hides everything except the certificate element.
  */
-const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, onClose }) => {
+const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, variant = 'quiz', onClose }) => {
   const handlePrint = () => window.print();
 
   return (
@@ -37,7 +39,7 @@ const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, onClos
         <div id="rp-certificate-print" className="border-4 border-[#2563eb] rounded-3xl p-6 sm:p-8 text-center space-y-3 bg-[#f0f7ff]">
           <span className="text-4xl block">🏆</span>
           <p className="text-xs font-black uppercase tracking-[0.3em] text-[#2563eb]">FriendsBD · Certificate of Achievement</p>
-          <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">Quiz Winner</h2>
+          <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">{variant === 'topic' ? 'Topic Winner' : 'Quiz Winner'}</h2>
           <p className="text-sm text-slate-500">This certificate is proudly presented to</p>
           <p className="text-xl sm:text-2xl font-black text-slate-900">{winner.username}</p>
           <p className="text-sm text-slate-600">
@@ -49,9 +51,16 @@ const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, onClos
             <span className="px-4 py-2 rounded-xl text-base font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">
               +{winner.rp_amount} RP
             </span>
+            {(winner.plusses_amount ?? 0) > 0 && (
+              <span className="px-4 py-2 rounded-xl text-base font-black text-[#1e3a8a] bg-white border border-[#93b8ec]">
+                +{winner.plusses_amount} Plusses
+              </span>
+            )}
             <span className="text-sm font-bold text-slate-500">{fmtDate(winner.actioned_at || winner.created_at)}</span>
           </div>
-          <p className="text-xs text-slate-400 pt-2">FriendsBD Forum Quiz RP Reward System</p>
+          <p className="text-xs text-slate-400 pt-2">
+            {variant === 'topic' ? 'FriendsBD Forum Topic RP Reward System' : 'FriendsBD Forum Quiz RP Reward System'}
+          </p>
         </div>
         <div className="flex gap-3 mt-4">
           <button

@@ -55,6 +55,14 @@ function isPlacement(approval) {
   return !!approval.quiz_id && !approval.bonusType && approval.position != null;
 }
 
+// Forum topic placement grant (2026-12-13): decoupled from the Quiz
+// Board — quiz_id is '' and the topic is identified by forum_thread_id.
+// Topic grants never touch rpWins/rpStreak (quiz placement only) and
+// never post a celebration shout.
+function isTopicPlacement(approval) {
+  return !!approval.forum_thread_id && !approval.bonusType && approval.position != null;
+}
+
 function approvalCategory(approval, quiz) {
   const c = approval.category || (quiz && quiz.category);
   return rp.RP_CATEGORIES.includes(c) ? c : 'general';
@@ -136,12 +144,15 @@ async function postCelebrationShout({ username, position, quizTitle, rpAmount })
   }
 }
 
-async function postRewardActivity({ username, position, quizTitle, rpAmount, link }) {
+async function postRewardActivity({ username, position, quizTitle, rpAmount, link, isTopic, plussesAmount }) {
   try {
     const id = `act_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-    const msg = position != null
-      ? `🎉 ${username} ${rp.ordinal(position)} hoyeche ${quizTitle} quiz e — ${rpAmount} RP!`
-      : `${username} ${rpAmount} RP peyeche — ${quizTitle || 'reward'}`;
+    const plussesPart = plussesAmount > 0 ? ` + ${plussesAmount} Plusses` : '';
+    const msg = isTopic && position != null
+      ? `🎉 ${username} ${rp.ordinal(position)} hoyeche ${quizTitle} topic e — ${rpAmount} RP${plussesPart}!`
+      : position != null
+        ? `🎉 ${username} ${rp.ordinal(position)} hoyeche ${quizTitle} quiz e — ${rpAmount} RP!`
+        : `${username} ${rpAmount} RP peyeche — ${quizTitle || 'reward'}`;
     await Activity.findOneAndUpdate(
       { id },
       { $set: { id, time: '', username, msg, isTopic: false, topicTitle: quizTitle || '', link: link || '', timestamp: Date.now() } },
@@ -161,6 +172,7 @@ async function approveApproval(approval, approver) {
   const dPlusses = (isAdd ? 1 : -1) * (Number(approval.plusses_amount) || 0);
   const quiz = approval.quiz_id ? await Quiz.findOne({ id: approval.quiz_id }).lean() : null;
   const placement = isPlacement(approval);
+  const topicPlacement = isTopicPlacement(approval);
   const category = approvalCategory(approval, quiz);
 
   // Pre-check balances for a MINUS so we fail before flipping status.
@@ -210,6 +222,9 @@ async function approveApproval(approval, approver) {
   // separately below (floored at 0, best-effort) so a historically
   // diverged total_rp can never block the credit itself.
   if (dRp > 0) inc.total_rp = dRp;
+  // Same mirror for Plusses: total_plusses is the lifetime mirror of
+  // the canonical plusses balance, credited atomically in this $inc.
+  if (dPlusses > 0) inc.total_plusses = dPlusses;
   inc[`rpByCategory.${category}`] = dRp;
   if (placement && isAdd) inc.rpWins = 1;
   const set = {};
@@ -226,13 +241,15 @@ async function approveApproval(approval, approver) {
     throw { status: 400, message: 'Credit failed: insufficient balance.' };
   }
 
-  if (dRp < 0) {
-    // Wallet audit E1: mirror the MINUS onto legacy total_rp, floored
-    // at 0 (best-effort — a diverged legacy value must not fail the
+  if (dRp < 0 || dPlusses < 0) {
+    // Wallet audit E1: mirror the MINUS onto legacy total_rp (and
+    // total_plusses for a Plusses deduction), floored at 0
+    // (best-effort — a diverged legacy value must not fail the
     // approval). Historical divergence still needs a live backfill.
-    await User.updateOne({ id: approval.target_user_id }, [{
-      $set: { total_rp: { $max: [0, { $add: [{ $ifNull: ['$total_rp', 0] }, dRp] }] } },
-    }]).catch(() => {});
+    const mirror = {};
+    if (dRp < 0) mirror.total_rp = { $max: [0, { $add: [{ $ifNull: ['$total_rp', 0] }, dRp] }] };
+    if (dPlusses < 0) mirror.total_plusses = { $max: [0, { $add: [{ $ifNull: ['$total_plusses', 0] }, dPlusses] }] };
+    await User.updateOne({ id: approval.target_user_id }, [{ $set: mirror }]).catch(() => {});
   }
 
   // 4) Auto-grant titles whose threshold the new all-time total crosses.
@@ -268,6 +285,25 @@ async function approveApproval(approval, approver) {
       username: approval.target_username, position: approval.position,
       quizTitle: approval.quiz_title || 'quiz', rpAmount: approval.rp_amount,
     });
+  } else if (topicPlacement && isAdd) {
+    // Forum topic grant: notify + push like a quiz result, but NO
+    // celebration shout and no rpWins/rpStreak change. The link is
+    // built from forum_thread_id — quiz_link stays empty on topic
+    // grants so nothing quiz-shaped leaks into the topic path.
+    const topicTitle = approval.forum_thread_title || 'forum topic';
+    const topicLink = `/forum/thread/${approval.forum_thread_id}`;
+    const plussesPart = approval.plusses_amount > 0 ? ` + ${approval.plusses_amount} Plusses` : '';
+    await notifyUser(
+      approval.target_user_id,
+      `Tumi ${rp.ordinal(approval.position)} hoyecho — ${approval.rp_amount} RP${plussesPart} peyecho (${topicTitle})`,
+      topicLink
+    );
+    firePush(approval.target_user_id, 'quiz-result', {
+      title: `🏆 You placed ${rp.ordinal(approval.position)} — +${approval.rp_amount} RP${plussesPart}!`,
+      body: `${topicTitle}: your reward was approved.`,
+      url: topicLink,
+      tag: `friendsbd:quiz-result:${approval.id}`,
+    });
   } else if (isAdd) {
     await notifyUser(
       approval.target_user_id,
@@ -281,10 +317,19 @@ async function approveApproval(approval, approver) {
       tag: `friendsbd:quiz-result:${approval.id}`,
     });
   }
-  await postRewardActivity({
-    username: approval.target_username, position: placement ? approval.position : null,
-    quizTitle: approval.quiz_title, rpAmount: approval.rp_amount, link: approval.quiz_link,
-  });
+  if (topicPlacement) {
+    await postRewardActivity({
+      username: approval.target_username, position: approval.position,
+      quizTitle: approval.forum_thread_title || 'forum topic',
+      rpAmount: approval.rp_amount, plussesAmount: approval.plusses_amount,
+      link: `/forum/thread/${approval.forum_thread_id}`, isTopic: true,
+    });
+  } else {
+    await postRewardActivity({
+      username: approval.target_username, position: placement ? approval.position : null,
+      quizTitle: approval.quiz_title, rpAmount: approval.rp_amount, link: approval.quiz_link,
+    });
+  }
   await logAdminAction({
     byId: approver.id, byName: approverName,
     action: 'Reward Approval Approved',
@@ -292,7 +337,7 @@ async function approveApproval(approval, approver) {
     details: `${approval.transaction_type} ${approval.plusses_amount} plusses / ${approval.rp_amount} RP — ${approval.reason || ''} (request ${approval.id})`,
   });
 
-  return { approval: flipped, credited: { plusses: credited.plusses, reputation_points: credited.reputation_points, rpSeason: credited.rpSeason, rpStreak: credited.rpStreak, rpWins: credited.rpWins } };
+  return { approval: flipped, credited: { plusses: credited.plusses, total_plusses: credited.total_plusses, reputation_points: credited.reputation_points, rpSeason: credited.rpSeason, rpStreak: credited.rpStreak, rpWins: credited.rpWins } };
 }
 
 // Reject one Pending approval (atomic Pending-only flip + note + log).
@@ -314,6 +359,6 @@ async function rejectApproval(approval, approver, note) {
 
 module.exports = {
   newApprovalId, trunc, upsertApproval, committedRpForQuiz,
-  isPlacement, approvalCategory, createBonusApproval,
+  isPlacement, isTopicPlacement, approvalCategory, createBonusApproval,
   approveApproval, rejectApproval,
 };

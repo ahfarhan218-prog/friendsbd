@@ -5,6 +5,9 @@
  * admin/host (user rule 2026-12-13): confirming a grant credits the RP
  * immediately — there is no auto-grant and no approval queue. The reason
  * is auto-generated server-side ("{1st|2nd|3rd} Winner Of {quiz.title}").
+ * Forum topic rewards use the same endpoint with forum_thread_id instead
+ * of quiz_id (admin/moderator only, winner from the topic's repliers,
+ * manual RP, no pool). Both may carry plusses_amount (default 0).
  * This client never writes points/RP itself. Auth via the shared
  * getAuthHeaders() from mongoService (Bearer token from localStorage).
  *
@@ -31,6 +34,8 @@ export interface RpApproval {
   quiz_id?: string;
   quiz_title?: string;
   quiz_link?: string;
+  forum_thread_id?: string;
+  thread_title?: string;
   position: number;
   rp_amount: number;
   reason: string;
@@ -102,21 +107,33 @@ export interface QuizParticipant {
   durationMs?: number;
 }
 
+export type RpGivenByRole = 'admin' | 'moderator' | 'host' | 'user' | null;
+
+/** A granted winner — from a Quiz Board quiz or a forum topic reward.
+ *  Topic winners carry threadTitle instead of quizTitle. */
 export interface QuizWinner {
   userId: string;
   username: string;
   avatar?: string;
   position: number;
   rp_amount: number;
+  /** Plusses granted alongside the RP (always default 0; display only > 0).
+   *  normalizeWinner always fills it; optional for hand-built literals. */
+  plusses_amount?: number;
   reason?: string;
   quiz_id?: string;
   quiz_title?: string;
+  forum_thread_id?: string;
   created_at?: number | string;
   actioned_at?: number | string;
+  /** Who granted it manually; legacy rows may have null role/name. */
+  givenByName?: string | null;
+  givenByRole?: RpGivenByRole;
   // Server aliases (forum redesign 2026-12-13) — normalised on read.
   rp?: number;
   approvedAt?: number | string;
   quizTitle?: string;
+  threadTitle?: string;
   target_user_id?: string;
 }
 
@@ -277,6 +294,7 @@ export interface RpGrantResult {
   approval?: RpApproval;
   credited?: boolean;
   rp_amount?: number;
+  plusses_amount?: number;
   reason?: string;
   position?: number;
 }
@@ -292,21 +310,28 @@ export interface RpBulkGrantResult {
     position: number;
     granted: boolean;
     rp_amount?: number;
+    plusses_amount?: number;
     reason?: string;
     approval?: RpApproval;
     error?: string;
   }[];
 }
 
-/** Normalise winner/history aliases so the UI reads rp_amount/created_at. */
+/** Normalise winner/history aliases so the UI reads rp_amount/created_at.
+ *  Plusses default to 0; given-by name/role pass through (legacy = null). */
 export function normalizeWinner(w: any): QuizWinner {
   return {
     ...w,
     userId: w?.userId || w?.target_user_id || w?.user_id || '',
     username: w?.username || w?.target_username || '',
+    avatar: w?.avatar || w?.target_avatar || undefined,
     rp_amount: w?.rp_amount ?? w?.rp ?? 0,
+    plusses_amount: typeof w?.plusses_amount === 'number' ? w.plusses_amount : 0,
     created_at: w?.created_at ?? w?.approvedAt ?? w?.actioned_at,
     quiz_title: w?.quiz_title || w?.quizTitle,
+    threadTitle: w?.threadTitle || w?.thread_title,
+    givenByName: w?.givenByName ?? null,
+    givenByRole: w?.givenByRole ?? null,
   };
 }
 
@@ -332,14 +357,28 @@ export const rpService = {
     quiz_link?: string;
     position: number;
     rp_amount?: number;
+    /** Optional Plusses alongside the RP — always default 0. */
+    plusses_amount?: number;
     reason?: string;
+  }) => post<RpGrantResult>('/reward-approvals', body),
+
+  /** Forum topic reward — decoupled from the Quiz Board. Winner must be
+   *  a replier on the topic; RP is entered manually (no pool/preset);
+   *  Plusses optional, default 0. Reason auto-generated server-side
+   *  ("{1st|2nd|3rd} Winner Of {topic title}"). Admin/moderator only. */
+  createTopicRewardApproval: (body: {
+    target_user_id: string;
+    forum_thread_id: string;
+    position: number;
+    rp_amount: number;
+    plusses_amount: number;
   }) => post<RpGrantResult>('/reward-approvals', body),
 
   /** Bulk manual grant: 1st/2nd/3rd in one submit. Skipped/error rows
    *  come back in `skipped`/`results` for the modal to surface. */
   createBulkRewardApprovals: (body: {
     quiz_id: string;
-    grants: { target_user_id: string; position: number; rp_amount?: number }[];
+    grants: { target_user_id: string; position: number; rp_amount?: number; plusses_amount?: number }[];
   }) => post<RpBulkGrantResult>('/reward-approvals/bulk', body),
 
   /** Admin queue. */
@@ -381,6 +420,12 @@ export const rpService = {
 
   getQuizWinners: (quizId: string) =>
     get<any>(`/quizzes/${encodeURIComponent(quizId)}/winners`)
+      .then(asArray<any>).then(list => list.map(normalizeWinner)),
+
+  /** Winners granted for one forum topic (same shape as quiz winners,
+   *  with threadTitle instead of quizTitle). */
+  getTopicWinners: (threadId: string) =>
+    get<any>(`/forum/threads/${encodeURIComponent(threadId)}/winners`)
       .then(asArray<any>).then(list => list.map(normalizeWinner)),
 
   getDailyQuiz: () => get<any>('/quizzes/daily/today'),
