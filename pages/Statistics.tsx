@@ -417,11 +417,11 @@ const Statistics: React.FC = () => {
                         {rank + 1}
                       </span>
                     </div>
-                    <div className="text-left sm:text-center min-w-0">
-                      <p className="text-sm font-black text-slate-900 truncate">
+                    <div className="text-left sm:text-center min-w-0 flex-1 sm:flex-none">
+                      <p className="text-sm font-black text-slate-900 break-words [overflow-wrap:anywhere] sm:truncate">
                         {rank === 0 ? '👑 ' : ''}{entry.name}
                       </p>
-                      <p className="text-xs font-bold text-slate-500 truncate">@{entry.username}</p>
+                      <p className="text-xs font-bold text-slate-500 break-all sm:truncate">@{entry.username}</p>
                       <p className="text-sm font-black text-[#2563eb] mt-0.5">
                         {formatLargeNumber(entry.value)} {entry.unit}
                       </p>

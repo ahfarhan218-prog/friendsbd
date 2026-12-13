@@ -225,7 +225,7 @@ const SiteStatsDashboard: React.FC = () => {
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-1">
-                                      <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
+                                      <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors min-w-0 break-all sm:truncate">
                                         @{u.username}
                                       </span>
                                     </div>
