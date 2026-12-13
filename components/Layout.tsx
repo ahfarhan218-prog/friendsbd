@@ -130,6 +130,19 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   // stale after navigation.
   const pathnameRef = useRef(location.pathname);
   pathnameRef.current = location.pathname;
+  const contentRef = useRef<HTMLElement | null>(null);
+
+  // Scroll-top fix (2026-12-13): .layout-content is the page scroll
+  // container and Layout persists across routes, so the previous page's
+  // scroll position carried over — pages like Recent Activity,
+  // Notifications and Profile opened showing their bottom. Reset to
+  // the top on every pathname change (back navigation included).
+  // Query-only changes (tabs/filters) do not reset. Chat-style pages
+  // keep their own inner message scrollers, untouched by this.
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!user.id) return;
@@ -513,7 +526,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           MAIN CONTENT
       ═══════════════════════════════════════════ */}
       <div className={`layout-main ${sidebarCollapsed ? 'main-collapsed' : ''}`}>
-        <main className="layout-content">
+        <main className="layout-content" ref={contentRef}>
           {/* FIX-20: one global search on every page (members, shouts,
               forum topics). It lives here, above the page content, so it
               is reachable on desktop and mobile without a separate route. */}
