@@ -60,7 +60,7 @@ const StatsList: React.FC = () => {
     if (user.metricValue !== null && user.metricValue !== undefined) return formatLargeNumber(user.metricValue);
     
     // For roles/booleans where metric is purely presence
-    if (type === 'staff') return <span className="px-2 py-0.5 bg-red-500/10 text-red-600 rounded-md uppercase text-sm font-black">{user.role}</span>;
+    if (type === 'staff') return <span className="inline-block max-w-full px-2 py-0.5 bg-red-500/10 text-red-600 rounded-md uppercase text-xs sm:text-sm font-black break-words">{user.role}</span>;
     if (type === 'verified') return '✅';
     if (type === 'premium') return '💎';
     if (type === 'banned') return '🔨';
@@ -75,7 +75,7 @@ const StatsList: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] font-sans pb-4 sm:pb-20 pt-6 px-4 overflow-x-hidden">
-      <div className="max-w-full max-w-3xl mx-auto px-4 sm:px-6 mx-auto">
+      <div className="max-w-full max-w-3xl mx-auto px-0 sm:px-6 mx-auto">
         
         {/* Header */}
         <div className="flex items-center gap-4 mb-4 sm:mb-8 flex-wrap">
@@ -92,12 +92,12 @@ const StatsList: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-md">
+        <div className="bg-white border border-[#cfe0f5] rounded-3xl p-3 sm:p-6 shadow-md">
           <div className="space-y-3">
             {loading ? (
               // Skeleton Loader
               [...Array(6)].map((_, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-3 p-4 bg-blue-50 rounded-2xl animate-pulse">
+                <div key={i} className="flex flex-nowrap sm:flex-wrap items-center gap-3 p-3 sm:p-4 bg-blue-50 rounded-2xl animate-pulse">
                   <div className="w-6 h-6 bg-blue-100 rounded-lg" />
                   <div className="w-10 h-10 bg-blue-100 rounded-xl shrink-0" />
                   <div className="flex-1 space-y-2">
@@ -117,10 +117,10 @@ const StatsList: React.FC = () => {
                 <div 
                   key={user.id} 
                   onClick={() => navigate(`/profile/${user.id}`)}
-                  className="flex flex-wrap items-center gap-4 p-4 bg-white hover:bg-[#f0f7ff] border border-transparent hover:border-blue-500/20 rounded-2xl cursor-pointer transition-all group"
+                  className="flex flex-nowrap sm:flex-wrap items-center gap-3 sm:gap-4 p-3 sm:p-4 bg-white hover:bg-[#f0f7ff] border border-transparent hover:border-blue-500/20 rounded-2xl cursor-pointer transition-all group"
                 >
                   {/* Rank Badge */}
-                  <div className="w-8 h-8 flex items-center justify-center bg-blue-50 text-sm font-black text-slate-500 rounded-xl shrink-0 group-hover:text-blue-600 transition-colors">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-blue-50 text-xs sm:text-sm font-black text-slate-500 rounded-xl shrink-0 group-hover:text-blue-600 transition-colors">
                     #{index + 1}
                   </div>
                   
@@ -128,23 +128,23 @@ const StatsList: React.FC = () => {
                   <img 
                     src={user.avatar || 'https://i.ibb.co/tCq9gM1/default-avatar.png'} 
                     alt={user.name}
-                    className="w-12 h-12 rounded-xl object-cover border border-[#cfe0f5] group-hover:border-blue-500/50 transition-all shrink-0"
+                    className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover border border-[#cfe0f5] group-hover:border-blue-500/50 transition-all shrink-0"
                   />
                   
                   {/* Name / Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-base font-black text-slate-900 truncate">{user.name}</span>
+                      <span className="text-base font-black text-slate-900 leading-tight min-w-0 break-words [overflow-wrap:anywhere] sm:truncate">{user.name}</span>
                       {user.isVerified && <span className="text-blue-600 text-sm">✅</span>}
                       {user.isPremium && <span className="text-amber-600 text-sm">💎</span>}
                     </div>
-                    <span className="text-sm font-bold text-slate-500 uppercase tracking-widest truncate">@{user.username}</span>
+                    <span className="block text-xs sm:text-sm font-bold text-slate-500 uppercase tracking-wider sm:tracking-widest break-all sm:truncate">@{user.username}</span>
                   </div>
                   
                   {/* Metric */}
-                  <div className="text-right shrink-0">
-                    <div className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-[0.2em] mb-1">{metricLabel}</div>
-                    <div className="text-base font-black text-[#2563eb]">
+                  <div className="text-right shrink-0 w-16 sm:w-auto">
+                    <div className="text-[10px] sm:text-sm font-black text-slate-500 uppercase tracking-[0.12em] sm:tracking-[0.2em] mb-1 break-words">{metricLabel}</div>
+                    <div className="text-sm sm:text-base font-black text-[#2563eb] break-words">
                       {getMetricDisplay(user)}
                     </div>
                   </div>
