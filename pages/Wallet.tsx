@@ -28,9 +28,6 @@ const WalletInner: React.FC = () => {
   const bal = walletUser || session;
   const [method, setMethod] = useState('bkash');
   const [amount, setAmount] = useState('');
-  const [fromCur, setFromCur] = useState('taka');
-  const [toCur, setToCur] = useState('goldenCoins');
-  const [convAmount, setConvAmount] = useState('');
   const [msg, setMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const token = localStorage.getItem('auth_token');
@@ -55,39 +52,6 @@ const WalletInner: React.FC = () => {
     if (!session?.id) return;
     const unsub = mongoService.listenUser(session.id, (u) => { if (u) setWalletUser(u); });
     return () => unsub();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // WALLET AUDIT E18 (2026-12-10): convert rates were never shown
-  // before confirming — and the pairs are lossy (taka→golden 10:1,
-  // golden→taka 5:1, taka→AP 1:1, AP→taka 100:1). The server worker
-  // is adding GET /api/wallet/rates in parallel; until it exists the
-  // rates below are the static values from server/routes/wallet.js
-  // (the authority — do not change them here, change the server).
-  const STATIC_RATES: Record<string, { in: number; out: number }> = {
-    takaToGolden: { in: 10, out: 1 },
-    goldenToTaka: { in: 5, out: 1 },
-    takaToAp: { in: 1, out: 1 },
-    apToTaka: { in: 100, out: 1 },
-  };
-  const [rates, setRates] = useState<Record<string, { in: number; out: number }>>(STATIC_RATES);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const r = await fetchWithTimeout(`${API_BASE}/wallet/rates`, { headers: { 'Authorization': `Bearer ${token}` } });
-        if (!r.ok) return;
-        const d = await r.json();
-        if (!cancelled && d && typeof d === 'object') {
-          const next = { ...STATIC_RATES };
-          for (const k of Object.keys(STATIC_RATES)) {
-            if (d[k] && typeof d[k].in === 'number' && typeof d[k].out === 'number') next[k] = d[k];
-          }
-          setRates(next);
-        }
-      } catch { /* endpoint not deployed yet — the static rates stand */ }
-    })();
-    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -117,40 +81,11 @@ const WalletInner: React.FC = () => {
     finally { setLoading(false); }
   };
 
-  const handleConvert = async () => {
-    if (!convAmount || Number(convAmount) <= 0) { setMsg('Invalid amount'); return; }
-    setMsg(''); setLoading(true);
-    try {
-      const r = await fetch(`${API_BASE}/wallet/convert`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ fromCurrency: fromCur, toCurrency: toCur, amount: Number(convAmount) })
-      });
-      const d = await r.json();
-      setMsg(d.message || (d.error || 'Failed'));
-      if (r.ok) { loadTxns(); refreshBalances(); setConvAmount(''); }
-    } catch (e: any) { setMsg(e.message); }
-    finally { setLoading(false); }
-  };
-
-  // Convert-rate display (E18): label + rate for the selected pair,
-  // plus the reverse rate so the loss on a round trip is visible.
-  const CUR_LABEL: Record<string, string> = { taka: 'taka', goldenCoins: 'Golden Coin', ap: 'AP' };
-  const rateKey = fromCur === 'taka' && toCur === 'goldenCoins' ? 'takaToGolden'
-    : fromCur === 'goldenCoins' && toCur === 'taka' ? 'goldenToTaka'
-    : fromCur === 'taka' && toCur === 'ap' ? 'takaToAp'
-    : fromCur === 'ap' && toCur === 'taka' ? 'apToTaka' : '';
-  const rate = rateKey ? rates[rateKey] : null;
-  const reverseRate = rateKey ? rates[
-    rateKey === 'takaToGolden' ? 'goldenToTaka'
-    : rateKey === 'goldenToTaka' ? 'takaToGolden'
-    : rateKey === 'takaToAp' ? 'apToTaka' : 'takaToAp'
-  ] : null;
-
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#dbeafe] to-[#f0f7ff] p-4 sm:p-6 overflow-x-hidden">
       <div className="max-w-4xl mx-auto">
         <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">💰 Wallet</h1>
-        <p className="text-sm text-slate-500 mb-2">Deposit, convert, and track transactions</p>
+        <p className="text-sm text-slate-500 mb-2">Deposit, track transactions, and open the Currency Converter</p>
         {/* WALLET AUDIT M2: the page had no way back to Profile. */}
         <Link to="/profile" className="inline-block text-sm font-bold text-blue-700 hover:text-blue-900 mb-6">← Back to Profile</Link>
 
@@ -220,36 +155,14 @@ const WalletInner: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white border border-blue-100 rounded-2xl p-5">
-            <h3 className="font-bold text-slate-900 mb-4">🔄 Convert Currency</h3>
-            <div className="space-y-3">
-              <div className="flex gap-3">
-                <select className="flex-1 bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" value={fromCur} onChange={e => setFromCur(e.target.value)}>
-                  <option value="taka">Taka</option>
-                  <option value="goldenCoins">Golden Coins</option>
-                  <option value="ap">AP</option>
-                </select>
-                <span className="text-slate-500 self-center">→</span>
-                <select className="flex-1 bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" value={toCur} onChange={e => setToCur(e.target.value)}>
-                  <option value="taka">Taka</option>
-                  <option value="goldenCoins">Golden Coins</option>
-                  <option value="ap">AP</option>
-                </select>
-              </div>
-              <input className="w-full bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" type="number" placeholder="Amount" value={convAmount} onChange={e => setConvAmount(e.target.value)} />
-              {fromCur === toCur ? (
-                <p className="text-xs font-bold text-slate-500">Pick two different currencies to convert.</p>
-              ) : rate ? (
-                <div className="bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-3 text-xs leading-relaxed">
-                  <p className="font-black text-slate-900">Rate: {rate.in} {CUR_LABEL[fromCur]} → {rate.out} {CUR_LABEL[toCur]}</p>
-                  {reverseRate && (
-                    <p className="font-bold text-amber-700 mt-1">⚠️ Lossy: converting back costs {reverseRate.in} {CUR_LABEL[toCur]} for {reverseRate.out} {CUR_LABEL[fromCur]} — a round trip loses value.</p>
-                  )}
-                </div>
-              ) : null}
-              <button onClick={handleConvert} disabled={loading} className="w-full bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-3 rounded-xl text-sm">Convert</button>
-            </div>
-          </div>
+          {/* Currency Converter (2026-12-13): conversion moved to its
+              own /converter page (RP/Plusses/Coins/Balls; AP + Taka
+              never convert) — this card is only a link there. */}
+          <Link to="/converter" className="block bg-white border border-blue-100 rounded-2xl p-5 hover:border-blue-300 transition-colors">
+            <h3 className="font-bold text-slate-900 mb-2">🔄 Currency Converter</h3>
+            <p className="text-sm text-slate-500 mb-4">Exchange RP, Plusses, Coins and Balls</p>
+            <span className="block w-full text-center bg-gradient-to-r from-blue-600 to-blue-600 text-white font-bold py-3 rounded-xl text-sm">Open Converter →</span>
+          </Link>
         </div>
 
         <div className="bg-white border border-blue-100 rounded-2xl p-5">

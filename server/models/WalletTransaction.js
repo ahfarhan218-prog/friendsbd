@@ -3,10 +3,14 @@ const mongoose = require('mongoose');
 const walletTransactionSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   userId: { type: String, required: true, index: true },
-  type: { type: String, enum: ['deposit', 'withdrawal', 'purchase', 'reward', 'transfer'], required: true },
+  type: { type: String, enum: ['deposit', 'withdrawal', 'purchase', 'reward', 'transfer', 'exchange'], required: true },
   method: { type: String, enum: ['bkash', 'nagad', 'rocket', 'system', 'gift'], default: 'system' },
   amount: { type: Number, required: true },
-  currency: { type: String, enum: ['taka', 'ap', 'goldenCoins', 'points', 'silverPoints', 'reputation_points'], default: 'taka' },
+  currency: { type: String, enum: ['taka', 'ap', 'goldenCoins', 'points', 'silverPoints', 'reputation_points', 'plusses', 'colorBalls', 'goldenBalls'], default: 'taka' },
+  // Currency Converter exchange rows: `amount`/`currency` are what was
+  // spent, `toAmount`/`toCurrency` are what was received.
+  toCurrency: String,
+  toAmount: Number,
   status: { type: String, enum: ['pending', 'completed', 'failed'], default: 'pending' },
   reference: String,
   senderId: String,

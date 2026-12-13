@@ -153,9 +153,8 @@ const Apps: React.FC = () => {
     'spin',
     'scheduled',
     'duels',
-    // WALLET AUDIT M8 (2026-12-10): 'convert' routes to /wallet via
-    // handleAppClick (conversion lives on the Wallet page) — there is
-    // no standalone /convert route.
+    // WALLET AUDIT M8 (2026-12-10), updated 2026-12-13: 'convert'
+    // routes to the standalone /converter page via handleAppClick.
     'convert'
     // FIX-04: 'live-tv' removed 2026-12-04 — hidden until working streams
     // are secured (172/181 dead). Route /live-tv still exists for direct
@@ -163,13 +162,13 @@ const Apps: React.FC = () => {
   ]);
 
   const handleAppClick = (appId: string, name: string) => {
-    // WALLET AUDIT M8 (2026-12-10): 'convert' has no page of its own —
-    // conversion lives inside /wallet, so the tile opens the Wallet
-    // page (convert section) instead of the "under active development"
-    // toast. 'convert' is in VALID_ROUTES so the tile is treated as
-    // live; only its destination is remapped here.
+    // WALLET AUDIT M8 (2026-12-10), updated 2026-12-13: conversion
+    // now has its own page — the tile opens /converter instead of the
+    // "under active development" toast. 'convert' is in VALID_ROUTES
+    // so the tile is treated as live; only its destination is
+    // remapped here.
     if (appId === 'convert') {
-      navigate('/wallet');
+      navigate('/converter');
       return;
     }
     if (VALID_ROUTES.has(appId)) {
