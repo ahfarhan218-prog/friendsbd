@@ -745,11 +745,19 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                 onClick={() => setShowReactionsModal(false)}
                 className="fixed inset-0 bg-black/85 z-[300] backdrop-blur-sm"
               />
+            {/* Centering wrapper (2026-12-13): framer-motion animates
+                `transform` (scale/y) on the modal, which overrides
+                Tailwind's -translate-x/y-1/2 centering — the modal's
+                top-left corner landed at viewport center, pushed
+                bottom-right and half cut off on mobile. Flex-center
+                the modal inside a fixed wrapper instead; the wrapper
+                is pointer-events-none so backdrop taps still close. */}
+            <div className="fixed inset-0 z-[301] flex items-center justify-center p-4 pointer-events-none">
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white border border-blue-500/20 rounded-[2rem] shadow-2xl p-4 sm:p-6 w-[90%] max-w-sm max-h-[70vh] overflow-y-auto z-[301] font-inter text-slate-900"
+              className="pointer-events-auto bg-white border border-blue-500/20 rounded-[2rem] shadow-2xl p-4 sm:p-6 w-full max-w-sm max-h-[70vh] overflow-y-auto font-inter text-slate-900"
             >
               <div className="flex items-center justify-between pb-4 border-b border-blue-100 mb-4">
                 <h3 className="text-sm font-black uppercase tracking-wider text-blue-700">👍 Reactions ({totalReactions})</h3>
@@ -821,6 +829,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                 })}
               </div>
             </motion.div>
+            </div>
           </>
         )}
         </AnimatePresence>,
