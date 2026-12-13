@@ -24,6 +24,9 @@ const TemplatePurchase = require('../models/TemplatePurchase');
 const SiteConfig = require('../models/SiteConfig');
 const tpl = require('../utils/templates');
 const { recordApEarned } = require('../utils/apToday');
+// Combined User Rank (2026-12-13): server-computed unique rank from
+// RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
+const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
 // Fake-ID detection: server-side only — never sent to any client.
@@ -158,7 +161,9 @@ router.get('/', authenticateToken, async (req, res) => {
   try {
     const users = await User.find({}).lean();
     const admin = await isAdminUser(req.user.id);
-    res.json(users.map(u => viewOf(u, req.user.id, admin)));
+    // User Rank computed from the same full population already fetched.
+    const ranks = computeUserRanks(users);
+    res.json(users.map(u => attachUserRank(viewOf(u, req.user.id, admin), ranks)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -671,7 +676,10 @@ router.get('/:userId', authenticateToken, async (req, res) => {
     }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
     const admin = await isAdminUser(req.user.id);
-    res.json(await applyEffectiveTemplates(viewOf(user, req.user.id, admin), user, req.user.id));
+    const view = await applyEffectiveTemplates(viewOf(user, req.user.id, admin), user, req.user.id);
+    // Combined User Rank (2026-12-13) — own and visited profiles alike.
+    attachUserRank(view, await rankMapForAllUsers(User));
+    res.json(view);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -682,8 +690,9 @@ router.get('/by-username/:username', authenticateToken, async (req, res) => {
   try {
     const users = await User.find({ username: req.params.username }).lean();
     const admin = await isAdminUser(req.user.id);
+    const ranks = await rankMapForAllUsers(User);
     const views = [];
-    for (const u of users) views.push(await applyEffectiveTemplates(viewOf(u, req.user.id, admin), u, req.user.id));
+    for (const u of users) views.push(attachUserRank(await applyEffectiveTemplates(viewOf(u, req.user.id, admin), u, req.user.id), ranks));
     res.json(views);
   } catch (err) {
     res.status(500).json({ error: err.message });

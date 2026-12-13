@@ -9,6 +9,7 @@ import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
+import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeGift, normalizeVisitor, normalizeTaggedPhoto } from '../utils/safeProfile';
 import { isSystemAdminAccount } from '../utils/systemAdmin';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
@@ -793,26 +794,25 @@ const Profile: React.FC = () => {
                 )}
               </div>
 
-              {/* Quick Stats */}
+              {/* Quick Stats (2026-12-13, user decision): USER RANK /
+                  FOLLOWERS / TOTAL ONLINE TIME / BADGES. AP and POSTS
+                  tiles removed — AP stays in the wallet card below.
+                  User Rank is the server-computed combined rank
+                  (RP/AP/Plusses/XP/online-time, unique per member);
+                  unknown renders "—", never a fake value. */}
               <div className="grid grid-cols-2 gap-2 mt-5">
                 {[
-                  { icon: '⚡', label: 'AP', value: profile.ap || 0, color: '#f97316' },
+                  { icon: '🏆', label: 'User Rank', value: typeof profile.userRank === 'number' ? `#${profile.userRank}` : '—', color: '#f59e0b' },
                   // AUDIT-B: the old `|| allUsers.length` fallback showed
                   // the count of ALL other users whenever this user had 0
                   // followers (0 is falsy). Followers is the server
                   // record's followers array — 0 means 0 followers.
                   { icon: '👥', label: 'Followers', value: profile.followers?.length ?? 0, color: '#3b82f6' },
-                  // AUDIT-B: "Posts" used to read shouts.length, so it
-                  // showed 0 while the Activity tab's Posts (forum posts)
-                  // showed 10. Same source as the Activity tab now.
-                  { icon: '📝', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
-                  { icon: '🏆', label: 'Badges', value: earned.length, color: '#f59e0b' },
+                  { icon: '🕐', label: 'Total Online Time', value: formatTotalOnlineTime(profile.totalOnlineTime), color: '#0ea5e9' },
+                  { icon: '🏅', label: 'Badges', value: earned.length, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} className="pf-mini-stat">
                     <div className="text-lg mb-1" style={{ color: s.color }}>{s.icon}</div>
-                    {/* FIX-07: the AP quick-stat rendered the raw value —
-                        15.700000000000001 AP. All stats go through
-                        formatBalance (≤ 2 decimals); counts are unaffected. */}
                     <div className="text-lg font-black text-slate-900">{typeof s.value === 'number' ? formatBalance(s.value) : safeText(s.value)}</div>
                     <div className="text-sm font-bold text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</div>
                   </div>
