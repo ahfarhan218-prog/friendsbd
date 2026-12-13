@@ -129,6 +129,8 @@ const Apps: React.FC = () => {
     // The tile id was 'top_member' and not in this set, so it only
     // showed the "under active development" toast.
     'top-members',
+    // Achievements (2026-12-14): full list at /achievements.
+    'achievements',
     // Templates (2026-12-10): standalone Template Shop page, /templates.
     'templates',
     'shop',

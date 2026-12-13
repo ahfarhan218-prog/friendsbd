@@ -34,6 +34,8 @@ import ProfileCompleteMeter from '../components/ProfileCompleteMeter';
 import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileAboutExtras';
 import { membershipYears } from '../utils/profileComplete';
 import { xpBadgeForPoints } from '../utils/xpBadge';
+import ProfileAchievementsSection from '../components/ProfileAchievements';
+import { unlockedAchievements } from '../utils/profileAchievements';
 
 // 2026-12-09 cleanup: formatOnlineTime lived here only for the About Me
 // Online Time row, which is removed (the Last Show box shows today's
@@ -49,16 +51,6 @@ const ROLE_META: Record<string, { label: string; color: string; bg: string; emoj
   user:      { label: 'Member',    color: '#2563eb', bg: 'rgba(37, 99, 235,0.12)',  emoji: '👤' },
 };
 
-const ACHIEVEMENTS = [
-  { id: 'veteran',  icon: '🏅', label: 'Veteran',     desc: '500 XP',   check: (u: any) => (u.points||0) >= 500 },
-  { id: 'premium',  icon: '💎', label: 'FriendsBD Elite', desc: 'Elite',  check: (u: any) => !!u.isPremium },
-  { id: 'verified', icon: '✅', label: 'Verified',    desc: 'Verified', check: (u: any) => !!u.isVerified },
-  { id: 'elite',    icon: '💎', label: 'Elite',       desc: '1,350 XP',    check: (u: any) => (u.points||0) >= 1350 },
-  { id: 'goldrush', icon: '🪙', label: 'Gold Rush',   desc: '10 coins', check: (u: any) => (u.goldenCoins||0) >= 10 },
-  { id: 'social',   icon: '💬', label: 'Social',      desc: '50 plusses',check: (u: any) => (u.plusses||0) >= 50 },
-  { id: 'ap_king',  icon: '⚡', label: 'AP King',     desc: '500 AP',   check: (u: any) => (u.ap||0) >= 500 },
-  { id: 'silver',   icon: '🔘', label: 'Silver Pro',  desc: '100 silver',check: (u: any) => (u.silverPoints||0) >= 100 },
-];
 
 const GAMIFIED_BADGES: Record<string, { label: string; icon: string; color: string; bg: string }> = {
   prediction_master: { label: 'Prediction Master', icon: '🔮', color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
@@ -466,7 +458,7 @@ const UserProfile: React.FC = () => {
   const isOwnProfile = viewerSession?.id === profile?.id;
 
   const roleMeta = ROLE_META[profile.role || 'user'] || ROLE_META.user;
-  const earned = ACHIEVEMENTS.filter(a => a.check(profile));
+  const earned = unlockedAchievements(profile);
   const badge = xpBadgeForPoints(profile.points);
   const progress = badge.progress;
   const online = isUserOnline(profile);
@@ -792,24 +784,7 @@ const UserProfile: React.FC = () => {
 
               {/* Achievements */}
               <div ref={achievementsRef} className="mt-5 pt-5 border-t border-[#cfe0f5]">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Achievements</h3>
-                  <span className="text-xs sm:text-sm font-bold text-blue-600">{earned.length}/{ACHIEVEMENTS.length}</span>
-                </div>
-                <div className="h-1.5 bg-[#eff6ff] rounded-full overflow-hidden mb-3">
-                  <div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-blue-500 transition-all duration-500" style={{ width: `${(earned.length / ACHIEVEMENTS.length) * 100}%` }} />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ACHIEVEMENTS.map(a => {
-                    const unlocked = a.check(profile);
-                    return (
-                      <div key={a.id} className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold transition-all ${unlocked ? 'bg-blue-500/10 text-blue-600' : 'bg-[#eff6ff]/50 text-slate-500'}`}>
-                        <span className={unlocked ? '' : 'grayscale opacity-30'}>{a.icon}</span>
-                        <span>{a.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <ProfileAchievementsSection profile={profile} />
               </div>
 
               {/* Special Badges */}

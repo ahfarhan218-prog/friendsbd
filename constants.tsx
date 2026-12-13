@@ -174,6 +174,9 @@ export const APP_DRAWER_DATA = [
       // No hardcoded badge — Apps.tsx shows the real quiz count.
       { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '18' },
+      // Achievements (2026-12-14): full list of 35 with progress;
+      // profiles show unlocked only + View All to here.
+      { id: AppRoute.ACHIEVEMENTS, name: 'Achievements', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200' },
     ]
   },
   {
