@@ -32,3 +32,57 @@
     background-position: 0 0;
   }
 }
+
+/* ── Forum redesign (2026-12-13): shared premium forum classes ──────────
+   Palette: bg #f0f7ff, primary #2563eb, navy #1e3a8a, border #cfe0f5.
+   UI only — these classes carry look, never behaviour or gating. */
+@layer components {
+  .forum-shell {
+    @apply min-h-screen bg-transparent text-[#0f172a] font-sans antialiased relative overflow-x-hidden;
+  }
+  .forum-header {
+    @apply bg-white/80 backdrop-blur-xl border border-[#cfe0f5] rounded-3xl shadow-[0_18px_45px_-18px_rgba(30,58,138,0.35)] ring-1 ring-white/60;
+  }
+  .forum-card {
+    @apply bg-white border border-[#cfe0f5] rounded-3xl shadow-[0_14px_38px_-20px_rgba(30,58,138,0.35)];
+  }
+  .forum-card-hover {
+    @apply bg-white border border-[#cfe0f5] rounded-3xl shadow-[0_14px_38px_-20px_rgba(30,58,138,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#93b8ec] hover:shadow-[0_22px_45px_-20px_rgba(37,99,235,0.45)];
+  }
+  .forum-stat-card {
+    @apply bg-gradient-to-br from-white to-[#f0f7ff] border border-[#cfe0f5] rounded-3xl shadow-[0_14px_38px_-22px_rgba(30,58,138,0.4)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_22px_45px_-22px_rgba(37,99,235,0.5)];
+  }
+  .forum-banner {
+    @apply bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-[#3b82f6] text-white rounded-3xl shadow-[0_20px_45px_-20px_rgba(37,99,235,0.65)] transition-all duration-200 hover:-translate-y-0.5;
+  }
+  .forum-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] hover:from-[#1d4ed8] hover:to-[#1e3a8a] text-white font-black uppercase tracking-widest rounded-2xl shadow-[0_14px_30px_-12px_rgba(37,99,235,0.7)] transition-all active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30;
+  }
+  .forum-btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 bg-white border border-[#cfe0f5] text-[#1e3a8a] font-black uppercase tracking-widest rounded-2xl shadow-sm transition-all hover:bg-[#f0f7ff] hover:border-[#93b8ec] active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/25;
+  }
+  .forum-icon-btn {
+    @apply inline-flex items-center justify-center bg-white border border-[#cfe0f5] rounded-2xl text-slate-500 shadow-sm transition-all hover:bg-[#f0f7ff] hover:text-[#1e3a8a] hover:border-[#93b8ec] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/25;
+  }
+  .forum-input {
+    @apply w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 rounded-2xl outline-none transition-all placeholder-slate-500 focus:border-[#2563eb] focus:bg-white focus:ring-4 focus:ring-blue-500/15;
+  }
+  .forum-badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest rounded-full border;
+  }
+  .forum-chip {
+    @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black border border-[#cfe0f5] bg-[#f0f7ff] text-[#1e3a8a] transition-all;
+  }
+  .forum-eyebrow {
+    @apply text-[11px] font-black text-[#2563eb] uppercase tracking-[0.25em];
+  }
+  .forum-icon-tile {
+    @apply rounded-2xl shadow-[0_14px_28px_-12px_rgba(30,58,138,0.55)] ring-1 ring-white/40 flex items-center justify-center shrink-0 transition-transform duration-200;
+  }
+  .forum-avatar-ring {
+    @apply rounded-2xl object-cover ring-2 ring-[#cfe0f5] ring-offset-2 ring-offset-white shadow-md;
+  }
+  .forum-pill-btn {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-widest border transition-all active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/25;
+  }
+}

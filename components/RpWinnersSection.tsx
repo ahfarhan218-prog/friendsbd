@@ -15,7 +15,8 @@ function fmtDate(ts?: number | string): string {
 
 /**
  * Winners for one quiz — medal + username + RP + reason + date.
- * Loads approved winners from GET /api/quizzes/:quizId/winners.
+ * Loads granted winners from GET /api/quizzes/:quizId/winners.
+ * Rewards are given manually by Admin/Host (never auto-granted).
  */
 const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }) => {
   const [winners, setWinners] = useState<QuizWinner[]>([]);
@@ -35,7 +36,7 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
 
   if (loading) {
     return (
-      <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4">
+      <div className="forum-card p-4">
         <div className="flex items-center gap-2">
           <div className="w-5 h-5 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
           <span className="text-sm font-bold text-slate-500">Loading winners…</span>
@@ -46,10 +47,10 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
 
   if (winners.length === 0) {
     return (
-      <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5 text-center">
+      <div className="forum-card p-5 text-center">
         <span className="text-2xl block mb-1">🏆</span>
         <p className="text-sm font-black text-slate-900">No winners yet</p>
-        <p className="text-xs text-slate-500 mt-1">Rewards for this quiz will show here once approved.</p>
+        <p className="text-xs text-slate-500 mt-1">Rewards for this quiz will show here once granted.</p>
       </div>
     );
   }
@@ -57,11 +58,11 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
   const sorted = [...winners].sort((a, b) => (a.position || 99) - (b.position || 99));
 
   return (
-    <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 space-y-3">
+    <div className="forum-card p-4 space-y-3">
       <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">🏆 Winners</h3>
       <div className="space-y-2">
         {sorted.map(w => (
-          <div key={`${w.userId}-${w.position}`} className="flex flex-wrap items-center gap-3 p-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl">
+          <div key={`${w.userId}-${w.position}`} className="flex flex-wrap items-center gap-3 p-3 bg-gradient-to-br from-[#f0f7ff] to-white border border-[#cfe0f5] rounded-2xl shadow-sm">
             <span className="text-2xl shrink-0" title={positionLabel(w.position)}>{positionMedal(w.position)}</span>
             {w.avatar ? (
               <img src={w.avatar} alt={w.username} className="w-9 h-9 rounded-xl object-cover border border-[#cfe0f5] shrink-0"
@@ -76,14 +77,17 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle }
                 {positionLabel(w.position)} — @{w.username}
               </p>
               {w.reason && <p className="text-xs text-slate-500 truncate">“{w.reason}”</p>}
-              {w.created_at && <p className="text-xs text-slate-400">{fmtDate(w.created_at)}</p>}
+              <p className="flex flex-wrap items-center gap-1.5 mt-1">
+                <span className="forum-badge bg-blue-50 text-[#1e3a8a] border-[#cfe0f5] normal-case tracking-normal">🎁 Given manually by Admin</span>
+                {w.created_at && <span className="text-xs text-slate-400 font-bold">{fmtDate(w.created_at)}</span>}
+              </p>
             </div>
-            <span className="shrink-0 px-3 py-1.5 rounded-xl text-sm font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">
+            <span className="shrink-0 px-3 py-1.5 rounded-full text-sm font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] shadow-[0_10px_22px_-10px_rgba(37,99,235,0.8)]">
               +{w.rp_amount} RP
             </span>
             <button
               onClick={() => setCertWinner(w)}
-              className="shrink-0 px-3 py-2 bg-white border border-[#cfe0f5] text-[#2563eb] text-xs font-black rounded-xl hover:bg-blue-50 transition-all min-h-[44px]"
+              className="forum-btn-ghost shrink-0 px-3 py-2 text-xs min-h-[44px] normal-case tracking-normal"
             >
               📜 Certificate
             </button>

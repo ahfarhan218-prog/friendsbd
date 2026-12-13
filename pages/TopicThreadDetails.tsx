@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { rpService } from '../services/rpService';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
-import RpWinnersSection from '../components/RpWinnersSection';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService, forumApiErrorMessage } from '../services/forumService';
@@ -10,6 +9,8 @@ import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
 import TopicOptionsPane from '../components/TopicOptionsPane';
+import ShareTopicSheet from '../components/ShareTopicSheet';
+import { deriveAuthorStatus, shouldShowPremiumChip } from '../utils/authorStatus';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 
@@ -42,10 +43,9 @@ interface PostCardProps {
   onEdit: (p: ForumPost) => void;
   onDelete: (p: ForumPost) => void;
   onReact: (postId: string, emoji: string) => void;
-  usersMap: Record<string, User>;
 }
 
-const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUser, isStaff, onQuote, onEdit, onDelete, onReact, usersMap }) => {
+const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUser, isStaff, onQuote, onEdit, onDelete, onReact }) => {
   const [showReactions, setShowReactions] = useState(false);
   const reactionRef = useRef<HTMLDivElement>(null);
 
@@ -53,7 +53,10 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
   const totalReactions = Object.values(post.reactions || {}).reduce((a: number, b) => a + (Number(b) || 0), 0);
   const canEdit = currentUser && (currentUser.id === post.authorId) && !post.is_deleted;
   const canDelete = currentUser && (currentUser.id === post.authorId || isStaff) && !post.is_deleted;
-  const postUser = usersMap[post.authorId];
+  // Author's actual profile status from the server-enriched post fields
+  // (no fabricated usersMap, no OP badge — user rule 2026-12-13).
+  const authorStatus = deriveAuthorStatus(post.authorRole, post.authorUserRole, post.authorUsername);
+  const profileName = post.authorUsername || post.authorName;
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -67,7 +70,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
 
   if (post.is_deleted) {
     return (
-      <div className="bg-white/50 border border-[#cfe0f5]/40 rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3">
+      <div className="forum-card bg-white/60 px-5 py-4 flex flex-wrap items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">🗑️</div>
         <p className="text-xs sm:text-sm text-slate-600 italic font-medium">This post was deleted.</p>
       </div>
@@ -83,7 +86,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
       editTime = parseInt(parts[3]) || post.timestamp;
     }
     return (
-      <div className="bg-white border border-blue-500/20 rounded-3xl p-5 shadow-lg shadow-blue-500/5 relative overflow-hidden">
+      <div className="forum-card p-5 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-[50px] pointer-events-none" />
         <div className="flex flex-wrap items-start gap-4">
           <div className="w-10 h-10 rounded-2xl bg-blue-500/20 border-2 border-blue-500/30 flex items-center justify-center shrink-0 text-xl">
@@ -92,7 +95,6 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-black text-slate-900">{post.authorName}</span>
-              <span className="px-1.5 py-0.5 bg-blue-500/15 border border-blue-500/30 text-blue-600 text-[7px] font-black uppercase tracking-widest rounded-md">⭐ Premium User!</span>
             </div>
             <p className="text-sm text-slate-600 mt-1">
               <strong className="text-blue-600">{editedBy}</strong> Edited the topic!
@@ -113,43 +115,34 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(index * 0.05, 0.3) }}
       className={`${
-        isMainPost 
-        ? 'bg-white/90 backdrop-blur-xl border border-blue-500/30 ring-1 ring-blue-500/10 rounded-[2.5rem] shadow-2xl relative overflow-hidden' 
-        : 'bg-white/70 backdrop-blur-md border border-[#cfe0f5]/70 rounded-3xl shadow-lg relative overflow-hidden ml-0 md:ml-8 mt-2'
+        isMainPost
+        ? 'forum-card rounded-[2.5rem] ring-1 ring-blue-500/10 relative overflow-hidden'
+        : 'forum-card relative overflow-hidden ml-0 md:ml-8 mt-2'
       }`}
     >
-      {isMainPost && <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 to-blue-600" />}
+      {isMainPost && <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-sky-400" />}
       <div className={`${isMainPost ? 'p-4 sm:p-6 md:p-8' : 'p-5'}`}>
         {/* Post header */}
         <div className="flex flex-wrap items-start gap-4 mb-4">
           {/* Avatar */}
-          <Link to={`/profile/${postUser?.username || post.authorName}`} className="relative shrink-0 block cursor-pointer transition-transform hover:scale-105 active:scale-95">
+          <Link to={`/profile/${profileName}`} className="relative shrink-0 block cursor-pointer transition-transform hover:scale-105 active:scale-95">
             <img
               src={post.authorAvatar || 'https://picsum.photos/seed/anon/200'}
               alt={post.authorName}
-              className="w-10 h-10 rounded-2xl object-cover border-2 border-[#cfe0f5]"
+              className="forum-avatar-ring w-11 h-11"
               onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
             />
-            {postUser?.isOnline && (
-              <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 rounded-full border-2 border-[#ffffff]" />
-            )}
           </Link>
 
           {/* Author info */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <Link to={`/profile/${postUser?.username || post.authorName}`} className="text-sm font-black text-slate-900 hover:text-blue-600 hover:underline transition-colors cursor-pointer">{post.authorName}</Link>
-              {postUser?.role === 'admin' && (
-                <span className="px-1.5 py-0.5 bg-rose-500/15 border border-rose-500/30 text-rose-600 text-[7px] font-black uppercase tracking-widest rounded-md">Admin</span>
+              <Link to={`/profile/${profileName}`} className="text-sm font-black text-slate-900 hover:text-[#2563eb] hover:underline transition-colors cursor-pointer">{post.authorName}</Link>
+              {authorStatus && (
+                <span className={`forum-badge ${authorStatus.className}`}>{authorStatus.label}</span>
               )}
-              {postUser?.role === 'moderator' && (
-                <span className="px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/30 text-amber-600 text-[7px] font-black uppercase tracking-widest rounded-md">Mod</span>
-              )}
-              {postUser?.isPremium && (
-                <span className="px-1.5 py-0.5 bg-blue-500/15 border border-blue-500/30 text-blue-600 text-[7px] font-black uppercase tracking-widest rounded-md">⭐ Premium</span>
-              )}
-              {isMainPost && (
-                <span className="px-1.5 py-0.5 bg-blue-500/15 border border-blue-500/30 text-blue-600 text-[7px] font-black uppercase tracking-widest rounded-md">OP</span>
+              {shouldShowPremiumChip(authorStatus, post.authorIsPremium) && (
+                <span className="forum-badge bg-blue-500/15 border-blue-500/30 text-blue-700">⭐ Premium</span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -179,7 +172,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
         </div>
 
         {/* Post body */}
-        <div className="pl-14 space-y-3">
+        <div className="pl-0 sm:pl-14 space-y-3">
           <div className="text-sm text-slate-700 leading-relaxed font-normal prose-sm max-w-none">
             <BBCodeParser rawText={post.content} />
           </div>
@@ -200,10 +193,10 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
                 <button
                   key={emoji}
                   onClick={() => currentUser && onReact(post.id, emoji)}
-                  className={`flex flex-wrap items-center gap-1 px-2.5 py-1 rounded-xl text-sm font-bold transition-all active:scale-95 border ${
+                  className={`forum-pill-btn normal-case tracking-normal text-sm ${
                     userReacted === emoji
-                      ? 'bg-blue-500/20 border-blue-500/40 text-blue-700'
-                      : 'bg-slate-100/60 border-[#cfe0f5]/50 text-slate-600 hover:border-slate-300'
+                      ? 'bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] border-transparent text-white shadow-[0_10px_22px_-10px_rgba(37,99,235,0.8)]'
+                      : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-600 hover:border-[#93b8ec] hover:bg-white'
                   }`}
                 >
                   <span>{emoji}</span>
@@ -215,7 +208,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
               <div className="relative" ref={reactionRef}>
                 <button
                   onClick={() => setShowReactions(!showReactions)}
-                  className="flex flex-wrap items-center gap-1 px-2.5 py-1 rounded-xl text-sm bg-slate-100/40 border border-[#cfe0f5]/40 text-slate-500 hover:text-slate-600 hover:border-slate-300 transition-all"
+                  className="forum-pill-btn normal-case tracking-normal text-sm bg-white border-[#cfe0f5] text-slate-500 hover:text-[#1e3a8a] hover:border-[#93b8ec]"
                 >
                   {userReacted || '😊'} <span className="text-sm">+</span>
                 </button>
@@ -245,7 +238,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
             {/* Quote button */}
             <button
               onClick={() => onQuote(post)}
-              className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500 hover:text-blue-600 hover:bg-blue-500/10 border border-transparent hover:border-blue-500/20 transition-all"
+              className="forum-pill-btn text-xs sm:text-sm text-slate-500 hover:text-[#2563eb] hover:bg-[#f0f7ff] border-transparent hover:border-[#cfe0f5]"
             >
               <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M3 10h11M3 6h11M3 14h5m5 4l3-3-3-3" />
@@ -267,13 +260,14 @@ const TopicThreadDetails: React.FC = () => {
 
   const [thread, setThread] = useState<ForumThread | null>(null);
   const [posts, setPosts] = useState<ForumPost[]>([]);
-  const [usersMap, setUsersMap] = useState<Record<string, User>>({});
   const [replyContent, setReplyContent] = useState('');
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [showOptions, setShowOptions] = useState(false);
+  const [showShare, setShowShare] = useState(false);
+  const [winnersRefreshKey, setWinnersRefreshKey] = useState(0);
   const [sending, setSending] = useState(false);
   const [relatedThreads, setRelatedThreads] = useState<ForumThread[]>([]);
 
@@ -360,30 +354,6 @@ const TopicThreadDetails: React.FC = () => {
 
   const canGiveRewardForThread =
     isStaff || (currentUser?.id && linkedQuiz?.creatorId === currentUser.id);
-
-  // Load users map from posts
-  useEffect(() => {
-    if (posts.length === 0) return;
-    // Build partial map from post data
-    const map: Record<string, User> = {};
-    posts.forEach(p => {
-      if (!map[p.authorId]) {
-        map[p.authorId] = {
-          id: p.authorId,
-          name: p.authorName,
-          username: p.authorName,
-          avatar: p.authorAvatar,
-          isOnline: false,
-          level: 1,
-          points: 0,
-          silverPoints: 0,
-          plusses: 0,
-          goldenCoins: 0
-        } as User;
-      }
-    });
-    setUsersMap(map);
-  }, [posts]);
 
   const mainPost = posts.length > 0 ? posts[0] : null;
   const replies = mainPost ? posts.filter(p => p.id !== mainPost.id) : [];
@@ -519,19 +489,18 @@ const TopicThreadDetails: React.FC = () => {
 
   // --- Loading / Error states ---
   if (loading) return (
-    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center gap-4 overflow-x-hidden">
+    <div className="forum-shell flex flex-col items-center justify-center gap-4">
       <div className="w-10 h-10 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
       <span className="text-sm text-slate-500 font-bold uppercase tracking-widest">Loading thread...</span>
     </div>
   );
 
   if (error || !thread) return (
-    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center gap-4 text-center px-4 sm:px-8 overflow-x-hidden">
+    <div className="forum-shell flex flex-col items-center justify-center gap-4 text-center px-4 sm:px-8">
       <span className="text-4xl">💬</span>
       <h2 className="text-base font-black text-slate-900">{error || 'Topic Not Found'}</h2>
       <p className="text-sm text-slate-500">This topic may have been deleted or moved.</p>
-      <button onClick={() => navigate('/forum')}
-        className="px-5 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">
+      <button onClick={() => navigate('/forum')} className="forum-btn-primary px-5 py-2.5 text-sm">
         Back to Forums
       </button>
     </div>
@@ -540,17 +509,17 @@ const TopicThreadDetails: React.FC = () => {
   const uniquePosters = Array.from(new Set(posts.map(p => p.authorName)));
 
   return (
-    <div className="min-h-screen bg-transparent text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 relative overflow-x-hidden">
+    <div className="forum-shell pb-4 sm:pb-32">
       {/* Ambient glows */}
       <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
 
       {/* STICKY HEADER */}
-      <header className="sticky top-0 z-40 p-4 max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
-        <div className="bg-[#f0f7ff]/70 backdrop-blur-xl border border-[#cfe0f5]/60 rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 shadow-2xl">
+      <header className="sticky top-0 z-40 p-4 w-full max-w-4xl mx-auto px-4 sm:px-6">
+        <div className="forum-header px-5 py-3 flex flex-wrap items-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-slate-500 hover:text-slate-900 transition-all active:scale-95 shrink-0"
+            className="forum-icon-btn p-2 shrink-0"
           >
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -591,9 +560,19 @@ const TopicThreadDetails: React.FC = () => {
               </div>
             )}
 
+            {currentUser && (
+              <button
+                onClick={() => setShowShare(true)}
+                className="forum-btn-ghost px-3 py-1.5 text-xs sm:text-sm normal-case tracking-normal"
+                title="Share this topic as a shout"
+              >
+                🔗 Share
+              </button>
+            )}
+
             <button
               onClick={() => setShowOptions(true)}
-              className="p-2 bg-white hover:bg-slate-100 border border-[#cfe0f5] rounded-xl text-slate-500 hover:text-slate-900 transition-all"
+              className="forum-icon-btn p-2"
             >
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
@@ -603,10 +582,10 @@ const TopicThreadDetails: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto px-4 mt-4 space-y-4">
+      <main className="w-full max-w-4xl mx-auto px-4 sm:px-6 mt-4 space-y-4">
 
         {/* Thread meta info bar */}
-        <div className="bg-white border border-[#cfe0f5] rounded-2xl px-5 py-3 flex flex-wrap items-center gap-4">
+        <div className="forum-card px-5 py-3 flex flex-wrap items-center gap-4">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-500 text-sm">💬</span>
             <span className="text-sm font-bold text-slate-900">{replies.length}</span>
@@ -625,7 +604,7 @@ const TopicThreadDetails: React.FC = () => {
           {(thread.tags || []).length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap ml-auto">
               {thread.tags!.map(tag => (
-                <span key={tag} className="px-2 py-0.5 bg-slate-100 border border-[#cfe0f5] text-slate-500 text-sm font-black rounded-lg">#{tag}</span>
+                <span key={tag} className="forum-chip">#{tag}</span>
               ))}
             </div>
           )}
@@ -633,7 +612,7 @@ const TopicThreadDetails: React.FC = () => {
 
         {/* Locked banner */}
         {thread.isLocked && (
-          <div className="bg-rose-500/8 border border-rose-500/20 rounded-2xl px-5 py-3 flex flex-wrap items-center gap-3">
+          <div className="bg-gradient-to-r from-rose-50 to-white border border-rose-200 rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 shadow-[0_14px_38px_-22px_rgba(225,29,72,0.5)]">
             <span className="text-rose-600 text-lg shrink-0">🔒</span>
             <div>
               <p className="text-sm font-black text-rose-600">Topic Locked</p>
@@ -642,45 +621,10 @@ const TopicThreadDetails: React.FC = () => {
           </div>
         )}
 
-        {/* RP: linked quiz card (only when a quiz is linked to this thread) */}
-        {linkedQuiz && (
-          <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
-            <div className="flex flex-wrap items-start gap-3">
-              <span className="text-2xl shrink-0">❓</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-black text-[#2563eb] uppercase tracking-widest">Linked Quiz</p>
-                <h3 className="text-base font-black text-slate-900 truncate">{linkedQuiz.title}</h3>
-                <p className="text-sm text-slate-500">
-                  🏆 Prize Pool: {linkedQuiz.rpPool ?? 220} RP — 🥇 1st {Math.min(Math.round(100 * (linkedQuiz.difficulty === 'easy' ? 1 : linkedQuiz.difficulty === 'hard' ? 2 : 1.5)), 200)}, 🥈 2nd {Math.min(Math.round(70 * (linkedQuiz.difficulty === 'easy' ? 1 : linkedQuiz.difficulty === 'hard' ? 2 : 1.5)), 200)}, 🥉 3rd {Math.min(Math.round(50 * (linkedQuiz.difficulty === 'easy' ? 1 : linkedQuiz.difficulty === 'hard' ? 2 : 1.5)), 200)} RP
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2 shrink-0">
-                <button
-                  onClick={() => navigate('/quiz')}
-                  className="px-4 py-2.5 min-h-[44px] bg-white border border-[#cfe0f5] text-[#2563eb] text-sm font-black rounded-xl hover:bg-[#f0f7ff] transition-all"
-                >
-                  ▶ Play Quiz
-                </button>
-                {canGiveRewardForThread && (
-                  <button
-                    onClick={() => setShowRewardModal(true)}
-                    className="px-4 py-2.5 min-h-[44px] bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white text-sm font-black rounded-xl shadow transition-all"
-                  >
-                    🎁 Give Reward
-                  </button>
-                )}
-              </div>
-            </div>
-            <RpWinnersSection quizId={linkedQuiz.id} quizTitle={linkedQuiz.title} />
-          </div>
-        )}
-
-        {/* POSTS */}
         {/* POSTS */}
         <div className="space-y-4">
           {/* Jump controls */}
-          <div className="flex items-center justify-between px-2">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold">{posts.length} post{posts.length !== 1 ? 's' : ''}</span>
+          <div className="flex items-center justify-end px-2">
             <div className="flex flex-wrap gap-2">
               <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
                 className="text-sm font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest transition-colors">↑ First</button>
@@ -697,7 +641,7 @@ const TopicThreadDetails: React.FC = () => {
               currentUser={currentUser} isStaff={isStaff}
               onQuote={handleQuote} onEdit={handleEdit}
               onDelete={p => setDeletingPost(p)}
-              onReact={handleReact} usersMap={usersMap}
+              onReact={handleReact}
             />
           )}
 
@@ -709,12 +653,12 @@ const TopicThreadDetails: React.FC = () => {
               currentUser={currentUser} isStaff={isStaff}
               onQuote={handleQuote} onEdit={handleEdit}
               onDelete={p => setDeletingPost(p)}
-              onReact={handleReact} usersMap={usersMap}
+              onReact={handleReact}
             />
           ))}
 
           {/* Reply box */}
-          <div ref={replyRef} className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
+          <div ref={replyRef} className="forum-card p-4 sm:p-6 relative overflow-hidden focus-within:ring-4 focus-within:ring-blue-500/15 focus-within:border-[#93b8ec] transition-all">
             <div className="absolute top-0 right-0 w-40 h-40 bg-blue-500/5 blur-[50px] pointer-events-none" />
             {thread.isLocked && !isStaff ? (
               <div className="text-center py-4">
@@ -726,7 +670,7 @@ const TopicThreadDetails: React.FC = () => {
                   <img
                     src={currentUser.avatar || 'https://picsum.photos/seed/anon/200'}
                     alt={currentUser.username}
-                    className="w-8 h-8 rounded-xl object-cover border border-[#cfe0f5] shrink-0"
+                    className="forum-avatar-ring w-9 h-9 shrink-0"
                   />
                   <div>
                     <span className="text-sm font-black text-slate-900">{currentUser.username}</span>
@@ -740,7 +684,7 @@ const TopicThreadDetails: React.FC = () => {
                   disabled={sending}
                   placeholder="Write your reply... Markdown formatting supported: **bold**, *italic*, > quote, `code`"
                   rows={5}
-                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
+                  className="forum-input px-4 py-3.5 text-sm font-normal resize-none placeholder-slate-500 leading-relaxed"
                 />
                 <SmileySuggest beforeCaret={replyContent} onPick={(code) => setReplyContent(prev => prev + `:${code}: `)} />
                 {showSmileyPicker && (
@@ -761,7 +705,7 @@ const TopicThreadDetails: React.FC = () => {
                   <button
                     onClick={handleSendReply}
                     disabled={sending || !replyContent.trim()}
-                    className="px-3 sm:px-6 py-2.5 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg transition-all active:scale-[0.97] flex flex-wrap items-center gap-2"
+                    className="forum-btn-primary px-3 sm:px-6 py-2.5 text-sm"
                   >
                     {sending ? (
                       <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Posting...</>
@@ -773,8 +717,7 @@ const TopicThreadDetails: React.FC = () => {
             ) : (
               <div className="text-center py-3 sm:py-6 space-y-2">
                 <p className="text-sm text-slate-500 font-bold">Login to join the discussion</p>
-                <button onClick={() => navigate('/login')}
-                  className="px-5 py-2.5 bg-[#2563eb] hover:bg-blue-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all">
+                <button onClick={() => navigate('/login')} className="forum-btn-primary px-5 py-2.5 text-sm">
                   Sign In
                 </button>
               </div>
@@ -786,12 +729,12 @@ const TopicThreadDetails: React.FC = () => {
         {relatedThreads.length > 0 && (
           <section className="space-y-3">
             <h3 className="text-sm font-black text-slate-500 uppercase tracking-widest px-1">Related Topics</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {relatedThreads.map(t => (
                 <div
                   key={t.id}
                   onClick={() => navigate(`/forum/thread/${t.id}`)}
-                  className="bg-white border border-[#cfe0f5] rounded-2xl p-4 cursor-pointer hover:border-[#cfe0f5] transition-all group flex flex-wrap items-center gap-3"
+                  className="forum-card-hover p-4 cursor-pointer group flex flex-wrap items-center gap-3"
                 >
                   <span className="text-lg shrink-0">{t.isLocked ? '🔒' : t.isPinned ? '📌' : '💬'}</span>
                   <div className="min-w-0">
@@ -805,7 +748,7 @@ const TopicThreadDetails: React.FC = () => {
         )}
 
         {/* Unique posters footer */}
-        <div className="bg-white/50 border border-[#cfe0f5]/40 rounded-2xl px-5 py-3">
+        <div className="forum-card bg-white/70 px-5 py-3">
           <span className="text-xs sm:text-sm text-slate-500 font-bold uppercase tracking-widest mr-2">Posters:</span>
           {uniquePosters.map((name, i) => (
             <React.Fragment key={name}>
@@ -826,7 +769,7 @@ const TopicThreadDetails: React.FC = () => {
             <motion.div
               initial={{ y: '100%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '100%', opacity: 0 }}
               transition={{ type: 'spring', damping: 30, stiffness: 400 }}
-              className="bg-white rounded-t-3xl sm:rounded-3xl border border-[#cfe0f5] w-full max-w-2xl shadow-2xl relative z-10"
+              className="forum-card rounded-t-3xl sm:rounded-3xl w-full max-w-2xl relative z-10"
             >
               <div className="border-b border-[#cfe0f5]/60 px-3 sm:px-6 py-4 flex items-center justify-between">
                 <h3 className="text-sm font-black text-slate-900">✏️ Edit Post</h3>
@@ -837,14 +780,14 @@ const TopicThreadDetails: React.FC = () => {
                 <textarea
                   value={editContent} onChange={e => setEditContent(e.target.value)}
                   disabled={savingEdit} rows={8}
-                  className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-blue-500 rounded-2xl px-4 py-3.5 text-sm font-normal resize-none transition-colors placeholder-slate-600 leading-relaxed"
+                  className="forum-input px-4 py-3.5 text-sm font-normal resize-none placeholder-slate-500 leading-relaxed"
                 />
                 <SmileySuggest beforeCaret={editContent} onPick={(code) => setEditContent(prev => prev + `:${code}: `)} />
                 <div className="flex flex-wrap gap-3">
                   <button disabled={savingEdit} onClick={() => setEditingPost(null)}
                     className="w-1/3 py-3 border border-[#cfe0f5] hover:bg-slate-100 text-slate-500 font-bold text-sm uppercase tracking-widest rounded-2xl transition-all">Cancel</button>
                   <button disabled={savingEdit || !editContent.trim()} onClick={handleSaveEdit}
-                    className="flex flex-wrap-1 py-3 bg-[#2563eb] hover:bg-blue-500 disabled:opacity-50 text-white font-black text-sm uppercase tracking-widest rounded-2xl transition-all flex flex-wrap items-center justify-center gap-2">
+                    className="forum-btn-primary flex-1 py-3 text-sm">
                     {savingEdit ? <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Saving...</> : '💾 Save Changes'}
                   </button>
                 </div>
@@ -863,7 +806,7 @@ const TopicThreadDetails: React.FC = () => {
               className="absolute inset-0 bg-[#f0f7ff]/80 backdrop-blur-sm" />
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white rounded-3xl border border-rose-500/30 p-4 sm:p-6 max-w-sm w-full shadow-2xl relative z-10 text-center space-y-4"
+              className="forum-card border-rose-300 p-4 sm:p-6 max-w-sm w-full relative z-10 text-center space-y-4"
             >
               <span className="text-4xl block">🗑️</span>
               <h3 className="text-sm font-black text-slate-900">Delete This Post?</h3>
@@ -890,6 +833,22 @@ const TopicThreadDetails: React.FC = () => {
           onDeleteThread={handleDeleteThread}
           onQuote={() => mainPost && handleQuote(mainPost)}
           onClose={() => setShowOptions(false)}
+          onShare={() => setShowShare(true)}
+          linkedQuiz={linkedQuiz}
+          canGiveReward={!!canGiveRewardForThread}
+          onGiveReward={() => setShowRewardModal(true)}
+          winnersRefreshKey={winnersRefreshKey}
+        />
+      )}
+
+      {/* Share-to-Shout sheet — one shared sheet/handler for the header
+          Share button and the Topic Options General tab Share action;
+          sits above the pane (z-10000 > z-9999). */}
+      {showShare && currentUser && (
+        <ShareTopicSheet
+          thread={thread}
+          currentUser={currentUser}
+          onClose={() => setShowShare(false)}
         />
       )}
 
@@ -899,6 +858,15 @@ const TopicThreadDetails: React.FC = () => {
           quiz={{ ...linkedQuiz, forumLink: linkedQuiz.forumLink || `#/forum/thread/${threadId}` }}
           currentUser={currentUser}
           onClose={() => setShowRewardModal(false)}
+          onSubmitted={() => {
+            // Refresh winners in the 🏆 Reward tab + the quiz pool.
+            setWinnersRefreshKey(k => k + 1);
+            if (threadId) {
+              rpService.getQuizByThread(threadId)
+                .then(q => { if (q) setLinkedQuiz(q); })
+                .catch(() => {});
+            }
+          }}
         />
       )}
     </div>

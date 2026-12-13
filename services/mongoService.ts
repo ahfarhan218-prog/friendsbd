@@ -456,6 +456,37 @@ export const mongoService = {
   },
 
 
+  // Forum redesign (2026-12-13) Share-to-Shout: strict variant of
+  // addShout for callers that must report the HONEST outcome. Returns the
+  // parsed response body ({success, status:'pending', held:true} when the
+  // shout is held for review) and throws an Error carrying .status/.body
+  // on any non-2xx (409 duplicate, 429 rate limit, 400 blocked-word, …).
+  // addShout above is unchanged for its existing fire-and-forget callers.
+  addShoutStrict: async (s: ShoutEntry): Promise<any> => {
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/shouts`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(s),
+      });
+    } catch (err: any) {
+      const e: any = new Error(err?.message || 'Network error while posting the shout.');
+      e.status = 0;
+      throw e;
+    }
+    const text = await res.text();
+    let body: any = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+    if (!res.ok) {
+      const e: any = new Error(body?.error || body?.message || `Shout failed (${res.status}).`);
+      e.status = res.status;
+      e.body = body;
+      throw e;
+    }
+    return body ?? { success: true };
+  },
+
   deleteShout: async (shoutId: string): Promise<void> => {
     await del(`/shouts/${shoutId}`);
   },

@@ -16,14 +16,12 @@ const RewardApproval = require('../models/RewardApproval');
 const Verification = require('../models/Verification');
 const Duel = require('../models/Duel');
 const RpChallenge = require('../models/RpChallenge');
-const Quiz = require('../models/Quiz');
-const QuizSubmission = require('../models/QuizSubmission');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { hasModTool, hasPermission, logAdminAction, notifyUser } = require('../middleware/admin');
 const { isActiveModerator } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
-const { approveApproval, rejectApproval, createBonusApproval } = require('../utils/approveReward');
+const { approveApproval, rejectApproval } = require('../utils/approveReward');
 
 const MOD_KINDS = ['report', 'appeal', 'reward-approval', 'anon-shout', 'spam-flag', 'verification', 'dispute'];
 
@@ -185,7 +183,16 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
       const approval = await RewardApproval.findOne({ id: refId }).lean();
       if (!approval) return res.status(404).json({ error: 'Reward approval not found.' });
       if (action === 'approve') {
-        await approveApproval(approval, actor);
+        // Approver must NOT be the requester (same rule as
+        // PATCH /reward-approvals/:id — was missing here).
+        if (approval.requested_by_id === req.user.id) {
+          return res.status(403).json({ error: 'The requester cannot approve their own request.' });
+        }
+        try {
+          await approveApproval(approval, actor);
+        } catch (e) {
+          return res.status(e.status || 500).json({ error: e.message || 'Approve failed.' });
+        }
       } else if (action === 'reject') {
         await rejectApproval(approval, actor, note || '');
       } else if (action === 'warn') {
@@ -220,33 +227,13 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
       }
       if (source === 'challenge') {
         // Challenge dispute (P2): filed via POST /api/mod-tools/
-        // challenge-disputes. Approve = force-complete the challenge and
-        // grant the +10 RP bonus approval to each party who submitted
-        // (same createBonusApproval as the normal complete flow in
-        // routes/rp.js); reject = dismiss, challenge unchanged.
+        // challenge-disputes. Approve = force-complete the challenge
+        // (manual RP only, 2026-12-13: NO +10 RP bonus approvals are
+        // auto-created); reject = dismiss, challenge unchanged.
         const challenge = await RpChallenge.findOne({ id: refId }).lean();
         if (!challenge) return res.status(404).json({ error: 'Challenge not found.' });
         if (action === 'approve') {
-          const [subA, subB] = await Promise.all([
-            QuizSubmission.findOne({ userId: challenge.challengerId, quizId: challenge.quizId }).lean(),
-            QuizSubmission.findOne({ userId: challenge.friendId, quizId: challenge.quizId }).lean(),
-          ]);
-          const quiz = await Quiz.findOne({ id: challenge.quizId }).lean();
-          let granted = 0;
-          for (const [userId, sub] of [[challenge.challengerId, subA], [challenge.friendId, subB]]) {
-            if (!sub) continue;
-            const target = await User.findOne({ id: userId }).lean();
-            if (!target) continue;
-            try {
-              const bonus = await createBonusApproval({
-                target, quiz, groupId: null, bonusType: 'challenge', rpAmount: 10,
-                reason: `Friend challenge completed (dispute settled) — ${quiz?.title || challenge.quizId}`,
-                requesterId: 'system', requesterName: 'System',
-              });
-              if (bonus) granted += 1;
-            } catch (e) { /* dup/pool failure: the challenge still completes */ }
-          }
-          await RpChallenge.findOneAndUpdate({ id: refId }, { $set: { status: 'Completed', bonusGranted: granted === 2, completed_at: Date.now() } });
+          await RpChallenge.findOneAndUpdate({ id: refId }, { $set: { status: 'Completed', bonusGranted: false, completed_at: Date.now() } });
           await notifyUser(challenge.challengerId, 'A moderator settled your challenge dispute: the challenge is marked completed.');
           await notifyUser(challenge.friendId, 'A moderator settled your challenge dispute: the challenge is marked completed.');
         } else if (action === 'warn') {

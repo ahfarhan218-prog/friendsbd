@@ -678,13 +678,27 @@ router.get('/posts', optionalAuth, async (req, res) => {
 
     // Elite Tools (Phase 2): live Elite status per author, so the forum
     // can show the crown badge next to Elite authors' names (active
-    // Elite only — the flag alone is not enough).
+    // Elite only — the flag alone is not enough). Forum redesign
+    // (2026-12-13): also attach the author's ACTUAL profile status
+    // fields (username / role / user_role — all already public in
+    // routes/users.js PUBLIC_FIELDS) so the post card can show the
+    // author's real status badge instead of an "OP" badge. A missing
+    // author (deleted account) yields nulls, never a crash.
     const authorIds = [...new Set(filtered.map(p => p.authorId).filter(Boolean))];
     const authors = authorIds.length
-      ? await User.find({ id: { $in: authorIds } }).lean().select('id isPremium premiumExpiry premiumUntil')
+      ? await User.find({ id: { $in: authorIds } }).lean().select('id username role user_role isPremium premiumExpiry premiumUntil')
       : [];
-    const eliteById = new Map(authors.map(a => [a.id, isPremiumActive(a)]));
-    res.json(filtered.map(p => ({ ...p, authorIsPremium: eliteById.get(p.authorId) === true })));
+    const authorById = new Map(authors.map(a => [a.id, a]));
+    res.json(filtered.map(p => {
+      const a = authorById.get(p.authorId) || null;
+      return {
+        ...p,
+        authorIsPremium: a ? isPremiumActive(a) : false,
+        authorUsername: a ? (a.username || null) : null,
+        authorRole: a ? (a.role || null) : null,
+        authorUserRole: a ? (a.user_role || null) : null,
+      };
+    }));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

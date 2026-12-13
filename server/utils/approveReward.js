@@ -1,10 +1,12 @@
 // Shared RP reward-approval engine (Forum Quiz RP Reward System).
-// Used by routes/rewardApprovals.js (PATCH /:id, approve-all) and by the
-// quiz-close flow. Keeps ONE approve path so bonuses, streaks, titles,
-// pool accounting, notifications, shouts and logs can never drift apart.
+// Used by routes/rewardApprovals.js (manual grant confirm, PATCH /:id,
+// approve-all) and the mod queue. Keeps ONE approve path so streaks,
+// titles, pool accounting, notifications, shouts and logs can never
+// drift apart.
 //
 // Hard rules enforced here:
-// - RP is credited ONLY by the server, on admin approval.
+// - RP is credited ONLY by the server, on a manual grant/approval.
+//   Nothing auto-creates reward approvals anymore (2026-12-13).
 // - Status flip is atomic: findOneAndUpdate {id, status:'Pending'} — a
 //   double-approve can never credit twice. {_id:false} models are NEVER
 //   .create()/.save()d; every write is a findOneAndUpdate upsert.
@@ -71,9 +73,12 @@ async function wonPreviousQuiz(userId, currentQuizId) {
   return !!win;
 }
 
-// Create a Pending bonus approval (first-win / streak / participation /
-// clan / challenge). Returns the doc, or null when one already exists or
-// the quiz pool cannot cover it.
+// Create a Pending bonus approval. LEGACY helper: since the manual-RP
+// rule (2026-12-13) NO auto path calls this (quiz close, first-win /
+// streak, friend challenge and challenge-dispute creation were all
+// removed). Kept exported only so nothing breaks if referenced; do not
+// wire it back into an automatic flow. Returns the doc, or null when
+// one already exists or the quiz pool cannot cover it.
 async function createBonusApproval({ target, quiz, groupId, bonusType, rpAmount, reason, requesterId, requesterName, position }) {
   const existing = await RewardApproval.findOne({
     target_user_id: target.id, quiz_id: quiz ? quiz.id : undefined,
@@ -239,26 +244,10 @@ async function approveApproval(approval, approver) {
     );
   }
 
-  // 5) Bonuses (placement wins only): first win +30, streak of 3 +50.
-  //    Created Pending (they need their own admin approval like all RP).
-  if (placement && isAdd) {
-    if ((credited.rpWins || 0) === 1) {
-      await createBonusApproval({
-        target: credited, quiz, groupId: approval.groupId,
-        bonusType: 'first_win', rpAmount: rp.FIRST_WIN_BONUS,
-        reason: 'First placement win bonus (+30 RP)',
-        requesterId: 'system', requesterName: 'System',
-      });
-    }
-    if (newStreak === rp.STREAK_TARGET) {
-      await createBonusApproval({
-        target: credited, quiz, groupId: approval.groupId,
-        bonusType: 'streak', rpAmount: rp.STREAK_BONUS,
-        reason: '3-win streak bonus (+50 RP)',
-        requesterId: 'system', requesterName: 'System',
-      });
-    }
-  }
+  // 5) NO bonus auto-creation (manual RP only, user rule 2026-12-13):
+  //    first-win / streak bonuses are no longer auto-created here.
+  //    Streak + win counters above still update; any extra RP must be
+  //    given manually by admin/host like every other reward.
 
   // 6) Notify + celebrate + activity + audit log.
   const approverName = approver.name || approver.username || 'Admin';
