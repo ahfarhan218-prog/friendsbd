@@ -15,6 +15,16 @@ import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 import { duelsApi, sfErr, sessionUser } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
 import { xpBadgeName } from '../utils/xpBadge';
+import { BBCodeParser } from '../components/BBCodeParser';
+import { getSocket, subscribeToConv, sendTyping } from '../services/socketService';
+
+// BBCode in chat bubbles: only messages that actually contain a BBCode
+// tag go through BBCodeParser (it subscribes to the user list for
+// mentions, heavy per-bubble); plain messages keep the light SmileyText.
+// BBCodeParser renders React nodes (no dangerouslySetInnerHTML) with
+// link/image/color allow-lists, so raw HTML in a message stays inert text.
+const BBCODE_RE = /\[(b|i|u|big|small|center|quote|url|img|clr|color|size)(=[^\]]+)?\]/i;
+const stripBBCode = (t: string) => (t || '').replace(/\[\/?[a-z]+(=[^\]]+)?\]/gi, '');
 
 interface InboxLetter {
   id: string;
@@ -66,13 +76,30 @@ interface ChatPaneProps {
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   showEmoji: boolean;
   setShowEmoji: (v: boolean) => void;
+  typingName?: string | null;
 }
 
 const ChatPane: React.FC<ChatPaneProps> = ({
   chat, messages, newMessageText, setNewMessageText, isSending, onSend, onSendText,
-  onBack, onFullView, messagesEndRef, showEmoji, setShowEmoji,
+  onBack, onFullView, messagesEndRef, showEmoji, setShowEmoji, typingName,
 }) => {
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
+  const [showBBCode, setShowBBCode] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const insertBBCode = (tag: string, placeholder = '') => {
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? newMessageText.length;
+    const end = el?.selectionEnd ?? newMessageText.length;
+    const selected = newMessageText.substring(start, end) || placeholder;
+    const name = tag.split('=')[0];
+    const inserted = `[${tag}]${selected}[/${name}]`;
+    setNewMessageText(newMessageText.substring(0, start) + inserted + newMessageText.substring(end));
+    setTimeout(() => { el?.focus(); const pos = start + inserted.length; el?.setSelectionRange(pos, pos); }, 0);
+  };
+  const BBCODE_TOOLS: Array<[string, string, string?]> = [
+    ['B', 'b'], ['I', 'i'], ['U', 'u'], ['🎨', 'color=#2563eb'], ['🔗', 'url', 'https://'],
+    ['🖼️', 'img', 'https://'], ['❝', 'quote'], ['H', 'big'],
+  ];
   const partner = !chat.isGroup ? chat.participants[0] : undefined;
   const online = partner ? isUserOnline(partner) : false;
   const seen = partner ? lastSeenLabel(partner) : null;
@@ -204,7 +231,11 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                 {!msg.isMe && (
                   <p className="font-bold text-xs text-blue-600 mb-0.5">{msg.sender}</p>
                 )}
-                <p className="font-medium text-[14px] leading-snug break-words"><SmileyText text={msg.displayText || msg.text} /></p>
+                {BBCODE_RE.test(msg.displayText || msg.text) ? (
+                  <div className="font-medium text-[14px] leading-snug break-words"><BBCodeParser rawText={msg.displayText || msg.text} /></div>
+                ) : (
+                  <p className="font-medium text-[14px] leading-snug break-words"><SmileyText text={msg.displayText || msg.text} /></p>
+                )}
                 <div className={`flex items-center gap-2 mt-1 ${msg.isMe ? 'justify-end text-blue-100' : 'justify-start text-slate-400'}`}>
                   <span className="text-[10px] font-bold">{msg.time}</span>
                   {msg.isMe && (
@@ -214,6 +245,18 @@ const ChatPane: React.FC<ChatPaneProps> = ({
               </div>
             </div>
           ))
+        )}
+{typingName && (
+          <div className="flex justify-start">
+            <div className="bg-white border border-[#cfe0f5] rounded-[1.25rem] rounded-bl-md px-3.5 py-2.5 shadow-sm flex items-center gap-2">
+              <span className="flex gap-1">
+                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" />
+                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce [animation-delay:120ms]" />
+                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce [animation-delay:240ms]" />
+              </span>
+              <span className="text-xs font-bold text-slate-500">{typingName} is typing…</span>
+            </div>
+          </div>
         )}
         <div ref={messagesEndRef} />
       </div>
@@ -244,7 +287,26 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             />
           </div>
         )}
+{showBBCode && (
+          <div className="flex flex-wrap gap-1 px-1 pb-2">
+            {BBCODE_TOOLS.map(([label, tag, ph]) => (
+              <button key={tag} onClick={() => insertBBCode(tag, ph)} aria-label={`BBCode ${tag}`}
+                className="min-w-11 h-11 px-2 rounded-xl bg-[#f0f7ff] border border-[#cfe0f5] hover:bg-blue-100 text-blue-700 text-sm font-black flex items-center justify-center active:scale-90 transition-all">
+                {label}
+              </button>
+            ))}
+            <span className="text-[11px] font-bold text-slate-400 self-center px-1">BBCode supported</span>
+          </div>
+        )}
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowBBCode(v => !v)}
+            aria-label="BBCode formatting"
+            title="BBCode formatting"
+            className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xs font-black text-blue-700 ${showBBCode ? 'bg-blue-100' : 'hover:bg-blue-50'}`}
+          >
+            [B]
+          </button>
           <button
             onClick={() => setShowEmoji(!showEmoji)}
             aria-label="Emoji"
@@ -275,6 +337,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           </button>
           <div className="flex-1 min-w-0 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full px-4 h-11 flex items-center focus-within:border-blue-400 focus-within:bg-white transition-all">
             <input
+              ref={inputRef}
               type="text"
               value={newMessageText}
               onChange={(e) => setNewMessageText(e.target.value)}
@@ -364,7 +427,9 @@ const InboxInner: React.FC = () => {
   const [activeChat, setActiveChat] = useState<Conversation | null>(null);
   const [chatMessages, setChatMessages] = useState<Message[]>([]);
   const [newMessageText, setNewMessageText] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
+  const [typingName, setTypingName] = useState<string | null>(null);
+  const [pmFilter, setPmFilter] = useState<'all' | 'unread' | 'friends'>('all');
+  const lastTypingEmitRef = useRef(0);
   const [isComposing, setIsComposing] = useState(false);
   const [composeSearch, setComposeSearch] = useState('');
   // Messenger redesign: list search filter + emoji picker toggle (UI only).
@@ -529,6 +594,34 @@ const InboxInner: React.FC = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
+
+  // Typing indicator: join the conv room and listen for chat:typing
+  // (server verifies membership + stamps sender). Emit throttled below.
+  useEffect(() => {
+    setTypingName(null);
+    if (!activeChat || !currentUser) return;
+    subscribeToConv(activeChat.id);
+    const socket = getSocket();
+    if (!socket) return;
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
+    const onTyping = (payload: any) => {
+      if (!payload || payload.userId === currentUser.id) return;
+      setTypingName(payload.userName || 'Member');
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(() => setTypingName(null), 3000);
+    };
+    socket.on('chat:typing', onTyping);
+    return () => { socket.off('chat:typing', onTyping); clearTimeout(clearTimer); };
+  }, [activeChat?.id, currentUser?.id]);
+
+  const handleTextChange = useCallback((v: string) => {
+    setNewMessageText(v);
+    const now = Date.now();
+    if (activeChat && currentUser && v.trim() && now - lastTypingEmitRef.current > 2000) {
+      lastTypingEmitRef.current = now;
+      sendTyping(activeChat.id, currentUser.id, currentUser.name);
+    }
+  }, [activeChat, currentUser]);
 
   // Real-time Firestore messages for active conversation
   useEffect(() => {
@@ -736,12 +829,14 @@ const InboxInner: React.FC = () => {
   const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
   const unreadLetters = letters.filter((l) => !l.isRead).length;
   const q = listSearch.trim().toLowerCase();
-  const filteredConversations = q
-    ? conversations.filter((c) => {
-        const name = c.isGroup ? (c.groupName || 'Group') : (c.participants[0]?.name || 'Member');
-        return name.toLowerCase().includes(q) || (c.lastMessage || '').toLowerCase().includes(q);
-      })
-    : conversations;
+  const followingIds = new Set<string>((currentUser as any)?.following || []);
+  const filteredConversations = conversations.filter((c) => {
+    if (pmFilter === 'unread' && !(c.unreadCount > 0)) return false;
+    if (pmFilter === 'friends' && (c.isGroup || !followingIds.has(c.participants[0]?.id))) return false;
+    if (!q) return true;
+    const name = c.isGroup ? (c.groupName || 'Group') : (c.participants[0]?.name || 'Member');
+    return name.toLowerCase().includes(q) || stripBBCode(c.lastMessage || '').toLowerCase().includes(q);
+  });
   const filteredLetters = q
     ? letters.filter((l) => `${l.sender} ${l.title}`.toLowerCase().includes(q))
     : letters;
@@ -871,6 +966,17 @@ const InboxInner: React.FC = () => {
             </div>
           </div>
 
+          {activeTab === 'pms' && (
+            <div className="shrink-0 px-3 pb-2 flex gap-1.5" role="tablist" aria-label="Chat filter">
+              {(['all', 'unread', 'friends'] as const).map((f) => (
+                <button key={f} role="tab" aria-selected={pmFilter === f} onClick={() => setPmFilter(f)}
+                  className={`h-9 px-3.5 rounded-full text-xs font-black uppercase tracking-wider transition-all ${pmFilter === f ? 'bg-[#1e3a8a] text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
+                  {f === 'all' ? 'All' : f === 'unread' ? `Unread${totalUnread > 0 ? ` (${totalUnread})` : ''}` : 'Friends'}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* List */}
           <div className="flex-1 min-h-0 md:overflow-y-auto no-scrollbar pb-2">
             {activeTab === 'pms' && (
@@ -933,7 +1039,7 @@ const InboxInner: React.FC = () => {
                             </span>
                           </div>
                           <p className={`text-sm truncate mt-0.5 ${isUnread ? 'font-bold text-slate-700' : 'font-medium text-slate-500'}`}>
-                            {conv.lastMessage}
+                            {stripBBCode(conv.lastMessage)}
                           </p>
                         </div>
                       </button>
@@ -1062,7 +1168,8 @@ const InboxInner: React.FC = () => {
               chat={activeChat}
               messages={chatMessages}
               newMessageText={newMessageText}
-              setNewMessageText={setNewMessageText}
+              setNewMessageText={handleTextChange}
+              typingName={typingName}
               isSending={isSending}
               onSend={handleSendMessage}
               onSendText={handleSendText}
@@ -1127,7 +1234,8 @@ const InboxInner: React.FC = () => {
             chat={activeChat}
             messages={chatMessages}
             newMessageText={newMessageText}
-            setNewMessageText={setNewMessageText}
+            setNewMessageText={handleTextChange}
+              typingName={typingName}
             isSending={isSending}
             onSend={handleSendMessage}
             onSendText={handleSendText}
