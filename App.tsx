@@ -363,7 +363,7 @@ const AppContent: React.FC = () => {
         localStorage.setItem(`ap_session_seconds_${user.id}`, '0');
 
         apTransactionService.adjustUserAP(user.id, 'ONLINE_TIME_PER_HOUR')
-          .then(({ newBalance, newPlusses, apAwarded, plussesAwarded }) => {
+          .then(({ newBalance, newPlusses, newPoints, apAwarded, plussesAwarded, xpAwarded }) => {
             const saved = localStorage.getItem('user_session');
             if (saved) {
               const parsed = JSON.parse(saved);
@@ -377,6 +377,9 @@ const AppContent: React.FC = () => {
               // new balance — sync it the same way. This is a SYNC of the
               // server's number, not a client-side grant.
               if (typeof newPlusses === 'number') parsed.plusses = newPlusses;
+              // XP (2026-12-13): +5 XP granted server-side in the same
+              // hourly claim — sync the server's points balance.
+              if (typeof newPoints === 'number') parsed.points = newPoints;
               localStorage.setItem('user_session', JSON.stringify(parsed));
               setUser(parsed);
               window.dispatchEvent(new Event('storage'));
@@ -391,7 +394,7 @@ const AppContent: React.FC = () => {
               // the amounts below come from the SERVER's response
               // (apAwarded/plussesAwarded), never a client-side guess.
               message: (typeof apAwarded === 'number' && typeof plussesAwarded === 'number')
-                ? `You earned ${apAwarded} AP + ${plussesAwarded} Plusses for 60m online! ⚡`
+                ? `You earned ${apAwarded} AP + ${plussesAwarded} Plusses${typeof xpAwarded === 'number' ? ` + ${xpAwarded} XP` : ''} for 60m online! ⚡`
                 : `You earned AP for 60m online! ⚡`,
               timestamp: Date.now(),
               isRead: false

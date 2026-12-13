@@ -38,6 +38,12 @@ const forumThreadSchema = new mongoose.Schema({
   // deduct nothing on delete.
   apAwarded: { type: Number, default: 0 },
   apReversed: { type: Boolean, default: false },
+  // ── XP delete-reversal (2026-12-13) ────────────────────────────────
+  // xpAwarded = XP actually paid when this thread was created (1, or 0
+  // when capped/held/no grant). xpReversed = that grant was already
+  // reversed by a delete (atomic claim, same pattern as apReversed).
+  xpAwarded: { type: Number, default: 0 },
+  xpReversed: { type: Boolean, default: false },
   // ── Site features (2026-12-06): word-filter flag holds the thread pending.
   status: { type: String, enum: ['live', 'pending'], default: 'live' },
   // ── Cricket Match Fields ───────────────────────────────────────────────
@@ -78,6 +84,12 @@ const forumPostSchema = new mongoose.Schema({
   // Pre-change posts have apAwarded 0 (unset) and deduct nothing.
   apAwarded: { type: Number, default: 0 },
   apReversed: { type: Boolean, default: false },
+  // ── XP delete-reversal (2026-12-13): xpAwarded = XP actually paid
+  // when this post was created (1, or 0 when capped/held — the OP/first
+  // post earns none, its XP is on the thread). xpReversed = already
+  // reversed by a delete (atomic claim).
+  xpAwarded: { type: Number, default: 0 },
+  xpReversed: { type: Boolean, default: false },
   // ── Site features (2026-12-06): word-filter flag / spam holds the post pending.
   status: { type: String, enum: ['live', 'pending'], default: 'live' },
 }, { _id: false });
