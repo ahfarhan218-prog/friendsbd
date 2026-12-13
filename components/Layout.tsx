@@ -4,6 +4,7 @@ import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, SiteNotification, UserReminder } from '../types';
 import { PageWrapper } from './PageWrapper';
+import { VerifiedTick } from './VerifiedTick';
 import { gameService } from '../services/gameService';
 import { triggerToast } from './NotificationToast';
 import { mongoService } from '../services/mongoService';
@@ -70,6 +71,8 @@ const getPageLocationLabel = (pathname: string): string => {
   if (pathname === '/clan') return 'Clans';
   if (pathname === '/clan-wars') return 'Clan Wars';
   if (pathname === '/wallet') return 'Wallet';
+  if (pathname === '/verified') return 'Verified';
+  if (pathname === '/converter') return 'Converter';
   if (pathname === '/cricket-multiplayer') return 'Cricket PvP';
   if (pathname === '/referrals') return 'Referrals';
   if (pathname === '/video-call') return 'Video Call';
@@ -429,7 +432,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
             <div className="user-info">
               <div className="user-name-row">
                 <span className="user-name">{user.name}</span>
-                {user.isVerified && <span title="Verified">✔️</span>}
+                <VerifiedTick tick={(user as any).verifiedTick} />
               </div>
               <span className="user-username">@{user.username}</span>
             </div>

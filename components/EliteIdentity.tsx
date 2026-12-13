@@ -12,12 +12,14 @@
 // Elite status on equip.
 import React from 'react';
 import { isPremiumActive } from '../services/membership';
+import { VerifiedTick, VerifiedTickType } from './VerifiedTick';
 
 export type EliteUserLike = {
   isPremium?: boolean;
   premiumExpiry?: number | null;
   premiumUntil?: number | null;
   activeCosmetics?: { nameColor?: string; frame?: string } | null;
+  verifiedTick?: VerifiedTickType;
 } | null | undefined;
 
 /** True only for a real, currently-active Elite member. */
@@ -96,6 +98,7 @@ export const EliteName: React.FC<EliteNameProps> = ({ user, name, className = ''
   return (
     <span className="inline-flex items-center gap-1.5 min-w-0">
       <span className={classes} style={nameColorStyle(colorId)}>{name}</span>
+      <VerifiedTick tick={user?.verifiedTick} />
       {elite && showBadge && <EliteBadge />}
     </span>
   );

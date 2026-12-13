@@ -28,7 +28,7 @@ import ProfileCompleteMeter from '../components/ProfileCompleteMeter';
 import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileAboutExtras';
 import { membershipYears } from '../utils/profileComplete';
 import {
-  profileApi, visitorsApi, photoTagsApi, giftsApi, verificationApi,
+  profileApi, visitorsApi, photoTagsApi, giftsApi,
   achievementsApi, eliteApi, sfErr, Visitor, TaggedPhoto, ReceivedGift,
 } from '../services/siteFeatures';
 // Elite Tools (Phase 2: IDENTITY): animated nickname + badge, profile
@@ -121,9 +121,6 @@ const Profile: React.FC = () => {
   const [musicArtist, setMusicArtist] = useState('');
   const [editingMusic, setEditingMusic] = useState(false);
   const [savingMusic, setSavingMusic] = useState(false);
-  const [verifyReason, setVerifyReason] = useState('');
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyState, setVerifyState] = useState<string | null>(null);
   const [achievementsMsg, setAchievementsMsg] = useState('');
   const [checkingAchievements, setCheckingAchievements] = useState(false);
 
@@ -194,7 +191,6 @@ const Profile: React.FC = () => {
       } else {
         setVisitors([]);
       }
-      verificationApi.mine().then(m => setVerifyState(m?.status || null)).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUid, isOwnProfile, profile?.isPremium, profile?.premiumExpiry]);
@@ -273,21 +269,6 @@ const Profile: React.FC = () => {
       setMusicArtist('');
     } catch (err: any) {
       triggerToast({ id: 'music-clear-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
-    }
-  };
-
-  const applyVerification = async () => {
-    if (!verifyReason.trim()) return;
-    setVerifyBusy(true);
-    try {
-      await verificationApi.apply(verifyReason.trim());
-      setVerifyState('pending');
-      setVerifyReason('');
-      triggerToast({ id: 'verify-ok', type: 'SYSTEM', message: 'Verification request sent — an admin will review it.', senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
-    } catch (err: any) {
-      triggerToast({ id: 'verify-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
-    } finally {
-      setVerifyBusy(false);
     }
   };
 
@@ -653,7 +634,7 @@ const Profile: React.FC = () => {
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
-                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> <NewBadge createdAt={profile.createdAt} /> {isBirthdayToday && <span title="Birthday today!">🎂</span>} {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> <NewBadge createdAt={profile.createdAt} /> {isBirthdayToday && <span title="Birthday today!">🎂</span>}
               </h1>
 
               <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
@@ -1257,22 +1238,20 @@ const Profile: React.FC = () => {
               )}
             </div>
 
-            {/* Verification application (47 site features) */}
-            {isOwnProfile && !profile.isVerified && (
+            {/* Verified tick (2026-12-13): status + link to Verified app */}
+            {isOwnProfile && (
               <div className="pf-card p-5">
-                <h2 className="text-lg font-black text-slate-900 mb-1">✅ Get Verified</h2>
-                {verifyState === 'pending' ? (
-                  <p className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Your verification request is pending admin review.</p>
-                ) : (
-                  <>
-                    <p className="text-xs text-slate-500 mb-3">Tell the admins why you should get the verified badge.</p>
-                    <div className="flex flex-wrap gap-2">
-                      <input value={verifyReason} onChange={e => setVerifyReason(e.target.value)} placeholder="Why should you be verified?" maxLength={200}
-                        className="pf-input flex-1 min-w-[180px]" />
-                      <button onClick={applyVerification} disabled={verifyBusy || !verifyReason.trim()} className="pf-btn pf-btn-primary">Apply</button>
-                    </div>
-                  </>
-                )}
+                <h2 className="text-lg font-black text-slate-900 mb-1">✔️ Verified</h2>
+                <p className="text-sm text-slate-600 mb-3">
+                  {profile.verifiedTick === 'gold'
+                    ? 'You have the Gold Tick.'
+                    : profile.verifiedTick === 'blue'
+                      ? 'You have the Blue Tick.'
+                      : 'Get a Blue Tick by application, or buy a Blue / Gold Tick.'}
+                </p>
+                <button onClick={() => navigate('/verified')} className="pf-btn pf-btn-primary w-full">
+                  {profile.verifiedTick ? 'Manage Verified →' : 'Get Verified →'}
+                </button>
               </div>
             )}
 

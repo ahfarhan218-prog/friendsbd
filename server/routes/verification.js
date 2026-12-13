@@ -62,7 +62,7 @@ router.post('/:id/approve', authenticateToken, requireModTool('verified-review')
       { id: app.id },
       { $set: { status: 'approved', reviewedBy: req.user.id, reviewedByName: req.adminUser?.name || req.adminUser?.username || 'Admin', reviewedAt: Date.now() } }
     );
-    await User.findOneAndUpdate({ id: app.userId }, { $set: { isVerified: true } });
+    await User.findOneAndUpdate({ id: app.userId }, { $set: { isVerified: true, verifiedBlueApplied: true, verifiedBlueSince: Date.now() } });
     const ModQueue = require('../models/ModQueue');
     await ModQueue.findOneAndUpdate(
       { kind: 'verification', refId: app.id, status: 'pending' },

@@ -15,6 +15,7 @@ const rp = require('../utils/rp');
 const { recordApEarned } = require('../utils/apToday');
 const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
 const { isPremiumActive } = require('../utils/membership');
+const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
 // Elite-only quiz (Quiz.eliteOnly): only ACTIVE Elite members may see
@@ -994,13 +995,15 @@ router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
     } else {
       data = { extraSeconds: 30 };
     }
+    const meLife = await User.findOne({ id: req.user.id }).lean();
+    const lifelineCost = meLife ? goldDiscountedPrice(LIFELINE_COST, meLife) : LIFELINE_COST;
     const paid = await User.findOneAndUpdate(
-      { id: req.user.id, points: { $gte: LIFELINE_COST } },
-      { $inc: { points: -LIFELINE_COST } },
+      { id: req.user.id, points: { $gte: lifelineCost } },
+      { $inc: { points: -lifelineCost } },
       { new: true }
     ).lean();
     if (!paid) {
-      return res.status(400).json({ error: `Not enough points for a lifeline (${LIFELINE_COST} points).` });
+      return res.status(400).json({ error: `Not enough points for a lifeline (${lifelineCost} points).` });
     }
     const lifelineId = `ll_${req.user.id}_${quiz.id}_${type}`;
     const record = await QuizLifeline.findOneAndUpdate(
@@ -1010,10 +1013,10 @@ router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
     );
     if (record.lastErrorObject && record.lastErrorObject.updatedExisting) {
       // Lost a race: refund and report the repeat.
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: LIFELINE_COST } });
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: lifelineCost } });
       return res.status(409).json({ error: `You already used the ${type} lifeline on this quiz.` });
     }
-    res.json({ success: true, type, data, points: paid.points });
+    res.json({ success: true, type, data, points: paid.points, chargedCost: lifelineCost, listCost: LIFELINE_COST });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

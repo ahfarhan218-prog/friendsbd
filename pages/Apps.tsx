@@ -159,7 +159,9 @@ const Apps: React.FC = () => {
     'duels',
     // WALLET AUDIT M8 (2026-12-10), updated 2026-12-13: 'convert'
     // routes to the standalone /converter page via handleAppClick.
-    'convert'
+    'convert',
+    // Verified (2026-12-13): Blue/Gold tick page at /verified.
+    'verified'
     // FIX-04: 'live-tv' removed 2026-12-04 — hidden until working streams
     // are secured (172/181 dead). Route /live-tv still exists for direct
     // access with the 9 verified channels.

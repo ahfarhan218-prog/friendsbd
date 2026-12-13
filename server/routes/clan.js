@@ -4,6 +4,7 @@ const Clan = require('../models/Clan');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { deductBalance } = require('../utils/economy');
+const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 // Clan create costs 500 golden (site-features, contract price); upgrade
 // costs 1000 golden per level (max level 3, +10 member slots per level).
@@ -42,9 +43,11 @@ async function createClan(req, res) {
     const leaderName = await callerName(leaderId);
     const existing = await Clan.findOne({ $or: [{ name }, { tag: String(tag).toUpperCase() }] });
     if (existing) return res.status(409).json({ error: 'Clan name or tag already taken.' });
-    const paid = await deductBalance(leaderId, 'goldenCoins', CLAN_CREATE_COST_GOLDEN, `Clan create: ${name}`);
+    const leaderMe = await User.findOne({ id: leaderId }).lean();
+    const createCost = leaderMe ? goldDiscountedPrice(CLAN_CREATE_COST_GOLDEN, leaderMe) : CLAN_CREATE_COST_GOLDEN;
+    const paid = await deductBalance(leaderId, 'goldenCoins', createCost, `Clan create: ${name}`);
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins to create a clan (${CLAN_CREATE_COST_GOLDEN} golden).` });
+      return res.status(400).json({ error: `Not enough golden coins to create a clan (${createCost} golden).` });
     }
     // findOneAndUpdate upsert — Clan.create()/save() on a NEW document
     // does not work with this model's {_id: false} schema (Mongoose
@@ -72,7 +75,7 @@ async function createClan(req, res) {
       );
     } catch (createErr) {
       // Refund the deduction if the create itself failed.
-      await User.findOneAndUpdate({ id: leaderId }, { $inc: { goldenCoins: CLAN_CREATE_COST_GOLDEN } });
+      await User.findOneAndUpdate({ id: leaderId }, { $inc: { goldenCoins: createCost } });
       throw createErr;
     }
     res.json({ success: true, clan });
@@ -98,9 +101,11 @@ router.post('/:id/upgrade', authenticateToken, async (req, res) => {
     if (level >= CLAN_MAX_LEVEL) {
       return res.status(409).json({ error: `Clan is already at max level (${CLAN_MAX_LEVEL}).` });
     }
-    const paid = await deductBalance(req.user.id, 'goldenCoins', CLAN_UPGRADE_COST_GOLDEN, `Clan upgrade: ${clan.name} Lv${level + 1}`);
+    const leaderMe2 = await User.findOne({ id: req.user.id }).lean();
+    const upgradeCost = leaderMe2 ? goldDiscountedPrice(CLAN_UPGRADE_COST_GOLDEN, leaderMe2) : CLAN_UPGRADE_COST_GOLDEN;
+    const paid = await deductBalance(req.user.id, 'goldenCoins', upgradeCost, `Clan upgrade: ${clan.name} Lv${level + 1}`);
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins to upgrade the clan (${CLAN_UPGRADE_COST_GOLDEN} golden).` });
+      return res.status(400).json({ error: `Not enough golden coins to upgrade the clan (${upgradeCost} golden).` });
     }
     const update = {
       $inc: { level: 1, maxMembers: CLAN_UPGRADE_SLOT_BONUS },
@@ -116,7 +121,7 @@ router.post('/:id/upgrade', authenticateToken, async (req, res) => {
     ).lean();
     if (!updated) {
       // Level changed concurrently — refund.
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: CLAN_UPGRADE_COST_GOLDEN } });
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: upgradeCost } });
       return res.status(409).json({ error: 'Clan level changed. Please try again.' });
     }
     res.json({ success: true, clan: updated });

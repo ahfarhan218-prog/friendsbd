@@ -7,6 +7,7 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { isPremiumActive } = require('../utils/membership');
+const { effectiveTick } = require('../utils/verifiedTick');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
@@ -769,7 +770,7 @@ router.get('/posts', optionalAuth, async (req, res) => {
     // author (deleted account) yields nulls, never a crash.
     const authorIds = [...new Set(filtered.map(p => p.authorId).filter(Boolean))];
     const authors = authorIds.length
-      ? await User.find({ id: { $in: authorIds } }).lean().select('id username role user_role isPremium premiumExpiry premiumUntil')
+      ? await User.find({ id: { $in: authorIds } }).lean().select('id username role user_role isPremium premiumExpiry premiumUntil verifiedBlueApplied verifiedBought')
       : [];
     const authorById = new Map(authors.map(a => [a.id, a]));
     res.json(filtered.map(p => {
@@ -780,6 +781,7 @@ router.get('/posts', optionalAuth, async (req, res) => {
         authorUsername: a ? (a.username || null) : null,
         authorRole: a ? (a.role || null) : null,
         authorUserRole: a ? (a.user_role || null) : null,
+        authorVerifiedTick: a ? effectiveTick(a) : null,
       };
     }));
   } catch (err) {

@@ -28,6 +28,7 @@ const { recordApEarned } = require('../utils/apToday');
 // Combined User Rank (2026-12-13): server-computed unique rank from
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
+const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
 // Fake-ID detection: server-side only — never sent to any client.
@@ -57,6 +58,10 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
     delete safe.permissions;
     delete safe.modToolPermissions;
   }
+  // Verified tick (2026-12-13): effective type computed at read time
+  // (bought expiry enforced here, no write). Raw application/removal
+  // data stays self/admin-only via this same view gate.
+  safe.verifiedTick = effectiveTick(user);
   return safe;
 }
 
@@ -118,6 +123,7 @@ function publicUser(user) {
   // Friends are public, but only the COUNTS are needed to render a
   // profile — the raw follower/following id lists stay out of the
   // projection (they were withheld before, so counts showed fake 0/"—").
+  out.verifiedTick = effectiveTick(user);
   out.followersCount = Array.isArray(user.followers) ? user.followers.length : 0;
   out.followingCount = Array.isArray(user.following) ? user.following.length : 0;
   return out;
@@ -2146,8 +2152,9 @@ router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => 
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    if ((user.plusses || 0) < plan.cost) {
-      return res.status(400).json({ error: `Insufficient plusses. You need ${plan.cost} plusses but have ${user.plusses || 0}.` });
+    const revealCost = goldDiscountedPrice(plan.cost, user);
+    if ((user.plusses || 0) < revealCost) {
+      return res.status(400).json({ error: `Insufficient plusses. You need ${revealCost} plusses but have ${user.plusses || 0}.` });
     }
 
     const now = Date.now();
@@ -2158,17 +2165,19 @@ router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => 
     const updated = await User.findOneAndUpdate(
       // Wallet audit E10: $gte guard — concurrent subscribes can no
       // longer overdraw plusses below zero (was check-then-act).
-      { id: req.params.userId, plusses: { $gte: plan.cost } },
-      { $set: { goldenRevealUntil: newUntil }, $inc: { plusses: -plan.cost } },
+      { id: req.params.userId, plusses: { $gte: revealCost } },
+      { $set: { goldenRevealUntil: newUntil }, $inc: { plusses: -revealCost } },
       { new: true }
     ).lean();
     if (!updated) {
-      return res.status(400).json({ error: `Insufficient plusses. You need ${plan.cost} plusses.` });
+      return res.status(400).json({ error: `Insufficient plusses. You need ${revealCost} plusses.` });
     }
 
     res.json({
       success: true,
       newPlusses: updated.plusses,
+      chargedCost: revealCost,
+      listCost: plan.cost,
       goldenRevealUntil: newUntil,
       message: `Subscribed! Golden Coin Reveal active until ${new Date(newUntil).toLocaleString()} (${plan.days} days).`,
     });

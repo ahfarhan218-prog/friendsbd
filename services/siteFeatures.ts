@@ -307,6 +307,16 @@ export const bannerApi = {
 };
 
 // ── Verification ─────────────────────────────────────────────────────────────
+// Verified ticks (2026-12-13): Blue/Gold tick admin + own status.
+export const verifiedApi = {
+  me: () => get<any>('/verified/me'),
+  applications: () => get<any[]>('/verified/admin/applications'),
+  approve: (userId: string) => post<any>(`/verified/admin/applications/${encodeURIComponent(userId)}/approve`, {}),
+  reject: (userId: string, reason: string) => post<any>(`/verified/admin/applications/${encodeURIComponent(userId)}/reject`, { reason }),
+  holders: () => get<any[]>('/verified/admin/holders'),
+  remove: (userId: string, reason: string) => post<any>(`/verified/admin/remove/${encodeURIComponent(userId)}`, { reason }),
+};
+
 export const verificationApi = {
   apply: (reason: string) => post<any>('/verification/apply', { reason }),
   mine: () => get<any>('/verification/mine'),

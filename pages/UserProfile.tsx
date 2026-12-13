@@ -613,7 +613,7 @@ const UserProfile: React.FC = () => {
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
-                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> <NewBadge createdAt={profile.createdAt} /> {profile.isVerified && <svg width="20" height="20" className="w-5 h-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>}
+                <EliteName user={profile} name={profile.name} showBadge className="text-xl font-black" /> <NewBadge createdAt={profile.createdAt} />
               </h1>
 
               <div className="inline-flex flex-wrap items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{
@@ -1031,6 +1031,20 @@ const UserProfile: React.FC = () => {
               onOpenGuestbook={openGuestbook}
               onShareProfile={shareProfile}
             />
+
+            {/* Verified tick card (2026-12-13) */}
+            {profile.verifiedTick && (
+              <div className="pf-card p-5">
+                <h2 className="text-lg font-black text-slate-900 mb-1">
+                  {profile.verifiedTick === 'gold' ? '🟡 Gold Verified Member' : '🔵 Blue Verified Member'}
+                </h2>
+                <p className="text-sm text-slate-600">
+                  {profile.verifiedTick === 'gold'
+                    ? 'This member holds the Gold Tick — the highest verified status on FriendsBD.'
+                    : 'This member is a verified member of FriendsBD.'}
+                </p>
+              </div>
+            )}
 
             {/* Activity Section */}
             <div className="pf-card p-5" ref={activityRef}>

@@ -3,6 +3,7 @@ const router = express.Router();
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { isPremiumActive, premiumQuery } = require('../utils/membership');
+const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 // ── Elite Member Tools (Phase 3: ECONOMY) ───────────────────────────────
 // Monthly gift + 1-year anniversary reward. Both are server-enforced:
@@ -200,10 +201,13 @@ router.post('/upgrade-via-rp', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid plan. Choose 30, 60 or 90 days.' });
     }
     const userId = req.user.id;
+    const meRp = await User.findOne({ id: userId }).lean();
+    if (!meRp) return res.status(404).json({ error: 'User not found.' });
+    const chargedRp = goldDiscountedPrice(cost, meRp);
     // Conditional atomic debit: only succeeds while RP still covers the cost.
     const debited = await User.findOneAndUpdate(
-      { id: userId, reputation_points: { $gte: cost } },
-      { $inc: { reputation_points: -cost } },
+      { id: userId, reputation_points: { $gte: chargedRp } },
+      { $inc: { reputation_points: -chargedRp } },
       { new: true }
     ).lean();
     if (!debited) {
@@ -215,10 +219,10 @@ router.post('/upgrade-via-rp', authenticateToken, async (req, res) => {
     if (!result) {
       // Wallet audit E16: the upgrade failed after the RP debit — refund
       // the RP instead of keeping it (user vanished / write failed).
-      await User.findOneAndUpdate({ id: userId }, { $inc: { reputation_points: cost } });
+      await User.findOneAndUpdate({ id: userId }, { $inc: { reputation_points: chargedRp } });
       return res.status(404).json({ error: 'User not found; Reputation Points refunded.' });
     }
-    res.json({ success: true, newRp: result.updated.reputation_points, eliteExpiry: result.eliteExpiry });
+    res.json({ success: true, newRp: result.updated.reputation_points, eliteExpiry: result.eliteExpiry, charged: chargedRp, listCost: cost, goldDiscountApplied: chargedRp !== cost });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -233,10 +237,13 @@ router.post('/upgrade-via-wallet', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid plan. Choose 30, 60 or 90 days.' });
     }
     const userId = req.user.id;
+    const meTaka = await User.findOne({ id: userId }).lean();
+    if (!meTaka) return res.status(404).json({ error: 'User not found.' });
+    const chargedTaka = goldDiscountedPrice(cost, meTaka);
     // Conditional atomic debit: only succeeds while the taka balance covers it.
     const debited = await User.findOneAndUpdate(
-      { id: userId, balance_taka: { $gte: cost } },
-      { $inc: { balance_taka: -cost } },
+      { id: userId, balance_taka: { $gte: chargedTaka } },
+      { $inc: { balance_taka: -chargedTaka } },
       { new: true }
     ).lean();
     if (!debited) {
@@ -248,10 +255,10 @@ router.post('/upgrade-via-wallet', authenticateToken, async (req, res) => {
     if (!result) {
       // Wallet audit E16: the upgrade failed after the taka debit — refund
       // the taka instead of keeping it.
-      await User.findOneAndUpdate({ id: userId }, { $inc: { balance_taka: cost } });
+      await User.findOneAndUpdate({ id: userId }, { $inc: { balance_taka: chargedTaka } });
       return res.status(404).json({ error: 'User not found; Taka refunded.' });
     }
-    res.json({ success: true, newTaka: result.updated.balance_taka, eliteExpiry: result.eliteExpiry });
+    res.json({ success: true, newTaka: result.updated.balance_taka, eliteExpiry: result.eliteExpiry, charged: chargedTaka, listCost: cost, goldDiscountApplied: chargedTaka !== cost });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

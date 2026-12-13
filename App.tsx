@@ -117,6 +117,7 @@ import ResetPassword from './pages/ResetPassword';
 import ClanWars from './pages/ClanWars';
 import Wallet from './pages/Wallet';
 import Converter from './pages/Converter';
+import Verified from './pages/Verified';
 import Referrals from './pages/Referrals';
 import VideoCall from './pages/VideoCall';
 import CricketMultiplayer from './pages/CricketMultiplayer';
@@ -560,6 +561,7 @@ const AppContent: React.FC = () => {
           <Route path="/clan-wars"         element={protect(<ClanWars />)} />
           <Route path="/wallet"            element={protect(<Wallet />)} />
           <Route path="/converter"         element={protect(<Converter />)} />
+          <Route path="/verified"          element={protect(<Verified />)} />
           <Route path="/referrals"         element={protect(<Referrals />)} />
           <Route path="/video-call/:userId" element={protect(<VideoCall />)} />
 
