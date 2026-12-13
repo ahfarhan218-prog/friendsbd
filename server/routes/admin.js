@@ -14,22 +14,10 @@ const AdminLog = require('../models/AdminLog');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, requirePermission } = require('../middleware/admin');
 
-// Server-side copy of the shared presence rule (services/presence.ts):
-// bot accounts are always online; ghost-mode users are never online; a
-// user whose socket is connected to THIS process is online; otherwise
-// stored isOnline must be true AND lastActiveTime within 5 minutes.
-// A missing/old timestamp is OFFLINE, never online by default.
-const ONLINE_WINDOW_MS = 5 * 60 * 1000;
-function isOnlineNow(user, socketIds) {
-  if (!user) return false;
-  if (user.isBot) return true;
-  if (user.ghostMode) return false;
-  if (socketIds.has(user.id)) return true;
-  if (!user.isOnline) return false;
-  const last = typeof user.lastActiveTime === 'number' ? user.lastActiveTime : null;
-  if (!last || !Number.isFinite(last) || last <= 0) return false;
-  return Date.now() - last <= ONLINE_WINDOW_MS;
-}
+// Shared presence rule (server/utils/presence.js, mirrors
+// services/presence.ts): bot always online, ghost never, socket or
+// isOnline + lastActiveTime within 5 minutes.
+const { isOnlineNow } = require('../utils/presence');
 
 // GET /api/admin/wallet-overview — admin only.
 router.get('/wallet-overview', authenticateToken, requirePermission('deposit.approve'), async (req, res) => {

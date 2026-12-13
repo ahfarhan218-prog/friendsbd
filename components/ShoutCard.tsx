@@ -393,7 +393,16 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
             <Link to={`/profile/${shout.username}`} className="shrink-0">
               <div className="relative">
                 <Avatar src={shout.avatar} name={shout.user} className="w-11 h-11 rounded-xl object-cover border-2 border-blue-100" />
-                <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-white rounded-full" />
+                {/* Presence indicator (2026-12-13): real server presence —
+                    green online, grey offline (same colours as Members).
+                    Anonymous shouts show NO dot (authorOnline null), so
+                    presence can never leak the hidden author. */}
+                {shout.authorOnline !== null && !shout.isAnonymous && shout.userId !== 'anonymous' && (
+                  <div
+                    title={shout.authorOnline ? 'Online' : 'Offline'}
+                    className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 border-2 border-white rounded-full ${shout.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                  />
+                )}
               </div>
             </Link>
             <div>
@@ -608,7 +617,15 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                           const stickerCode = singleSmileyCode(reply.content || '');
                           return (
                             <div key={reply.id} className="flex flex-wrap items-start gap-2.5">
-                              <Avatar src={reply.userAvatar} name={reply.userName} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0 mt-0.5" />
+                              <div className="relative shrink-0 mt-0.5">
+                                <Avatar src={reply.userAvatar} name={reply.userName} className="w-7 h-7 rounded-lg object-cover border border-blue-100" />
+                                {reply.authorOnline !== null && reply.userId !== 'anonymous' && (
+                                  <div
+                                    title={reply.authorOnline ? 'Online' : 'Offline'}
+                                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 border-2 border-white rounded-full ${reply.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                                  />
+                                )}
+                              </div>
                               <div className="flex-1 bg-blue-50 rounded-2xl px-3 py-2 min-w-0">
                                 <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
                                   <Link
