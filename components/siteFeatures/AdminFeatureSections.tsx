@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  modQueueApi, staffStatsApi, digestApi, bannerApi, verificationApi,
+  modQueueApi, staffStatsApi, digestApi, bannerApi, verificationApi, verifiedApi,
   joinApprovalApi, scheduledApi, announcementsApi, keywordAlertsApi,
   sfErr, ModQueueItem, StaffStat, Digest, VerificationRequest,
   ScheduledAnnouncement, KeywordAlert, SiteBanner,
@@ -305,8 +305,10 @@ const BannerSection: React.FC = () => {
   );
 };
 
-// ── Verification queue ───────────────────────────────────────────────────────
+// ── Verified ticks (2026-12-13) + legacy verification queue ────────────────
 const VerificationSection: React.FC = () => {
+  const [apps, setApps] = useState<any[]>([]);
+  const [holders, setHolders] = useState<any[]>([]);
   const [queue, setQueue] = useState<VerificationRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -316,40 +318,113 @@ const VerificationSection: React.FC = () => {
   const load = async () => {
     setLoading(true);
     setError('');
-    try { setQueue(await verificationApi.queue()); } catch (e: any) { setError(sfErr(e)); } finally { setLoading(false); }
+    try {
+      const [a, h, q] = await Promise.all([
+        verifiedApi.applications().catch(() => []),
+        verifiedApi.holders().catch(() => []),
+        verificationApi.queue().catch(() => []),
+      ]);
+      setApps(Array.isArray(a) ? a : []);
+      setHolders(Array.isArray(h) ? h : []);
+      setQueue(Array.isArray(q) ? q : []);
+    } catch (e: any) { setError(sfErr(e)); } finally { setLoading(false); }
   };
 
   useEffect(() => { load(); }, []);
 
-  const act = async (id: string, approve: boolean) => {
+  const actApp = async (userId: string, approve: boolean) => {
+    if (!approve && !note.trim()) { toast('Write a reject reason first.'); return; }
+    setBusy(userId);
+    try {
+      if (approve) await verifiedApi.approve(userId);
+      else await verifiedApi.reject(userId, note.trim());
+      toast(approve ? 'Blue Tick approved ✓ (no expiry)' : 'Blue Tick application rejected.');
+      setApps(prev => prev.filter(q => q.id !== userId));
+      load();
+    } catch (e: any) { toast(sfErr(e)); } finally { setBusy(null); }
+  };
+
+  const removeTick = async (userId: string) => {
+    if (!note.trim()) { toast('Write the warning / removal reason first.'); return; }
+    setBusy('rm-' + userId);
+    try {
+      await verifiedApi.remove(userId, note.trim());
+      toast('Tick removed — user warned.');
+      setHolders(prev => prev.filter(h => h.id !== userId));
+    } catch (e: any) { toast(sfErr(e)); } finally { setBusy(null); }
+  };
+
+  const actLegacy = async (id: string, approve: boolean) => {
     setBusy(id);
     try {
       if (approve) await verificationApi.approve(id);
       else await verificationApi.reject(id, note.trim() || undefined);
       toast(approve ? 'User verified ✓' : 'Verification request rejected.');
       setQueue(prev => prev.filter(q => q.id !== id));
+      load();
     } catch (e: any) { toast(sfErr(e)); } finally { setBusy(null); }
   };
 
   return (
-    <Card title="✅ Verification Queue" desc="Members applying for the verified badge. Approving sets User.isVerified.">
-      <input value={note} onChange={e => setNote(e.target.value)} placeholder="Rejection note (optional)" className={inputCls} maxLength={200} />
-      {loading ? <Loading /> : error ? <Err msg={error} retry={load} /> : queue.length === 0 ? <Empty msg="No pending verification requests" /> : (
-        <div className="space-y-3">
-          {queue.map(q => (
-            <div key={q.id} className="border border-[#cfe0f5] rounded-xl p-3.5">
-              <p className="text-sm font-black text-slate-900">@{q.username || 'unknown'} {q.name ? `(${q.name})` : ''}</p>
-              <p className="text-sm text-slate-600 mt-1 break-words">{q.reason}</p>
-              <p className="text-xs text-slate-400 mt-1">{q.createdAt ? new Date(q.createdAt).toLocaleString() : ''}</p>
-              <div className="flex flex-wrap gap-2 mt-3">
-                <button onClick={() => act(q.id, true)} disabled={busy !== null} className={btnPrimary}>{busy === q.id ? '…' : 'Approve ✓'}</button>
-                <button onClick={() => act(q.id, false)} disabled={busy !== null} className={btnDanger}>Reject</button>
+    <div className="space-y-4">
+      <Card title="🔵 Blue Tick Applications" desc="Approving gives the Blue Tick with no expiry date. Reject needs a reason.">
+        <input value={note} onChange={e => setNote(e.target.value)} placeholder="Reject / removal reason (warning)" className={inputCls} maxLength={500} />
+        {loading ? <Loading /> : error ? <Err msg={error} retry={load} /> : apps.length === 0 ? <Empty msg="No pending Blue Tick applications" /> : (
+          <div className="space-y-3">
+            {apps.map(q => (
+              <div key={q.id} className="border border-[#cfe0f5] rounded-xl p-3.5">
+                <p className="text-sm font-black text-slate-900 break-words">{q.name} <span className="text-slate-400 font-bold">@{q.username}</span></p>
+                <p className="text-sm text-slate-600 mt-1 break-words">{q.reason}</p>
+                <p className="text-xs text-slate-400 mt-1">{q.appliedAt ? new Date(q.appliedAt).toLocaleString() : ''}</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button onClick={() => actApp(q.id, true)} disabled={busy !== null} className={btnPrimary}>{busy === q.id ? '…' : 'Approve Blue ✓'}</button>
+                  <button onClick={() => actApp(q.id, false)} disabled={busy !== null} className={btnDanger}>Reject</button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card title="✔️ Tick Holders" desc="Remove a tick for rule breaking — the user gets a warning with your reason above.">
+        {loading ? <Loading /> : holders.length === 0 ? <Empty msg="No tick holders yet" /> : (
+          <div className="space-y-3">
+            {holders.map(h => (
+              <div key={h.id} className="border border-[#cfe0f5] rounded-xl p-3.5 flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[180px]">
+                  <p className="text-sm font-black text-slate-900 break-words">
+                    {h.tick === 'gold' ? '🟡' : '🔵'} {h.name} <span className="text-slate-400 font-bold">@{h.username}</span>
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {h.tick === 'gold' ? 'Gold Tick' : 'Blue Tick'}
+                    {h.blueApplied ? ' · approved (no expiry)' : ''}
+                    {h.bought ? ` · bought ${h.bought.type}, expires ${new Date(h.bought.expiresAt).toLocaleDateString()}` : ''}
+                  </p>
+                </div>
+                <button onClick={() => removeTick(h.id)} disabled={busy !== null} className={btnDanger}>{busy === 'rm-' + h.id ? '…' : 'Remove Tick'}</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {queue.length > 0 && (
+        <Card title="✅ Legacy Verification Queue" desc="Old verification requests. Approving also grants the Blue Tick (no expiry).">
+          <div className="space-y-3">
+            {queue.map(q => (
+              <div key={q.id} className="border border-[#cfe0f5] rounded-xl p-3.5">
+                <p className="text-sm font-black text-slate-900">@{q.username || 'unknown'} {q.name ? `(${q.name})` : ''}</p>
+                <p className="text-sm text-slate-600 mt-1 break-words">{q.reason}</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button onClick={() => actLegacy(q.id, true)} disabled={busy !== null} className={btnPrimary}>Approve ✓</button>
+                  <button onClick={() => actLegacy(q.id, false)} disabled={busy !== null} className={btnDanger}>Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
       )}
-    </Card>
+    </div>
   );
 };
 

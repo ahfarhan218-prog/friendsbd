@@ -247,6 +247,7 @@ app.use('/api/username-change',  require('./routes/usernameChange'));
 app.use('/api/duels',            require('./routes/duels'));
 app.use('/api/feature-flags',   require('./routes/featureFlags'));
 app.use('/api/featured',         require('./routes/featured'));
+app.use('/api/verified',         require('./routes/verified'));
 
 // ── Health Check ────────────────────────────────────
 app.get('/api/health', (req, res) => {

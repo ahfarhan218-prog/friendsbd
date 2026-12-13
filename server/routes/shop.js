@@ -10,6 +10,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { deductBalance, logSpend } = require('../utils/economy');
 const { isPremiumActive } = require('../utils/membership');
+const { goldDiscountedPrice, hasGoldTick } = require('../utils/verifiedTick');
 
 const SHOP_CATALOG = [
   { id: 'frame_gold', kind: 'frame', name: 'Golden Frame', cost: 500, costCurrency: 'points', preview: 'gold' },
@@ -42,7 +43,10 @@ const SHOP_CATALOG = [
 // client-sent price. The VIP day pass is not a catalog item, so it is
 // not discounted.
 const ELITE_SHOP_DISCOUNT_PCT = 10;
-function discountedCost(item, isElite) {
+function discountedCost(item, isElite, user) {
+  // Gold Tick 50% off is the best discount and does not stack with the
+  // Elite 10% (50% total, not 55%).
+  if (user && hasGoldTick(user)) return goldDiscountedPrice(item.cost, user);
   if (!isElite) return item.cost;
   return Math.round((item.cost * (100 - ELITE_SHOP_DISCOUNT_PCT)) / 100);
 }
@@ -55,7 +59,7 @@ router.get('/catalog', authenticateToken, async (req, res) => {
   // UI shows discountedCost — it never computes a price itself.
   const me = await User.findOne({ id: req.user.id }).lean();
   const isElite = isPremiumActive(me);
-  res.json(SHOP_CATALOG.map((item) => ({ ...item, discountedCost: discountedCost(item, isElite) })));
+  res.json(SHOP_CATALOG.map((item) => ({ ...item, discountedCost: discountedCost(item, isElite, me), goldDiscount: hasGoldTick(me) })));
 });
 
 router.post('/buy', authenticateToken, async (req, res) => {
@@ -73,7 +77,7 @@ router.post('/buy', authenticateToken, async (req, res) => {
     if (item.eliteOnly && !isElite) {
       return res.status(403).json({ error: `${item.name} is for active Elite members only.` });
     }
-    const chargedCost = discountedCost(item, isElite);
+    const chargedCost = discountedCost(item, isElite, me);
     // Atomic: deduct only when the balance covers the CHARGED cost AND
     // the item is not already owned — one update, no check-then-act race.
     const updated = await User.findOneAndUpdate(
@@ -96,7 +100,8 @@ router.post('/buy', authenticateToken, async (req, res) => {
       cosmetics: updated.cosmetics || [],
       listCost: item.cost,
       chargedCost,
-      discountApplied: isElite,
+      discountApplied: chargedCost !== item.cost,
+      goldDiscountApplied: hasGoldTick(me),
       points: updated.points,
       reputation_points: updated.reputation_points,
     });
@@ -138,9 +143,11 @@ router.post('/activate', authenticateToken, async (req, res) => {
 
 router.post('/vip-day-pass', authenticateToken, async (req, res) => {
   try {
-    const paid = await deductBalance(req.user.id, 'goldenCoins', VIP_DAY_PASS_COST_GOLDEN, 'VIP day pass');
+    const me = await User.findOne({ id: req.user.id }).lean();
+    const cost = me ? goldDiscountedPrice(VIP_DAY_PASS_COST_GOLDEN, me) : VIP_DAY_PASS_COST_GOLDEN;
+    const paid = await deductBalance(req.user.id, 'goldenCoins', cost, 'VIP day pass');
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins for a VIP day pass (${VIP_DAY_PASS_COST_GOLDEN} golden).` });
+      return res.status(400).json({ error: `Not enough golden coins for a VIP day pass (${cost} golden).` });
     }
     const premiumUntil = Date.now() + 24 * 3600 * 1000;
     const updated = await User.findOneAndUpdate(
@@ -150,10 +157,10 @@ router.post('/vip-day-pass', authenticateToken, async (req, res) => {
     ).lean();
     if (!updated) {
       // Extremely unlikely (user vanished mid-request) — refund.
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: VIP_DAY_PASS_COST_GOLDEN } });
+      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: cost } });
       return res.status(404).json({ error: 'User not found.' });
     }
-    res.json({ success: true, premiumUntil, isPremium: isPremiumActive(updated), goldenCoins: updated.goldenCoins });
+    res.json({ success: true, premiumUntil, isPremium: isPremiumActive(updated), goldenCoins: updated.goldenCoins, chargedCost: cost, listCost: VIP_DAY_PASS_COST_GOLDEN });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

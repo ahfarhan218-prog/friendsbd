@@ -25,6 +25,8 @@ export interface User {
   dailyColorBalls?: number;
   lastDailyReset?: string;
   isVerified?: boolean;
+  // Verified tick (2026-12-13): server-computed effective tick.
+  verifiedTick?: 'blue' | 'gold' | null;
   isShadowBanned?: boolean;
   isBanned?: boolean;
   role?: 'admin' | 'moderator' | 'user';
@@ -241,6 +243,7 @@ export interface ForumPost {
   authorUsername?: string | null;
   authorRole?: string | null;
   authorUserRole?: string | null;
+  authorVerifiedTick?: 'blue' | 'gold' | null;
   content: string;
   timestamp: number;
   updated_at?: number;
@@ -325,6 +328,7 @@ export interface ShoutReply {
   // (shared rule: bot online, ghost offline, socket/fresh heartbeat).
   // null = anonymous reply — no indicator shown.
   authorOnline?: boolean | null;
+  authorVerifiedTick?: 'blue' | 'gold' | null;
 }
 
 export interface ShoutEntry {
@@ -364,6 +368,7 @@ export interface ShoutEntry {
   // offline, socket/fresh heartbeat). null = anonymous shout — the
   // indicator is suppressed so presence cannot leak identity.
   authorOnline?: boolean | null;
+  authorVerifiedTick?: 'blue' | 'gold' | null;
 }
 
 export interface SiteNotification {

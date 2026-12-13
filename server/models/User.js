@@ -45,6 +45,29 @@ const userSchema = new mongoose.Schema({
   isOnline: { type: Boolean, default: false },
   isPremium: { type: Boolean, default: false },
   isVerified: { type: Boolean, default: false },
+  // ── Verified ticks (2026-12-13) — see server/utils/verifiedTick.js.
+  // isVerified above is the legacy mirror; the fields below are the
+  // authority and the effective tick is computed at read time.
+  verifiedBlueApplied: { type: Boolean, default: false },
+  verifiedBlueSince: Number,
+  verifiedBought: {
+    type: { type: String, enum: ['blue', 'gold'] },
+    since: Number,
+    expiresAt: Number,
+  },
+  verifiedApplication: {
+    status: { type: String, enum: ['pending', 'approved', 'rejected'] },
+    reason: String,
+    appliedAt: Number,
+    reviewedBy: String,
+    reviewedAt: Number,
+    rejectReason: String,
+  },
+  verifiedRemoved: {
+    at: Number,
+    by: String,
+    reason: String,
+  },
   mustChangePassword: { type: Boolean, default: false },
   isShadowBanned: { type: Boolean, default: false },
   isBanned: { type: Boolean, default: false },

@@ -19,6 +19,7 @@ const BannedDevice = require('../models/BannedDevice');
 const { isDisposableEmail } = require('../utils/disposableDomains');
 const { sanitizeDeviceId } = require('../utils/fakeId');
 const { getNextSerialUserId } = require('../utils/userSerial');
+const { effectiveTick } = require('../utils/verifiedTick');
 
 const SALT_ROUNDS = 12;
 // M-3: minimum password length raised from 6 to 10 characters.
@@ -61,6 +62,7 @@ function sanitizeUser(user) {
   for (const field of SENSITIVE_FIELDS) {
     delete safe[field];
   }
+  safe.verifiedTick = effectiveTick(user);
   return safe;
 }
 

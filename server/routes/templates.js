@@ -7,6 +7,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const tpl = require('../utils/templates');
+const { goldDiscountedPrice, hasGoldTick } = require('../utils/verifiedTick');
 
 // ── Template Shop (2026-12-10; Identity Card removed 2026-12-10) ──────
 // Templates live on their own Elite-only page (/templates).
@@ -71,6 +72,7 @@ router.get('/', authenticateToken, async (req, res) => {
       : { ...defaults };
     res.json({
       ...catalogPayload(),
+      goldDiscount: hasGoldTick(me, now),
       defaults,
       isElite,
       purchases: purchases.map((p) => ({
@@ -151,11 +153,13 @@ router.post('/purchase', authenticateToken, async (req, res) => {
     if (currency !== 'RP' && currency !== 'GC') {
       return res.status(400).json({ error: 'Choose a currency: RP or GC.' });
     }
-    const amount = tpl.priceFor(item, currency);
-    if (amount == null) return res.status(400).json({ error: 'Invalid price.' });
+    const listAmount = tpl.priceFor(item, currency);
+    if (listAmount == null) return res.status(400).json({ error: 'Invalid price.' });
     const field = currency === 'RP' ? 'reputation_points' : 'goldenCoins';
 
     const me = await User.findOne({ id: req.user.id }).lean();
+    // Gold Tick: 50% off site purchases (server-side, live tick state).
+    const amount = me ? goldDiscountedPrice(listAmount, me, now) : listAmount;
     if (!me) return res.status(404).json({ error: 'User not found.' });
     if (!isPremiumActive(me, now)) {
       return res.status(403).json({ error: 'Templates are an Elite benefit. Subscribe to unlock them.' });
@@ -192,7 +196,7 @@ router.post('/purchase', authenticateToken, async (req, res) => {
     }
     res.json({
       success: true,
-      item, currency, amount,
+      item, currency, amount, listAmount, goldDiscountApplied: amount !== listAmount,
       purchasedAt: purchase.purchasedAt,
       expiresAt: purchase.expiresAt,
       newBalance: debited[field],

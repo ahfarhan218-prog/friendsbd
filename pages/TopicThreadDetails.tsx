@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
+import { VerifiedTick } from '../components/VerifiedTick';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService, forumApiErrorMessage } from '../services/forumService';
@@ -137,11 +138,17 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <Link to={`/profile/${profileName}`} className="text-sm font-black text-slate-900 hover:text-[#2563eb] hover:underline transition-colors cursor-pointer">{post.authorName}</Link>
+              <VerifiedTick tick={post.authorVerifiedTick} />
               {authorStatus && (
                 <span className={`forum-badge ${authorStatus.className}`}>{authorStatus.label}</span>
               )}
               {shouldShowPremiumChip(authorStatus, post.authorIsPremium) && (
                 <span className="forum-badge bg-blue-500/15 border-blue-500/30 text-blue-700">⭐ Premium</span>
+              )}
+              {post.authorVerifiedTick && (
+                <span className={`forum-badge inline-flex items-center gap-1 ${post.authorVerifiedTick === 'gold' ? 'bg-amber-500/15 border-amber-500/30 text-amber-700' : 'bg-blue-500/15 border-blue-500/30 text-blue-700'}`}>
+                  <VerifiedTick tick={post.authorVerifiedTick} size={12} /> Verified
+                </span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-0.5">

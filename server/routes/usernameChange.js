@@ -9,6 +9,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { logAdminAction } = require('../middleware/admin');
 const { isValidUsername, containsRestrictedWord, USERNAME_RE } = require('../utils/validation');
+const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 const USERNAME_CHANGE_COST = 500;
 const MONTH_MS = 30 * 24 * 3600 * 1000;
@@ -35,14 +36,15 @@ router.post('/', authenticateToken, async (req, res) => {
     const clash = await User.findOne({ username: lower }).lean();
     if (clash) return res.status(409).json({ error: 'This Username is already taken! Please choose another one.' });
     const monthAgo = Date.now() - MONTH_MS;
+    const chargedPoints = goldDiscountedPrice(USERNAME_CHANGE_COST, me);
     const updated = await User.findOneAndUpdate(
       {
         id: req.user.id,
-        points: { $gte: USERNAME_CHANGE_COST },
+        points: { $gte: chargedPoints },
         $or: [{ usernameChangedAt: null }, { usernameChangedAt: { $lt: monthAgo } }, { usernameChangedAt: { $exists: false } }],
       },
       {
-        $inc: { points: -USERNAME_CHANGE_COST },
+        $inc: { points: -chargedPoints },
         $set: { username: lower, usernameChangedAt: Date.now() },
         $push: { previousUsernames: me.username || '' },
       },
@@ -50,17 +52,17 @@ router.post('/', authenticateToken, async (req, res) => {
     ).lean();
     if (!updated) {
       const fresh = await User.findOne({ id: req.user.id }).lean();
-      if (fresh && (fresh.points || 0) < USERNAME_CHANGE_COST) {
-        return res.status(400).json({ error: `Not enough points to change your username (${USERNAME_CHANGE_COST} points).` });
+      if (fresh && (fresh.points || 0) < chargedPoints) {
+        return res.status(400).json({ error: `Not enough points to change your username (${chargedPoints} points).` });
       }
       return res.status(409).json({ error: 'Username can only be changed once a month.' });
     }
     await logAdminAction({
       byId: req.user.id, byName: updated.name || updated.username || 'User',
       action: 'Username Changed', targetId: req.user.id, targetType: 'user',
-      details: `${me.username} -> ${lower} (-${USERNAME_CHANGE_COST} points)`,
+      details: `${me.username} -> ${lower} (-${chargedPoints} points)`,
     });
-    res.json({ success: true, username: lower, previousUsername: me.username, points: updated.points });
+    res.json({ success: true, username: lower, previousUsername: me.username, points: updated.points, chargedCost: chargedPoints, listCost: USERNAME_CHANGE_COST });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

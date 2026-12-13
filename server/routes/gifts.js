@@ -8,6 +8,7 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { authenticateToken } = require('../middleware/auth');
 const { deductBalance } = require('../utils/economy');
+const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 const GIFT_CATALOG = [
   { id: 'flower', name: 'Flower', emoji: '🌸', costGolden: 10 },
@@ -33,9 +34,11 @@ router.post('/send', authenticateToken, async (req, res) => {
     }
     const recipient = await User.findOne({ id: toUserId }).lean();
     if (!recipient) return res.status(404).json({ error: 'Recipient not found.' });
-    const paid = await deductBalance(req.user.id, 'goldenCoins', gift.costGolden, `Gift: ${gift.name} to ${toUserId}`);
+    const senderMe = await User.findOne({ id: req.user.id }).lean();
+    const charged = senderMe ? goldDiscountedPrice(gift.costGolden, senderMe) : gift.costGolden;
+    const paid = await deductBalance(req.user.id, 'goldenCoins', charged, `Gift: ${gift.name} to ${toUserId}`);
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins to send this gift (${gift.costGolden} golden).` });
+      return res.status(400).json({ error: `Not enough golden coins to send this gift (${charged} golden).` });
     }
     await User.findOneAndUpdate(
       { id: toUserId },
@@ -48,7 +51,7 @@ router.post('/send', authenticateToken, async (req, res) => {
       { $set: { id: notifId, userId: toUserId, senderId: req.user.id, senderName: sender?.name || sender?.username || 'Someone', senderAvatar: sender?.avatar || '', type: 'GIFT', message: `${sender?.name || sender?.username || 'Someone'} sent you a ${gift.emoji} ${gift.name}!`, timestamp: Date.now(), isRead: false } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).catch(() => {});
-    res.json({ success: true, gift, goldenCoins: paid.goldenCoins });
+    res.json({ success: true, gift, goldenCoins: paid.goldenCoins, chargedCost: charged, listCost: gift.costGolden });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

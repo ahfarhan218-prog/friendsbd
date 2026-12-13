@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { marketplaceApi, sfErr } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
+import { VerifiedTick } from '../components/VerifiedTick';
 
 const toastMsg = (message: string) => triggerToast({ id: 'mp-' + Date.now(), senderId: 'system', senderName: 'Marketplace', senderAvatar: '', type: 'SYSTEM', message, timestamp: Date.now(), isRead: false } as any);
 
@@ -167,7 +168,7 @@ const Marketplace: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-500 mt-2">by {item.sellerName}{item.sellerId === session?.id ? ' · Your listing' : ''}</p>
+                <p className="text-xs sm:text-sm text-slate-500 mt-2 flex items-center gap-1 flex-wrap">by {item.sellerName} <VerifiedTick tick={item.sellerVerifiedTick} size={14} />{item.sellerVerifiedTick && <span className={item.sellerVerifiedTick === 'gold' ? 'text-amber-600 font-bold' : 'text-blue-600 font-bold'}>Verified Seller</span>}{item.sellerId === session?.id ? ' · Your listing' : ''}</p>
               </div>
             ))}
           </div>

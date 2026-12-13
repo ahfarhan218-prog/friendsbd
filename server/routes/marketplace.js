@@ -4,6 +4,7 @@ const MarketplaceItem = require('../models/MarketplaceItem');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { deductBalance } = require('../utils/economy');
+const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
 
 // Marketplace boost (site-features): 30 golden, default 24h. Sets
 // featuredUntil; the list sorts featured-first while it is active.
@@ -48,7 +49,13 @@ router.get('/', async (req, res) => {
       if (af !== bf) return bf - af;
       return (b.createdAt || 0) - (a.createdAt || 0);
     });
-    res.json(items);
+    // Verified Seller (2026-12-13): live tick per seller, batch lookup.
+    const sellerIds = [...new Set(items.map(i => i.sellerId).filter(Boolean))];
+    const sellers = sellerIds.length
+      ? await User.find({ id: { $in: sellerIds } }).select('id verifiedBlueApplied verifiedBought').lean()
+      : [];
+    const tickBySeller = new Map(sellers.map(u => [u.id, effectiveTick(u, now)]));
+    res.json(items.map(i => ({ ...i, sellerVerifiedTick: tickBySeller.get(i.sellerId) || null })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -166,16 +173,17 @@ router.post('/:id/boost', authenticateToken, async (req, res) => {
     if (item.sellerId !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Only the seller can boost this listing.' });
     }
-    const paid = await deductBalance(req.user.id, 'goldenCoins', MARKETPLACE_BOOST_COST_GOLDEN, `Marketplace boost ${item.id} (${hours}h)`);
+    const boostCost = goldDiscountedPrice(MARKETPLACE_BOOST_COST_GOLDEN, me);
+    const paid = await deductBalance(req.user.id, 'goldenCoins', boostCost, `Marketplace boost ${item.id} (${hours}h)`);
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins for a marketplace boost (${MARKETPLACE_BOOST_COST_GOLDEN} golden).` });
+      return res.status(400).json({ error: `Not enough golden coins for a marketplace boost (${boostCost} golden).` });
     }
     const featuredUntil = Date.now() + hours * 3600 * 1000;
     await MarketplaceItem.findOneAndUpdate(
       { id: item.id },
       { $set: { featuredUntil } }
     );
-    res.json({ success: true, featuredUntil, goldenCoins: paid.goldenCoins });
+    res.json({ success: true, featuredUntil, goldenCoins: paid.goldenCoins, chargedCost: boostCost, listCost: MARKETPLACE_BOOST_COST_GOLDEN });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -142,7 +142,6 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
               <span className="text-[15px] font-extrabold text-slate-900 truncate block"><EliteName user={u} name={u.name} className="text-[15px] font-extrabold" /></span>
             </Link>
             <NewBadge createdAt={u.createdAt} />
-            {u.isVerified && <span className="text-blue-600 text-xs shrink-0" title="Verified">✓</span>}
           </div>
           <p className="text-xs text-slate-500 font-medium mt-0.5 truncate">@{u.username}</p>
           <div className="mt-2">

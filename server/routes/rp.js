@@ -17,6 +17,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
 const { firePush } = require('../utils/pushSender');
+const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 const PUBLIC_USER_FIELDS = { _id: 0, id: 1, username: 1, name: 1, avatar: 1 };
 
@@ -280,13 +281,15 @@ router.post('/cosmetics/buy', authenticateToken, async (req, res) => {
     if (!item) return res.status(404).json({ error: 'Cosmetic not found.' });
     const field = item.kind === 'frame' ? 'rpCosmetics.frame'
       : item.kind === 'badge' ? 'rpCosmetics.badgeColor' : 'rpCosmetics.title';
+    const meCos = await User.findOne({ id: req.user.id }).lean();
+    const chargedRp = meCos ? goldDiscountedPrice(item.priceRp, meCos) : item.priceRp;
     const update = {
-      $inc: { reputation_points: -item.priceRp },
+      $inc: { reputation_points: -chargedRp },
       $set: { [field]: item.kind === 'title' ? item.name : item.id },
     };
     if (item.kind === 'title') update.$addToSet = { rpTitles: item.name };
     const updated = await User.findOneAndUpdate(
-      { id: req.user.id, reputation_points: { $gte: item.priceRp } },
+      { id: req.user.id, reputation_points: { $gte: chargedRp } },
       update, { new: true }
     ).lean();
     if (!updated) return res.status(400).json({ error: 'Insufficient RP balance.' });
@@ -294,9 +297,9 @@ router.post('/cosmetics/buy', authenticateToken, async (req, res) => {
       byId: req.user.id, byName: updated.username || updated.name || '',
       action: 'RP Cosmetic Purchase',
       targetId: req.user.id, targetType: 'user',
-      details: `${item.name} (${item.kind}) for ${item.priceRp} RP`,
+      details: `${item.name} (${item.kind}) for ${chargedRp} RP`,
     });
-    res.json({ success: true, item, balance: updated.reputation_points, cosmetics: updated.rpCosmetics });
+    res.json({ success: true, item, balance: updated.reputation_points, cosmetics: updated.rpCosmetics, chargedCost: chargedRp, listCost: item.priceRp });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

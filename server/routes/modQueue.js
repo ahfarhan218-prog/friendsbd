@@ -205,7 +205,7 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
       if (!ver) return res.status(404).json({ error: 'Verification application not found.' });
       if (action === 'approve') {
         await Verification.findOneAndUpdate({ id: refId }, { $set: { status: 'approved', reviewedBy: actor.id, reviewedByName: actor.name, reviewedAt: Date.now(), note: note || '' } });
-        await User.findOneAndUpdate({ id: ver.userId }, { $set: { isVerified: true } });
+        await User.findOneAndUpdate({ id: ver.userId }, { $set: { isVerified: true, verifiedBlueApplied: true, verifiedBlueSince: Date.now() } });
         await notifyUser(ver.userId, 'Your verification application was approved — you are now a verified member! 🎉');
       } else if (action === 'reject' || action === 'delete') {
         await Verification.findOneAndUpdate({ id: refId }, { $set: { status: 'rejected', reviewedBy: actor.id, reviewedByName: actor.name, reviewedAt: Date.now(), note: note || '' } });

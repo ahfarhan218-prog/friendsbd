@@ -9,6 +9,7 @@ const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpa
 const { deductBalance } = require('../utils/economy');
 const { isPremiumActive } = require('../utils/membership');
 const { isOnlineNow, socketOnlineIds } = require('../utils/presence');
+const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
 // AP delete-reversal (2026-12-11): deducts a recorded shout grant from
 // ap + totalAp + todayAp when the shout is deleted.
 const { ApTransaction } = require('../models/ApTransaction');
@@ -127,7 +128,7 @@ async function enrichShoutElite(shouts) {
   const byId = new Map(); // userId -> { elite, nameColor, online }
   if (ids.size) {
     const authors = await User.find({ id: { $in: [...ids] } }).lean()
-      .select('id username isBot ghostMode isOnline lastActiveTime isPremium premiumExpiry premiumUntil activeCosmetics');
+      .select('id username isBot ghostMode isOnline lastActiveTime isPremium premiumExpiry premiumUntil activeCosmetics verifiedBlueApplied verifiedBought');
     const socketIds = socketOnlineIds();
     const now = Date.now();
     for (const a of authors) {
@@ -138,6 +139,7 @@ async function enrichShoutElite(shouts) {
         // Presence (2026-12-13): real online state per the shared rule
         // (bot always online, ghost never, socket or fresh heartbeat).
         online: isOnlineNow(a, socketIds, now),
+        tick: effectiveTick(a, now),
       });
     }
   }
@@ -149,11 +151,13 @@ async function enrichShoutElite(shouts) {
     // Anonymous shouts get null — no presence indicator may leak the
     // hidden author's online state. Unknown/deleted author = offline.
     authorOnline: isAnon(s) ? null : (byId.get(s.userId)?.online === true),
+    authorVerifiedTick: isAnon(s) ? null : (byId.get(s.userId)?.tick || null),
     replies: (s.replies || []).map(r => ({
       ...r,
       isPremium: byId.get(r.userId)?.elite === true,
       nameColor: r.userId === 'anonymous' ? '' : (byId.get(r.userId)?.nameColor || ''),
       authorOnline: r.userId === 'anonymous' ? null : (byId.get(r.userId)?.online === true),
+      authorVerifiedTick: r.userId === 'anonymous' ? null : (byId.get(r.userId)?.tick || null),
     })),
   }));
 }
@@ -169,8 +173,8 @@ async function emitShoutUpdated(shout) {
     payload = (await enrichShoutElite([shout]))[0] || shout;
   } catch (err) {
     console.error('emitShoutUpdated enrich error:', err.message);
-    payload = { ...shout, nameColor: '', authorOnline: null,
-      replies: (shout.replies || []).map(r => ({ ...r, authorOnline: null })) };
+    payload = { ...shout, nameColor: '', authorOnline: null, authorVerifiedTick: null,
+      replies: (shout.replies || []).map(r => ({ ...r, authorOnline: null, authorVerifiedTick: null })) };
   }
   global.__socketEmitter.emitToRoom('shouts', 'shout:updated', payload);
 }
@@ -559,16 +563,17 @@ router.post('/:id/boost', authenticateToken, async (req, res) => {
     if (shout.userId !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Only the shout author can boost it.' });
     }
-    const paid = await deductBalance(req.user.id, 'goldenCoins', SHOUT_BOOST_COST_GOLDEN, `Shout boost ${shout.id} (${hours}h)`);
+    const boostCost = goldDiscountedPrice(SHOUT_BOOST_COST_GOLDEN, me);
+    const paid = await deductBalance(req.user.id, 'goldenCoins', boostCost, `Shout boost ${shout.id} (${hours}h)`);
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins for a shout boost (${SHOUT_BOOST_COST_GOLDEN} golden).` });
+      return res.status(400).json({ error: `Not enough golden coins for a shout boost (${boostCost} golden).` });
     }
     const boostUntil = Date.now() + hours * 3600 * 1000;
     await Shout.findOneAndUpdate(
       { id: shout.id },
       { $set: { boostUntil, boostedBy: req.user.id } }
     );
-    res.json({ success: true, boostUntil, goldenCoins: paid.goldenCoins });
+    res.json({ success: true, boostUntil, goldenCoins: paid.goldenCoins, chargedCost: boostCost, listCost: SHOUT_BOOST_COST_GOLDEN });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
