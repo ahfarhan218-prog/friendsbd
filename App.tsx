@@ -17,6 +17,7 @@ import Apps from './pages/Apps';
 import Friends from './pages/Friends';
 import Chat from './pages/Chat';
 import Leaderboard from './pages/Leaderboard';
+import TopMembers from './pages/TopMembers';
 import Rewards from './pages/Rewards';
 import CricketMatch from './pages/CricketMatch';
 import Tournament from './pages/Tournament';
@@ -484,6 +485,9 @@ const AppContent: React.FC = () => {
           <Route path="/friends"           element={protect(<Friends />)} />
           <Route path="/chat"              element={protect(<Chat />)} />
           <Route path="/ranks"             element={protect(<Leaderboard />)} />
+          {/* Top Members (2026-12-13): Apps Center Top Member tile —
+              full member list by User Rank, #1 to last. */}
+          <Route path="/top-members"       element={protect(<TopMembers />)} />
           <Route path="/rewards"           element={protect(<Rewards />)} />
           {/* FIX-02: Cricket PvP (and the other cricket pages) render inside
               an ErrorBoundary — a crash now shows a message + Back button,
@@ -603,6 +607,8 @@ const AppContent: React.FC = () => {
               `#/elite` is deliberately left out (FIX-18: hidden by design). */}
           <Route path="/messages"    element={<Navigate to="/inbox" replace />} />
           <Route path="/leaderboard"  element={<Navigate to="/ranks" replace />} />
+          <Route path="/top-member"   element={<Navigate to="/top-members" replace />} />
+          <Route path="/top_member"   element={<Navigate to="/top-members" replace />} />
           {/* Subscribe (2026-12-09): the old /premium page simulated its
               purchase in localStorage, so it was never routed. It now
               redirects to the real server-verified /subscribe page. */}

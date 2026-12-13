@@ -60,6 +60,7 @@ const getPageLocationLabel = (pathname: string): string => {
   if (pathname === '/silver-game') return 'Silver Rush Game';
   if (pathname === '/tournament') return 'Tournaments';
   if (pathname === '/ranks') return 'Leaderboard';
+  if (pathname === '/top-members') return 'Top Members';
   if (pathname === '/rewards') return 'Rewards Store';
   if (pathname === '/missions') return 'Daily Missions';
   if (pathname === '/quiz') return 'Quiz Area';
