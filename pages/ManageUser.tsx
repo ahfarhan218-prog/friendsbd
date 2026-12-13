@@ -88,11 +88,15 @@ function rolePayloadForTier(tier: string): Record<string, string> {
 
 // Wallet fields the admin adjust-balance endpoint accepts (Phase 1).
 // `ap` deltas also mirror to balance_ap server-side.
-const WALLET_FIELDS: { field: string; label: string; key: string }[] = [
+const WALLET_FIELDS: { field: string; label: string; key: string; adminOnlyGive?: boolean }[] = [
   { field: 'plusses', label: '👍 Plusses', key: 'plusses' },
   { field: 'goldenCoins', label: '🪙 Gold Coins', key: 'goldenCoins' },
   { field: 'silverPoints', label: '🔘 Silver Coins', key: 'silverPoints' },
   { field: 'colorBalls', label: '🎱 Color Balls', key: 'colorBalls' },
+  // Golden Balls (2026-12-13): adding/giving is Admin-only (user rule).
+  // Moderators with the balance.adjust power may still Take; the server
+  // enforces the give gate on adjust-balance, this flag only drives UI.
+  { field: 'goldenBalls', label: '🏐 Golden Balls', key: 'goldenBalls', adminOnlyGive: true },
   { field: 'balance_taka', label: '💵 Taka Balance', key: 'balance_taka' },
   { field: 'points', label: '⭐ Points', key: 'points' },
   { field: 'ap', label: '⚡ AP', key: 'ap' },
@@ -133,6 +137,13 @@ const AdminUserManagement: React.FC = () => {
     }
   };
   const visibleTabs = isAdmin ? TABS : TABS.filter((t) => t.id !== 'roles');
+
+  // Mobile tab bar scrolls sideways; keep the active tab visible.
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 640) return;
+    document.querySelector(`[data-manage-tab="${activeTab}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [activeTab]);
 
   // Action reason — required by the server for admin-update,
   // adjust-balance, strike and force-logout (audit log).
@@ -319,8 +330,9 @@ const AdminUserManagement: React.FC = () => {
         headers: getAuthHeaders(),
         body: JSON.stringify({ field, delta, reason: reasonText }),
       });
-      if (!res.ok) return null;
-      return await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) return { error: data?.error || 'Failed to adjust balance.' };
+      return data;
     } catch { return null; }
   };
 
@@ -545,6 +557,11 @@ const AdminUserManagement: React.FC = () => {
 
   // ── Wallet ────────────────────────────────────────────────────────────
   const adjustBalance = async (field: string, sign: 1 | -1) => {
+    // Golden Balls give is Admin-only (server enforces too).
+    if (field === 'goldenBalls' && sign > 0 && !isAdmin) {
+      toastErr('Golden Balls can only be added by an Admin.');
+      return;
+    }
     if (!requireReason()) return;
     const amount = parseInt(walletAmounts[field] || '0', 10);
     if (!amount || amount <= 0) {
@@ -558,7 +575,7 @@ const AdminUserManagement: React.FC = () => {
       setWalletAmounts((prev) => ({ ...prev, [field]: '' }));
       setReason('');
     } else {
-      toastErr('Failed to adjust balance (insufficient balance or server error).');
+      toastErr(res?.error || 'Failed to adjust balance (insufficient balance or server error).');
     }
   };
 
@@ -699,7 +716,7 @@ const AdminUserManagement: React.FC = () => {
         {/* TARGET USER PROFILE CARD (Always Visible) */}
         <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4 shadow-sm">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <img src={targetUser.avatar} alt="avatar" className="w-14 h-14 rounded-full object-cover border border-[#cfe0f5]" />
+            <img src={targetUser.avatar} alt="avatar" className="w-14 h-14 shrink-0 rounded-full object-cover border border-[#cfe0f5]" />
             <div className="min-w-0">
               <h3 className="text-lg sm:text-xl font-black text-slate-900 flex flex-wrap items-center gap-2">
                 @{targetUser.username || targetUser.name}
@@ -743,12 +760,13 @@ const AdminUserManagement: React.FC = () => {
         </div>
 
         {/* TAB BAR */}
-        <div className="flex gap-2 bg-white border border-[#cfe0f5] p-1.5 rounded-2xl relative z-20 overflow-x-auto">
+        <div className="flex gap-2 bg-white border border-[#cfe0f5] p-1.5 rounded-2xl relative z-20 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {visibleTabs.map((tab) => (
             <button
               key={tab.id}
+              data-manage-tab={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 whitespace-nowrap py-2.5 px-3 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900 hover:bg-blue-50'}`}
+              className={`shrink-0 whitespace-nowrap min-h-[44px] py-2.5 px-3 text-sm sm:text-base font-black rounded-xl text-center transition-all ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900 hover:bg-blue-50'}`}
             >
               {tab.label}
             </button>
@@ -772,7 +790,7 @@ const AdminUserManagement: React.FC = () => {
               {/* Identity */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">👤 Identity</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 text-sm">
                   {[
                     { label: 'Name', value: targetUser.name || '—' },
                     { label: 'Username', value: targetUser.username ? `@${targetUser.username}` : '—' },
@@ -785,7 +803,7 @@ const AdminUserManagement: React.FC = () => {
                     { label: 'Education', value: targetUser.education || '—' },
                     { label: 'Work', value: targetUser.work || '—' },
                   ].map((row) => (
-                    <div key={row.label} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                    <div key={row.label} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-3 sm:px-4 min-w-0">
                       <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{row.label}</p>
                       <p className="font-bold text-slate-900 mt-0.5 break-words">{row.value}</p>
                     </div>
@@ -848,7 +866,7 @@ const AdminUserManagement: React.FC = () => {
                   <button
                     onClick={saveIdentity}
                     disabled={identityBusy}
-                    className="px-5 py-3 rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 bg-blue-600 text-white shadow-lg hover:bg-blue-500"
+                    className="w-full sm:w-auto px-5 py-3 min-h-[44px] rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 bg-blue-600 text-white shadow-lg hover:bg-blue-500"
                   >
                     {identityBusy ? 'Saving…' : 'Save Username & Display Name'}
                   </button>
@@ -922,7 +940,7 @@ const AdminUserManagement: React.FC = () => {
                 <button
                   onClick={changeUserPassword}
                   disabled={changingPassword}
-                  className={`px-5 py-3 rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 ${confirmChangePassword ? 'bg-red-600 text-white shadow-lg' : 'bg-red-500/10 border border-red-500/50 text-red-600 hover:bg-red-500/20'}`}
+                  className={`w-full sm:w-auto px-5 py-3 min-h-[44px] rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 ${confirmChangePassword ? 'bg-red-600 text-white shadow-lg' : 'bg-red-500/10 border border-red-500/50 text-red-600 hover:bg-red-500/20'}`}
                 >
                   {changingPassword ? 'Changing…' : confirmChangePassword ? '⚠️ Tap again to confirm password change' : '🔑 Change Password'}
                 </button>
@@ -1101,7 +1119,7 @@ const AdminUserManagement: React.FC = () => {
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">✅ Account Status</h4>
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                  <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
                     <div>
                       <p className="font-bold text-slate-900">Verified badge</p>
                       <p className="text-xs text-slate-500">Shows the ✓ Verified badge on the profile.</p>
@@ -1113,14 +1131,14 @@ const AdminUserManagement: React.FC = () => {
                       {targetUser.isVerified ? 'ON' : 'OFF'}
                     </button>
                   </div>
-                  <div className="flex items-center justify-between gap-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
+                  <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-4 py-3">
                     <div>
                       <p className="font-bold text-slate-900">Premium</p>
                       <p className="text-xs text-slate-500">
                         {premiumActive ? (targetUser.premiumExpiry ? `Active until ${formatDate(targetUser.premiumExpiry)}` : 'Active — no expiry date.') : 'Not premium.'}
                       </p>
                     </div>
-                    <div className="flex gap-2 shrink-0">
+                    <div className="flex flex-wrap gap-2 shrink-0">
                       {premiumActive && (
                         <button onClick={extendPremium} className="px-4 py-2 rounded-xl font-black text-sm bg-amber-500/10 border border-amber-500/50 text-amber-700 hover:bg-amber-500/20">
                           +30 days
@@ -1228,7 +1246,7 @@ const AdminUserManagement: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {WALLET_FIELDS.map((item) => (
                     <div key={item.field} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-bold text-slate-600">{item.label}</span>
                         {/* AUDIT-B: raw toLocaleString() printed stored
                             float residue (e.g. 125.89999999999998) — all
@@ -1243,15 +1261,24 @@ const AdminUserManagement: React.FC = () => {
                           value={walletAmounts[item.field] || ''}
                           onChange={(e) => setWalletAmounts((prev) => ({ ...prev, [item.field]: e.target.value }))}
                           placeholder="Amount"
-                          className="flex-1 min-w-0 bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-base text-slate-900 font-mono outline-none"
+                          className="flex-1 min-w-0 min-h-[44px] bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-base text-slate-900 font-mono outline-none"
                         />
-                        <button onClick={() => adjustBalance(item.field, 1)} className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-sm px-4 rounded-xl shrink-0 transition-all">
-                          + Give
-                        </button>
-                        <button onClick={() => adjustBalance(item.field, -1)} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-600 font-black text-sm px-4 rounded-xl shrink-0 transition-all">
+                        {item.adminOnlyGive && !isAdmin ? (
+                          <button disabled title="Golden Balls can only be added by an Admin." className="bg-slate-200 text-slate-400 font-black text-sm px-4 min-h-[44px] rounded-xl shrink-0 cursor-not-allowed">
+                            + Give
+                          </button>
+                        ) : (
+                          <button onClick={() => adjustBalance(item.field, 1)} className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-sm px-4 min-h-[44px] rounded-xl shrink-0 transition-all">
+                            + Give
+                          </button>
+                        )}
+                        <button onClick={() => adjustBalance(item.field, -1)} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-600 font-black text-sm px-4 min-h-[44px] rounded-xl shrink-0 transition-all">
                           − Take
                         </button>
                       </div>
+                      {item.adminOnlyGive && !isAdmin && (
+                        <p className="text-xs font-bold text-slate-400">Golden Balls can only be added by an Admin.</p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1299,7 +1326,7 @@ const AdminUserManagement: React.FC = () => {
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
                 <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🚨 Strike &amp; Warning System</h4>
                 <div className="bg-[#f0f7ff] border border-[#cfe0f5] p-4 sm:p-5 rounded-xl space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm sm:text-base font-bold text-slate-700 uppercase">Warning Level</span>
                     <span className="text-sm sm:text-base font-black text-amber-600">{strikes} / 3 Strikes</span>
                   </div>
@@ -1406,7 +1433,7 @@ const AdminUserManagement: React.FC = () => {
             >
               {/* Reports about this user */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🚩 Reports About This User</h4>
                   <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{userReports.length} reports</span>
                 </div>
@@ -1436,7 +1463,7 @@ const AdminUserManagement: React.FC = () => {
 
               {/* Appeals by this user */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">🙏 Ban Appeals</h4>
                   <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{userAppeals.length} appeals</span>
                 </div>
@@ -1484,7 +1511,7 @@ const AdminUserManagement: React.FC = () => {
 
               {/* Audit log */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">📋 Administrative Audit Log</h4>
                   <span className="text-xs bg-blue-50 text-slate-400 px-3 py-1 rounded-full font-bold">{auditLogs.length} Events Logged</span>
                 </div>
