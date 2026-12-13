@@ -7,9 +7,10 @@ import { isBotUser, isUserOnline, parseLastActiveTime } from '../services/presen
 // on login, socket connect/disconnect and the presence heartbeat. There
 // is no separate last-login timestamp in the public user payload, so this
 // is the honest activity field. A member is listed when that timestamp is
-// within the trailing 24-hour window, or when the shared presence rule
-// says they are online right now (live socket / Chatgirl's always-online
-// bot rule).
+// on the current Asia/Dhaka calendar day (from 00:00:00 Dhaka time), or
+// when the shared presence rule says they are online right now (live
+// socket / Chatgirl's always-online bot rule). The list therefore resets
+// at Dhaka midnight and builds again through the next day.
 //
 // Ghost-mode members are excluded entirely: listing their activity and
 // last page would defeat the invisibility they chose. Chatgirl is
@@ -23,7 +24,57 @@ import { isBotUser, isUserOnline, parseLastActiveTime } from '../services/presen
 // alone ("Viewing Profile", "Browsing", "Video Call") stay non-clickable
 // rather than guessing a destination.
 
-export const TODAY_ACTIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DHAKA_TIME_ZONE = 'Asia/Dhaka';
+
+function timeZoneOffsetMs(timeZone: string, timestamp: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(timestamp));
+  const values: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') values[part.type] = Number(part.value);
+  }
+  const zonedAsUtc = Date.UTC(
+    values.year,
+    values.month - 1,
+    values.day,
+    values.hour,
+    values.minute,
+    values.second,
+  );
+  return zonedAsUtc - Math.floor(timestamp / 1000) * 1000;
+}
+
+/**
+ * Epoch milliseconds for 00:00:00 Asia/Dhaka on the Dhaka calendar day
+ * containing `now`, independent of the viewer's own timezone.
+ */
+export function dhakaDayStartMs(now: number = Date.now()): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: DHAKA_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(now));
+  const values: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') values[part.type] = Number(part.value);
+  }
+
+  const utcMidnight = Date.UTC(values.year, values.month - 1, values.day);
+  let start = utcMidnight - timeZoneOffsetMs(DHAKA_TIME_ZONE, utcMidnight);
+  // Re-check at the candidate start so an offset transition near midnight
+  // cannot shift the boundary.
+  start = utcMidnight - timeZoneOffsetMs(DHAKA_TIME_ZONE, start);
+  return start;
+}
 
 export interface TodayActiveMember {
   user: User;
@@ -137,7 +188,7 @@ export function selectTodayActive(
   now: number = Date.now(),
   socketOnlineIds?: Set<string> | null,
 ): TodayActiveMember[] {
-  const cutoff = now - TODAY_ACTIVE_WINDOW_MS;
+  const cutoff = dhakaDayStartMs(now);
   const members: TodayActiveMember[] = [];
 
   for (const user of Array.isArray(users) ? users : []) {
