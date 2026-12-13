@@ -64,6 +64,7 @@ export interface User {
   // active template choices per slot (server-resolved).
   todayAp?: number;
   todayApDate?: string;
+  dailyPoints?: number; // XP earned today (Asia/Dhaka day)
   uiTemplates?: { sidebar?: string; mobileNav?: string; homeTitle?: string; homeCard?: string; homeProfileCard?: string };
   dailyStreakCount?: number;
   plusses: number;
