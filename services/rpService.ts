@@ -1,8 +1,11 @@
 /**
  * rpService.ts — typed API client for the Forum Quiz RP Reward System.
  *
- * All RP credit happens SERVER-SIDE. This client only files requests and
- * reads results — it never writes points/RP itself. Auth via the shared
+ * All RP credit happens SERVER-SIDE. Rewards are given MANUALLY by
+ * admin/host (user rule 2026-12-13): confirming a grant credits the RP
+ * immediately — there is no auto-grant and no approval queue. The reason
+ * is auto-generated server-side ("{1st|2nd|3rd} Winner Of {quiz.title}").
+ * This client never writes points/RP itself. Auth via the shared
  * getAuthHeaders() from mongoService (Bearer token from localStorage).
  *
  * Contract (backend worker implements exactly this):
@@ -110,6 +113,11 @@ export interface QuizWinner {
   quiz_title?: string;
   created_at?: number | string;
   actioned_at?: number | string;
+  // Server aliases (forum redesign 2026-12-13) — normalised on read.
+  rp?: number;
+  approvedAt?: number | string;
+  quizTitle?: string;
+  target_user_id?: string;
 }
 
 export interface RpSeason {
@@ -160,6 +168,9 @@ export interface RpQuizMeta {
   difficulty?: RpDifficulty;
   rpPool?: number;
   rpPoolSpent?: number;
+  /** RP already committed to granted winners; remaining pool =
+   *  (rpPool ?? 220) - rpPoolCommitted (fallback rpPoolSpent). */
+  rpPoolCommitted?: number;
   forumThreadId?: string;
   forumLink?: string;
   isDaily?: boolean;
@@ -218,12 +229,15 @@ async function rpFetch<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
+    let errBody: any = null;
     try {
-      const body: any = await res.json();
-      msg = body?.error || body?.message || msg;
+      errBody = await res.json();
+      msg = errBody?.error || errBody?.message || msg;
     } catch { /* keep default */ }
     const err: any = new Error(msg);
     err.status = res.status;
+    // Keep the parsed body (e.g. remaining pool on a 409) for callers.
+    err.body = errBody;
     throw err;
   }
   const text = await res.text();
@@ -255,25 +269,78 @@ function asArray<T>(data: any): T[] {
   return [];
 }
 
+// ── Manual grant results (confirm = granted immediately) ───────────────────
+
+export interface RpGrantResult {
+  success: boolean;
+  granted: boolean;
+  approval?: RpApproval;
+  credited?: boolean;
+  rp_amount?: number;
+  reason?: string;
+  position?: number;
+}
+
+export interface RpBulkGrantResult {
+  success: boolean;
+  groupId?: string;
+  created?: number | RpApproval[];
+  granted?: number;
+  skipped: { userId: string; position?: number; reason: string }[];
+  results: {
+    userId: string;
+    position: number;
+    granted: boolean;
+    rp_amount?: number;
+    reason?: string;
+    approval?: RpApproval;
+    error?: string;
+  }[];
+}
+
+/** Normalise winner/history aliases so the UI reads rp_amount/created_at. */
+export function normalizeWinner(w: any): QuizWinner {
+  return {
+    ...w,
+    userId: w?.userId || w?.target_user_id || w?.user_id || '',
+    username: w?.username || w?.target_username || '',
+    rp_amount: w?.rp_amount ?? w?.rp ?? 0,
+    created_at: w?.created_at ?? w?.approvedAt ?? w?.actioned_at,
+    quiz_title: w?.quiz_title || w?.quizTitle,
+  };
+}
+
+export function normalizeRewardRow(r: any): RpRewardRow {
+  return {
+    ...r,
+    rp_amount: r?.rp_amount ?? r?.rp ?? 0,
+    created_at: r?.created_at ?? r?.approvedAt ?? r?.actioned_at,
+    quiz_title: r?.quiz_title || r?.quizTitle,
+  };
+}
+
 // ── Reward approvals ────────────────────────────────────────────────────────
 
 export const rpService = {
-  /** File a single reward request (server computes RP, dedupes, pool-checks). */
+  /** Manually grant a single reward — confirm credits RP immediately.
+   *  Reason is auto-generated server-side; rp_amount is the host's
+   *  confirmed amount (pre-filled from computeRp, editable). */
   createRewardApproval: (body: {
     target_user_id: string;
     quiz_id: string;
     quiz_title?: string;
     quiz_link?: string;
     position: number;
-    reason: string;
-  }) => post<RpApproval>('/reward-approvals', body),
+    rp_amount?: number;
+    reason?: string;
+  }) => post<RpGrantResult>('/reward-approvals', body),
 
-  /** Bulk grant: 1st/2nd/3rd in one submit. */
+  /** Bulk manual grant: 1st/2nd/3rd in one submit. Skipped/error rows
+   *  come back in `skipped`/`results` for the modal to surface. */
   createBulkRewardApprovals: (body: {
     quiz_id: string;
-    grants: { target_user_id: string; position: number; reason?: string }[];
-  }) => post<{ created: RpApproval[]; skipped: { userId: string; reason: string }[] }>(
-    '/reward-approvals/bulk', body),
+    grants: { target_user_id: string; position: number; rp_amount?: number }[];
+  }) => post<RpBulkGrantResult>('/reward-approvals/bulk', body),
 
   /** Admin queue. */
   getApprovals: (params: { status?: string; quizId?: string; groupId?: string } = {}) => {
@@ -313,7 +380,8 @@ export const rpService = {
     get<any>(`/quizzes/${encodeURIComponent(quizId)}/participants`).then(asArray<QuizParticipant>),
 
   getQuizWinners: (quizId: string) =>
-    get<any>(`/quizzes/${encodeURIComponent(quizId)}/winners`).then(asArray<QuizWinner>),
+    get<any>(`/quizzes/${encodeURIComponent(quizId)}/winners`)
+      .then(asArray<any>).then(list => list.map(normalizeWinner)),
 
   getDailyQuiz: () => get<any>('/quizzes/daily/today'),
 
@@ -395,10 +463,18 @@ export const rpService = {
   /** Public approved-reward list for a profile — use this in the Profile
    *  Rewards tab (the old /extras/reward-approvals route does not exist). */
   getRpProfileRewards: (userId: string) =>
-    get<any>(`/rp/profile/${encodeURIComponent(userId)}/rewards`).then(asArray<RpRewardRow>),
+    get<any>(`/rp/profile/${encodeURIComponent(userId)}/rewards`)
+      .then(asArray<any>).then(list => list.map(normalizeRewardRow)),
 
   getRpFeed: (limit?: number) =>
-    get<any>(`/rp/feed${limit ? `?limit=${limit}` : ''}`).then(asArray<RpFeedItem>),
+    get<any>(`/rp/feed${limit ? `?limit=${limit}` : ''}`)
+      .then(asArray<any>)
+      .then(list => list.map((r: any) => ({
+        ...r,
+        rp_amount: r?.rp_amount ?? r?.rp ?? 0,
+        created_at: r?.created_at ?? r?.approvedAt ?? r?.actioned_at,
+        quiz_title: r?.quiz_title || r?.quizTitle,
+      })) as RpFeedItem[]),
 
   getRpTitles: () => get<any>('/rp/titles').then(asArray<any>),
 

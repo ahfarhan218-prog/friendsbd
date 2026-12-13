@@ -6,7 +6,6 @@ const QuizRating = require('../models/QuizRating');
 const QuizReminder = require('../models/QuizReminder');
 const QuizLifeline = require('../models/QuizLifeline');
 const RewardApproval = require('../models/RewardApproval');
-const Clan = require('../models/Clan');
 const User = require('../models/User');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { logAdminAction } = require('../middleware/admin');
@@ -15,7 +14,6 @@ const rp = require('../utils/rp');
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
 const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
-const { createBonusApproval, committedRpForQuiz } = require('../utils/approveReward');
 const { isPremiumActive } = require('../utils/membership');
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
@@ -26,9 +24,10 @@ const { isPremiumActive } = require('../utils/membership');
 // not managing. Creation requires staff AND (active Elite or admin).
 //
 // Prize: an Elite quiz is always difficulty 'hard' with an RP pool of
-// at least 440, so the EXISTING close flow awards 1st 200 / 2nd 140 /
-// 3rd 100 RP (rp.computeQuizRp: base 100/70/50 × hard 2, capped at
-// 200) through the normal RP approval path — no parallel reward path.
+// at least 440, so the manual grant defaults (rp.computeQuizRp: base
+// 100/70/50 × hard 2, capped at 200) fit 1st 200 / 2nd 140 / 3rd 100
+// RP. Rewards are MANUAL only (2026-12-13): closing a quiz creates no
+// reward approvals; admin/host grants winners via /reward-approvals.
 const ELITE_QUIZ_POOL = 440; // 200 + 140 + 100
 const ELITE_QUIZ_PRIZES = { 1: 200, 2: 140, 3: 100 };
 
@@ -189,6 +188,27 @@ function stripAnswers(quiz, staff = false) {
   return q;
 }
 
+// Forum redesign (2026-12-13): expose how much of each quiz's RP pool
+// is already committed (Pending + Approved reward approvals) so the
+// manual-grant modal can show the remaining pool. Additive field
+// `rpPoolCommitted` on quiz payloads; existing shapes unchanged.
+async function committedByQuizId(quizIds) {
+  const ids = [...new Set((quizIds || []).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const rows = await RewardApproval.aggregate([
+    { $match: { quiz_id: { $in: ids }, status: { $in: ['Pending', 'Approved'] } } },
+    { $group: { _id: '$quiz_id', committed: { $sum: '$rp_amount' } } },
+  ]);
+  return new Map(rows.map(r => [r._id, r.committed || 0]));
+}
+
+async function withRpPoolCommitted(quizzes) {
+  const list = Array.isArray(quizzes) ? quizzes : [quizzes];
+  const byId = await committedByQuizId(list.map(q => q && q.id));
+  const out = list.map(q => (q ? { ...q, rpPoolCommitted: byId.get(q.id) || 0 } : q));
+  return Array.isArray(quizzes) ? out : out[0];
+}
+
 // Grant the perfect-score AP exactly once (guarded by apGranted on the
 // submission). Returns the grant result; { alreadyGranted: true } when a
 // previous call already paid it out.
@@ -275,7 +295,8 @@ router.get('/', optionalAuth, async (req, res) => {
     const staff = await isStaff(req.user && req.user.id);
     const canSeeElite = staff || (await callerIsElite(req.user && req.user.id));
     const quizzes = await Quiz.find({}).lean();
-    res.json(quizzes.filter((q) => !q.eliteOnly || canSeeElite).map(q => stripAnswers(q, staff)));
+    const visible = quizzes.filter((q) => !q.eliteOnly || canSeeElite).map(q => stripAnswers(q, staff));
+    res.json(await withRpPoolCommitted(visible));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -308,7 +329,7 @@ router.get('/daily/today', optionalAuth, async (req, res) => {
     if (quiz.eliteOnly && !(await canSeeEliteQuiz(req, res, quiz))) return;
     const staff = await isStaff(req.user && req.user.id);
     const out = stripAnswers(quiz, staff);
-    res.json({ quiz: { ...out, ...(await quizRatingStats(quiz.id)) } });
+    res.json({ quiz: { ...(await withRpPoolCommitted(out)), ...(await quizRatingStats(quiz.id)) } });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -320,7 +341,8 @@ router.get('/live/upcoming', optionalAuth, async (req, res) => {
     const staff = await isStaff(req.user && req.user.id);
     const canSeeElite = staff || (await callerIsElite(req.user && req.user.id));
     const quizzes = await Quiz.find({ type: 'live', startsAt: { $gt: Date.now() } }).sort({ startsAt: 1 }).lean();
-    res.json(quizzes.filter((q) => !q.eliteOnly || canSeeElite).map(q => stripAnswers(q, staff)));
+    const visible = quizzes.filter((q) => !q.eliteOnly || canSeeElite).map(q => stripAnswers(q, staff));
+    res.json(await withRpPoolCommitted(visible));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -351,7 +373,8 @@ router.get('/live-now', optionalAuth, async (req, res) => {
         ])
       : [];
     const byId = new Map(counts.map(c => [c._id, c.n]));
-    const withCount = (q) => ({ ...stripAnswers(q, staff), playerCount: byId.get(q.id) || 0 });
+    const committedMap = await committedByQuizId([...live, ...upcoming, ...(daily ? [daily] : [])].map(q => q.id));
+    const withCount = (q) => ({ ...stripAnswers(q, staff), playerCount: byId.get(q.id) || 0, rpPoolCommitted: committedMap.get(q.id) || 0 });
     // Elite-only live rooms are hidden from non-Elite callers.
     const canSeeElite = staff || (await callerIsElite(req.user && req.user.id));
     const visible = (q) => !q.eliteOnly || canSeeElite;
@@ -438,7 +461,8 @@ router.post('/:quizId/start', authenticateToken, async (req, res) => {
 // POST advance the live room — host/admin/mod. Body { questionIndex? }:
 // without it, advance one step (skip). Past the last question the room
 // ends (currentQuestion = questions.length, 'quiz:room-ended' emitted);
-// closing + RP placements still go through POST /:quizId/close.
+// closing still goes through POST /:quizId/close (manual RP grants are
+// separate — close creates no rewards).
 router.post('/:quizId/next', authenticateToken, async (req, res) => {
   try {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
@@ -678,7 +702,7 @@ router.get('/:quizId', optionalAuth, async (req, res) => {
     if (!(await canSeeEliteQuiz(req, res, quiz))) return;
     const staff = await isStaff(req.user && req.user.id);
     const out = stripAnswers(quiz, staff);
-    res.json({ ...out, ...(await quizRatingStats(quiz.id)) });
+    res.json({ ...(await withRpPoolCommitted(out)), ...(await quizRatingStats(quiz.id)) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -712,9 +736,15 @@ router.get('/:quizId/winners', async (req, res) => {
     const wins = await RewardApproval.find({
       quiz_id: quiz.id, status: 'Approved', bonusType: null, position: { $ne: null },
     }).sort({ position: 1 }).lean();
+    // Backward-compatible fields (rp / approvedAt) PLUS the aliases
+    // the client expects (rp_amount / created_at) — shape bug fix.
     res.json(wins.map(w => ({
       position: w.position, userId: w.target_user_id, username: w.target_username,
-      rp: w.rp_amount, reason: w.reason, approvedAt: w.actioned_at, quizTitle: w.quiz_title,
+      rp: w.rp_amount, rp_amount: w.rp_amount,
+      reason: w.reason,
+      approvedAt: w.actioned_at, actioned_at: w.actioned_at,
+      created_at: w.actioned_at ?? w.created_at,
+      quizTitle: w.quiz_title,
     })));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -724,7 +754,7 @@ router.get('/:quizId/winners', async (req, res) => {
 // POST create quiz (admin/moderator only). An Elite-only quiz needs
 // its creator to be active Elite too (admins exempt) and is forced to
 // difficulty 'hard' with an RP pool of at least 440 — that is what
-// makes the close flow award 1st 200 / 2nd 140 / 3rd 100 RP.
+// lets the manual grant defaults cover 1st 200 / 2nd 140 / 3rd 100 RP.
 router.post('/', authenticateToken, requireStaff, async (req, res) => {
   try {
     const fields = pickQuizFields(req.body);
@@ -975,18 +1005,14 @@ router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
   }
 });
 
-// POST close a quiz — host/admin/mod. Computes placements from submissions
-// (score desc, timestamp asc): top 3 get placement approvals (presets x
-// difficulty, pool-checked), every other participant gets a participation
-// approval (+5 RP). All Pending, one shared groupId. Idempotent: if a
-// close group already exists for the quiz, it is returned, not duplicated.
-// Pool note: placements are pool-checked strictly (409 if they alone
-// exceed the remaining pool); participation approvals are created in rank
-// order only while pool remains, and the rest are reported as
-// skippedParticipation instead of failing the whole close.
-// Clan battle: if quiz.clanBattle is set, the clan whose members scored
-// higher wins; each winning-clan participant gets a +20 RP clan bonus
-// approval, the clan gains rpTotal and a trophy.
+// POST close a quiz — host/admin/mod. MANUAL RP ONLY (user rule,
+// 2026-12-13): closing ONLY marks the quiz closed. It creates NO
+// placement / participation / clan RewardApprovals and credits NO
+// clan rpTotal/trophy — winners are rewarded afterwards, manually, by
+// admin/host via POST /api/reward-approvals (confirm = grant).
+// Idempotent: closing an already-closed quiz returns alreadyClosed.
+// Response keeps the old fields (empty arrays / null) for shape
+// compatibility, plus the closed quiz with rpPoolCommitted.
 router.post('/:quizId/close', authenticateToken, async (req, res) => {
   try {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
@@ -995,103 +1021,24 @@ router.post('/:quizId/close', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'Only the quiz host, a moderator or an admin can close this quiz.' });
     }
     const groupId = `close_${quiz.id}`;
-    const closer = await User.findOne({ id: req.user.id }).lean();
-    const existing = await RewardApproval.find({ groupId }).sort({ created_at: 1 }).lean();
-    if (existing.length) {
-      return res.json({
-        success: true, groupId, alreadyClosed: true,
-        placements: existing.filter(a => a.bonusType === null),
-        participation: existing.filter(a => a.bonusType === 'participation'),
-        skippedParticipation: 0, clanBattle: null,
+    const alreadyClosed = !!quiz.isClosed;
+    const updated = alreadyClosed
+      ? quiz
+      : await Quiz.findOneAndUpdate({ id: quiz.id }, { $set: { isClosed: true } }, { new: true }).lean();
+    if (!alreadyClosed) {
+      const closer = await User.findOne({ id: req.user.id }).lean();
+      await logAdminAction({
+        byId: req.user.id, byName: closer?.name || closer?.username || '',
+        action: 'Quiz Closed',
+        targetId: quiz.id, targetType: 'quiz',
+        details: `Quiz "${quiz.title}" closed. No rewards auto-created — RP rewards are manual (admin/host grant).`,
       });
     }
-    const subs = await QuizSubmission.find({ quizId: quiz.id }).sort({ score: -1, timestamp: 1 }).lean();
-    const pool = quiz.rpPool ?? rp.DEFAULT_RP_POOL;
-    // Placements first (strict pool check).
-    const top = subs.slice(0, 3);
-    const placementRp = top.map((_, i) => rp.computeQuizRp(i + 1, quiz.difficulty));
-    const placementTotal = placementRp.reduce((s, n) => s + n, 0);
-    const committed = await committedRpForQuiz(quiz.id);
-    if (!rp.poolAllows(pool, committed, placementTotal)) {
-      return res.status(409).json({ error: 'Quiz RP pool cannot cover the top-3 placements.', pool, committed, needed: placementTotal });
-    }
-    let runningCommitted = committed + placementTotal;
-    const placements = [];
-    for (let i = 0; i < top.length; i++) {
-      const target = await User.findOne({ id: top[i].userId }).lean();
-      if (!target) continue;
-      const created = await createBonusApproval({
-        target, quiz, groupId, bonusType: null, rpAmount: placementRp[i],
-        reason: `${rp.ordinal(i + 1)} place in ${quiz.title}`,
-        requesterId: req.user.id, requesterName: closer?.name || closer?.username || '',
-        position: i + 1,
-      });
-      if (created) placements.push(created);
-    }
-    // Participation (+5 RP) in rank order while pool remains.
-    const participation = [];
-    let skippedParticipation = 0;
-    for (const sub of subs.slice(3)) {
-      if (!rp.poolAllows(pool, runningCommitted, rp.PARTICIPATION_RP)) { skippedParticipation += 1; continue; }
-      const target = await User.findOne({ id: sub.userId }).lean();
-      if (!target) { skippedParticipation += 1; continue; }
-      const created = await createBonusApproval({
-        target, quiz, groupId, bonusType: 'participation', rpAmount: rp.PARTICIPATION_RP,
-        reason: `Participation in ${quiz.title}`,
-        requesterId: req.user.id, requesterName: closer?.name || closer?.username || '',
-      });
-      if (created) { participation.push(created); runningCommitted += rp.PARTICIPATION_RP; }
-      else skippedParticipation += 1;
-    }
-    // Clan battle (minimal, pool-checked via createBonusApproval).
-    let clanBattle = null;
-    if (quiz.clanBattle && quiz.clanBattle.clanAId && quiz.clanBattle.clanBId) {
-      const [clanA, clanB] = await Promise.all([
-        Clan.findOne({ id: quiz.clanBattle.clanAId }).lean(),
-        Clan.findOne({ id: quiz.clanBattle.clanBId }).lean(),
-      ]);
-      if (clanA && clanB) {
-        const memberClan = new Map();
-        for (const m of clanA.members || []) memberClan.set(m.userId, clanA);
-        for (const m of clanB.members || []) memberClan.set(m.userId, clanB);
-        const totals = { [clanA.id]: 0, [clanB.id]: 0 };
-        for (const s of subs) {
-          const c = memberClan.get(s.userId);
-          if (c) totals[c.id] += s.score || 0;
-        }
-        if (totals[clanA.id] !== totals[clanB.id]) {
-          const winner = totals[clanA.id] > totals[clanB.id] ? clanA : clanB;
-          const winnerSubs = subs.filter(s => memberClan.get(s.userId)?.id === winner.id);
-          let bonuses = 0;
-          for (const s of winnerSubs) {
-            const target = await User.findOne({ id: s.userId }).lean();
-            if (!target) continue;
-            const created = await createBonusApproval({
-              target, quiz, groupId, bonusType: 'clan', rpAmount: 20,
-              reason: `Clan battle win — ${quiz.title}`,
-              requesterId: req.user.id, requesterName: closer?.name || closer?.username || '',
-            });
-            if (created) bonuses += 1;
-          }
-          const trophy = `Clan battle win — ${quiz.title}`;
-          await Clan.findOneAndUpdate(
-            { id: winner.id },
-            { $inc: { rpTotal: bonuses * 20 }, $addToSet: { trophies: trophy } }
-          );
-          clanBattle = { winnerClanId: winner.id, winnerClanName: winner.name, winnerScore: totals[winner.id], bonuses };
-        } else {
-          clanBattle = { winnerClanId: null, winnerClanName: null, winnerScore: totals[clanA.id], bonuses: 0, tie: true };
-        }
-      }
-    }
-    await Quiz.findOneAndUpdate({ id: quiz.id }, { $set: { isClosed: true } });
-    await logAdminAction({
-      byId: req.user.id, byName: closer?.name || closer?.username || '',
-      action: 'Quiz Closed (RP rewards)',
-      targetId: quiz.id, targetType: 'quiz',
-      details: `${placements.length} placement(s), ${participation.length} participation, ${skippedParticipation} skipped (pool) — group ${groupId}`,
+    res.json({
+      success: true, groupId, alreadyClosed,
+      placements: [], participation: [], skippedParticipation: 0, clanBattle: null,
+      quiz: await withRpPoolCommitted(updated),
     });
-    res.json({ success: true, groupId, alreadyClosed: false, placements, participation, skippedParticipation, clanBattle });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

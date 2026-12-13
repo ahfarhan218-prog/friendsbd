@@ -222,6 +222,13 @@ export interface ForumPost {
   // Elite Tools (Phase 2): live Elite status of the author, enriched
   // server-side in GET /forum/posts — drives the crown badge.
   authorIsPremium?: boolean;
+  // Forum redesign (2026-12-13): author's actual profile status,
+  // enriched server-side in GET /forum/posts — drives the status
+  // badge next to the author's name (no "OP" badge). Null when the
+  // author account no longer exists.
+  authorUsername?: string | null;
+  authorRole?: string | null;
+  authorUserRole?: string | null;
   content: string;
   timestamp: number;
   updated_at?: number;

@@ -6,14 +6,25 @@
 // inside utils/approveReward.js.
 //
 // Hard rules (server-enforced, never trusted from the client):
-// - RP is credited ONLY by the server on admin approval (see
-//   approveApproval in utils/approveReward.js).
-// - ALL rewards need ADMIN approval, including Host Moderator grants.
-//   Approver must NOT be the requester (403). No self-reward.
-// - One reward per user per quiz (server dedupe, 409 on duplicate).
-// - Quiz RP pool enforced server-side (Pending+Approved + new <= rpPool).
-// - Reason required (min 3 chars), position required for quiz grants,
-//   forum/quiz link validated to in-app paths only.
+// - MANUAL RP ONLY (user rule, 2026-12-13): no auto RP reward. A quiz
+//   grant is given ONLY when an admin / moderator / quiz host manually
+//   confirms it here; that confirm creates the Pending approval and
+//   immediately approves it in the same request (confirm = grant), so
+//   RP is credited in that request via approveApproval in
+//   utils/approveReward.js. Nothing is auto-created on quiz close.
+// - The reason is auto-generated server-side:
+//   "{ordinal} Winner Of {quiz title}" — any client-sent reason on the
+//   quiz path is IGNORED.
+// - Position is 1-3 only; the target must be an actual quiz
+//   participant (a QuizSubmission exists); one reward per user per
+//   quiz AND one winner per position per quiz (409 on either clash).
+// - rp_amount is editable by the granter (integer >= 1); when omitted
+//   it defaults to rp.computeQuizRp(position, difficulty). Either way
+//   the quiz RP pool caps it: Pending+Approved committed + new
+//   <= rpPool (409 when it would exceed the remaining pool).
+// - No self-reward. Legacy Pending approvals (filed before this rule)
+//   still go through PATCH /:id, where approver != requester (403).
+// - Forum/quiz link validated to in-app paths only.
 // - Every grant/approve/reject/revoke writes a logAdminAction entry.
 const express = require('express');
 const router = express.Router();
@@ -46,14 +57,32 @@ async function canGrantForQuiz(userId, quiz) {
 
 function validPosition(v) {
   const n = Number(v);
-  return Number.isInteger(n) && n >= 1 && n <= 10 ? n : null;
+  return Number.isInteger(n) && n >= 1 && n <= 3 ? n : null;
+}
+
+// Editable manual RP amount: undefined/null/'' means "use the preset
+// default"; anything else must be an integer >= 1 (the pool check is
+// the cap). Returns { amount: number|null } or { error }.
+function parseRpAmount(v) {
+  if (v === undefined || v === null || v === '') return { amount: null };
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1) {
+    return { error: 'rp_amount must be an integer >= 1.' };
+  }
+  return { amount: n };
+}
+
+// Auto reason for a manual quiz grant — never client-supplied.
+function autoReason(position, quiz) {
+  return `${rp.ordinal(position)} Winner Of ${quiz.title}`;
 }
 
 // Build one quiz-grant approval doc. Assumes caller already validated
-// requester rights, target, dedupe and pool. RP is computed server-side
-// from preset x difficulty — a client-sent rp_amount is IGNORED.
-async function buildQuizGrant({ quiz, target, position, reason, requester, groupId, quizLink }) {
-  const rpAmount = rp.computeQuizRp(position, quiz.difficulty);
+// requester rights, target, participant, dedupe, position uniqueness
+// and pool. rpAmount is the granter's editable amount (already
+// validated) or the preset x difficulty default; the reason is always
+// the auto-generated "{ordinal} Winner Of {quiz title}".
+async function buildQuizGrant({ quiz, target, position, rpAmount, requester, groupId, quizLink }) {
   const link = quizLink !== undefined ? quizLink : (quiz.forumLink || '');
   const submission = await QuizSubmission.findOne({ userId: target.id, quizId: quiz.id }).lean();
   return {
@@ -65,7 +94,7 @@ async function buildQuizGrant({ quiz, target, position, reason, requester, group
     transaction_type: 'ADD',
     plusses_amount: 0,
     rp_amount: rpAmount,
-    reason: trunc(reason, 2000),
+    reason: trunc(autoReason(position, quiz), 2000),
     quiz_id: quiz.id,
     quiz_title: trunc(quiz.title, 200),
     quiz_link: trunc(link, 500),
@@ -84,10 +113,77 @@ async function buildQuizGrant({ quiz, target, position, reason, requester, group
   };
 }
 
-// POST /api/reward-approvals - Create approval request.
-// Quiz path (quiz_id present): admin / moderator / quiz host only, RP
-// computed server-side, dedupe + pool enforced. Non-quiz path: the
-// original generic /reward-form flow, unchanged.
+// Manual confirm = grant: persist the Pending approval, then approve
+// it immediately through the shared engine (atomic flip, pool reserve,
+// balance mirrors, notify/celebrate/log all preserved). The granter is
+// both requester and approver by design — this IS the manual confirm;
+// the approver != requester rule still applies to the legacy PATCH
+// path for pre-existing Pending approvals. If the approve step fails
+// while the doc is still Pending, it is flipped to Rejected so it does
+// not block a retry via the dedupe / position / pool checks, and the
+// error is rethrown with its status.
+async function grantQuizReward(doc, requester) {
+  const pending = await upsertApproval(doc);
+  const approver = { id: requester.id, name: requester.name || requester.username || 'Admin' };
+  try {
+    const { approval, credited } = await approveApproval(pending, approver);
+    return { approval, credited };
+  } catch (e) {
+    await rejectApproval(pending, approver, 'Manual grant failed at confirm; auto-rejected so it can be retried.').catch(() => {});
+    throw e;
+  }
+}
+
+// Shared quiz-grant validation for the single + bulk paths. Returns
+// { error, status, ... } on failure or { rpAmount, reason } on success.
+// `committed` is the caller's running Pending+Approved pool total.
+async function validateQuizGrant({ quiz, targetUserId, position, rpAmountInput, committed }) {
+  const pos = validPosition(position);
+  if (pos === null) return { status: 400, error: 'position (1-3) is required for a quiz reward.' };
+  const parsed = parseRpAmount(rpAmountInput);
+  if (parsed.error) return { status: 400, error: parsed.error };
+  const submission = await QuizSubmission.findOne({ userId: targetUserId, quizId: quiz.id }).lean();
+  if (!submission) {
+    return { status: 400, error: 'This user did not participate in this quiz, so they cannot be given a winner reward for it.' };
+  }
+  const dup = await RewardApproval.findOne({
+    quiz_id: quiz.id, target_user_id: targetUserId,
+    bonusType: null, status: { $in: ['Pending', 'Approved'] },
+  }).lean();
+  if (dup) return { status: 409, error: 'This user already has a reward for this quiz.', approval: dup };
+  const positionTaken = await RewardApproval.findOne({
+    quiz_id: quiz.id, position: pos,
+    bonusType: null, status: { $in: ['Pending', 'Approved'] },
+    target_user_id: { $ne: targetUserId },
+  }).lean();
+  if (positionTaken) {
+    return {
+      status: 409,
+      error: `${rp.ordinal(pos)} position already has a winner for this quiz.`,
+      approval: positionTaken,
+    };
+  }
+  const rpAmount = parsed.amount !== null ? parsed.amount : rp.computeQuizRp(pos, quiz.difficulty);
+  const pool = quiz.rpPool ?? rp.DEFAULT_RP_POOL;
+  if (!rp.poolAllows(pool, committed, rpAmount)) {
+    return {
+      status: 409,
+      error: 'Quiz RP pool exhausted — this grant would exceed the remaining quiz prize pool.',
+      pool, committed, requested: rpAmount, remaining: rp.poolRemaining(pool, committed),
+    };
+  }
+  return { position: pos, rpAmount, reason: autoReason(pos, quiz) };
+}
+
+// POST /api/reward-approvals - Manual quiz RP grant (confirm = grant).
+// Quiz path (quiz_id present): admin / moderator / quiz host only;
+// body { target_user_id|targetUserId, quiz_id, position (1-3),
+// rp_amount? (editable, integer >= 1; default preset x difficulty),
+// quiz_link? }. Any client `reason` is ignored — the stored reason is
+// auto "{ordinal} Winner Of {quiz title}". On success the RP is
+// already credited: { success, granted: true, approval (Approved),
+// credited, rp_amount, reason, position }. Non-quiz path: the original
+// generic /reward-form flow, unchanged (still files a Pending).
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { targetUserName, transaction_type, plusses_amount, rp_amount, reason, quiz_id, quiz_title, quiz_link, position } = req.body;
@@ -103,7 +199,7 @@ router.post('/', authenticateToken, async (req, res) => {
     const requester = await User.findOne({ id: req.user.id }).lean();
     if (!requester) return res.status(400).json({ error: 'Unknown requester.' });
 
-    // ── Quiz path ──────────────────────────────────────────────────
+    // ── Quiz path (manual grant: confirm = grant) ─────────────────
     if (quiz_id) {
       const quiz = await Quiz.findOne({ id: String(quiz_id) }).lean();
       if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
@@ -113,33 +209,38 @@ router.post('/', authenticateToken, async (req, res) => {
       if (targetUserId === req.user.id) {
         return res.status(400).json({ error: 'You cannot reward yourself.' });
       }
-      const pos = validPosition(position);
-      if (pos === null) return res.status(400).json({ error: 'position (1-10) is required for a quiz reward.' });
-      if (!rp.isValidReason(reason)) {
-        return res.status(400).json({ error: 'reason is required (min 3 characters).' });
-      }
       if (quiz_link !== undefined && quiz_link !== '' && !rp.isValidInAppLink(quiz_link)) {
         return res.status(400).json({ error: 'quiz_link must be an in-app path (single leading /, no scheme).' });
       }
-      const dup = await RewardApproval.findOne({
-        quiz_id: quiz.id, target_user_id: targetUserId,
-        bonusType: null, status: { $in: ['Pending', 'Approved'] },
-      }).lean();
-      if (dup) return res.status(409).json({ error: 'This user already has a reward for this quiz.', approval: dup });
-      const rpAmount = rp.computeQuizRp(pos, quiz.difficulty);
       const committed = await committedRpForQuiz(quiz.id);
-      if (!rp.poolAllows(quiz.rpPool ?? rp.DEFAULT_RP_POOL, committed, rpAmount)) {
-        return res.status(409).json({ error: 'Quiz RP pool exhausted — this grant would exceed the quiz prize pool.', pool: quiz.rpPool ?? rp.DEFAULT_RP_POOL, committed, requested: rpAmount });
+      const check = await validateQuizGrant({
+        quiz, targetUserId, position,
+        rpAmountInput: rp_amount !== undefined ? rp_amount : req.body.rpAmount,
+        committed,
+      });
+      if (check.error) {
+        const { status, ...body } = check;
+        return res.status(status).json(body);
       }
-      const doc = await buildQuizGrant({ quiz, target, position: pos, reason, requester, quizLink: quiz_link });
-      const approval = await upsertApproval(doc);
+      const doc = await buildQuizGrant({
+        quiz, target, position: check.position, rpAmount: check.rpAmount,
+        requester, quizLink: quiz_link,
+      });
       await logAdminAction({
         byId: req.user.id, byName: requester.name || requester.username || '',
-        action: 'Reward Request Created (quiz)',
+        action: 'Reward Manually Granted (quiz)',
         targetId: targetUserId, targetType: 'user',
-        details: `Position ${pos} — ${rpAmount} RP for quiz "${quiz.title}" — ${reason} (request ${doc.id})`,
+        details: `Position ${check.position} — ${check.rpAmount} RP for quiz "${quiz.title}" — ${check.reason} (request ${doc.id})`,
       });
-      return res.json({ success: true, approval });
+      try {
+        const { approval, credited } = await grantQuizReward(doc, requester);
+        return res.json({
+          success: true, granted: true, approval, credited,
+          rp_amount: approval.rp_amount, reason: approval.reason, position: approval.position,
+        });
+      } catch (e) {
+        return res.status(e.status || 500).json({ error: e.message || 'Grant failed.', granted: false });
+      }
     }
 
     // ── Generic path (unchanged) ───────────────────────────────────
@@ -177,10 +278,16 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /api/reward-approvals/bulk - One submit, many grants for a quiz.
-// { quiz_id, grants: [{ target_user_id, position, reason? }] }.
-// Host/admin/mod. Same validation per grant; one shared groupId; pool
-// checked cumulatively. Returns { created: [], skipped: [{ userId, reason }] }.
+// POST /api/reward-approvals/bulk - Manual grants for one quiz, one
+// confirm for many winners. { quiz_id, grants: [{ target_user_id,
+// position (1-3), rp_amount? }] } — client reasons are ignored, the
+// auto reason is stored. Host/admin/mod. Each row is granted (created
+// + immediately approved) independently with the same validation as
+// the single path; the pool is checked cumulatively across the batch.
+// Response always reports every row: { success, groupId, created /
+// granted: [Approved approvals], skipped: [{ userId, position,
+// reason }], results: [{ userId, position, granted, rp_amount?,
+// reason?, approval?, error? }] } — a partial batch is never silent.
 router.post('/bulk', authenticateToken, async (req, res) => {
   try {
     const { quiz_id, grants } = req.body;
@@ -196,42 +303,51 @@ router.post('/bulk', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'Only an admin, a moderator, or the quiz host can grant rewards for this quiz.' });
     }
     const requester = await User.findOne({ id: req.user.id }).lean();
+    if (!requester) return res.status(400).json({ error: 'Unknown requester.' });
     const groupId = `grp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     let committed = await committedRpForQuiz(quiz.id);
-    const pool = quiz.rpPool ?? rp.DEFAULT_RP_POOL;
     const created = [];
     const skipped = [];
+    const results = [];
     for (const g of grants) {
-      const userId = g && g.target_user_id;
-      const pos = validPosition(g && g.position);
-      const reason = (g && g.reason) || `Quiz reward — position ${pos != null ? pos : '?'}`;
-      if (!userId || typeof userId !== 'string') { skipped.push({ userId: userId || null, reason: 'target_user_id is required.' }); continue; }
-      if (userId === req.user.id) { skipped.push({ userId, reason: 'You cannot reward yourself.' }); continue; }
-      if (pos === null) { skipped.push({ userId, reason: 'position (1-10) is required.' }); continue; }
-      if (!rp.isValidReason(reason)) { skipped.push({ userId, reason: 'reason is required (min 3 characters).' }); continue; }
+      const userId = g && (g.target_user_id ?? g.targetUserId);
+      const fail = (error) => {
+        skipped.push({ userId: userId || null, position: (g && g.position) ?? null, reason: error });
+        results.push({ userId: userId || null, position: (g && g.position) ?? null, granted: false, error });
+      };
+      if (!userId || typeof userId !== 'string') { fail('target_user_id is required.'); continue; }
+      if (userId === req.user.id) { fail('You cannot reward yourself.'); continue; }
       const target = await User.findOne({ id: userId }).lean();
-      if (!target) { skipped.push({ userId, reason: 'Target user not found.' }); continue; }
-      const dup = await RewardApproval.findOne({
-        quiz_id: quiz.id, target_user_id: userId,
-        bonusType: null, status: { $in: ['Pending', 'Approved'] },
-      }).lean();
-      if (dup) { skipped.push({ userId, reason: 'This user already has a reward for this quiz.' }); continue; }
-      const rpAmount = rp.computeQuizRp(pos, quiz.difficulty);
-      if (!rp.poolAllows(pool, committed, rpAmount)) {
-        skipped.push({ userId, reason: 'Quiz RP pool exhausted — this grant would exceed the quiz prize pool.' });
-        continue;
+      if (!target) { fail('Target user not found.'); continue; }
+      const check = await validateQuizGrant({
+        quiz, targetUserId: userId, position: g.position,
+        rpAmountInput: g.rp_amount !== undefined ? g.rp_amount : g.rpAmount,
+        committed,
+      });
+      if (check.error) { fail(check.error); continue; }
+      const doc = await buildQuizGrant({
+        quiz, target, position: check.position, rpAmount: check.rpAmount,
+        requester, groupId,
+      });
+      try {
+        const { approval } = await grantQuizReward(doc, requester);
+        created.push(approval);
+        committed += check.rpAmount;
+        results.push({
+          userId, position: check.position, granted: true,
+          rp_amount: approval.rp_amount, reason: approval.reason, approval,
+        });
+      } catch (e) {
+        fail(e.message || 'Grant failed.');
       }
-      const doc = await buildQuizGrant({ quiz, target, position: pos, reason, requester, groupId });
-      created.push(await upsertApproval(doc));
-      committed += rpAmount;
     }
     await logAdminAction({
       byId: req.user.id, byName: requester?.name || requester?.username || '',
-      action: 'Reward Bulk Request Created',
+      action: 'Reward Bulk Manually Granted',
       targetId: quiz.id, targetType: 'quiz',
-      details: `${created.length} grant(s) requested, ${skipped.length} skipped for quiz "${quiz.title}" (group ${groupId})`,
+      details: `${created.length} grant(s) given, ${skipped.length} skipped for quiz "${quiz.title}" (group ${groupId})`,
     });
-    res.json({ success: true, groupId, created, skipped });
+    res.json({ success: true, groupId, created, granted: created, skipped, results });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

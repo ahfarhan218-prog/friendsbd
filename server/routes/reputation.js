@@ -25,16 +25,14 @@ router.get('/:userId', async (req, res) => {
   }
 });
 
-// POST /api/reputation/award - Award reputation points.
+// POST /api/reputation/award - Award reputation points. ADMIN ONLY.
 //
-// Security (C-2): authenticated only, and the award is proof-bound:
-// `sourceId` is REQUIRED — it identifies the verifiable server event
-// (the shout/forum post/quiz/game that earned the points) — and an award
-// for the same (userId, action, sourceId) is only ever granted once
-// (existing-log check; the caller cannot re-award by omitting sourceId
-// anymore). A non-admin may only award THEMSELVES for their own event;
-// awarding another user requires a DB-role admin (server-side events
-// should award through their own routes, not this client-callable one).
+// Security: `sourceId` was never verified against a real event, so the
+// old self-award path was self-farmable (invent sourceIds, collect RP)
+// — closed 2026-12-13 under the manual-RP rule. Now only a DB-role
+// admin may call this, only to award ANOTHER user (never themselves);
+// dedupe by (userId, action, sourceId) is kept. There is no client
+// caller; server-side events award through their own routes.
 router.post('/award', authenticateToken, async (req, res) => {
   try {
     const { userId, action, source, sourceId } = req.body;
@@ -47,11 +45,12 @@ router.post('/award', authenticateToken, async (req, res) => {
     const rule = REPUTATION_RULES[action];
     if (!rule) return res.status(400).json({ error: 'Unknown reputation action.' });
 
-    if (userId !== req.user.id) {
-      const caller = await User.findOne({ id: req.user.id }).lean();
-      if (!caller || caller.role !== 'admin') {
-        return res.status(403).json({ error: 'You can only award reputation to yourself.' });
-      }
+    if (userId === req.user.id) {
+      return res.status(403).json({ error: 'You cannot award reputation to yourself.' });
+    }
+    const caller = await User.findOne({ id: req.user.id }).lean();
+    if (!caller || caller.role !== 'admin') {
+      return res.status(403).json({ error: 'Only an admin can award reputation.' });
     }
 
     // Dedupe by (userId, action, sourceId): one award per source event.

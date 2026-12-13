@@ -2,8 +2,8 @@
 // Mounted at /api/rp. Leaderboards, seasons, champions, profiles,
 // reward feed, titles, cosmetics (RP-only, no money), host dashboard
 // and friend challenges. Never exposes emails. RP is never credited
-// here except through Pending approvals (challenge bonuses) that still
-// need admin approval — no client-side RP writes anywhere.
+// here — manual RP only (2026-12-13): friend challenges complete
+// without creating any RP reward; no client-side RP writes anywhere.
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
@@ -16,18 +16,19 @@ const RpChallenge = require('../models/RpChallenge');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
-const { createBonusApproval } = require('../utils/approveReward');
 const { firePush } = require('../utils/pushSender');
 
 const PUBLIC_USER_FIELDS = { _id: 0, id: 1, username: 1, name: 1, avatar: 1 };
 
 function publicApproval(a) {
   return {
-    id: a.id, rp: a.rp_amount, position: a.position ?? null,
+    // rp_amount / approvedAt aliases alongside the legacy rp /
+    // actioned_at fields (client shape fix, backward compatible).
+    id: a.id, rp: a.rp_amount, rp_amount: a.rp_amount, position: a.position ?? null,
     reason: a.reason, quiz_id: a.quiz_id, quiz_title: a.quiz_title,
     quiz_link: a.quiz_link, status: a.status, bonusType: a.bonusType ?? null,
     category: a.category, difficulty: a.difficulty,
-    created_at: a.created_at, actioned_at: a.actioned_at,
+    created_at: a.created_at, actioned_at: a.actioned_at, approvedAt: a.actioned_at,
     requested_by_username: a.requested_by_username,
     target_user_id: a.target_user_id, target_username: a.target_username,
   };
@@ -310,6 +311,9 @@ router.get('/host/dashboard', authenticateToken, async (req, res) => {
       out.push({
         quizId: q.id, title: q.title, category: q.category, difficulty: q.difficulty,
         rpPool: q.rpPool ?? rp.DEFAULT_RP_POOL, rpPoolSpent: q.rpPoolSpent || 0,
+        rpPoolCommitted: approvals
+          .filter(a => ['Pending', 'Approved'].includes(a.status))
+          .reduce((sum, a) => sum + (Number(a.rp_amount) || 0), 0),
         isClosed: !!q.isClosed, totalParticipants,
         placed: approvals.filter(a => a.bonusType === null && a.position != null).length,
         approved: approvals.filter(a => a.status === 'Approved').length,
@@ -325,7 +329,8 @@ router.get('/host/dashboard', authenticateToken, async (req, res) => {
 
 // POST /api/rp/challenges — auth {friendId, quizId, message?}: challenge
 // a friend to a quiz. GET /mine lists mine; POST /:id/complete verifies
-// both submitted and creates the two +10 RP bonus approvals (Pending).
+// both submitted and marks the challenge Completed — NO RP reward is
+// auto-created (manual RP only, 2026-12-13).
 router.post('/challenges', authenticateToken, async (req, res) => {
   try {
     const { friendId, quizId, message } = req.body;
@@ -400,21 +405,11 @@ router.post('/challenges/:id/complete', authenticateToken, async (req, res) => {
         submitted: { challenger: !!subA, friend: !!subB },
       });
     }
-    const quiz = await Quiz.findOne({ id: challenge.quizId }).lean();
+    // Manual RP only: completing a challenge creates no RP reward.
     const bonuses = [];
-    for (const userId of [challenge.challengerId, challenge.friendId]) {
-      const target = await User.findOne({ id: userId }).lean();
-      if (!target) continue;
-      const bonus = await createBonusApproval({
-        target, quiz, groupId: null, bonusType: 'challenge', rpAmount: 10,
-        reason: `Friend challenge completed — ${quiz?.title || challenge.quizId}`,
-        requesterId: 'system', requesterName: 'System',
-      });
-      if (bonus) bonuses.push(bonus);
-    }
     const updated = await RpChallenge.findOneAndUpdate(
       { id: challenge.id },
-      { $set: { status: 'Completed', bonusGranted: bonuses.length === 2, completed_at: Date.now() } },
+      { $set: { status: 'Completed', bonusGranted: false, completed_at: Date.now() } },
       { new: true }
     ).lean();
     res.json({ success: true, challenge: updated, bonuses });
