@@ -88,19 +88,23 @@ function rolePayloadForTier(tier: string): Record<string, string> {
 
 // Wallet fields the admin adjust-balance endpoint accepts (Phase 1).
 // `ap` deltas also mirror to balance_ap server-side.
-const WALLET_FIELDS: { field: string; label: string; key: string; adminOnlyGive?: boolean }[] = [
+// Order matches the approved Manage Wallet mobile preview (2026-12-13);
+// Points (XP) stays last so no existing give/take ability is removed.
+// Admin-only give (user rule 2026-12-13): AP, Golden Balls and Taka
+// Balance may only be ADDED by an Admin. Moderators with the
+// balance.adjust power may still Take those and Give/Take every other
+// currency; the server enforces the give gate on adjust-balance, the
+// adminOnlyGive flag + note only drive UI.
+const WALLET_FIELDS: { field: string; label: string; key: string; adminOnlyGive?: boolean; adminOnlyNote?: string }[] = [
+  { field: 'ap', label: '⚡ AP', key: 'ap', adminOnlyGive: true, adminOnlyNote: 'AP can only be added by an Admin.' },
+  { field: 'reputation_points', label: '🏅 Reputation', key: 'reputation_points' },
   { field: 'plusses', label: '👍 Plusses', key: 'plusses' },
   { field: 'goldenCoins', label: '🪙 Gold Coins', key: 'goldenCoins' },
   { field: 'silverPoints', label: '🔘 Silver Coins', key: 'silverPoints' },
   { field: 'colorBalls', label: '🎱 Color Balls', key: 'colorBalls' },
-  // Golden Balls (2026-12-13): adding/giving is Admin-only (user rule).
-  // Moderators with the balance.adjust power may still Take; the server
-  // enforces the give gate on adjust-balance, this flag only drives UI.
-  { field: 'goldenBalls', label: '🏐 Golden Balls', key: 'goldenBalls', adminOnlyGive: true },
-  { field: 'balance_taka', label: '💵 Taka Balance', key: 'balance_taka' },
+  { field: 'goldenBalls', label: '🏐 Golden Balls', key: 'goldenBalls', adminOnlyGive: true, adminOnlyNote: 'Golden Balls can only be added by an Admin.' },
+  { field: 'balance_taka', label: '💵 Taka Balance', key: 'balance_taka', adminOnlyGive: true, adminOnlyNote: 'Taka Balance can only be added by an Admin.' },
   { field: 'points', label: '⭐ Points', key: 'points' },
-  { field: 'ap', label: '⚡ AP', key: 'ap' },
-  { field: 'reputation_points', label: '🏅 Reputation', key: 'reputation_points' },
 ];
 
 const AdminUserManagement: React.FC = () => {
@@ -557,9 +561,10 @@ const AdminUserManagement: React.FC = () => {
 
   // ── Wallet ────────────────────────────────────────────────────────────
   const adjustBalance = async (field: string, sign: 1 | -1) => {
-    // Golden Balls give is Admin-only (server enforces too).
-    if (field === 'goldenBalls' && sign > 0 && !isAdmin) {
-      toastErr('Golden Balls can only be added by an Admin.');
+    // AP / Golden Balls / Taka give is Admin-only (server enforces too).
+    const walletItem = WALLET_FIELDS.find((item) => item.field === field);
+    if (walletItem?.adminOnlyGive && sign > 0 && !isAdmin) {
+      toastErr(walletItem.adminOnlyNote || 'This can only be added by an Admin.');
       return;
     }
     if (!requireReason()) return;
@@ -1243,9 +1248,14 @@ const AdminUserManagement: React.FC = () => {
                 <p className="text-xs sm:text-sm text-slate-500">
                   Amounts are applied as atomic deltas on the server (never below zero) and written to the audit log. Use Give to reward, Take to deduct.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Mobile redesign (approved preview 2026-12-13): one
+                    currency per row, full-width card, so amount + Give +
+                    Take always fit inside the card (the old sm 2-column
+                    grid squeezed cards and cut the Take button off).
+                    Two columns return at lg (PC), layout there unchanged. */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {WALLET_FIELDS.map((item) => (
-                    <div key={item.field} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-3">
+                    <div key={item.field} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-4 space-y-3 min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-bold text-slate-600">{item.label}</span>
                         {/* AUDIT-B: raw toLocaleString() printed stored
@@ -1254,30 +1264,30 @@ const AdminUserManagement: React.FC = () => {
                             has no awarding source, so 0 renders as "—". */}
                         <span className="text-lg font-black text-slate-900 font-mono">{item.field === 'reputation_points' ? formatReputation(targetUser[item.key]) : formatBalance(targetUser[item.key])}</span>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 min-w-0">
                         <input
                           type="number"
                           min="1"
                           value={walletAmounts[item.field] || ''}
                           onChange={(e) => setWalletAmounts((prev) => ({ ...prev, [item.field]: e.target.value }))}
                           placeholder="Amount"
-                          className="flex-1 min-w-0 min-h-[44px] bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-base text-slate-900 font-mono outline-none"
+                          className="flex-1 w-0 min-w-0 min-h-[44px] bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-base text-slate-900 font-mono outline-none"
                         />
                         {item.adminOnlyGive && !isAdmin ? (
-                          <button disabled title="Golden Balls can only be added by an Admin." className="bg-slate-200 text-slate-400 font-black text-sm px-4 min-h-[44px] rounded-xl shrink-0 cursor-not-allowed">
+                          <button disabled title={item.adminOnlyNote} className="bg-slate-200 text-slate-400 font-black text-sm px-3 sm:px-4 min-h-[44px] rounded-xl shrink-0 whitespace-nowrap cursor-not-allowed">
                             + Give
                           </button>
                         ) : (
-                          <button onClick={() => adjustBalance(item.field, 1)} className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-sm px-4 min-h-[44px] rounded-xl shrink-0 transition-all">
+                          <button onClick={() => adjustBalance(item.field, 1)} className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-sm px-3 sm:px-4 min-h-[44px] rounded-xl shrink-0 whitespace-nowrap transition-all">
                             + Give
                           </button>
                         )}
-                        <button onClick={() => adjustBalance(item.field, -1)} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-600 font-black text-sm px-4 min-h-[44px] rounded-xl shrink-0 transition-all">
+                        <button onClick={() => adjustBalance(item.field, -1)} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-600 font-black text-sm px-3 sm:px-4 min-h-[44px] rounded-xl shrink-0 whitespace-nowrap transition-all">
                           − Take
                         </button>
                       </div>
                       {item.adminOnlyGive && !isAdmin && (
-                        <p className="text-xs font-bold text-slate-400">Golden Balls can only be added by an Admin.</p>
+                        <p className="text-xs font-bold text-slate-400">{item.adminOnlyNote}</p>
                       )}
                     </div>
                   ))}
