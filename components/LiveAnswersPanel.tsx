@@ -117,7 +117,7 @@ const LiveAnswersPanel: React.FC<LiveAnswersPanelProps> = ({ quizId, quizTitle, 
                   <div key={`${row.userId}-${i}`} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-3 flex flex-wrap items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-black text-slate-900 truncate">
-                        @{row.username || row.userId}
+                        @{row.username || 'unknown'}
                         {row.flagged && <span className="ml-2 text-xs font-black text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-1.5 py-0.5">⚠️ fast</span>}
                       </p>
                       <p className="text-sm text-slate-700 break-words mt-0.5">

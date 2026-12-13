@@ -11,6 +11,7 @@ import { PERMISSION_GROUPS } from '../services/permissions';
 import { isPremiumActive } from '../services/membership';
 import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { triggerToast } from '../components/NotificationToast';
+import { formatSerialUserId } from '../utils/serialUserId';
 
 // Manage User (User Edit) — tabbed admin page.
 // Tabs: Profile | Roles & Permissions | Wallet & Coins | Moderation | History.
@@ -152,6 +153,14 @@ const AdminUserManagement: React.FC = () => {
   // them on every request. Default: all OFF for a new moderator.
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
 
+  // Profile tab — admin identity change (username + display name).
+  // Admin-only in the UI and on the server endpoint; moderators keep
+  // the read-only Identity grid and never see these controls.
+  const [identityUsername, setIdentityUsername] = useState('');
+  const [identityName, setIdentityName] = useState('');
+  const [identityBusy, setIdentityBusy] = useState(false);
+  const [identityMsg, setIdentityMsg] = useState('');
+
   // Profile tab — admin password change
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -230,6 +239,9 @@ const AdminUserManagement: React.FC = () => {
       const userData = await res.json();
 
       setTargetUser(userData);
+      setIdentityUsername(userData.username || '');
+      setIdentityName(userData.name || '');
+      setIdentityMsg('');
       setSelectedRole(userData.user_role || userData.role || 'user');
       setBadges(userData.badges || []);
       setSelectedPermissions(Array.isArray(userData.permissions) ? userData.permissions : []);
@@ -418,6 +430,58 @@ const AdminUserManagement: React.FC = () => {
   const savePermissions = async () => {
     // handleAdminUpdate requires the Action Reason and toasts on success.
     await handleAdminUpdate({ permissions: selectedPermissions });
+  };
+
+  // ── Admin identity change (Profile tab) ─────────────────────────────
+  // POST /users/:id/admin-identity — admin only. The server validates
+  // username format/uniqueness and display-name rules and writes the
+  // AdminLog entry (old -> new); this form only collects the values.
+  // The shared Action Reason is required, like every Manage mutation.
+  const saveIdentity = async () => {
+    if (!targetUser?.id || identityBusy) return;
+    if (!requireReason()) return;
+    const username = identityUsername.trim().toLowerCase();
+    const name = identityName.trim();
+    if (!username || !name) {
+      toastErr('Username and display name are both required.');
+      return;
+    }
+    if (username === (targetUser.username || '').toLowerCase() && name === (targetUser.name || '')) {
+      toastErr('No identity changes to save.');
+      return;
+    }
+    setIdentityBusy(true);
+    setIdentityMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/users/${targetUser.id}/admin-identity`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ username, name, reason: reason.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'Failed to change identity');
+      const updated = data?.user || data;
+      setTargetUser(updated);
+      setIdentityUsername(updated.username || username);
+      setIdentityName(updated.name || name);
+      setIdentityMsg(`Saved — @${updated.username || username} · ${updated.name || name}.`);
+      // If the admin edited their own account, keep the local session
+      // label in sync (the JWT itself carries only the internal id).
+      if (updated.id === adminId) {
+        try {
+          const session = JSON.parse(localStorage.getItem('user_session') || '{}');
+          localStorage.setItem('user_session', JSON.stringify({ ...session, username: updated.username, name: updated.name }));
+        } catch { /* session label refresh is best-effort */ }
+      }
+      toastOk('Username and display name updated.');
+      setReason('');
+    } catch (err: any) {
+      console.error(err);
+      setIdentityMsg(err?.message || 'Failed to change identity.');
+      toastErr(err?.message || 'Failed to change identity.');
+    } finally {
+      setIdentityBusy(false);
+    }
   };
 
   // ── Admin password change (Profile tab) ─────────────────────────────
@@ -651,7 +715,7 @@ const AdminUserManagement: React.FC = () => {
                   <span className="text-xs bg-blue-500/20 text-blue-700 font-black px-2.5 py-1 rounded-full uppercase">✓ Verified</span>
                 )}
               </h3>
-              <p className="text-sm text-slate-500 font-mono mt-1 truncate">ID: {targetUser.id}</p>
+              <p className="text-sm text-slate-500 font-mono mt-1 truncate">ID: {formatSerialUserId(targetUser.userId)}</p>
               <p className="text-sm text-slate-500 mt-0.5">
                 Role: <span className="font-bold text-slate-900">{currentRole}</span>
                 {' · '}Tier: <span className="font-bold text-slate-900">{currentTier}</span>
@@ -713,7 +777,7 @@ const AdminUserManagement: React.FC = () => {
                     { label: 'Name', value: targetUser.name || '—' },
                     { label: 'Username', value: targetUser.username ? `@${targetUser.username}` : '—' },
                     { label: 'Email', value: targetUser.email || '—' },
-                    { label: 'User ID', value: String(targetUser.id) },
+                    { label: 'User ID', value: formatSerialUserId(targetUser.userId) },
                     { label: 'Joined', value: formatDate(targetUser.createdAt) },
                     { label: 'Country', value: targetUser.fromCountry || targetUser.country || '—' },
                     { label: 'Gender', value: targetUser.gender || '—' },
@@ -740,6 +804,56 @@ const AdminUserManagement: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {/* Admin identity edit — admin only; moderators never see
+                  these controls and the endpoint 403s them. */}
+              {isAdmin && (
+                <div className="bg-white border border-blue-500/30 rounded-2xl p-4 sm:p-5 space-y-4">
+                  <h4 className="text-sm sm:text-base font-black text-slate-500 uppercase tracking-widest">✏️ Change Username &amp; Display Name</h4>
+                  <p className="text-sm text-slate-500">
+                    Admin can change any user's username and display name here. Username must be 3–20 characters (letters, numbers and underscore only) and unique; it is stored lowercase. The change is written to the audit log with the Action Reason above.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-400 uppercase tracking-wider" htmlFor="manage-identity-username">Username</label>
+                      <div className="mt-1 flex items-center bg-[#f0f7ff] border border-[#cfe0f5] focus-within:border-blue-500 rounded-xl px-4">
+                        <span className="text-slate-400 font-black">@</span>
+                        <input
+                          id="manage-identity-username"
+                          type="text"
+                          value={identityUsername}
+                          onChange={(e) => { setIdentityUsername(e.target.value); setIdentityMsg(''); }}
+                          placeholder="username"
+                          autoComplete="off"
+                          maxLength={20}
+                          className="w-full bg-transparent py-3 pl-1 text-base text-slate-900 placeholder-slate-400/60 outline-none font-medium"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-400 uppercase tracking-wider" htmlFor="manage-identity-name">Display Name</label>
+                      <input
+                        id="manage-identity-name"
+                        type="text"
+                        value={identityName}
+                        onChange={(e) => { setIdentityName(e.target.value); setIdentityMsg(''); }}
+                        placeholder="Display name"
+                        autoComplete="off"
+                        maxLength={100}
+                        className="mt-1 w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-blue-500 rounded-xl px-4 py-3 text-base text-slate-900 placeholder-slate-400/60 outline-none font-medium"
+                      />
+                    </div>
+                  </div>
+                  {identityMsg && <p className="text-sm font-bold text-slate-600">{identityMsg}</p>}
+                  <button
+                    onClick={saveIdentity}
+                    disabled={identityBusy}
+                    className="px-5 py-3 rounded-xl font-black text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 bg-blue-600 text-white shadow-lg hover:bg-blue-500"
+                  >
+                    {identityBusy ? 'Saving…' : 'Save Username & Display Name'}
+                  </button>
+                </div>
+              )}
 
               {/* Engagement stats */}
               <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-5 space-y-4">

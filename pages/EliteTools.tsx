@@ -10,6 +10,7 @@ import { triggerToast } from '../components/NotificationToast';
 // this page links to it instead of embedding the shop.
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
+import { formatSerialUserId } from '../utils/serialUserId';
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ─────────────────────────────
 // Phase 4 makes the SOCIAL tools live: the Elite Lounge (private
@@ -1307,7 +1308,7 @@ const EliteTools: React.FC = () => {
                 </>
               )}
               {(me?.userId !== undefined && me?.userId !== null) && (
-                <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/30">{me?.name || me?.username || 'You'} · User #{me.userId}</span>
+                <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/30">{me?.name || me?.username || 'You'} · User {formatSerialUserId(me.userId)}</span>
               )}
             </div>
             {profileError && (

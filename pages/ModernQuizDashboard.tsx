@@ -1251,7 +1251,7 @@ const ModernQuizDashboard: React.FC = () => {
                               l.userId === currentUser?.id ? 'bg-blue-600/10 text-blue-700' : 'bg-[#f0f7ff] text-slate-700'
                             }`}
                           >
-                            <span>#{l.rank} @{l.username || l.userId}</span>
+                            <span>#{l.rank} @{l.username || 'unknown'}</span>
                             <span className="font-mono">{l.score}</span>
                           </div>
                         ))}

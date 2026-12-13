@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ConferenceRoom, User } from '../types';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { formatSerialUserId } from '../utils/serialUserId';
 
 const ConferenceList: React.FC = () => {
   const navigate = useNavigate();
@@ -158,7 +159,7 @@ const ConferenceList: React.FC = () => {
                   <div className="w-14 h-14 bg-rose-500/10 rounded-2xl flex items-center justify-center text-2xl border border-rose-500/20 group-hover:bg-rose-500/20 transition-colors">⚡</div>
                   <div className="flex-1 min-w-0">
                     <h4 className="text-sm font-black text-slate-900 truncate">{room.name}</h4>
-                    <p className="text-sm text-rose-600 font-bold uppercase mt-1">Creator ID: {room.creatorId}</p>
+                    <p className="text-sm text-rose-600 font-bold uppercase mt-1">Creator ID: {formatSerialUserId((room as any).creatorSerialUserId)}</p>
                   </div>
                   <div className="bg-rose-500/10 text-rose-600 text-sm font-black px-3 py-1 rounded-full border border-rose-500/20 uppercase shadow-[0_0_10px_rgba(244,63,94,0.2)]">Override</div>
                 </motion.button>

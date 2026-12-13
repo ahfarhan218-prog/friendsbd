@@ -323,6 +323,16 @@ const seedIfEmpty = async () => {
       for (const u of seedUsers) {
         await User.findOneAndUpdate({ id: u.id }, { $set: u }, { upsert: true });
       }
+      // Serial User IDs: seeded accounts carry serials up to 11, so the
+      // registration counter must start at/above that floor or the first
+      // signups duplicate seeded serials (the live #2–#5 duplicates).
+      // $max only ever raises it — an existing higher counter is kept.
+      const { Meta } = require('./models/ApTransaction');
+      await Meta.findOneAndUpdate(
+        { id: 'user_counter' },
+        { $max: { count: Math.max(...seedUsers.map(u => u.userId || 0)) }, $setOnInsert: { id: 'user_counter' } },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
 
       const seedShouts = [
         { id: 'sh1', displayId: 101, user: 'System Admin', userId: 'admin_user', avatar: 'https://picsum.photos/seed/admin/200', content: 'Cricket match tournament registrations are closing soon! Register today 🏏', time: '1h ago', timestamp: now - 3600000, userReactions: {}, replies: [], isPremium: true, isPinned: true, isClosed: false },

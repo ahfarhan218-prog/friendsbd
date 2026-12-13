@@ -269,6 +269,11 @@ const TopicThreadDetails: React.FC = () => {
   const [winnersRefreshKey, setWinnersRefreshKey] = useState(0);
   const [sending, setSending] = useState(false);
   const [relatedThreads, setRelatedThreads] = useState<ForumThread[]>([]);
+  // Breadcrumb category (2026-12-13): the header shows the topic title
+  // exactly once (the big title); the breadcrumb shows the category
+  // name instead of repeating the title. Thread data carries only
+  // categoryId, so resolve the name from the categories list.
+  const [breadcrumbCategory, setBreadcrumbCategory] = useState<{ name: string; slug: string } | null>(null);
 
   // Edit post state
   const [editingPost, setEditingPost] = useState<ForumPost | null>(null);
@@ -331,6 +336,19 @@ const TopicThreadDetails: React.FC = () => {
     if (!threadId) return;
     forumService.fetchRelatedThreads(threadId).then(setRelatedThreads).catch(() => {});
   }, [threadId]);
+
+  // Resolve breadcrumb category name from thread.categoryId (id or slug).
+  const threadCategoryId = thread?.categoryId;
+  useEffect(() => {
+    if (!threadCategoryId) { setBreadcrumbCategory(null); return; }
+    let active = true;
+    forumService.fetchCategories().then((categories) => {
+      if (!active) return;
+      const cat = (categories || []).find((c: any) => c.id === threadCategoryId || c.slug === threadCategoryId);
+      setBreadcrumbCategory(cat ? { name: cat.name, slug: cat.slug || cat.id } : null);
+    }).catch(() => { if (active) setBreadcrumbCategory(null); });
+    return () => { active = false; };
+  }, [threadCategoryId]);
 
   // ── RP Reward System: forum topic reward ──────────────────────────────
   // Decoupled from the Quiz Board: every topic has a 🏆 Reward tab and
@@ -538,8 +556,12 @@ const TopicThreadDetails: React.FC = () => {
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
               <span className="text-sm text-blue-600 font-black uppercase tracking-widest cursor-pointer hover:text-blue-700" onClick={() => navigate('/forum')}>Forums</span>
-              <span className="text-slate-700 text-sm">›</span>
-              <span className="text-sm text-slate-500 font-bold truncate">{thread.title}</span>
+              {breadcrumbCategory && (
+                <>
+                  <span className="text-slate-700 text-sm">›</span>
+                  <span className="text-sm text-slate-500 font-bold truncate cursor-pointer hover:text-blue-700" onClick={() => navigate(`/forum/cat/${breadcrumbCategory.slug}`)}>{breadcrumbCategory.name}</span>
+                </>
+              )}
             </div>
             <h1 className="text-sm font-black text-slate-900 truncate leading-snug">{thread.title}</h1>
           </div>

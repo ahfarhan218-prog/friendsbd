@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { btnDanger, btnGhost, btnPrimary, cardCls, fmtTime, inputCls, ToolDenied, ToolEmpty, ToolError, ToolLoading, ToolShell, useModList } from './common';
 import { modPatch, modPost } from '../../services/modTools';
+import { formatSerialUserId } from '../../utils/serialUserId';
 
 export function VerifiedReviewTool() {
   const { items, loading, error, denied, reload } = useModList<any>('/verification/queue', (b) => (Array.isArray(b) ? b : []));
@@ -40,7 +41,7 @@ export function VerifiedReviewTool() {
       {!loading && !denied && !error ? items.map((a: any) => (
         <div key={a.id} className={cardCls}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-black text-slate-900">{a.username || a.userId}</span>
+            <span className="text-sm font-black text-slate-900">{a.username ? `@${a.username}` : 'Unknown user'}</span>
             <span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(a.createdAt)}</span>
           </div>
           <p className="text-sm font-medium text-slate-700 mt-2 break-words">“{a.reason}”</p>
@@ -97,7 +98,7 @@ export function DepositApproveTool() {
             <span className="text-[11px] font-black uppercase tracking-widest text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">{d.status}</span>
             <span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(d.createdAt)}</span>
           </div>
-          <p className="text-xs text-slate-500 font-medium mt-1">User: {d.userId} · Reference: {d.reference || '—'} · Txn: {d.id}</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">User: {d.username ? `@${d.username}` : 'Unknown user'} · User ID {formatSerialUserId(d.serialUserId)} · Reference: {d.reference || '—'} · Txn: {d.id}</p>
           {d.note ? <p className="text-xs text-slate-600 font-medium mt-1 break-words">{d.note}</p> : null}
           {d.status === 'pending' ? (
             <div className="flex gap-2 mt-3">

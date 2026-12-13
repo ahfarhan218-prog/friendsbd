@@ -434,6 +434,13 @@ const AdminPanel: React.FC = () => {
   // ── System & Security ────────────────────────────────────────────────
   const [loginHistory, setLoginHistory] = useState<any[]>([]);
   const [loginHistoryLoaded, setLoginHistoryLoaded] = useState(false);
+  // Fix User Serials (2026-12-13): dry-run preview first, explicit
+  // confirm before the renumber executes. Admin-only (the System tab
+  // is already admin-only; the card also gates on isAdmin and the
+  // server enforces the DB admin role).
+  const [serialPreview, setSerialPreview] = useState<any | null>(null);
+  const [serialResult, setSerialResult] = useState<any | null>(null);
+  const [serialConfirm, setSerialConfirm] = useState(false);
 
   const withBusy = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -1222,6 +1229,33 @@ const AdminPanel: React.FC = () => {
     });
   };
 
+  // ── System & Security: Fix User Serials ──────────────────────────────
+  // Chatgirl #1, System Admin #2, everyone else by registration time.
+  // Preview is a server dry-run (writes nothing); applying requires
+  // the explicit two-step confirm in the card below.
+  const handleSerialPreview = async () => {
+    await withBusy('fix-serials-preview', async () => {
+      try {
+        const data = await adminApi<any>('/users/meta/fix-serials', { method: 'POST', body: JSON.stringify({ dryRun: true }) });
+        setSerialPreview(data);
+        setSerialResult(null);
+        setSerialConfirm(false);
+      } catch (e) { fail('Serial preview failed', e); }
+    });
+  };
+  const handleSerialApply = async () => {
+    await withBusy('fix-serials-apply', async () => {
+      try {
+        const data = await adminApi<any>('/users/meta/fix-serials', { method: 'POST', body: JSON.stringify({ dryRun: false }) });
+        setSerialResult(data);
+        setSerialPreview(data);
+        setSerialConfirm(false);
+        toast(`✅ Serials fixed: ${data.renumbered} of ${data.total} users renumbered. Counter set to ${data.counter}.`);
+        loadAdminLogs();
+      } catch (e) { fail('Fix serials failed', e); }
+    });
+  };
+
   // ── Derived stats (real data only) ───────────────────────────────────
   const now = Date.now();
   const onlineUsers = useMemo(() => usersList.filter(u => isUserOnline(u, now)), [usersList, now]);
@@ -1626,7 +1660,7 @@ const AdminPanel: React.FC = () => {
                     {appeals.map((a: any) => (
                       <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-slate-900">Appeal from {a.userName || a.username || a.userId}</p>
+                          <p className="text-sm font-bold text-slate-900">Appeal from {a.userName || (a.username ? `@${a.username}` : 'Unknown user')}</p>
                           <p className="text-xs text-slate-500 font-medium truncate">“{a.reason}” · {fmtDateTime(a.createdAt || a.timestamp)} · <b>{a.status}</b>{a.note ? ` · Note: ${a.note}` : ''}</p>
                         </div>
                         {a.status === 'pending' && (
@@ -1690,7 +1724,7 @@ const AdminPanel: React.FC = () => {
                         {(walletOverview.pending || []).map((d: any) => (
                           <div key={d.id} className="flex flex-wrap items-center gap-2 p-3 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-black text-slate-900">৳{d.amount} · {d.method} <span className="text-slate-500 font-bold">· {d.userName || d.username || d.userId}</span></p>
+                              <p className="text-sm font-black text-slate-900">৳{d.amount} · {d.method} <span className="text-slate-500 font-bold">· {d.userName || (d.username ? `@${d.username}` : 'Unknown user')}</span></p>
                               <p className="text-xs text-slate-500 font-medium">Ref: {d.reference || d.id} · balance now ৳{d.currentBalanceTaka ?? '—'} · {fmtDateTime(d.createdAt)}</p>
                             </div>
                             <div className="flex gap-1.5 shrink-0">
@@ -2242,6 +2276,59 @@ const AdminPanel: React.FC = () => {
                   <p className="text-xs text-slate-500 font-medium mb-3">Downloads the user list as JSON. The export contains the public projection only — no passwords, tokens or secrets.</p>
                   <button disabled={busy === 'export-users'} onClick={handleExportUsers} className={btnPrimary}>⬇️ Download Users Export (JSON)</button>
                 </Card>
+
+                {isAdmin && (
+                <Card>
+                  <SectionTitle>🔢 Fix User Serials</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">Renumber every User ID by registration time: Chatgirl #1, System Admin #2, everyone else in registration order. Preview first — nothing changes until you confirm. The run is audit-logged and safe to repeat.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button disabled={busy === 'fix-serials-preview' || busy === 'fix-serials-apply'} onClick={handleSerialPreview} className={btnPrimary}>👀 Preview Serial Fix</button>
+                    {serialPreview && !serialResult && !serialConfirm && (
+                      <button disabled={busy === 'fix-serials-apply'} onClick={() => setSerialConfirm(true)} className={btnGhost}>Apply Renumber…</button>
+                    )}
+                    {serialPreview && !serialResult && serialConfirm && (
+                      <>
+                        <button disabled={busy === 'fix-serials-apply'} onClick={handleSerialApply} className="bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-widest px-4 py-2.5 rounded-xl active:scale-95 transition-all disabled:opacity-40">⚠️ Yes, Renumber {serialPreview.changed} Users</button>
+                        <button disabled={busy === 'fix-serials-apply'} onClick={() => setSerialConfirm(false)} className={btnGhost}>Cancel</button>
+                      </>
+                    )}
+                  </div>
+                  {serialPreview && (
+                    <div className="mt-3">
+                      <p className="text-xs font-black text-slate-700 mb-2">
+                        {serialResult
+                          ? `✅ Done: ${serialResult.renumbered} of ${serialResult.total} users renumbered · counter set to ${serialResult.counter} · unique index ${serialResult.index?.created ? 'created' : 'not created'}`
+                          : `Preview: ${serialPreview.changed} of ${serialPreview.total} users will change serial. Nothing has been written yet.`}
+                      </p>
+                      {(serialPreview.warnings || []).map((w: string, i: number) => (
+                        <p key={i} className="text-xs font-bold text-amber-700 mb-1">⚠️ {w}</p>
+                      ))}
+                      <div className="max-h-80 overflow-y-auto rounded-xl border border-[#cfe0f5]">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="bg-[#f0f7ff] text-slate-500 uppercase tracking-widest text-left">
+                              <th className="px-3 py-2 font-black">User</th>
+                              <th className="px-3 py-2 font-black">Joined</th>
+                              <th className="px-3 py-2 font-black">Old ID</th>
+                              <th className="px-3 py-2 font-black">New ID</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(serialPreview.mapping || []).map((m: any) => (
+                              <tr key={m.id} className={`border-t border-[#cfe0f5] ${m.changed ? 'bg-amber-50' : 'bg-white'}`}>
+                                <td className="px-3 py-2 font-bold text-slate-900">{m.name || '—'} <span className="text-slate-500">@{m.username}</span></td>
+                                <td className="px-3 py-2 text-slate-500 font-medium">{m.joinedAt ? fmtDate(m.joinedAt) : '—'}</td>
+                                <td className="px-3 py-2 font-mono text-slate-500">{m.oldSerial ? `#${m.oldSerial}` : '—'}</td>
+                                <td className="px-3 py-2 font-mono font-black text-[#1e3a8a]">#{m.newSerial}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </Card>
+                )}
 
                 <Card>
                   <SectionTitle right={<button onClick={() => setActiveTab('logs')} className={btnGhost}>Open full logs →</button>}>

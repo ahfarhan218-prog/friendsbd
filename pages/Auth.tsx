@@ -10,6 +10,7 @@ import { createSession } from '../services/sessionService';
 import { getDeviceId } from '../utils/deviceId';
 import { twoFactorApi, sfErr } from '../services/siteFeatures';
 import FriendsBDLogo from '../components/FriendsBDLogo';
+import { formatSerialUserId } from '../utils/serialUserId';
 
 interface AuthProps {
   mode: 'login' | 'signup';
@@ -63,7 +64,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
       senderName: 'Secured Gate',
       senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
       type: 'SYSTEM',
-      message: `✅ Welcome back, ${user.name}! (User #${user.userId})`,
+      message: `✅ Welcome back, ${user.name}! (User ${formatSerialUserId(user.userId)})`,
       timestamp: Date.now(),
       isRead: false
     } as any);
@@ -228,7 +229,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           senderName: 'Secured Gate',
           senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
           type: 'SYSTEM',
-          message: `🎉 Welcome, ${user.name}! Account created. (User #${user.userId})`,
+          message: `🎉 Welcome, ${user.name}! Account created. (User ${formatSerialUserId(user.userId)})`,
           timestamp: Date.now(),
           isRead: false
         } as any);

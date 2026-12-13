@@ -153,7 +153,19 @@ router.get('/deposits', authenticateToken, requireModTool('deposit-approve', ['d
       filter.status = status;
     }
     const txns = await WalletTransaction.find(filter).sort({ createdAt: -1 }).limit(100).lean();
-    res.json({ deposits: txns });
+    // Serial User ID display: staff rows show @username + serial #N,
+    // never the internal userId string stored on the transaction.
+    const ownerIds = [...new Set(txns.map(t => t.userId).filter(Boolean))];
+    const owners = ownerIds.length
+      ? await User.find({ id: { $in: ownerIds } }).select('id username name userId').lean()
+      : [];
+    const ownerById = new Map(owners.map(u => [u.id, u]));
+    res.json({
+      deposits: txns.map(t => {
+        const owner = ownerById.get(t.userId);
+        return { ...t, username: owner?.username, name: owner?.name, serialUserId: owner?.userId };
+      }),
+    });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

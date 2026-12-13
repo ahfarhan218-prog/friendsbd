@@ -288,6 +288,7 @@ export interface ConferenceRoom {
   id: string;
   name: string;
   creatorId: string;
+  creatorSerialUserId?: number;
   creatorName: string;
   members: string[];
   invites: string[];

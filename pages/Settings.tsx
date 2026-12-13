@@ -11,6 +11,7 @@ import {
 } from '../services/pushService';
 import { invalidateSession } from '../services/sessionService';
 import SecuritySettings from '../components/siteFeatures/SecuritySettings';
+import { formatSerialUserId } from '../utils/serialUserId';
 
 // ── Per-type notification preferences ──────────────────────────────────────
 // Reactions / Replies / Mentions are server-side preferences now (GET +
@@ -146,6 +147,17 @@ const Settings: React.FC = () => {
         });
         return next;
       });
+      // Serial User ID (2026-12-13): an old local session may not carry
+      // the numeric serial (`userId`). Refresh it from the server record
+      // so Account Info shows #N, never the internal string id. Failure
+      // leaves the session values (and an em dash) in place.
+      if (parsed.id && parsed.id !== 'me') {
+        mongoService.getUser(parsed.id).then((fresh: any) => {
+          if (fresh && (fresh.userId !== undefined || fresh.username || fresh.name)) {
+            setCurrentUser((prev: any) => prev ? { ...prev, userId: fresh.userId, username: fresh.username || prev.username, name: fresh.name || prev.name } : prev);
+          }
+        }).catch(() => {});
+      }
       // Server-side shout prefs (idea 7) override the local cache for the
       // three shout types; on load failure the local values stand.
       shoutNotifApi.getNotifPrefs().then((server: NotifPrefs) => {
@@ -534,7 +546,7 @@ const Settings: React.FC = () => {
             <div className="space-y-3">
               {[
                 { label: 'Email', value: currentUser?.email },
-                { label: 'User ID', value: currentUser?.id },
+                { label: 'User ID', value: formatSerialUserId(currentUser?.userId) },
                 { label: 'Role', value: currentUser?.role },
                 { label: 'Joined', value: joinedDate },
                 { label: 'Level', value: currentUser?.level },

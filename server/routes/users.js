@@ -8,7 +8,7 @@ const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 
 const { authenticateToken } = require('../middleware/auth');
-const { requirePermission, requireAdminOrMod, requireModTool, PERMISSION_KEYS, notifyUser } = require('../middleware/admin');
+const { requirePermission, requireAdminOrMod, requireModTool, PERMISSION_KEYS, notifyUser, logAdminAction } = require('../middleware/admin');
 const { computeLinkedAccounts, ipForRole } = require('../utils/fakeId');
 const { MOD_TOOL_KEYS, visibleModToolsFor } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
@@ -17,7 +17,8 @@ const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/members
 // Browser push notifications (2026-12-10): fire pushes on profile events
 // (follow, level-up) and notify followers when a user comes online.
 const { firePush, notifyFollowersOnline, maybeNotifyLevelUp } = require('../utils/pushSender');
-const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl } = require('../utils/validation');
+const { isValidStatus, isValidMood, isValidCoverPhoto, isValidCustomStatus, isValidProfileTheme, isVideoCoverUrl, isImageCoverUrl, isValidUsername, containsRestrictedWord } = require('../utils/validation');
+const { highestExistingSerial, validSerial, buildSerialMapping } = require('../utils/userSerial');
 // Template Shop (2026-12-10): ownership checks + effective-template
 // resolution for single-profile responses and the profile-theme apply.
 const TemplatePurchase = require('../models/TemplatePurchase');
@@ -150,6 +151,7 @@ async function requireAdmin(req, res, next) {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    req.adminUser = adminUser;
     next();
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -198,7 +200,94 @@ router.get('/online', async (req, res) => {
 router.get('/meta/next-user-id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const meta = await Meta.findOne({ id: 'user_counter' }).lean();
-    res.json({ nextId: (meta && typeof meta.count === 'number' ? meta.count : 0) + 1 });
+    // The counter can lag the highest existing serial (seeded accounts
+    // predate it); the next registration self-heals above that floor,
+    // so report the same floor here — still read-only.
+    const floor = Math.max(validSerial(meta && meta.count), await highestExistingSerial(User));
+    res.json({ nextId: floor + 1 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/meta/fix-serials { dryRun } — admin-only serial
+// renumber (user rule 2026-12-13: Chatgirl #1, System Admin #2,
+// everyone else by registration time). Registered BEFORE /:userId so
+// "meta" is not swallowed as a user id. requireAdmin checks the DB
+// role, so moderators/members get 403.
+//
+// dryRun defaults to TRUE: only an explicit { dryRun: false }
+// writes. The dry-run returns the full old → new mapping and writes
+// nothing. Execute applies the mapping (two-phase, so serial swaps
+// cannot collide with the unique index a previous run created),
+// sets user_counter so the next registration continues after the
+// last serial, audit-logs the run, and tries to create the unique
+// serial index (failure is reported, never rolled back). Running it
+// again produces the identical mapping (changed: 0).
+router.post('/meta/fix-serials', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const dryRun = !req.body || req.body.dryRun !== false;
+    const users = await User.find({})
+      .select('id username name userId createdAt isBot')
+      .lean();
+    const { mapping, warnings, total, changed, maxSerial } = buildSerialMapping(users);
+
+    if (dryRun) {
+      return res.json({ success: true, dryRun: true, total, changed, mapping, warnings, counter: null, index: null });
+    }
+
+    const toChange = mapping.filter(m => m.changed);
+    if (toChange.length) {
+      // Phase 1: park changed users on unique negative serials so no
+      // intermediate state duplicates a serial (unique-index safe).
+      await User.bulkWrite(toChange.map(m => ({
+        updateOne: { filter: { id: m.id }, update: { $set: { userId: -m.newSerial } } },
+      })));
+      // Phase 2: final serials.
+      await User.bulkWrite(toChange.map(m => ({
+        updateOne: { filter: { id: m.id }, update: { $set: { userId: m.newSerial } } },
+      })));
+    }
+
+    // Counter = last assigned serial (= total user count in the
+    // normal Chatgirl+Admin case), so the next registration — via
+    // the self-healing allocator — continues at counter + 1.
+    const counter = Math.max(total, maxSerial);
+    await Meta.findOneAndUpdate(
+      { id: 'user_counter' },
+      { $set: { id: 'user_counter', count: counter } },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+
+    try {
+      await AdminLog.create({
+        id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        action: 'User Serials Fixed',
+        targetId: 'user_counter',
+        targetType: 'system',
+        deletedBy: req.user.id,
+        deletedByName: (req.adminUser && req.adminUser.name) || 'System Admin',
+        details: `Renumbered ${changed} of ${total} users (Chatgirl #1, Admin #2, rest by registration time). Counter set to ${counter}.`,
+      });
+    } catch (logErr) {
+      warnings.push(`AdminLog write failed: ${logErr.message}`);
+    }
+
+    // Unique serial index — partial on numeric userId so a future
+    // account created before serial assignment cannot break inserts.
+    let index;
+    try {
+      const name = await User.collection.createIndex(
+        { userId: 1 },
+        { unique: true, name: 'userId_unique_serial', partialFilterExpression: { userId: { $type: 'number' } } }
+      );
+      index = { created: true, name };
+    } catch (indexErr) {
+      index = { created: false, error: indexErr.message };
+      warnings.push(`Unique serial index not created: ${indexErr.message}`);
+    }
+
+    res.json({ success: true, dryRun: false, total, changed, renumbered: changed, mapping, warnings, counter, index });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1374,6 +1463,117 @@ router.get('/:id/mod-tools-preview', authenticateToken, requireAdmin, async (req
     const target = await User.findOne({ id: req.params.id }).lean();
     if (!target) return res.status(404).json({ error: 'User not found' });
     res.json({ id: target.id, username: target.username || '', name: target.name || '', role: target.role, tools: visibleModToolsFor(target) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/users/:userId/admin-identity — Admin only: change ANY
+// user's username and/or display name from the Manage page
+// (2026-12-13). Dedicated route, not an admin-update allow-list
+// addition: identity fields need their own validation + audit shape.
+//   - Username: same format as the paid rename route
+//     (server/routes/usernameChange.js — 3–20 chars, letters/numbers/
+//     underscore), stored lowercase, restricted words rejected,
+//     unique case-insensitively across other users. Registration
+//     itself only lowercases/trims client-side, so this is the
+//     strictest existing username rule, applied server-side.
+//   - Display name: 1–100 chars, plain text (no angle brackets),
+//     unique case-insensitively across other users (registration
+//     rejects duplicate full names; login-by-name needs it too).
+//   - Unchanged values skip validation, so an admin can edit one
+//     field of a legacy account (e.g. @admin / "System Admin")
+//     without the other tripping restricted-word rules.
+//   - Old username is kept in previousUsernames[] (same history the
+//     paid rename writes). usernameChangedAt is NOT stamped: an admin
+//     correction does not consume the user's paid monthly change.
+//   - Internal `id` never changes — data, URLs by id, referral code
+//     and sessions stay linked. Historical shout/activity username
+//     snapshots are not rewritten; by-username lookup and login use
+//     the new username immediately.
+// { username?, name?, reason } — reason required (audit log).
+router.post('/:userId/admin-identity', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { username, name, reason } = req.body || {};
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'Reason is required' });
+    }
+    if (username === undefined && name === undefined) {
+      return res.status(400).json({ error: 'Provide a username and/or display name to change.' });
+    }
+    if (username !== undefined && typeof username !== 'string') {
+      return res.status(400).json({ error: 'Username must be a string.' });
+    }
+    if (name !== undefined && typeof name !== 'string') {
+      return res.status(400).json({ error: 'Display name must be a string.' });
+    }
+    const target = await User.findOne({ id: req.params.userId }).lean();
+    if (!target) return res.status(404).json({ error: 'User not found' });
+
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const updates = {};
+    const changes = [];
+
+    if (username !== undefined) {
+      const nextUsername = username.trim().toLowerCase();
+      if (nextUsername !== String(target.username || '').toLowerCase()) {
+        if (!isValidUsername(nextUsername)) {
+          return res.status(400).json({ error: 'Username must be 3–20 characters, letters, numbers and underscore only.' });
+        }
+        if (containsRestrictedWord(nextUsername)) {
+          return res.status(400).json({ error: "You cannot use restricted words like admin, moderator, staff, or the founder's name." });
+        }
+        const clash = await User.findOne({
+          username: { $regex: `^${escapeRe(nextUsername)}$`, $options: 'i' },
+          id: { $ne: target.id },
+        }).lean();
+        if (clash) return res.status(409).json({ error: 'This Username is already taken! Please choose another one.' });
+        updates.username = nextUsername;
+        changes.push(`username @${target.username || '—'} -> @${nextUsername}`);
+      }
+    }
+
+    if (name !== undefined) {
+      const nextName = name.trim();
+      if (nextName !== String(target.name || '')) {
+        if (!nextName || nextName.length > 100 || /[<>]/.test(nextName)) {
+          return res.status(400).json({ error: 'Display name must be 1–100 characters of plain text (no HTML).' });
+        }
+        const clash = await User.findOne({
+          name: { $regex: `^${escapeRe(nextName)}$`, $options: 'i' },
+          id: { $ne: target.id },
+        }).lean();
+        if (clash) return res.status(409).json({ error: 'This Display Name is already registered! Please use a different name.' });
+        updates.name = nextName;
+        changes.push(`display name "${target.name || '—'}" -> "${nextName}"`);
+      }
+    }
+
+    if (changes.length === 0) {
+      return res.status(400).json({ error: 'No identity changes to save.' });
+    }
+
+    const update = { $set: updates };
+    if (updates.username && target.username) {
+      update.$push = { previousUsernames: target.username };
+    }
+    const updated = await User.findOneAndUpdate(
+      { id: target.id },
+      update,
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+
+    await logAdminAction({
+      byId: req.user.id,
+      byName: req.adminUser?.name || req.adminUser?.username || 'System Admin',
+      action: `Admin Identity Change: ${changes.join(', ')}`,
+      targetId: target.id,
+      targetType: 'user',
+      details: reason.trim(),
+    });
+    await notifyUser(target.id, `An admin updated your profile identity: ${changes.join(', ')}.`);
+    res.json({ success: true, changes, user: sanitizeUser(updated, false, true) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

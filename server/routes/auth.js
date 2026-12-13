@@ -18,6 +18,7 @@ const { loadSiteConfig } = require('./siteConfig');
 const BannedDevice = require('../models/BannedDevice');
 const { isDisposableEmail } = require('../utils/disposableDomains');
 const { sanitizeDeviceId } = require('../utils/fakeId');
+const { getNextSerialUserId } = require('../utils/userSerial');
 
 const SALT_ROUNDS = 12;
 // M-3: minimum password length raised from 6 to 10 characters.
@@ -45,14 +46,11 @@ const checkUsernameLimiter = rateLimit({
   message: { error: 'Too many username checks. Please try again later.' },
 });
 
-const getNextUserId = async () => {
-  const meta = await Meta.findOneAndUpdate(
-    { id: 'user_counter' },
-    { $inc: { count: 1 } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
-  return meta.count;
-};
+// Serial allocation self-heals the counter against the highest
+// existing serial before incrementing (server/utils/userSerial.js) —
+// the seed's serials (up to 11) previously sat above a fresh counter,
+// so early registrations duplicated them.
+const getNextUserId = () => getNextSerialUserId(User, Meta);
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
 // Fake-ID detection: server-side only — never sent to any client.

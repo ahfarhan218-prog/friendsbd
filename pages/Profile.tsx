@@ -12,6 +12,7 @@ import { formatBalance, formatReputation } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeGift, normalizeVisitor, normalizeTaggedPhoto } from '../utils/safeProfile';
 import { isSystemAdminAccount } from '../utils/systemAdmin';
+import { formatSerialUserId } from '../utils/serialUserId';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
@@ -936,7 +937,7 @@ const Profile: React.FC = () => {
                     // profile, not to anyone else. Other members keep
                     // their User ID row.
                     ...(isSystemAdminAccount(profile) ? [] : [
-                      { icon: '🆔', label: 'User ID', val: `#${profile.userId ?? profile.id}` },
+                      { icon: '🆔', label: 'User ID', val: formatSerialUserId(profile.userId) },
                     ]),
                     { icon: '📍', label: 'Location', val: profile.fromCountry || 'Not specified' },
                     { icon: '⚧️', label: 'Gender', val: profile.gender || 'Not specified' },
