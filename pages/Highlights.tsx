@@ -5,6 +5,7 @@ import { User, ShoutEntry } from '../types';
 import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, mongoService } from '../services/mongoService';
 import { photoTagsApi, sfErr } from '../services/siteFeatures';
+import { EliteName } from '../components/EliteIdentity';
 
 interface HighlightPhoto {
   id: string;
@@ -349,8 +350,7 @@ const Highlights: React.FC = () => {
                         <img src={s.avatar} className="w-9 h-9 rounded-xl object-cover shrink-0 border border-[#cfe0f5]" alt="" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                            <span className="text-sm font-black text-slate-900 truncate">{s.user}</span>
-                            {s.isPremium && <span className="text-xs sm:text-sm" title="Premium">👑</span>}
+                            <span className="text-sm font-black text-slate-900 truncate"><EliteName user={{ isPremium: s.isPremium, activeCosmetics: { nameColor: s.nameColor } }} name={s.user} showBadge className="text-sm font-black" /></span>
                             <span className="text-sm font-bold font-mono text-slate-500 ml-auto">{s.time}</span>
                           </div>
                           <p className="text-sm text-slate-600 leading-relaxed font-bold">{s.content}</p>

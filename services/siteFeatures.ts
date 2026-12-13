@@ -191,6 +191,8 @@ export interface WhoReactedEntry {
   // Elite Tools (Phase 2): live Elite status, enriched server-side in
   // GET /shouts/:id/reactions — drives the crown badge.
   isPremium?: boolean;
+  // Animated name colour id, live-Elite gated server-side ('' if none).
+  nameColor?: string;
 }
 
 export interface NotifPrefs {
@@ -208,6 +210,8 @@ export interface ReactionLeaderEntry {
   // Elite Tools (Phase 2): live Elite status, enriched server-side in
   // GET /shouts/leaderboard/reactions — drives the crown badge.
   isPremium?: boolean;
+  // Animated name colour id, live-Elite gated server-side ('' if none).
+  nameColor?: string;
 }
 
 export const shoutNotifApi = {
