@@ -185,7 +185,10 @@ export enum AppRoute {
   MY_PROFILE = 'profile',
   MONSTER_CATCHER = 'monster-catcher',
   // Top Members (2026-12-13): Apps Center tile → full User-Rank list.
-  TOP_MEMBERS = 'top-members'
+  TOP_MEMBERS = 'top-members',
+  // Achievements (2026-12-14): Apps Center full list of 35 at
+  // /achievements; profiles show unlocked only + View All.
+  ACHIEVEMENTS = 'achievements'
 }
 
 export interface ForumCategory {

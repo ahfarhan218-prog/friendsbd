@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Game = require('../models/Game');
+const Shout = require('../models/Shout');
 const Activity = require('../models/Activity');
 const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
@@ -40,6 +41,22 @@ const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationToke
 const SALT_ROUNDS = 12;
 const MIN_PASSWORD_LENGTH = 10;
 
+// Achievements (2026-12-14): monster counters derived from the owned
+// collection (sum of counts; Legendary by rarity) so profile +
+// /achievements can render Monster Hunter / Dragon Tamer for self and
+// visited profiles without shipping the raw collection publicly.
+function monsterCounts(user) {
+  const list = Array.isArray(user && user.monsters) ? user.monsters : [];
+  let total = 0;
+  let legendary = 0;
+  for (const m of list) {
+    const c = Math.max(1, Number(m && m.count) || 1);
+    total += c;
+    if (m && m.rarity === 'Legendary') legendary += c;
+  }
+  return { monsterCount: total, legendaryMonsterCount: legendary };
+}
+
 function sanitizeUser(user, includeEmail = false, includePermissions = false) {
   if (!user) return user;
   const safe = { ...user };
@@ -63,6 +80,9 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
   // (bought expiry enforced here, no write). Raw application/removal
   // data stays self/admin-only via this same view gate.
   safe.verifiedTick = effectiveTick(user);
+  Object.assign(safe, monsterCounts(user));
+  safe.followersCount = Array.isArray(user.followers) ? user.followers.length : 0;
+  safe.followingCount = Array.isArray(user.following) ? user.following.length : 0;
   return safe;
 }
 
@@ -101,7 +121,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // mobile nav / home), not how their profile renders, so a visitor must
 // never receive them. profileTheme/coverPhoto/coverType/activeCosmetics
 // stay: they are what renders the visited profile's appearance.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'todayAp', 'todayApDate', 'currentLocation'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'todayAp', 'todayApDate', 'currentLocation'];
 
 // Profile Design card = Only Me (2026-12-12): the card's data — owned
 // design ids (cosmetics) and the owner's site-template choices
@@ -125,6 +145,7 @@ function publicUser(user) {
   // profile — the raw follower/following id lists stay out of the
   // projection (they were withheld before, so counts showed fake 0/"—").
   out.verifiedTick = effectiveTick(user);
+  Object.assign(out, monsterCounts(user));
   out.followersCount = Array.isArray(user.followers) ? user.followers.length : 0;
   out.followingCount = Array.isArray(user.following) ? user.following.length : 0;
   return out;
@@ -775,6 +796,14 @@ router.get('/:userId', authenticateToken, async (req, res) => {
     const view = await applyEffectiveTemplates(viewOf(user, req.user.id, admin), user, req.user.id);
     // Combined User Rank (2026-12-13) — own and visited profiles alike.
     attachUserRank(view, await rankMapForAllUsers(User));
+    // Achievements (2026-12-14): real shout count for Shout Star /
+    // Flame / Emperor — live shouts attributed to this user.
+    // Anonymous shouts carry userId 'anonymous' (real author in
+    // anonAuthorId, never exposed), so they are not counted here.
+    view.shoutCount = await Shout.countDocuments({
+      userId: user.id,
+      status: { $ne: 'pending' },
+    });
     res.json(view);
   } catch (err) {
     res.status(500).json({ error: err.message });
