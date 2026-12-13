@@ -29,6 +29,7 @@ const { recordApEarned } = require('../utils/apToday');
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
 const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
+const Photo = require('../models/Photo');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
 // Fake-ID detection: server-side only — never sent to any client.
@@ -890,12 +891,34 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
     for (const key of ALLOWED_UPDATE_FIELDS) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
     }
+    const before = safeData.avatar !== undefined
+      ? await User.findOne({ id: req.params.userId }).select('avatar').lean()
+      : null;
     const updated = await User.findOneAndUpdate(
       { id: req.params.userId },
       { $set: safeData },
       { new: true }
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });
+    // Gallery (2026-12-14): a new profile picture auto-posts to the
+    // Gallery as a public 'profile' photo. Only on an actual change to
+    // a non-empty URL, deduped by (user, url, kind) so session restores
+    // and re-saves never duplicate it. Best-effort: never fail the
+    // profile update because the gallery post failed.
+    if (safeData.avatar && before && safeData.avatar !== before.avatar) {
+      try {
+        const exists = await Photo.findOne({ uploadedBy: req.params.userId, url: safeData.avatar, kind: 'profile' }).lean();
+        if (!exists) {
+          const photoId = 'ph_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+          await Photo.findOneAndUpdate(
+            { id: photoId },
+            { $set: { id: photoId, url: safeData.avatar.slice(0, 1000), caption: '', uploadedBy: req.params.userId, privacy: 'public', kind: 'profile', timestamp: Date.now() },
+              $setOnInsert: { likes: 0, lovedBy: [], comments: [], downloads: 0 } },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+          );
+        }
+      } catch (e) { console.warn('Gallery profile-photo auto-post failed (non-fatal):', e.message); }
+    }
     // Self view: the user sees their own assigned powers.
     res.json(sanitizeUser(updated, false, true));
   } catch (err) {
