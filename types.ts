@@ -312,6 +312,9 @@ export interface ShoutReply {
   // Elite Tools (Phase 2): live Elite status of the reply author,
   // enriched server-side in GET /shouts — drives the crown badge.
   isPremium?: boolean;
+  // Animated name colour id ('name_gold'|'name_rainbow'|''), live-Elite
+  // gated server-side in GET /shouts; '' for non-Elite/anonymous.
+  nameColor?: string;
 }
 
 export interface ShoutEntry {
@@ -343,6 +346,9 @@ export interface ShoutEntry {
   // Elite shout style: gold border + crown. Set ONLY by the server,
   // and only when the author is active Elite at post time.
   eliteStyle?: boolean;
+  // Animated name colour id ('name_gold'|'name_rainbow'|''), live-Elite
+  // gated server-side on feed/top-reacted/socket payloads.
+  nameColor?: string;
 }
 
 export interface SiteNotification {

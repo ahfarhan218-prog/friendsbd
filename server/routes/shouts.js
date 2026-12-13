@@ -120,16 +120,44 @@ async function enrichShoutElite(shouts) {
     if (s && s.userId) ids.add(s.userId);
     for (const r of (s && s.replies) || []) if (r && r.userId) ids.add(r.userId);
   }
-  let eliteById = new Map();
+  // Animated name (nameColor): paired with LIVE Elite status, exactly
+  // like isPremium — a stored nameColor on a lapsed/non-Elite author is
+  // suppressed (''), and an anonymous shout never leaks its author's.
+  const byId = new Map(); // userId -> { elite, nameColor }
   if (ids.size) {
-    const authors = await User.find({ id: { $in: [...ids] } }).lean().select('id isPremium premiumExpiry premiumUntil');
-    eliteById = new Map(authors.map(a => [a.id, isPremiumActive(a)]));
+    const authors = await User.find({ id: { $in: [...ids] } }).lean().select('id isPremium premiumExpiry premiumUntil activeCosmetics');
+    for (const a of authors) {
+      const elite = isPremiumActive(a);
+      byId.set(a.id, { elite, nameColor: elite ? (a.activeCosmetics?.nameColor || '') : '' });
+    }
   }
+  const isAnon = (s) => s.userId === 'anonymous' || s.isAnonymous === true;
   return (shouts || []).map(s => ({
     ...s,
-    isPremium: eliteById.has(s.userId) ? eliteById.get(s.userId) : !!s.isPremium,
-    replies: (s.replies || []).map(r => ({ ...r, isPremium: eliteById.get(r.userId) === true })),
+    isPremium: isAnon(s) ? false : (byId.has(s.userId) ? byId.get(s.userId).elite : !!s.isPremium),
+    nameColor: isAnon(s) ? '' : (byId.get(s.userId)?.nameColor || ''),
+    replies: (s.replies || []).map(r => ({
+      ...r,
+      isPremium: byId.get(r.userId)?.elite === true,
+      nameColor: r.userId === 'anonymous' ? '' : (byId.get(r.userId)?.nameColor || ''),
+    })),
   }));
+}
+
+// Socket shout:updated payloads get the same live enrichment as the
+// feed, so a just-posted/pinned/replied shout shows the animated name
+// immediately instead of only after the next poll. Best-effort: on an
+// enrichment error the raw shout still goes out (nameColor blanked).
+async function emitShoutUpdated(shout) {
+  if (!global.__socketEmitter) return;
+  let payload = shout;
+  try {
+    payload = (await enrichShoutElite([shout]))[0] || shout;
+  } catch (err) {
+    console.error('emitShoutUpdated enrich error:', err.message);
+    payload = { ...shout, nameColor: '' };
+  }
+  global.__socketEmitter.emitToRoom('shouts', 'shout:updated', payload);
 }
 
 // GET /api/shouts/count — FIX-03: the ONE authoritative shout total.
@@ -332,9 +360,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
           await User.findOneAndUpdate(shoutFilter, update);
         }
       }
-      if (global.__socketEmitter) {
-        global.__socketEmitter.emitToRoom('shouts', 'shout:updated', shout);
-      }
+      await emitShoutUpdated(shout);
       return res.json({ success: true });
     }
 
@@ -362,9 +388,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       if (pinChanged) {
         const shout = { ...pick(body, SHOUT_ADMIN_FIELDS), id: existing.id };
         await Shout.findOneAndUpdate({ id: existing.id }, { $set: shout }, { new: true });
-        if (global.__socketEmitter) {
-          global.__socketEmitter.emitToRoom('shouts', 'shout:updated', { ...existing, ...shout });
-        }
+        await emitShoutUpdated({ ...existing, ...shout });
         return res.json({ success: true });
       }
       const shout = { ...pick(body, ['replies']), id: existing.id };
@@ -382,9 +406,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
           senderId: req.user.id, senderUser: author,
         });
       } catch (err) { console.error('shout reply notify error:', err.message); }
-      if (global.__socketEmitter) {
-        global.__socketEmitter.emitToRoom('shouts', 'shout:updated', { ...existing, ...shout });
-      }
+      await emitShoutUpdated({ ...existing, ...shout });
       return res.json({ success: true, heldReplies: heldReplies || undefined });
     }
 
@@ -434,9 +456,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
         senderId: req.user.id, senderUser: author,
       });
     } catch (err) { console.error('shout reply notify error:', err.message); }
-    if (global.__socketEmitter) {
-      global.__socketEmitter.emitToRoom('shouts', 'shout:updated', shout);
-    }
+    await emitShoutUpdated(shout);
     res.json({ success: true, heldReplies: heldReplies || undefined });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -862,7 +882,7 @@ router.get('/leaderboard/reactions', optionalAuth, async (req, res) => {
     const byId = new Map(resolved.map(r => [r.userId, r]));
     res.json(ranked.map(([userId, reactions]) => {
       const r = byId.get(userId) || {};
-      return { userId, name: r.name || 'Someone', username: r.username || undefined, avatar: r.avatar || undefined, isPremium: !!r.isPremium, reactions };
+      return { userId, name: r.name || 'Someone', username: r.username || undefined, avatar: r.avatar || undefined, isPremium: !!r.isPremium, nameColor: r.nameColor || '', reactions };
     }));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -884,7 +904,7 @@ router.get('/:id/reactions', optionalAuth, async (req, res) => {
       .filter(r => !hidden.has(r.userId))
       .map(r => ({
         userId: r.userId, name: r.name, username: r.username || undefined,
-        avatar: r.avatar || undefined, isPremium: !!r.isPremium,
+        avatar: r.avatar || undefined, isPremium: !!r.isPremium, nameColor: r.nameColor || '',
         reaction: normalized[r.userId].reaction, at: normalized[r.userId].at,
       }))
       .sort((a, b) => (b.at || 0) - (a.at || 0));

@@ -208,7 +208,7 @@ const Leaderboard: React.FC = () => {
                   </span>
                   <Avatar src={entry.avatar} name={entry.name || entry.username} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-black text-slate-900 truncate"><EliteName user={entry} name={entry.name || entry.username} showBadge className="text-sm font-black" /></span>
+                    <span className="block text-sm font-black text-slate-900 truncate"><EliteName user={{ isPremium: entry.isPremium, activeCosmetics: { nameColor: entry.nameColor } }} name={entry.name || entry.username} showBadge className="text-sm font-black" /></span>
                     <span className="block text-xs text-blue-600 font-bold truncate">@{entry.username}</span>
                   </span>
                   <span className="text-sm font-black text-rose-500 shrink-0">❤️ {entry.reactions}</span>
