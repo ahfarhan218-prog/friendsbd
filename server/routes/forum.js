@@ -13,6 +13,10 @@ const { recordApEarned } = require('../utils/apToday');
 // AP delete-reversal (2026-12-11): deducts a recorded grant from ap +
 // totalAp + todayAp when the earning content is deleted.
 const { reverseAp } = require('../utils/apReversal');
+// XP (2026-12-13): +1 XP per forum post (thread and reply), granted in
+// the same atomic award as the forum AP and reversed on delete (see
+// server/utils/xp.js).
+const { FORUM_POST_XP, xpGrantSet, notifyLevelUpAfterGrant, reverseXp } = require('../utils/xp');
 // Follow-topic notifications (lazy require: follows.js does not import
 // forum.js, but keep the require inside the hook call sites anyway — see
 // notifyTopicFollowers below).
@@ -137,7 +141,10 @@ async function safeIncReplyCount(threadId, delta, extraSet = {}) {
   }
 }
 
-// Awards `amount` AP. Returns true only when the AP was actually awarded.
+// Awards `amount` AP plus FORUM_POST_XP XP in the same atomic write
+// (XP rides the AP award: same cap gate at the call site, same
+// lastClaimId idempotency, held/capped content earns neither).
+// Returns true only when the award actually landed.
 async function safeAwardAp(userId, amount, claimId) {
   // E14 follow-up: weeklyAp must reset on week rollover (Monday, Dhaka)
   // in the SAME atomic write — a plain $inc lets the Monday global reset
@@ -148,6 +155,7 @@ async function safeAwardAp(userId, amount, claimId) {
   const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
   const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
   const awardPipeline = [{ $set: {
+    ...xpGrantSet(FORUM_POST_XP),
     ap: round2('ap', amount),
     balance_ap: round2('balance_ap', amount),
     totalAp: round2('totalAp', amount),
@@ -165,6 +173,8 @@ async function safeAwardAp(userId, amount, claimId) {
       { new: true }
     );
     if (!awarded) return false;
+    // Level-up push via the existing path (fire-and-forget).
+    notifyLevelUpAfterGrant(userId, awarded.points || 0, FORUM_POST_XP);
     // Template Shop: track AP earned today (Dhaka day) for the identity
     // card's "Today Active Point" box. Best-effort — never breaks the award.
     await recordApEarned(userId, amount);
@@ -178,6 +188,7 @@ async function safeAwardAp(userId, amount, claimId) {
       await User.findOneAndUpdate({ id: userId }, { $set: {
         ap: num(u?.ap), balance_ap: num(u?.balance_ap),
         weeklyAp: num(u?.weeklyAp), totalAp: num(u?.totalAp),
+        points: num(u?.points),
       } });
       const awarded = await User.findOneAndUpdate(
         { id: userId, lastClaimId: { $ne: claimId } },
@@ -185,6 +196,7 @@ async function safeAwardAp(userId, amount, claimId) {
         { new: true }
       );
       if (!awarded) return false;
+      notifyLevelUpAfterGrant(userId, awarded.points || 0, FORUM_POST_XP);
       // Template Shop: same "Today Active Point" tracking as the first
       // attempt above — the award landed here, so todayAp must too.
       await recordApEarned(userId, amount);
@@ -505,10 +517,10 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
     // award actually landed; capped/held threads keep apAwarded 0 and
     // deduct nothing on delete).
     if (apAwarded) {
-      await ForumThread.findOneAndUpdate({ id: safeThread.id }, { $set: { apAwarded: 15 } });
+      await ForumThread.findOneAndUpdate({ id: safeThread.id }, { $set: { apAwarded: 15, xpAwarded: FORUM_POST_XP } });
     }
 
-    res.json({ success: true, threadId: safeThread.id, apAwarded });
+    res.json({ success: true, threadId: safeThread.id, apAwarded, xpAwarded: apAwarded ? FORUM_POST_XP : 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -579,6 +591,28 @@ router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
       apDeducted = Math.round((apDeducted + amount) * 100) / 100;
       apDeductedByUser[userId] = Math.round(((apDeductedByUser[userId] || 0) + amount) * 100) / 100;
     };
+    // XP delete-reversal (2026-12-13): same pattern for the +1 forum XP
+    // — only a recorded xpAwarded reverses, claimed atomically via
+    // xpReversed so a double delete deducts only once. The thread's XP
+    // lives on the thread doc (the OP post carries none), each reply's
+    // XP on its post doc.
+    let xpDeducted = 0;
+    const xpDeductedByUser = {};
+    const noteXpReversal = (userId, amount) => {
+      xpDeducted += amount;
+      xpDeductedByUser[userId] = (xpDeductedByUser[userId] || 0) + amount;
+    };
+    if ((thread.xpAwarded || 0) > 0 && !thread.xpReversed) {
+      const claimed = await ForumThread.findOneAndUpdate(
+        { id: thread.id, xpReversed: { $ne: true } },
+        { $set: { xpReversed: true } },
+        { new: true }
+      );
+      if (claimed) {
+        const r = await reverseXp({ userId: thread.authorId, amount: thread.xpAwarded });
+        if (r.reversed) noteXpReversal(thread.authorId, thread.xpAwarded);
+      }
+    }
     if ((thread.apAwarded || 0) > 0 && !thread.apReversed) {
       const claimed = await ForumThread.findOneAndUpdate(
         { id: thread.id, apReversed: { $ne: true } },
@@ -592,6 +626,17 @@ router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
     }
     const posts = await ForumPost.find({ threadId: req.params.threadId }).lean();
     for (const p of posts) {
+      if ((p.xpAwarded || 0) > 0 && !p.xpReversed) {
+        const claimedXp = await ForumPost.findOneAndUpdate(
+          { id: p.id, xpReversed: { $ne: true } },
+          { $set: { xpReversed: true } },
+          { new: true }
+        );
+        if (claimedXp) {
+          const rx = await reverseXp({ userId: p.authorId, amount: p.xpAwarded });
+          if (rx.reversed) noteXpReversal(p.authorId, p.xpAwarded);
+        }
+      }
       if (!((p.apAwarded || 0) > 0) || p.apReversed) continue;
       const claimed = await ForumPost.findOneAndUpdate(
         { id: p.id, apReversed: { $ne: true } },
@@ -604,7 +649,7 @@ router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
     }
     await ForumThread.findOneAndDelete({ id: req.params.threadId });
     await ForumPost.deleteMany({ threadId: req.params.threadId });
-    res.json({ success: true, apDeducted, apDeductedByUser });
+    res.json({ success: true, apDeducted, apDeductedByUser, xpDeducted, xpDeductedByUser });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -844,10 +889,10 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
     // later delete can reverse exactly what was paid (2 only when the
     // award actually landed; capped/held posts keep apAwarded 0).
     if (apAwarded) {
-      await ForumPost.findOneAndUpdate({ id: newPost.id }, { $set: { apAwarded: 2 } });
+      await ForumPost.findOneAndUpdate({ id: newPost.id }, { $set: { apAwarded: 2, xpAwarded: FORUM_POST_XP } });
     }
 
-    res.json({ ...newPost, apAwarded });
+    res.json({ ...newPost, apAwarded, xpAwarded: apAwarded ? FORUM_POST_XP : 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -964,7 +1009,7 @@ router.delete('/posts/:postId', authenticateToken, async (req, res) => {
     }
     // Idempotency: a soft-deleted post is already gone — a second delete
     // must not deduct AP again or decrement replyCount again.
-    if (post.is_deleted) return res.json({ success: true, alreadyDeleted: true, apDeducted: 0 });
+    if (post.is_deleted) return res.json({ success: true, alreadyDeleted: true, apDeducted: 0, xpDeducted: 0 });
     // AP delete-reversal (2026-12-11): deduct the exact AP this post
     // earned (apAwarded, stamped at creation only when the award actually
     // landed). Pre-change posts have apAwarded 0 and deduct nothing.
@@ -982,13 +1027,30 @@ router.delete('/posts/:postId', authenticateToken, async (req, res) => {
         if (r.reversed) apDeducted = post.apAwarded;
       }
     }
+    // XP delete-reversal (2026-12-13): deduct the exact +1 XP this post
+    // earned, same recorded-grant + atomic-claim pattern as AP above.
+    // (Deleting the OP post alone does not reverse the thread's XP —
+    // that grant lives on the thread and reverses on thread delete,
+    // exactly like the thread's +15 AP.)
+    let xpDeducted = 0;
+    if ((post.xpAwarded || 0) > 0 && !post.xpReversed) {
+      const claimed = await ForumPost.findOneAndUpdate(
+        { id: post.id, xpReversed: { $ne: true } },
+        { $set: { xpReversed: true } },
+        { new: true }
+      );
+      if (claimed) {
+        const r = await reverseXp({ userId: post.authorId, amount: post.xpAwarded });
+        if (r.reversed) xpDeducted = post.xpAwarded;
+      }
+    }
     await ForumPost.findOneAndUpdate({ id: req.params.postId }, { $set: { is_deleted: true } });
     // Best-effort (see safeIncReplyCount): the post is already deleted;
     // a failed counter update must not turn the delete into a 500.
     // safeIncReplyCount clamps replyCount at 0 (deleting the OP post used
     // to drive it to -1).
     await safeIncReplyCount(post.threadId, -1);
-    res.json({ success: true, apDeducted });
+    res.json({ success: true, apDeducted, xpDeducted });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

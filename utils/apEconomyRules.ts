@@ -37,6 +37,12 @@ export const ONLINE_TIME_REWARD = {
   elite: { ap: 15, plusses: 15 },
 } as const;
 
+// XP (2026-12-13): +5 XP per hour online (flat — Elite does not boost
+// XP) and +1 XP per forum post (thread and reply). Granted server-side
+// only (server/utils/xp.js); these mirrors are DISPLAY ONLY.
+export const ONLINE_XP_PER_HOUR = 5;
+export const FORUM_POST_XP = 1;
+
 /** Effective hourly online reward for a user. `isElite` is the server's
  *  active-Elite state (isPremium + unexpired, incl. VIP day pass) — the
  *  client must use the server-returned apAwarded/plussesAwarded from

@@ -26,7 +26,7 @@ export const apTransactionService = {
    * grant — without it, a shout delete cannot prove the grant happened
    * and deducts nothing.
    */
-  adjustUserAP: async (userId: string, actionType: APRuleType, sourceId?: string): Promise<{ success: boolean; newBalance: number; newPlusses?: number; apAwarded?: number; plussesAwarded?: number; isElite?: boolean }> => {
+  adjustUserAP: async (userId: string, actionType: APRuleType, sourceId?: string): Promise<{ success: boolean; newBalance: number; newPlusses?: number; newPoints?: number; apAwarded?: number; plussesAwarded?: number; xpAwarded?: number; isElite?: boolean }> => {
     try {
       // Cooldown pre-check (UX only; server enforces it too) — only for
       // ARCHIVE_CREATED, the one action whose UX guard needs user data.

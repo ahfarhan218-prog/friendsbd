@@ -22,6 +22,9 @@ const { isPremiumActive } = require('../utils/membership');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned, recordApDeducted } = require('../utils/apToday');
+// XP (2026-12-13): +5 XP per hour online, granted in the SAME atomic
+// hourly claim as the AP + Plusses (see server/utils/xp.js).
+const { ONLINE_XP_PER_HOUR, xpGrantSet, notifyLevelUpAfterGrant } = require('../utils/xp');
 
 // Server-side AP rule table. MUST be kept in sync with utils/apEconomyRules.ts
 // (AP_RULES). The server never trusts a client-supplied amount: the delta is
@@ -139,6 +142,9 @@ function hourlyGrantFor(userDoc) {
     isElite,
     ap: isElite ? ONLINE_TIME_AP.ELITE : ONLINE_TIME_AP.STANDARD,
     plusses: isElite ? ONLINE_TIME_PLUSSES.ELITE : ONLINE_TIME_PLUSSES.STANDARD,
+    // XP is flat: Elite and standard both earn 5 XP/hour (only the
+    // AP/Plusses rates are Elite-boosted).
+    xp: ONLINE_XP_PER_HOUR,
   };
 }
 
@@ -167,8 +173,11 @@ function hourlyClaimFilter(userId, now, today) {
 // total_plusses mirror, same as totalAp is for AP) and the claim stamp
 // (last grant time + today counter, resetting on a new Dhaka day).
 // Merged into the same $set stage as the AP fields — one atomic write.
-function hourlyClaimSet(now, today, plussesDelta) {
+function hourlyClaimSet(now, today, plussesDelta, xpDelta = ONLINE_XP_PER_HOUR) {
   return {
+    // +5 XP in the same atomic write — the claim filter above is what
+    // makes it idempotent (cooldown + 12/day cap at write time).
+    ...xpGrantSet(xpDelta),
     plusses: { $add: [{ $ifNull: ['$plusses', 0] }, plussesDelta] },
     total_plusses: { $add: [{ $ifNull: ['$total_plusses', 0] }, plussesDelta] },
     lastOnlineHourGrantAt: now,
@@ -237,6 +246,7 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     // below if the atomic claim filter refuses the update.
     let amountDelta = AP_RULES[actionType];
     let plussesDelta = 0;
+    let xpDelta = 0;
     let isElite = false;
     let hourlyNow = 0;
     let hourlyToday = '';
@@ -246,6 +256,7 @@ router.post('/adjust', authenticateToken, async (req, res) => {
       const grant = hourlyGrantFor(grantUser);
       amountDelta = grant.ap;
       plussesDelta = grant.plusses;
+      xpDelta = grant.xp;
       isElite = grant.isElite;
       hourlyNow = Date.now();
       hourlyToday = dhakaDayString(hourlyNow);
@@ -311,7 +322,7 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     if (archiveSet) Object.assign(setStage, archiveSet);
     // Hourly grant: Plusses + claim stamp in the SAME pipeline $set as
     // the AP fields — one atomic write, never a separate update.
-    if (isHourly) Object.assign(setStage, hourlyClaimSet(hourlyNow, hourlyToday, plussesDelta));
+    if (isHourly) Object.assign(setStage, hourlyClaimSet(hourlyNow, hourlyToday, plussesDelta, xpDelta));
 
     const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
 
@@ -349,12 +360,16 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     // Hourly grant: return the server-decided amounts so the client can
     // sync Plusses (and display the real award) without guessing.
     if (isHourly) {
+      // Level-up push via the existing path (fire-and-forget).
+      notifyLevelUpAfterGrant(userId, updated.points || 0, xpDelta);
       return res.json({
         success: true,
         newBalance: updated.ap,
         newPlusses: updated.plusses || 0,
+        newPoints: updated.points || 0,
         apAwarded: amountDelta,
         plussesAwarded: plussesDelta,
+        xpAwarded: xpDelta,
         isElite,
       });
     }
@@ -394,6 +409,7 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     // keep the flat AP_RULES amount, as before.
     let amountDelta = AP_RULES[actionType];
     let plussesDelta = 0;
+    let xpDelta = 0;
     let isElite = false;
     let hourlyNow = 0;
     let hourlyToday = '';
@@ -403,6 +419,7 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
       const grant = hourlyGrantFor(target);
       amountDelta = grant.ap;
       plussesDelta = grant.plusses;
+      xpDelta = grant.xp;
       isElite = grant.isElite;
       hourlyNow = Date.now();
       hourlyToday = dhakaDayString(hourlyNow);
@@ -434,7 +451,7 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     }
     // Hourly grant: Plusses + claim stamp in the SAME pipeline $set as
     // the AP fields — one atomic write, never a separate update.
-    if (isHourly) Object.assign(setStage, hourlyClaimSet(hourlyNow, hourlyToday, plussesDelta));
+    if (isHourly) Object.assign(setStage, hourlyClaimSet(hourlyNow, hourlyToday, plussesDelta, xpDelta));
     const updated = await User.findOneAndUpdate(filter, [{ $set: setStage }], { new: true }).lean();
     if (!updated) {
       const exists = await User.findOne({ id: targetUserId }).lean();
@@ -460,12 +477,15 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     if (amountDelta > 0) await recordApEarned(targetUserId, amountDelta);
     if (amountDelta < 0) await recordApDeducted(targetUserId, -amountDelta);
     if (isHourly) {
+      notifyLevelUpAfterGrant(targetUserId, updated.points || 0, xpDelta);
       return res.json({
         success: true,
         newBalance: updated.ap,
         newPlusses: updated.plusses || 0,
+        newPoints: updated.points || 0,
         apAwarded: amountDelta,
         plussesAwarded: plussesDelta,
+        xpAwarded: xpDelta,
         isElite,
       });
     }
@@ -488,6 +508,7 @@ module.exports._hourly = {
   dhakaDayString,
   ONLINE_TIME_AP,
   ONLINE_TIME_PLUSSES,
+  ONLINE_XP_PER_HOUR,
   ONLINE_TIME_COOLDOWN_MS,
   ONLINE_TIME_MAX_PER_DAY,
 };
