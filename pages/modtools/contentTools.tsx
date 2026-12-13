@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { btnDanger, btnGhost, btnPrimary, cardCls, fmtTime, inputCls, ToolDenied, ToolEmpty, ToolError, ToolLoading, ToolShell, useModList } from './common';
 import { modDelete, modGet, modPatch, modPost } from '../../services/modTools';
+import { formatSerialUserId } from '../../utils/serialUserId';
 
 export function ContentSearchTool() {
   const [q, setQ] = useState('');
@@ -51,7 +52,7 @@ export function ContentSearchTool() {
     <ToolShell title="Content Search" subtitle="Find shouts and posts by user, keyword or date.">
       <div className={`${cardCls} space-y-2`}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Keyword..." className={inputCls} />
-        <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="User id (optional)" className={inputCls} />
+        <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="Internal user id filter (optional)" className={inputCls} />
         <div className="flex flex-wrap gap-2">
           <label className="flex-1 min-w-[140px]"><span className="block text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} /></label>
           <label className="flex-1 min-w-[140px]"><span className="block text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">To</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} /></label>
@@ -77,7 +78,7 @@ export function ContentSearchTool() {
             <div key={s.id} className={cardCls}>
               <div className="flex flex-wrap items-center gap-2"><span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">Shout</span><span className="text-[11px] font-black uppercase tracking-widest text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{s.status}</span><span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(s.timestamp)}</span></div>
               <p className="text-sm font-bold text-slate-800 mt-2 break-words">{s.content}</p>
-              <p className="text-xs text-slate-500 font-medium mt-1">by {s.username || s.userId} ({s.userId})</p>
+              <p className="text-xs text-slate-500 font-medium mt-1">by {s.username ? `@${s.username}` : 'Unknown user'} · User ID {formatSerialUserId(s.authorSerialUserId)}</p>
             </div>
           ))}
           {result.threads.map((t: any) => (
@@ -85,14 +86,14 @@ export function ContentSearchTool() {
               <div className="flex flex-wrap items-center gap-2"><span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">Thread</span><span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(t.createdAt)}</span></div>
               <p className="text-sm font-black text-slate-900 mt-2 break-words">{t.title}</p>
               <p className="text-sm font-medium text-slate-700 mt-1 break-words">{t.content}</p>
-              <p className="text-xs text-slate-500 font-medium mt-1">by {t.authorName || t.authorId} ({t.authorId})</p>
+              <p className="text-xs text-slate-500 font-medium mt-1">by {t.authorName || 'Unknown user'} · User ID {formatSerialUserId(t.authorSerialUserId)}</p>
             </div>
           ))}
           {result.posts.map((p: any) => (
             <div key={p.id} className={cardCls}>
               <div className="flex flex-wrap items-center gap-2"><span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">Forum post</span><span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(p.timestamp)}</span></div>
               <p className="text-sm font-bold text-slate-800 mt-2 break-words">{p.content}</p>
-              <p className="text-xs text-slate-500 font-medium mt-1">by {p.authorName || p.authorId} ({p.authorId}) · thread {p.threadId}</p>
+              <p className="text-xs text-slate-500 font-medium mt-1">by {p.authorName || 'Unknown user'} · User ID {formatSerialUserId(p.authorSerialUserId)} · thread {p.threadId}</p>
             </div>
           ))}
         </>

@@ -76,9 +76,9 @@ const Referrals: React.FC = () => {
 
           <div className="bg-white border border-[#cfe0f5] rounded-2xl p-5">
             <h3 className="font-bold text-slate-900 mb-3">🎁 Claim Referral</h3>
-            <p className="text-xs text-slate-900/40 mb-3">Enter the User ID of the person who referred you</p>
+            <p className="text-xs text-slate-900/40 mb-3">Enter the referral code of the person who referred you</p>
             <div className="flex gap-3">
-              <input className="flex-1 bg-white border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" placeholder="Referrer User ID" value={code} onChange={e => setCode(e.target.value)} />
+              <input className="flex-1 bg-white border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" placeholder="Referral code" value={code} onChange={e => setCode(e.target.value)} />
               <button onClick={claimReferral} className="bg-emerald-600 text-white font-bold px-4 py-2.5 rounded-xl text-sm">Claim</button>
             </div>
           </div>

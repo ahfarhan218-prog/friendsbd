@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { btnDanger, btnGhost, btnPrimary, cardCls, fmtTime, inputCls, ToolDenied, ToolEmpty, ToolError, ToolLoading, ToolShell, useModList } from './common';
 import { modPost, searchUsersByName } from '../../services/modTools';
+import { formatSerialUserId } from '../../utils/serialUserId';
 
 export function BannedListTool() {
   const { items, loading, error, denied, reload } = useModList<any>('/mod-tools/banned-list', (b) => (Array.isArray(b?.users) ? b.users : []));
@@ -196,7 +197,7 @@ export function BulkActionTool() {
           <h2 className="text-sm font-black text-slate-900 mb-2">Results</h2>
           {results.map((r, i) => (
             <p key={`${r.userId}-${i}`} className="text-xs font-bold text-slate-700 py-0.5">
-              {r.ok ? '✅' : '⏭️'} {r.username || r.userId}{r.ok ? '' : ` — ${r.reason || 'skipped'}`}
+              {r.ok ? '✅' : '⏭️'} {r.username ? `@${r.username}` : 'Unknown user'}{r.ok ? '' : ` — ${r.reason || 'skipped'}`}
             </p>
           ))}
         </div>
@@ -236,7 +237,7 @@ export function MemberJoinApprovalTool() {
           {u.avatar ? <img src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-black">{(u.name || u.username || '?')[0]}</span>}
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-black text-slate-900 truncate">{u.name || u.username}</span>
-            <span className="block text-xs text-slate-500 font-medium">@{u.username} · User ID {u.userId || u.id} · {fmtTime(u.createdAt)}</span>
+            <span className="block text-xs text-slate-500 font-medium">@{u.username} · User ID {formatSerialUserId(u.userId)} · {fmtTime(u.createdAt)}</span>
           </span>
           <span className="flex gap-2">
             <button type="button" disabled={busyId === u.id} onClick={() => decide(u.id, true)} className={btnPrimary}>Approve</button>

@@ -77,13 +77,22 @@ router.get('/content-search', authenticateToken, requireModTool('content-search'
     const regex = q ? new RegExp(escapeRegex(q), 'i') : null;
 
     const out = { shouts: [], threads: [], posts: [] };
+    // Serial User ID display: author rows carry the serial (#N) so the
+    // client never prints the internal author id string.
+    const serialMapFor = async (ids) => {
+      const unique = [...new Set((ids || []).filter(Boolean))];
+      if (!unique.length) return new Map();
+      const users = await User.find({ id: { $in: unique } }).select('id userId').lean();
+      return new Map(users.map(u => [u.id, u.userId]));
+    };
     if (type === 'all' || type === 'shouts') {
       const filter = {};
       if (regex) filter.$or = [{ content: regex }, { username: regex }, { user: regex }];
       if (userId) filter.userId = userId;
       if (hasRange) filter.timestamp = range;
       const rows = await Shout.find(filter).sort({ timestamp: -1 }).limit(50).lean();
-      out.shouts = rows.map((s) => ({ id: s.id, content: s.content, userId: s.userId, username: s.username || s.user, avatar: s.avatar, timestamp: s.timestamp, status: s.status || 'live', isPinned: !!s.isPinned }));
+      const serials = await serialMapFor(rows.map(s => s.userId));
+      out.shouts = rows.map((s) => ({ id: s.id, content: s.content, userId: s.userId, authorSerialUserId: serials.get(s.userId), username: s.username || s.user, avatar: s.avatar, timestamp: s.timestamp, status: s.status || 'live', isPinned: !!s.isPinned }));
     }
     if (type === 'all' || type === 'threads') {
       const filter = {};
@@ -91,7 +100,8 @@ router.get('/content-search', authenticateToken, requireModTool('content-search'
       if (userId) filter.authorId = userId;
       if (hasRange) filter.createdAt = range;
       const rows = await ForumThread.find(filter).sort({ createdAt: -1 }).limit(50).lean();
-      out.threads = rows.map((t) => ({ id: t.id, title: t.title, content: t.content, authorId: t.authorId, authorName: t.authorName, createdAt: t.createdAt, categoryId: t.categoryId, status: t.status || 'live' }));
+      const serials = await serialMapFor(rows.map(t => t.authorId));
+      out.threads = rows.map((t) => ({ id: t.id, title: t.title, content: t.content, authorId: t.authorId, authorSerialUserId: serials.get(t.authorId), authorName: t.authorName, createdAt: t.createdAt, categoryId: t.categoryId, status: t.status || 'live' }));
     }
     if (type === 'all' || type === 'posts') {
       const filter = { is_deleted: { $ne: true } };
@@ -99,7 +109,8 @@ router.get('/content-search', authenticateToken, requireModTool('content-search'
       if (userId) filter.authorId = userId;
       if (hasRange) filter.timestamp = range;
       const rows = await ForumPost.find(filter).sort({ timestamp: -1 }).limit(50).lean();
-      out.posts = rows.map((p) => ({ id: p.id, threadId: p.threadId, content: p.content, authorId: p.authorId, authorName: p.authorName, timestamp: p.timestamp, status: p.status || 'live' }));
+      const serials = await serialMapFor(rows.map(p => p.authorId));
+      out.posts = rows.map((p) => ({ id: p.id, threadId: p.threadId, content: p.content, authorId: p.authorId, authorSerialUserId: serials.get(p.authorId), authorName: p.authorName, timestamp: p.timestamp, status: p.status || 'live' }));
     }
     res.json(out);
   } catch (err) {
@@ -418,7 +429,12 @@ router.get('/shouts', authenticateToken, requireModTool('shout-moderation', ['sh
     if (userId) filter.userId = userId;
     if (status) filter.status = status;
     const rows = await Shout.find(filter).sort({ timestamp: -1 }).limit(50).lean();
-    res.json({ shouts: rows.map((s) => ({ id: s.id, content: s.content, userId: s.userId, username: s.username || s.user, avatar: s.avatar, timestamp: s.timestamp, status: s.status || 'live', isPinned: !!s.isPinned })) });
+    const authorIds = [...new Set(rows.map(s => s.userId).filter(Boolean))];
+    const authors = authorIds.length
+      ? await User.find({ id: { $in: authorIds } }).select('id userId').lean()
+      : [];
+    const serialById = new Map(authors.map(u => [u.id, u.userId]));
+    res.json({ shouts: rows.map((s) => ({ id: s.id, content: s.content, userId: s.userId, authorSerialUserId: serialById.get(s.userId), username: s.username || s.user, avatar: s.avatar, timestamp: s.timestamp, status: s.status || 'live', isPinned: !!s.isPinned })) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

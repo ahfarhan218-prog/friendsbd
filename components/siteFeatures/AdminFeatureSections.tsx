@@ -236,7 +236,7 @@ const DigestSection: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 {digest.mostActiveUsers.slice(0, 8).map((u: any, i: number) => (
                   <span key={i} className="text-xs font-black px-2.5 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
-                    {typeof u === 'string' ? u : (u.username || u.name || u.userId)}
+                    {typeof u === 'string' ? u : (u.username || u.name || 'Unknown user')}
                   </span>
                 ))}
               </div>
@@ -338,7 +338,7 @@ const VerificationSection: React.FC = () => {
         <div className="space-y-3">
           {queue.map(q => (
             <div key={q.id} className="border border-[#cfe0f5] rounded-xl p-3.5">
-              <p className="text-sm font-black text-slate-900">@{q.username || q.userId} {q.name ? `(${q.name})` : ''}</p>
+              <p className="text-sm font-black text-slate-900">@{q.username || 'unknown'} {q.name ? `(${q.name})` : ''}</p>
               <p className="text-sm text-slate-600 mt-1 break-words">{q.reason}</p>
               <p className="text-xs text-slate-400 mt-1">{q.createdAt ? new Date(q.createdAt).toLocaleString() : ''}</p>
               <div className="flex flex-wrap gap-2 mt-3">

@@ -30,7 +30,7 @@ router.get('/rooms', authenticateToken, async (req, res) => {
     let rooms;
 
     if (admin) {
-      rooms = await ConferenceRoom.find();
+      rooms = await ConferenceRoom.find().lean();
     } else {
       rooms = await ConferenceRoom.find({
         $or: [
@@ -38,10 +38,17 @@ router.get('/rooms', authenticateToken, async (req, res) => {
           { members: userId },
           { invites: userId }
         ]
-      });
+      }).lean();
     }
 
-    res.json(rooms);
+    // Serial User ID display: the admin room list shows the creator's
+    // serial (#N), never the internal creatorId string.
+    const creatorIds = [...new Set(rooms.map(r => r.creatorId).filter(Boolean))];
+    const creators = creatorIds.length
+      ? await User.find({ id: { $in: creatorIds } }).select('id userId').lean()
+      : [];
+    const serialById = new Map(creators.map(u => [u.id, u.userId]));
+    res.json(rooms.map(r => ({ ...r, creatorSerialUserId: serialById.get(r.creatorId) })));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

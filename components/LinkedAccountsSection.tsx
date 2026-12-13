@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { mongoService, LinkedAccount, LoginHistoryEntry } from '../services/mongoService';
 import NewBadge from './NewBadge';
 import { triggerToast } from './NotificationToast';
+import { formatSerialUserId } from '../utils/serialUserId';
 
 // Fake-ID detection (2026-12-09): staff-only "Linked Accounts" + "Login
 // history" sections for a profile page. The parent gates rendering on the
@@ -193,7 +194,7 @@ const LinkedAccountsSection: React.FC<{
                           )}
                         </div>
                         <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                          User ID #{link.user.userId} · Joined {fmtDate(link.user.createdAt)}
+                          User ID {formatSerialUserId(link.user.userId)} · Joined {fmtDate(link.user.createdAt)}
                           {link.user.lastActiveTime ? ` · Last active ${fmtDate(link.user.lastActiveTime)}` : ''}
                         </p>
                         <div className="flex flex-wrap gap-1.5 mt-2">

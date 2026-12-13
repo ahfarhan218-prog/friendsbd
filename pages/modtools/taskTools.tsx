@@ -14,6 +14,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { btnDanger, btnGhost, btnPrimary, cardCls, fmtTime, inputCls, ToolDenied, ToolEmpty, ToolError, ToolLoading, ToolShell, useModList } from './common';
 import { modDelete, modGet, modPatch, modPost } from '../../services/modTools';
+import { formatSerialUserId } from '../../utils/serialUserId';
 
 export function ShoutModerationTool() {
   const [q, setQ] = useState('');
@@ -74,7 +75,7 @@ export function ShoutModerationTool() {
       <div className={`${cardCls} space-y-2`}>
         <div className="flex flex-wrap gap-2">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Keyword..." className={`${inputCls} !w-auto flex-1 min-w-[140px]`} />
-          <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="User id (optional)" className={`${inputCls} !w-auto flex-1 min-w-[140px]`} />
+          <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="Internal user id filter (optional)" className={`${inputCls} !w-auto flex-1 min-w-[140px]`} />
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} !w-auto`}>
             <option value="all">All statuses</option>
             <option value="live">Live</option>
@@ -96,7 +97,7 @@ export function ShoutModerationTool() {
             <span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(s.timestamp)}</span>
           </div>
           <p className="text-sm font-bold text-slate-800 mt-2 break-words">{s.content}</p>
-          <p className="text-xs text-slate-500 font-medium mt-1">by {s.username || s.userId} ({s.userId})</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">by {s.username ? `@${s.username}` : 'Unknown user'} · User ID {formatSerialUserId(s.authorSerialUserId)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             {s.status === 'pending'
               ? <button type="button" disabled={busyId === `unhide:${s.id}`} onClick={() => act(s, 'unhide')} className={btnPrimary}>Unhide</button>
@@ -151,7 +152,7 @@ export function BanAppealReviewTool() {
       {!loading && !denied && !error ? items.map((a: any) => (
         <div key={a.id} className={cardCls}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-black text-slate-900">{a.username || a.userId}</span>
+            <span className="text-sm font-black text-slate-900">{a.username ? `@${a.username}` : 'Unknown user'}</span>
             {a.priority ? <span className="text-[11px] font-black uppercase tracking-widest text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">Priority</span> : null}
             <span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">{a.status}</span>
             <span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(a.createdAt)}</span>
@@ -380,7 +381,7 @@ export function ModActivityStatsTool() {
         return (
           <div key={s.userId} className={cardCls}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-black text-slate-900">{s.name || s.userId}</span>
+              <span className="text-sm font-black text-slate-900">{s.name || 'Unknown staff member'}</span>
               <span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">{s.role}</span>
               <span className="text-sm font-black text-slate-900 ml-auto">{s.total} action(s)</span>
             </div>
