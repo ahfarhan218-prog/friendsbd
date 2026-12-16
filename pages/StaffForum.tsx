@@ -85,7 +85,7 @@ const StaffForum: React.FC = () => {
   if (!currentUser) return null;
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-4 sm:pb-32 relative flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-[#f0f7ff] text-[#0f172a] font-sans antialiased pb-44 md:pb-32 relative flex flex-col overflow-x-hidden">
       {/* Background Glow */}
       <div className="absolute top-0 left-10 w-full max-w-sm h-96 bg-[#2563eb]/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-40 right-10 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
@@ -180,7 +180,7 @@ const StaffForum: React.FC = () => {
       </main>
 
       {/* Fixed Composer Bottom */}
-      <div className="fixed bottom-0 left-0 right-0 bg-[#f0f7ff]/90 backdrop-blur-xl border-t border-[#cfe0f5] p-4 z-40 shadow-[0_-10px_40px_rgba(37,99,235,0.15)]">
+      <div className="fixed bottom-[calc(70px+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 bg-[#f0f7ff]/90 backdrop-blur-xl border-t border-[#cfe0f5] p-4 z-40 shadow-[0_-10px_40px_rgba(37,99,235,0.15)]">
         <div className="max-w-full max-w-4xl mx-auto px-4 sm:px-6 mx-auto">
           <div className="bg-white border border-[#cfe0f5] rounded-2xl p-2 flex flex-wrap items-end gap-2 focus-within:border-[#2563eb]/50 focus-within:shadow-[0_0_20px_rgba(37,99,235,0.15)] transition-all">
             <textarea

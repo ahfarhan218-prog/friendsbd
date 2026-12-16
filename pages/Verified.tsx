@@ -248,8 +248,8 @@ const Verified: React.FC = () => {
       </div>
 
       {confirm && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4" onClick={() => busy === null && setConfirm(null)}>
-          <div className="bg-white rounded-[20px] w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="popup-overlay bg-black/50 flex items-end sm:items-center justify-center p-4" onClick={() => busy === null && setConfirm(null)}>
+          <div className="popup-panel bg-white rounded-[20px] w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2">
               <VerifiedTick tick={confirm.tick} size={24} />
               <h3 className="text-lg font-black text-[#1e3a8a]">Buy {confirm.tick === 'gold' ? 'Gold' : 'Blue'} Tick?</h3>

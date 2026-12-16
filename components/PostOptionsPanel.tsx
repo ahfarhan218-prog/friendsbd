@@ -36,7 +36,7 @@ const PostOptionsPanel: React.FC<PostOptionsPanelProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[300] flex items-end md:items-center justify-center p-4 bg-[#0f2040]/70 backdrop-blur-sm"
+      className="popup-overlay flex items-end md:items-center justify-center p-4 bg-[#0f2040]/70 backdrop-blur-sm"
       onClick={onClose}
     >
       <motion.div 
@@ -44,7 +44,7 @@ const PostOptionsPanel: React.FC<PostOptionsPanelProps> = ({
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 100, opacity: 0, scale: 0.95 }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white w-full max-w-md rounded-[2rem] border border-[#cfe0f5] shadow-2xl overflow-hidden flex flex-col"
+        className="popup-panel bg-white w-full max-w-md rounded-[2rem] border border-[#cfe0f5] shadow-2xl flex flex-col"
       >
         {/* Header */}
         <div className="p-4 sm:p-6 bg-[#f0f7ff] border-b border-[#cfe0f5]/50 flex items-center justify-between">

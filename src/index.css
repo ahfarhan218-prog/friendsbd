@@ -86,3 +86,38 @@
     @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-widest border transition-all active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/25;
   }
 }
+
+/* ── Popup / modal layering (2026-12-16) ─────────────────────────────────
+   The mobile bottom nav (.mobile-nav in Layout) is position:fixed with
+   z-index 50 and is rendered AFTER the page <Outlet/>, so any popup at
+   z-50 or lower paints UNDER the nav — the Buy Gold Tick sheet lost its
+   Confirm/Cancel buttons behind it. Every modal/bottom-sheet overlay
+   must sit in the popup layer (z-index 300, the tier the forum and
+   Highlights sheets already used) via .popup-overlay, and its panel
+   gets .popup-panel so a tall sheet caps at the dynamic viewport
+   height and scrolls internally instead of pushing its actions off
+   screen. Sheets that sit flush with the bottom edge (p-0) add
+   .popup-overlay-flush so only the safe-area inset lifts them.
+   Desktop is untouched: the padding rules apply only below the nav
+   breakpoint, and the panel cap only bites when content is taller
+   than the viewport. Overlays that must stack above another popup
+   (ShareTopicSheet z-[10000] over TopicOptionsPane z-[9999]) keep
+   their own higher z-index and take only the flush/panel classes. */
+.popup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+}
+@media (max-width: 767px) {
+  .popup-overlay {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+  .popup-overlay-flush {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+.popup-panel {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

@@ -800,14 +800,14 @@ const TopicThreadDetails: React.FC = () => {
       {/* EDIT POST MODAL */}
       <AnimatePresence>
         {editingPost && (
-          <div className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="popup-overlay popup-overlay-flush flex items-end sm:items-center justify-center p-0 sm:p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               onClick={() => !savingEdit && setEditingPost(null)}
               className="absolute inset-0 bg-[#f0f7ff]/80 backdrop-blur-sm" />
             <motion.div
               initial={{ y: '100%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '100%', opacity: 0 }}
               transition={{ type: 'spring', damping: 30, stiffness: 400 }}
-              className="forum-card rounded-t-3xl sm:rounded-3xl w-full max-w-2xl relative z-10"
+              className="popup-panel forum-card rounded-t-3xl sm:rounded-3xl w-full max-w-2xl relative z-10"
             >
               <div className="border-b border-[#cfe0f5]/60 px-3 sm:px-6 py-4 flex items-center justify-between">
                 <h3 className="text-sm font-black text-slate-900">✏️ Edit Post</h3>
@@ -838,7 +838,7 @@ const TopicThreadDetails: React.FC = () => {
       {/* DELETE CONFIRM MODAL */}
       <AnimatePresence>
         {deletingPost && (
-          <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+          <div className="popup-overlay flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               onClick={() => setDeletingPost(null)}
               className="absolute inset-0 bg-[#f0f7ff]/80 backdrop-blur-sm" />

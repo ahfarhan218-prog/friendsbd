@@ -350,8 +350,8 @@ const Gallery: React.FC = () => {
 
       {/* Lightbox */}
       {open && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setOpen(null)}>
-          <div className="bg-white w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl" onClick={e => e.stopPropagation()}>
+        <div className="popup-overlay popup-overlay-flush bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setOpen(null)}>
+          <div className="popup-panel bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-3xl" onClick={e => e.stopPropagation()}>
             <div className="relative">
               <img src={open.url || FALLBACK_IMG} onError={onImgErr} alt={open.caption || ''} className="w-full max-h-[55vh] object-contain bg-[#0b1e4b]" />
               <button onClick={() => setOpen(null)} className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/55 text-white font-black">✕</button>

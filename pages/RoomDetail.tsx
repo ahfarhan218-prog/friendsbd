@@ -106,7 +106,7 @@ const RoomDetail: React.FC = () => {
   const canDelete = room.hostId === me?.id || me?.role === 'admin';
 
   return (
-    <div className="min-h-screen bg-[#f0f7ff] pb-24 overflow-x-hidden flex flex-col">
+    <div className="min-h-screen bg-[#f0f7ff] pb-40 md:pb-24 overflow-x-hidden flex flex-col">
       <header className="bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 sm:p-6 shadow-lg shadow-blue-900/30">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -162,7 +162,7 @@ const RoomDetail: React.FC = () => {
         )}
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-[#cfe0f5] p-3">
+      <div className="fixed bottom-[calc(70px+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-[#cfe0f5] p-3">
         <div className="max-w-3xl mx-auto flex items-center gap-2">
           <input value={text} onChange={e => setText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}

@@ -533,7 +533,7 @@ const ForumHome: React.FC = () => {
       {/* ADD CATEGORY MODAL */}
       <AnimatePresence>
         {isAddCatModalOpen && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+          <div className="popup-overlay flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -545,7 +545,7 @@ const ForumHome: React.FC = () => {
               initial={{ scale: 0.95, y: 20, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
               exit={{ scale: 0.95, y: 20, opacity: 0 }}
-              className="forum-card p-4 sm:p-6 max-w-md w-full relative z-10 space-y-5 text-left"
+              className="popup-panel forum-card p-4 sm:p-6 max-w-md w-full relative z-10 space-y-5 text-left"
             >
               <div>
                 <h3 className="text-base font-black text-slate-900 flex flex-wrap items-center gap-2">📁 Create New Category</h3>

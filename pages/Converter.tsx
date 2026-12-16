@@ -490,9 +490,9 @@ const ConverterInner: React.FC = () => {
 
       {/* Confirm modal */}
       {confirmOpen && rate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => !exchanging && setConfirmOpen(false)}>
+        <div className="popup-overlay flex items-center justify-center bg-black/50 p-4" onClick={() => !exchanging && setConfirmOpen(false)}>
           <div
-            className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl"
+            className="popup-panel bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl"
             onClick={e => e.stopPropagation()}
           >
             <h3 className="font-black text-[#1e3a8a] text-lg mb-3 text-center">Confirm Exchange</h3>

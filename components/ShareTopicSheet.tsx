@@ -129,7 +129,7 @@ const ShareTopicSheet: React.FC<ShareTopicSheetProps> = ({ thread, currentUser, 
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[10000] popup-overlay-flush flex items-end sm:items-center justify-center p-0 sm:p-4">
       <motion.div
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         onClick={() => !posting && onClose()}
@@ -138,7 +138,7 @@ const ShareTopicSheet: React.FC<ShareTopicSheetProps> = ({ thread, currentUser, 
       <motion.div
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
         transition={{ type: 'spring', damping: 30, stiffness: 400 }}
-        className="forum-card relative z-10 w-full max-w-lg rounded-b-none sm:rounded-b-3xl p-5 sm:p-6 space-y-4"
+        className="popup-panel forum-card relative z-10 w-full max-w-lg rounded-b-none sm:rounded-b-3xl p-5 sm:p-6 space-y-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
