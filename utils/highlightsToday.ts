@@ -6,7 +6,7 @@
 // shouter counts and the top-member scoring are harness-testable.
 
 import type { ShoutEntry, User } from '../types';
-import { isBotUser, isUserOnline, parseLastActiveTime } from '../services/presence';
+import { isUserOnline, parseLastActiveTime } from '../services/presence';
 import { normalizeLastPageLabel, routeForLastPage } from './todayActive';
 
 export const DHAKA_TZ = 'Asia/Dhaka';
@@ -181,7 +181,7 @@ export interface ActiveTodayMember {
 
 /**
  * Active today = online now, or lastActiveTime inside the Dhaka calendar
- * day. Ghost members excluded; Chatgirl included (always online).
+ * day. Ghost members included with real presence, page hidden; Chatgirl always online.
  * Online first, then most recently active.
  */
 export function activeTodayDhaka(users: User[], now: number = Date.now()): ActiveTodayMember[] {
@@ -189,13 +189,11 @@ export function activeTodayDhaka(users: User[], now: number = Date.now()): Activ
   const members: ActiveTodayMember[] = [];
   for (const user of Array.isArray(users) ? users : []) {
     if (!user || typeof user !== 'object') continue;
-    const bot = isBotUser(user);
-    if (!bot && (user as any).ghostMode) continue;
     const lastActiveTime = parseLastActiveTime(user);
     const online = isUserOnline(user, now);
     const activeToday = lastActiveTime !== null && lastActiveTime >= start && lastActiveTime <= now + 5 * 60 * 1000;
     if (!online && !activeToday) continue;
-    const lastPageLabel = normalizeLastPageLabel((user as any).currentLocation);
+    const lastPageLabel = (user as any).ghostMode ? null : normalizeLastPageLabel((user as any).currentLocation);
     members.push({
       user, online, lastActiveTime, lastPageLabel,
       lastPageRoute: routeForLastPage(lastPageLabel, user.username),

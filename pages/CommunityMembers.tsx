@@ -55,7 +55,7 @@ const FILTERS = [
 // Female / Staff / Premium can never disagree with each other:
 //   • Bot accounts (Chatgirl) are ALWAYS online — an explicit product
 //     rule for bots only (isBotUser), with no faked timestamp/heartbeat.
-//   • Ghost-mode users are never online.
+//   • Ghost mode hides only the visited page; presence is real.
 //   • A user whose socket is currently connected to the server (the live
 //     set from GET /users/online, refreshed every 5s below and updated
 //     instantly by 'user:online' events) IS online.

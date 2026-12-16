@@ -3,7 +3,9 @@
 // routes/admin.js:
 //   • Bot accounts (Chatgirl) are ALWAYS online — explicit product rule,
 //     matches isBot flag with legacy id/username fallback.
-//   • Ghost-mode users are NEVER online, even socket-connected.
+//   • Ghost mode (2026-12-16 rule) hides ONLY which page the user is
+//     visiting (currentLocation, stripped in routes/users.js viewOf) —
+//     online/offline/idle presence is real and shown like anyone else.
 //   • A user whose socket is connected to THIS process is online.
 //   • Otherwise stored isOnline must be true AND lastActiveTime within
 //     ONLINE_WINDOW_MS (5 min). Missing/old timestamp = OFFLINE, never
@@ -21,7 +23,6 @@ function isBotAccount(user) {
 function isOnlineNow(user, socketIds, now = Date.now()) {
   if (!user) return false;
   if (isBotAccount(user)) return true;
-  if (user.ghostMode) return false;
   if (socketIds && socketIds.has(user.id)) return true;
   if (!user.isOnline) return false;
   const last = typeof user.lastActiveTime === 'number' ? user.lastActiveTime : null;

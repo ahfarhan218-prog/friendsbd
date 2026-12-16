@@ -120,13 +120,10 @@ module.exports = function setupSocket(io) {
       return typeof v === 'string' && v.length > 0 && v.length <= 200;
     }
 
-    // Ghost mode: a ghost user must never appear online. The REST
-    // heartbeat already respects ghostMode, but socket connect used to
-    // force isOnline=true for everyone — so a ghost user showed as online
-    // on the Members page. Ghost users still join their rooms (they can
-    // chat/receive events); only the presence marking is skipped.
+    // Ghost mode (2026-12-16): presence is real for everyone — ghost
+    // hides only which page the user is visiting (currentLocation is
+    // stripped server-side for non-owners in routes/users.js).
     User.findOne({ id: userId }).lean().then((dbUser) => {
-      if (dbUser && dbUser.ghostMode) return;
       const wasOnline = !!(dbUser && dbUser.isOnline);
       User.findOneAndUpdate({ id: userId }, { isOnline: true, lastActiveTime: Date.now() }).catch(() => {});
       io.to('users').emit('user:online', { userId, online: true });

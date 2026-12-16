@@ -462,7 +462,7 @@ const UserProfile: React.FC = () => {
   const badge = xpBadgeForPoints(profile.points);
   const progress = badge.progress;
   const online = isUserOnline(profile);
-  const onlineLabel = isBotUser(profile) ? 'Always online' : profile.ghostMode ? 'Offline' : online ? 'Online now' : (lastSeenLabel(profile) || 'Offline');
+  const onlineLabel = isBotUser(profile) ? 'Always online' : online ? 'Online now' : (lastSeenLabel(profile) || 'Offline');
   const shareProfile = async () => {
     const url = `${window.location.origin}/#/profile/${profile.username || profile.id}`;
     try { await navigator.clipboard.writeText(url); } catch {
@@ -1198,7 +1198,7 @@ const UserProfile: React.FC = () => {
                     <button onClick={() => updatePremiumSettings({ customStatus: statusInput })} className="pf-btn pf-btn-primary">Set</button>
                   </div>
                   {[
-                    { key: 'ghostMode', title: '👻 Ghost Mode', desc: 'Appear offline while browsing' },
+                    { key: 'ghostMode', title: '👻 Ghost Mode', desc: 'Hide which page you are visiting — online status still shows' },
                     { key: 'hiddenVisit', title: '🕵️ Hidden Visits', desc: 'Visit profiles anonymously' },
                   ].map(t => (
                     <div key={t.key} className="flex items-center justify-between p-3 rounded-xl bg-[#eff6ff]/50">

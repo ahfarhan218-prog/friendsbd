@@ -158,8 +158,7 @@ const Home: React.FC = () => {
       try {
         const parsedUser = JSON.parse(savedSession);
         setActiveUser(parsedUser);
-        const isOnline = !parsedUser.ghostMode;
-        mongoService.addUser({ ...parsedUser, isOnline });
+        mongoService.addUser({ ...parsedUser, isOnline: true });
       } catch (e) { console.error(e); }
     }
 
@@ -271,7 +270,7 @@ const Home: React.FC = () => {
     // the PATCH allow-list (C-3 / H-9) silently drops both fields — so
     // the heartbeat was a no-op, lastActiveTime went stale, and the
     // shared 5-minute rule counted nobody online. The server stamps
-    // lastActiveTime itself and derives isOnline from ghostMode.
+    // lastActiveTime itself (ghost presence is real; only page hidden).
     const updatePresence = () => {
       if (!presenceUserId) return;
       mongoService.heartbeat(presenceUserId);
