@@ -1271,7 +1271,7 @@ const InboxInner: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] bg-[#0f2040]/70 backdrop-blur-sm flex flex-col justify-end"
+            className="fixed inset-0 z-[70] popup-overlay-flush bg-[#0f2040]/70 backdrop-blur-sm flex flex-col justify-end"
           >
             <motion.div
               initial={{ y: '100%' }}

@@ -347,8 +347,8 @@ const Stories: React.FC = () => {
 
         {/* --- Create Story Modal --- */}
         {createModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden border border-[#cfe0f5] shadow-2xl">
+          <div className="popup-overlay bg-black/80 flex items-center justify-center p-4">
+            <div className="popup-panel bg-white rounded-2xl w-full max-w-md border border-[#cfe0f5] shadow-2xl">
               <div className="flex justify-between items-center p-4 border-b border-[#cfe0f5]">
                 <h3 className="text-[#1e3a8a] font-bold text-lg">Create Story</h3>
                 <button onClick={closeCreateModal} className="text-slate-500 hover:text-slate-700">✕</button>
@@ -446,7 +446,7 @@ const Stories: React.FC = () => {
 
         {/* --- Fullscreen Player Modal --- */}
         {activeGroup && activeStory && (
-          <div className="fixed inset-0 z-50 bg-black flex items-center justify-center sm:p-4">
+          <div className="popup-overlay popup-overlay-flush bg-black flex items-center justify-center sm:p-4">
             <div 
               className="relative w-full max-w-md h-full sm:h-[90vh] bg-[#111] sm:rounded-2xl overflow-hidden flex flex-col select-none"
               onPointerDown={() => setIsPaused(true)}

@@ -302,7 +302,7 @@ const RpGiveRewardModal: React.FC<RpGiveRewardModalProps> = ({ quiz, topic, curr
   return (
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-[#0f2040]/70 backdrop-blur-md overflow-y-auto" onClick={onClose}>
       <div
-        className="forum-card w-full max-w-xl rounded-[2rem] p-4 sm:p-6 relative my-8"
+        className="popup-panel forum-card w-full max-w-xl rounded-[2rem] p-4 sm:p-6 relative my-8"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-4">

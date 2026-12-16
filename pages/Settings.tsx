@@ -724,8 +724,8 @@ const Settings: React.FC = () => {
 
       {/* ── Modals ── */}
       {activeModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setActiveModal(null)}>
-          <div className="bg-white w-full max-w-sm rounded-[2rem] overflow-hidden shadow-2xl border border-[#cfe0f5]" onClick={e => e.stopPropagation()}>
+        <div className="popup-overlay bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setActiveModal(null)}>
+          <div className="popup-panel bg-white w-full max-w-sm rounded-[2rem] shadow-2xl border border-[#cfe0f5]" onClick={e => e.stopPropagation()}>
 
             {/* Edit Profile */}
             {activeModal === 'profile' && (

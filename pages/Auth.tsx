@@ -425,8 +425,8 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
 
       {/* Forgot Password Modal */}
       {showForgot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => { setShowForgot(false); setForgotMsg(''); }}>
-          <div className="bg-white border border-blue-500/30 rounded-[2rem] p-6 sm:p-8 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="popup-overlay flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => { setShowForgot(false); setForgotMsg(''); }}>
+          <div className="popup-panel bg-white border border-blue-500/30 rounded-[2rem] p-6 sm:p-8 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-xl font-bold text-slate-900 text-center mb-2">Reset Password</h3>
             <p className="text-sm text-blue-600 text-center mb-6">Enter your email and we'll send you a reset link.</p>
 

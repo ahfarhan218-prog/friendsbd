@@ -510,7 +510,7 @@ const Highlights: React.FC = () => {
         {selectedShouter && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-[#0f2040]/70 z-[300] flex items-end sm:items-center justify-center backdrop-blur-sm"
+            className="popup-overlay popup-overlay-flush bg-[#0f2040]/70 flex items-end sm:items-center justify-center backdrop-blur-sm"
             onClick={() => setSelectedShouter(null)}
           >
             <motion.div
@@ -553,7 +553,7 @@ const Highlights: React.FC = () => {
         {selectedPhoto && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-[#0f2040]/70 z-[300] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm"
+            className="popup-overlay bg-[#0f2040]/70 flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm"
             onClick={() => setSelectedPhoto(null)}
           >
             <motion.div

@@ -33,7 +33,7 @@ const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, varian
         }
       `}</style>
       <div
-        className="w-full max-w-lg bg-white rounded-[2rem] shadow-2xl p-4 sm:p-6 relative"
+        className="popup-panel w-full max-w-lg bg-white rounded-[2rem] shadow-2xl p-4 sm:p-6 relative"
         onClick={e => e.stopPropagation()}
       >
         <div id="rp-certificate-print" className="border-4 border-[#2563eb] rounded-3xl p-6 sm:p-8 text-center space-y-3 bg-[#f0f7ff]">

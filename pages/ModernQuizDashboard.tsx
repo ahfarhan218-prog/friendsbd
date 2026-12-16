@@ -1137,7 +1137,7 @@ const ModernQuizDashboard: React.FC = () => {
               initial={{ opacity: 0, scale: 0.95, y: 30 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 30 }}
-              className="w-full max-w-xl bg-white border border-[#cfe0f5] rounded-[2.5rem] p-4 sm:p-6 shadow-2xl relative overflow-hidden"
+              className="popup-panel w-full max-w-xl bg-white border border-[#cfe0f5] rounded-[2.5rem] p-4 sm:p-6 shadow-2xl relative"
             >
               <div className="absolute top-0 left-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[80px]" />
               <div className="absolute bottom-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[80px]" />
