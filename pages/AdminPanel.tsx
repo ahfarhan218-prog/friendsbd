@@ -1183,8 +1183,10 @@ const AdminPanel: React.FC = () => {
   const handleDropCoin = async (type: 'gold' | 'silver' | 'color') => {
     await withBusy(`drop-${type}`, async () => {
       try {
-        await gameService.dropCoin(type);
-        toast(`🪙 ${type === 'gold' ? 'Gold' : type === 'silver' ? 'Silver' : 'Color Ball'} dropped manually!`);
+        const game = await gameService.dropCoin(type);
+        toast(game?.forceOpen
+          ? `🪙 ${type === 'gold' ? 'Gold' : type === 'silver' ? 'Silver' : 'Color Ball'} force-opened for 30 minutes!`
+          : `🪙 ${type === 'gold' ? 'Gold' : type === 'silver' ? 'Silver' : 'Color Ball'} dropped manually!`);
       } catch (e: any) { fail('Failed to drop coin', e); }
     });
   };

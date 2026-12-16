@@ -4,6 +4,7 @@ const Game = require('../models/Game');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, requirePermission, logAdminAction } = require('../middleware/admin');
+const { isForceOpen, forceOpenFields, clearedForceOpenFields } = require('../utils/coinForceOpen');
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -23,7 +24,10 @@ const DEFAULT_GAME_STATE = {
   claimedBy: null,
   claimedByName: null,
   claimedByAvatar: null,
-  nextSpawnTime: null
+  nextSpawnTime: null,
+  forceOpen: false,
+  forceExpiresAt: null,
+  forceOpenedBy: null
 };
 // Fields an admin may PATCH on a game. `id` is deliberately excluded.
 // H-4: claims go through claim-coin ONLY - `claimedBy`/`claimTime` are
@@ -34,7 +38,8 @@ const DEFAULT_GAME_STATE = {
 // admin spawn/schedule/cancel endpoints - and the spawn schedule is
 // still enforced here (SPAWN_RULES), so even an admin PATCH cannot kill
 // a live coin (active:false without a next spawn) or force an instant
-// spawn outside the window.
+// spawn outside the window. The only force-open path is the audited
+// game.manage Force Drop endpoint below, which stamps a 30-minute expiry.
 
 // Spawn schedule, mirroring services/gameService.ts (the client spawner).
 // Dhaka (UTC+6, no DST). A drop is only legal inside the window, once the
@@ -253,6 +258,7 @@ router.patch('/:gameId', authenticateToken, requireAdmin, async (req, res) => {
       }
       // Valid drop — clear the previous claimant (the only claimedBy
       // write allowed here; setting a claimant is claim-coin's job).
+      Object.assign(updates, clearedForceOpenFields());
       if (req.body.claimedBy === null) {
         updates.claimedBy = null;
         updates.claimedByName = null;
@@ -265,6 +271,7 @@ router.patch('/:gameId', authenticateToken, requireAdmin, async (req, res) => {
       if (updates.nextSpawnTime === undefined) {
         return res.status(400).json({ error: 'Deactivating a game requires scheduling the next spawn.' });
       }
+      Object.assign(updates, clearedForceOpenFields());
     }
     // Note: a claimedBy:null in the body is ignored unless this request
     // is a valid drop above — claim attribution is claim-coin's job only.
@@ -291,22 +298,30 @@ router.post('/:gameId/spawn', authenticateToken, requirePermission('game.manage'
     if (!GAME_NAMES.includes(gameId)) {
       return res.status(404).json({ error: 'Unknown game ID' });
     }
-    // AUDIT-D: the manual spawn is admin-only, but it bypassed the window
-    // that PATCH enforces — an admin spawn at 1 AM left a live coin after
-    // hours. Same rule as PATCH: drops only inside the window.
-    if (!isInWindow(gameId)) {
-      return res.status(409).json({ error: 'Outside the spawn window for this game.' });
-    }
+    // Force Drop is the deliberate exception to the normal window. It is
+    // server-enforced game.manage-only (middleware above), applies to all
+    // three coins, and outside the window stamps forceOpen + a 30-minute
+    // expiry on exactly this spawn. Inside the window it remains an
+    // ordinary manual drop (no force flag), so normal claim expiry at
+    // window end is unchanged.
+    const now = Date.now();
+    const outsideWindow = !isInWindow(gameId);
     const game = await Game.findOneAndUpdate(
       { id: gameId },
-      { $set: { active: true, spawnTime: Date.now(), claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null } },
+      { $set: {
+        active: true, spawnTime: now, claimedBy: null, claimedByName: null,
+        claimedByAvatar: null, claimTime: 0, nextSpawnTime: null,
+        ...(outsideWindow ? forceOpenFields(req.user.id, now) : clearedForceOpenFields()),
+      } },
       { new: true, upsert: true }
     ).lean();
     const admin = req.adminUser;
     await logAdminAction({
       byId: req.user.id, byName: admin?.name || admin?.username || 'Admin',
       action: 'Coin Spawned', targetId: gameId, targetType: 'game',
-      details: `Manual spawn at ${game.spawnTime}`,
+      details: outsideWindow
+        ? `Force-open spawn at ${game.spawnTime}, expires ${game.forceExpiresAt}`
+        : `Manual spawn at ${game.spawnTime}`,
     });
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToAll('games', 'coin-dropped', { type: gameId, gameId });
@@ -329,9 +344,19 @@ router.post('/:gameId/schedule', authenticateToken, requirePermission('game.mana
     if (typeof nextSpawnTime !== 'number' || !Number.isFinite(nextSpawnTime) || nextSpawnTime <= Date.now()) {
       return res.status(400).json({ error: 'nextSpawnTime must be an epoch-ms timestamp in the future.' });
     }
+    // Scheduling must not cancel a live force-open coin. If no coin is
+    // live, clear any stale force flag so it can never attach to the
+    // scheduled normal spawn.
     const game = await Game.findOneAndUpdate(
       { id: gameId },
-      { $set: { nextSpawnTime } },
+      [{
+        $set: {
+          nextSpawnTime,
+          forceOpen: { $cond: [{ $eq: ['$active', true] }, { $ifNull: ['$forceOpen', false] }, false] },
+          forceExpiresAt: { $cond: [{ $eq: ['$active', true] }, { $ifNull: ['$forceExpiresAt', null] }, null] },
+          forceOpenedBy: { $cond: [{ $eq: ['$active', true] }, { $ifNull: ['$forceOpenedBy', null] }, null] },
+        },
+      }],
       { new: true, upsert: true }
     ).lean();
     const admin = req.adminUser;
@@ -356,7 +381,7 @@ router.post('/:gameId/cancel', authenticateToken, requirePermission('game.manage
     }
     const game = await Game.findOneAndUpdate(
       { id: gameId },
-      { $set: { active: false, claimedBy: null, claimedByName: null, claimedByAvatar: null, nextSpawnTime: null } },
+      { $set: { active: false, claimedBy: null, claimedByName: null, claimedByAvatar: null, nextSpawnTime: null, ...clearedForceOpenFields() } },
       { new: true, upsert: true }
     ).lean();
     const admin = req.adminUser;
@@ -397,6 +422,9 @@ async function spawnTick() {
       const game = await Game.findOne({ id: name }).lean();
       if (!game) continue;
       if (hour < cfg.startHour || hour >= cfg.endHour) {
+        // An unexpired admin force-open coin survives outside-window
+        // ticks until its own expiry; the timer must not clear it.
+        if (isForceOpen(game, now)) continue;
         // AUDIT-D: the window has closed. A coin dropped just before the
         // window ended stays `active` until claimed — that is exactly how
         // "COIN DETECTED!" + a live GRAB button was still showing at
@@ -408,7 +436,7 @@ async function spawnTick() {
         if (game.active || game.nextSpawnTime) {
           await Game.findOneAndUpdate(
             { id: name },
-            { $set: { active: false, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null } }
+            { $set: { active: false, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null, ...clearedForceOpenFields() } }
           );
         }
         continue;
@@ -417,14 +445,14 @@ async function spawnTick() {
       if (game.nextSpawnTime && game.nextSpawnTime > now) continue;
       if (!game.nextSpawnTime) {
         const delay = Math.floor(Math.random() * (cfg.maxDelay - cfg.minDelay + 1) + cfg.minDelay);
-        await Game.findOneAndUpdate({ id: name }, { $set: { nextSpawnTime: now + delay } });
+        await Game.findOneAndUpdate({ id: name }, { $set: { nextSpawnTime: now + delay, ...clearedForceOpenFields() } });
         continue;
       }
       // nextSpawnTime reached: drop the coin (only if still inactive —
       // the filter is the guard against double-spawn).
       await Game.findOneAndUpdate(
         { id: name, active: false },
-        { $set: { active: true, spawnTime: now, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null } }
+        { $set: { active: true, spawnTime: now, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0, nextSpawnTime: null, ...clearedForceOpenFields() } }
       );
       if (global.__socketEmitter) {
         global.__socketEmitter.emitToAll('games', 'coin-dropped', { type: name, gameId: name });

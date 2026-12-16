@@ -207,6 +207,7 @@ router.get('/stats', authenticateToken, requirePermission('analytics.view'), asy
         id: g.id, active: g.active, spawnTime: g.spawnTime,
         claimedBy: g.claimedBy || null, claimedByName: g.claimedByName || null,
         nextSpawnTime: g.nextSpawnTime || null,
+        forceOpen: !!g.forceOpen, forceExpiresAt: g.forceExpiresAt || null,
       })),
     });
   } catch (err) {

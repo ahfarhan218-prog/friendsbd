@@ -177,10 +177,12 @@ export const gameService = {
           const prevState = safeParse(activeKey, null);
           const wasActive = prevState?.active ?? false;
 
-          localStorage.setItem(activeKey, JSON.stringify({ 
-            id: `${gameId.toUpperCase()}-${data.spawnTime}`, 
-            active: data.active, 
-            spawnTime: data.spawnTime 
+          localStorage.setItem(activeKey, JSON.stringify({
+            id: `${gameId.toUpperCase()}-${data.spawnTime}`,
+            active: data.active,
+            spawnTime: data.spawnTime,
+            forceOpen: !!data.forceOpen,
+            forceExpiresAt: data.forceExpiresAt || null
           }));
 
           if (data.nextSpawnTime) {
@@ -190,10 +192,10 @@ export const gameService = {
           }
 
           // Dispatch events based on state changes
-          window.dispatchEvent(new CustomEvent('coin-state-updated', { detail: { type, active: data.active } }));
+          window.dispatchEvent(new CustomEvent('coin-state-updated', { detail: { type, active: data.active, forceOpen: !!data.forceOpen, forceExpiresAt: data.forceExpiresAt || null } }));
 
           if (!wasActive && data.active) {
-            window.dispatchEvent(new CustomEvent('coin-dropped', { detail: { type } }));
+            window.dispatchEvent(new CustomEvent('coin-dropped', { detail: { type, forceOpen: !!data.forceOpen, forceExpiresAt: data.forceExpiresAt || null } }));
           } else if (wasActive && !data.active && data.claimedBy) {
             const claimEvent = type === 'gold' ? 'coin-claimed' : type === 'silver' ? 'silver-claimed' : 'color-claimed';
             const detail = {
@@ -242,9 +244,10 @@ export const gameService = {
     const nextKey = type === 'gold' ? STORAGE_NEXT_SPAWN : type === 'silver' ? STORAGE_NEXT_SILVER : STORAGE_NEXT_COLOR;
 
     try {
-      await apiFetch(`/games/${docName}/spawn`, { method: 'POST', body: JSON.stringify({}) });
+      const game = await apiFetch<any>(`/games/${docName}/spawn`, { method: 'POST', body: JSON.stringify({}) });
       localStorage.removeItem(nextKey);
-      window.dispatchEvent(new CustomEvent('coin-dropped', { detail: { type } }));
+      window.dispatchEvent(new CustomEvent('coin-dropped', { detail: { type, forceOpen: !!game?.forceOpen, forceExpiresAt: game?.forceExpiresAt || null } }));
+      return game;
     } catch (err) {
       console.error(`Failed to drop coin:`, err);
       throw err;
@@ -583,6 +586,17 @@ export const gameService = {
     const key = type === 'gold' ? STORAGE_COIN_ID : type === 'silver' ? STORAGE_SILVER_ID : STORAGE_COLOR_ID;
     const data = safeParse(key, null);
     return data ? data.active : false;
+  },
+
+  // Unexpired admin force-open expiry for the live coin, or null. The
+  // server remains authoritative; this only lets coin pages show GRAB
+  // outside the normal window for a Force Drop.
+  getForceExpiresAt: (type: 'gold' | 'silver' | 'color'): number | null => {
+    const key = type === 'gold' ? STORAGE_COIN_ID : type === 'silver' ? STORAGE_SILVER_ID : STORAGE_COLOR_ID;
+    const data = safeParse(key, null);
+    return data?.active && data?.forceOpen && Number(data.forceExpiresAt) > Date.now()
+      ? Number(data.forceExpiresAt)
+      : null;
   },
 
   getNextSpawnTime: (type: 'gold' | 'silver' | 'color'): number | null => {
