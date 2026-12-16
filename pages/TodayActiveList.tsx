@@ -166,7 +166,7 @@ const TodayActiveList: React.FC = () => {
                 <div
                   key={user.id}
                   onClick={() => openProfile(member)}
-                  className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-[#f0f7ff] transition-colors"
+                  className="p-3 sm:p-4 flex items-start gap-2.5 sm:gap-3 cursor-pointer hover:bg-[#f0f7ff] transition-colors"
                 >
                   <div className="relative shrink-0">
                     <Avatar
@@ -183,8 +183,8 @@ const TodayActiveList: React.FC = () => {
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-[15px] font-black text-slate-900 break-words [overflow-wrap:anywhere]">
+                    <div className="flex items-center gap-x-2 min-w-0">
+                      <span className="min-w-0 truncate sm:whitespace-normal sm:break-words text-[15px] font-black text-slate-900">
                         <EliteName user={user} name={user.name || user.username || '—'} className="text-[15px] font-black" />
                       </span>
                       {status && (
@@ -193,29 +193,24 @@ const TodayActiveList: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm font-bold text-slate-500 break-words [overflow-wrap:anywhere]">
+                    <p className="truncate sm:whitespace-normal sm:break-words text-sm font-bold text-slate-500 leading-tight">
                       {user.username ? `@${user.username}` : '—'}
                     </p>
-                    <div className="mt-2">
+                    <div className="min-w-0">
                       {member.lastPageLabel && member.lastPageRoute ? (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             navigate(member.lastPageRoute as string);
                           }}
-                          className="inline max-w-full text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[13px] font-bold transition-colors text-left"
+                          className="block max-w-full truncate whitespace-nowrap p-0 text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[13px] font-bold leading-tight transition-colors text-left"
                           title={`Open ${member.lastPageLabel}`}
                         >
-                          <span className="break-words [overflow-wrap:anywhere] text-left">
-                            📄 Last page: {member.lastPageLabel}
-                          </span>
-                          <span aria-hidden="true">→</span>
+                          📄 Last page: {member.lastPageLabel} →
                         </button>
                       ) : (
-                        <span className="inline max-w-full text-slate-500 text-[13px] font-bold">
-                          <span className="break-words [overflow-wrap:anywhere]">
-                            📄 Last page: {member.lastPageLabel || '—'}
-                          </span>
+                        <span className="block max-w-full truncate whitespace-nowrap p-0 text-slate-500 text-[13px] font-bold leading-tight">
+                          📄 Last page: {member.lastPageLabel || '—'}
                         </span>
                       )}
                     </div>
