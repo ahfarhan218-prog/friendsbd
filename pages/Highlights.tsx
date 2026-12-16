@@ -419,11 +419,11 @@ const Highlights: React.FC = () => {
                           </p>
                           {m.lastPageLabel && (
                             m.lastPageRoute ? (
-                              <button onClick={() => navigate(m.lastPageRoute!)} className="mt-1 inline-block bg-white border border-[#cfe0f5] hover:border-[#2563eb] text-[#2563eb] text-[11px] font-black px-2.5 py-1 rounded-full transition-all active:scale-95">
+                              <button onClick={() => navigate(m.lastPageRoute!)} className="mt-1 inline text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[11px] font-bold transition-colors text-left">
                                 📄 Last page: {m.lastPageLabel}
                               </button>
                             ) : (
-                              <span className="mt-1 inline-block bg-white border border-[#cfe0f5] text-slate-500 text-[11px] font-black px-2.5 py-1 rounded-full">
+                              <span className="mt-1 inline text-slate-500 text-[11px] font-bold">
                                 📄 Last page: {m.lastPageLabel}
                               </span>
                             )
