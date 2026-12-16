@@ -16,6 +16,7 @@ import HomeProfileCard from '../components/HomeProfileCard';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 import HomeQuizCard from '../components/HomeQuizCard';
 import TopReactedShoutCard from '../components/TopReactedShoutCard';
+import SpecialDayBanner from '../components/SpecialDayBanner';
 import { getReactionEmoji } from '../utils/shoutReactions';
 import {
   mergePendingReplies, prunePendingReplies, PendingReplies,
@@ -766,6 +767,10 @@ const Home: React.FC = () => {
       </header>
 
       <div className="px-3 sm:px-4 -mt-6 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
+        {/* Special Day banner (2026-12-16): full Asia/Dhaka day on a
+            Bangladesh important day, auto-hidden at date change.
+            Renders null otherwise, so no empty gap is left. */}
+        <SpecialDayBanner />
         {/* Site banner (admin-set) */}
         {siteBanner && (
           <div className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white rounded-2xl px-4 py-3 flex items-center gap-3 shadow-sm">

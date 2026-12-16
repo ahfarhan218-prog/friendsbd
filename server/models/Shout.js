@@ -50,7 +50,14 @@ const shoutSchema = new mongoose.Schema({
   // carrying this shout's id as sourceId (shout grants are client-side
   // via /api/ap/adjust, so the server has no grant flag of its own).
   apReversed: { type: Boolean, default: false },
-  anonAuthorId: String // anonymous shout: real author (never exposed to non-admins)
+  anonAuthorId: String, // anonymous shout: real author (never exposed to non-admins)
+  // ── Special Day auto-wish (2026-12-16) ─────────────────────────────
+  // Set ONLY by the server runner (utils/specialDays.js) on the official
+  // auto shout: isOfficial drives the OFFICIAL badge in ShoutCard,
+  // specialDayId records which catalog day it belongs to. A client-sent
+  // flag is never stored (routes/shouts.js picks known fields only).
+  isOfficial: { type: Boolean, default: false },
+  specialDayId: String
 }, { _id: false });
 
 module.exports = mongoose.model('Shout', shoutSchema);

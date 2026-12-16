@@ -415,6 +415,11 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                 {(shout.userId === 'bot_chatgirl' || shout.username === 'chatgirl' || shout.userId === 1) && (
                   <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-blue-500/30">🤖 Bot</span>
                 )}
+                {/* Special Day auto-wish (2026-12-16): server-set flag on
+                    the FriendsBD official auto shout only. */}
+                {shout.isOfficial && (
+                  <span className="text-sm bg-[#006a4e]/10 text-[#006a4e] px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-[#006a4e]/30">🇧🇩 Official</span>
+                )}
                 {shout.isQuiz && <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">❓ Quiz</span>}
                 {shout.isClosed && <span className="text-sm bg-blue-400/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">{shout.isQuiz ? 'Comments Hidden' : 'Locked'}</span>}
               </div>

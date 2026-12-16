@@ -373,6 +373,10 @@ export interface ShoutEntry {
   // indicator is suppressed so presence cannot leak identity.
   authorOnline?: boolean | null;
   authorVerifiedTick?: 'blue' | 'gold' | null;
+  // Special Day auto-wish (2026-12-16): server-set only on the official
+  // auto shout (OFFICIAL badge); specialDayId is the catalog day id.
+  isOfficial?: boolean;
+  specialDayId?: string;
 }
 
 export interface SiteNotification {

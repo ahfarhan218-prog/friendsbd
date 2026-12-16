@@ -28,6 +28,14 @@ async function loadSiteConfig() {
   return cfg || { ...DEFAULT_CONFIG };
 }
 
+// Internal scheduler state never leaves the server: push dedupe claims
+// and Special Day overrides/claims (admin reads those via
+// GET /api/special-days). Stripped from every site-config response.
+function publicConfig(cfg) {
+  const { pushLastRun, specialDayOverrides, specialDayClaims, ...rest } = cfg || {};
+  return rest;
+}
+
 // Middleware for content-creation routes (shouts, forum): while lockdown
 // or maintenance is on, non-admins cannot post. Reads are unaffected.
 // Admins bypass so they can post announcements during maintenance.
@@ -59,7 +67,7 @@ router.get('/', async (req, res) => {
     const announcementActive = !!cfg.announcement
       && (cfg.announcementStart == null || now >= cfg.announcementStart)
       && (cfg.announcementEnd == null || now <= cfg.announcementEnd);
-    res.json({ ...cfg, announcementActive });
+    res.json({ ...publicConfig(cfg), announcementActive });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -125,7 +133,7 @@ router.patch('/', authenticateToken, requirePermission('siteconfig.manage'), asy
       targetType: 'site-config',
       details: Object.keys(updates).map(k => `${k} -> ${JSON.stringify(updates[k])}`).join(', '),
     });
-    res.json({ ...cfg, announcementActive: !!cfg.announcement
+    res.json({ ...publicConfig(cfg), announcementActive: !!cfg.announcement
       && (cfg.announcementStart == null || Date.now() >= cfg.announcementStart)
       && (cfg.announcementEnd == null || Date.now() <= cfg.announcementEnd) });
   } catch (err) {

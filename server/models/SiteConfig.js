@@ -44,6 +44,17 @@ const siteConfigSchema = new mongoose.Schema({
   // (Dhaka date or Monday key), event:<eventId> / coin:<game>:<spawnMs>
   // ('sent'). Written only via atomic findOneAndUpdate claims.
   pushLastRun: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // ── Special Day auto-wish (2026-12-16) ─────────────────────────────
+  // specialDayOverrides: { [dayId]: { enabled, kicker, title, bn,
+  // message, channels: {banner, notification, shout}, start, end } } —
+  // admin edits over the code catalog in utils/specialDays.js (empty =
+  // catalog defaults, so a deploy on a special day works with no seed).
+  // specialDayClaims: { [`${dayId}_${occurrenceStart}_${channel}`]:
+  // { status: 'claimed'|'done', at, ... } } — atomic once-per-occurrence
+  // dedupe for the notification/shout senders. Both are internal: the
+  // public GET /api/site-config strips them (routes/siteConfig.js).
+  specialDayOverrides: { type: mongoose.Schema.Types.Mixed, default: {} },
+  specialDayClaims: { type: mongoose.Schema.Types.Mixed, default: {} },
 }, { _id: false });
 
 module.exports = mongoose.model('SiteConfig', siteConfigSchema);
