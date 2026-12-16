@@ -203,7 +203,7 @@ const TodayActiveList: React.FC = () => {
                             e.stopPropagation();
                             navigate(member.lastPageRoute as string);
                           }}
-                          className="inline-flex max-w-full min-h-[36px] items-center gap-1 bg-[#dbeafe] hover:bg-[#bfdbfe] text-[#1e3a8a] border border-[#93c5fd] text-[13px] font-black px-3 py-1.5 rounded-full transition-colors active:scale-95"
+                          className="inline max-w-full text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[13px] font-bold transition-colors text-left"
                           title={`Open ${member.lastPageLabel}`}
                         >
                           <span className="break-words [overflow-wrap:anywhere] text-left">
@@ -212,7 +212,7 @@ const TodayActiveList: React.FC = () => {
                           <span aria-hidden="true">→</span>
                         </button>
                       ) : (
-                        <span className="inline-flex max-w-full items-center bg-slate-50 text-slate-500 border border-slate-200 text-[13px] font-bold px-3 py-1.5 rounded-full">
+                        <span className="inline max-w-full text-slate-500 text-[13px] font-bold">
                           <span className="break-words [overflow-wrap:anywhere]">
                             📄 Last page: {member.lastPageLabel || '—'}
                           </span>
