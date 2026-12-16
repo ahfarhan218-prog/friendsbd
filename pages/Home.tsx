@@ -214,7 +214,28 @@ const Home: React.FC = () => {
       setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
       setIsMaintenance(localStorage.getItem('friends_bd_maintenance') === 'true');
       const sess = localStorage.getItem('user_session');
-      if (sess) { try { setActiveUser(JSON.parse(sess)); } catch (e) {} }
+      if (sess) {
+        try {
+          const parsed = JSON.parse(sess);
+          // Layout's 1s activity loop rewrites user_session (online-time
+          // fields only) and dispatches 'storage' every second. Replacing
+          // activeUser wholesale here clobbered the fresh server record
+          // merged by the listenUser poll below with the stale session
+          // snapshot within 1s — Today AP (todayAp/todayApDate) froze at
+          // the session value (0 TODAY on the Home card while Profile,
+          // which reads the server record, showed the real figure).
+          // Merge ONLY the fields Layout actually updates; every other
+          // field keeps the freshest value already in state.
+          setActiveUser(prev => (prev && prev.id === parsed.id
+            ? {
+                ...prev,
+                todayOnlineTime: parsed.todayOnlineTime,
+                lastOnlineDate: parsed.lastOnlineDate,
+                totalOnlineTime: parsed.totalOnlineTime,
+              }
+            : parsed));
+        } catch (e) {}
+      }
     };
     window.addEventListener('storage', handleStorage);
 
@@ -290,7 +311,25 @@ const Home: React.FC = () => {
     if (!activeUser?.id) return;
     const unsub = mongoService.listenUser(activeUser.id, (userData) => {
       if (!userData) return;
-      setActiveUser(prev => (prev ? { ...prev, ...userData } : prev));
+      setActiveUser(prev => {
+        if (!prev) return prev;
+        const merged = { ...prev, ...userData };
+        // Persist the fresh server fields into the session snapshot too
+        // (same as Profile does), so Layout's 1s session rewrite and any
+        // other session reader carry today's AP/XP instead of the stale
+        // login-time values. Online-time fields stay Layout-owned: the
+        // server record's todayOnlineTime lags the local 1s tick, so keep
+        // prev's when it is ahead for the same Dhaka day.
+        if (
+          (prev as any).lastOnlineDate &&
+          (prev as any).lastOnlineDate === (merged as any).lastOnlineDate &&
+          (prev.todayOnlineTime || 0) > ((merged as any).todayOnlineTime || 0)
+        ) {
+          merged.todayOnlineTime = prev.todayOnlineTime;
+        }
+        try { localStorage.setItem('user_session', JSON.stringify(merged)); } catch (e) {}
+        return merged;
+      });
     });
     return unsub;
   }, [activeUser?.id]);
