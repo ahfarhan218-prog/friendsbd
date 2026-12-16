@@ -34,3 +34,15 @@ server/uploads/
 .env
 server/.env
 .server.env
+
+# Generated logo assets (scripts/decode-logo-assets.mjs)
+public/apple-touch-icon.png
+public/badge-96.png
+public/favicon-16.png
+public/favicon-32.png
+public/favicon.ico
+public/icon-192.png
+public/icon-512.png
+public/icon-maskable-192.png
+public/icon-maskable-512.png
+public/og-image.png

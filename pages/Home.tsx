@@ -17,6 +17,7 @@ import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel
 import HomeQuizCard from '../components/HomeQuizCard';
 import TopReactedShoutCard from '../components/TopReactedShoutCard';
 import SpecialDayBanner from '../components/SpecialDayBanner';
+import FriendsBDLogo from '../components/FriendsBDLogo';
 import { getReactionEmoji } from '../utils/shoutReactions';
 import {
   mergePendingReplies, prunePendingReplies, PendingReplies,
@@ -683,9 +684,9 @@ const Home: React.FC = () => {
 
         <div className="relative z-10 max-w-5xl mx-auto">
           <div className="flex items-center justify-between mb-5">
-            {/* Option 1 "Royal Gradient" brand bar: F logo tile + FriendsBD (BD gold) + tagline */}
+            {/* Brand bar: Two Friends logo (Option B) + FriendsBD (BD gold) + tagline */}
             <div className="flex items-center gap-[9px] sm:gap-[11px] min-w-0">
-              <div aria-hidden className="tpl-title-logo w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-[14px] bg-white/[0.16] border border-white/[0.35] flex items-center justify-center text-white text-[20px] sm:text-[22px] font-extrabold backdrop-blur-[2px]" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>F</div>
+              <FriendsBDLogo size={44} className="tpl-title-logo w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-[14px] shadow-lg shadow-blue-950/30" />
               <div className="min-w-0">
                 <h1 className="tpl-title-wordmark text-[22px] sm:text-[25px] font-extrabold text-white tracking-[-0.01em] leading-[1.05] whitespace-nowrap" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>
                   Friends<span className="text-[#fbbf24]">BD</span>

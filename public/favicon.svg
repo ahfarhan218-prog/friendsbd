@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FriendsBD logo">
+  <title>FriendsBD — Two Friends</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172f6e"/>
+      <stop offset="0.38" stop-color="#1e3a8a"/>
+      <stop offset="0.75" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <clipPath id="tileClip"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#tileClip)">
+    <rect width="512" height="512" fill="url(#tile)"/>
+    <circle cx="435" cy="0" r="154" fill="#ffffff" opacity="0.09"/>
+    <circle cx="5" cy="497" r="148" fill="#ffffff" opacity="0.06"/>
+    <!-- bodies -->
+    <path d="M92 448 L92 410 A94 110 0 0 1 280 410 L280 448 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="9"/>
+    <path d="M232 448 L232 410 A94 110 0 0 1 420 410 L420 448 Z" fill="#f59e0b" stroke="#ffffff" stroke-width="9"/>
+    <!-- heads -->
+    <circle cx="186" cy="222" r="56" fill="#7dd3fc" stroke="#ffffff" stroke-width="9"/>
+    <circle cx="326" cy="222" r="56" fill="#fcd34d" stroke="#ffffff" stroke-width="9"/>
+    <!-- faces -->
+    <circle cx="166" cy="217" r="6.5" fill="#1e3a8a"/>
+    <circle cx="206" cy="217" r="6.5" fill="#1e3a8a"/>
+    <circle cx="306" cy="217" r="6.5" fill="#1e3a8a"/>
+    <circle cx="346" cy="217" r="6.5" fill="#1e3a8a"/>
+    <path d="M170 233 Q186 247 202 233" fill="none" stroke="#1e3a8a" stroke-width="7" stroke-linecap="round"/>
+    <path d="M310 233 Q326 247 342 233" fill="none" stroke="#1e3a8a" stroke-width="7" stroke-linecap="round"/>
+    <!-- gold heart -->
+    <path d="M256 170 C250 154 208 132 208 102 C208 82 222 70 238 70 C248 70 254 76 256 84 C258 76 264 70 274 70 C290 70 304 82 304 102 C304 132 262 154 256 170 Z"
+          fill="#fbbf24" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+  </g>
+</svg>

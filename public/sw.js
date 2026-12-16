@@ -1,7 +1,7 @@
-// v4 (2026-12-10): bumped so phones holding a stale pre-fix bundle
-// install the fresh service worker and drop old caches (members mobile
-// fix — full-width cards + pagination). Push handlers below unchanged.
-const CACHE = 'friends-bd-v4';
+// v5 (2026-12-16): bumped for the Two Friends logo (Option B) so phones
+// install the fresh service worker and drop old caches holding the old
+// logo/manifest. Push handlers below use the new icon + badge defaults.
+const CACHE = 'friends-bd-v5';
 const STATIC_ASSETS = ['/', '/login', '/signup', '/welcome'];
 
 self.addEventListener('install', (e) => {
@@ -97,8 +97,8 @@ self.addEventListener('push', (e) => {
         : [{ action: 'view', title: 'View' }]);
     const options = {
       body: data.body || '',
-      icon: data.icon || '/friends_bd_logo.png',
-      badge: data.badge || '/friends_bd_logo.png',
+      icon: data.icon || '/icon-192.png',
+      badge: data.badge || '/badge-96.png',
       data: { url, replyUrl: replyUrl || undefined, type: data.type || payloadData.type || undefined },
       vibrate: [200, 100, 200],
       tag: data.tag || 'default',

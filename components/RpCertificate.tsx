@@ -1,5 +1,6 @@
 import React from 'react';
 import { QuizWinner, positionLabel } from '../services/rpService';
+import FriendsBDLogo from './FriendsBDLogo';
 
 interface RpCertificateProps {
   winner: QuizWinner;
@@ -37,6 +38,7 @@ const RpCertificate: React.FC<RpCertificateProps> = ({ winner, quizTitle, varian
         onClick={e => e.stopPropagation()}
       >
         <div id="rp-certificate-print" className="border-4 border-[#2563eb] rounded-3xl p-6 sm:p-8 text-center space-y-3 bg-[#f0f7ff]">
+          <FriendsBDLogo size={60} className="mx-auto rounded-2xl shadow-md shadow-blue-600/25" />
           <span className="text-4xl block">🏆</span>
           <p className="text-xs font-black uppercase tracking-[0.3em] text-[#2563eb]">FriendsBD · Certificate of Achievement</p>
           <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">{variant === 'topic' ? 'Topic Winner' : 'Quiz Winner'}</h2>

@@ -1,6 +1,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import FriendsBDLogo from '../components/FriendsBDLogo';
 
 const FEATURES = [
   { icon: '💬', label: 'Live Shouts' },
@@ -115,7 +116,7 @@ const Welcome: React.FC = () => {
         {/* TOP NAV */}
         <nav className="welcome-nav">
           <div className="nav-brand">
-            <span className="brand-dot" />
+            <FriendsBDLogo size={34} className="brand-logo" />
             <span className="brand-name">friends bd</span>
           </div>
           <div className="nav-pill">
@@ -298,11 +299,10 @@ const Welcome: React.FC = () => {
           align-items: center;
           gap: 8px;
         }
-        .brand-dot {
-          width: 10px; height: 10px;
-          border-radius: 50%;
-          background: linear-gradient(135deg, #2563eb, #3b82f6);
-          box-shadow: 0 0 10px #2563eb99;
+        .brand-logo {
+          flex-shrink: 0;
+          border-radius: 10px;
+          box-shadow: 0 4px 12px rgba(37,99,235,.35);
         }
         .brand-name {
           font-size: 1.1rem;

@@ -69,7 +69,9 @@ const LEGACY_PREF_KEY = {
 };
 
 const DEFAULT_QUIET_HOURS = { enabled: true, start: '00:00', end: '06:00' };
-const PUSH_ICON = '/friends_bd_logo.png';
+// Two Friends logo (Option B): colour icon + monochrome badge.
+const PUSH_ICON = '/icon-192.png';
+const PUSH_BADGE = '/badge-96.png';
 
 // Legacy level rule, kept only for internal compatibility exports.
 // User-facing progression is the XP badge (utils/xpBadge, 2x from 300).
@@ -218,6 +220,7 @@ async function deliverToUser(user, subs, type, opts) {
     title: opts.title || 'FriendsBD',
     body: opts.body || '',
     icon: PUSH_ICON,
+    badge: PUSH_BADGE,
     url,
     tag: opts.tag || `friendsbd:${type}`,
     type,
@@ -303,8 +306,8 @@ async function sendTestPush(userId) {
     const subs = await SubModel.find({ userId }).lean();
     if (!subs.length) return { sent: 0, failed: 0 };
     return deliverToUser(user, subs, 'announcement', {
-      title: 'FriendsBD test notification',
-      body: 'Push notifications are working on this device.',
+      title: '💙 FriendsBD notifications are on!',
+      body: 'This is a test — coin drops, new messages and mentions will reach you right here.',
       url: '/',
       tag: 'friendsbd:test',
     });
@@ -423,8 +426,8 @@ async function sendModAlert({ title, body, url }) {
 // is ever built.
 function sendFriendRequestPush(targetUserId, fromName) {
   firePush(targetUserId, 'friend-request', {
-    title: 'New friend request',
-    body: `${fromName || 'Someone'} sent you a friend request.`,
+    title: '🤝 New friend request',
+    body: `${fromName || 'Someone'} wants to be your friend on FriendsBD. Tap to respond.`,
     url: '/requests',
     tag: 'friendsbd:friend-request',
   });

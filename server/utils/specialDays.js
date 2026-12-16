@@ -292,10 +292,12 @@ function bannerPayload(active) {
   };
 }
 
-// Wish text for notification/shout. Mourning days already carry a respect
-// message in the catalog; no celebratory prefix is added either way.
+// Wish text for notification/shout. Mourning days get a dove and keep
+// their respect message — never a celebratory mark; other days get a
+// sparkle. Copy only: claims/channels/dedupe are untouched.
 function wishText(eff) {
-  return `${eff.title}\n${eff.bn} — ${eff.message}`;
+  const mark = eff.mourning ? '🕊️' : '✨';
+  return `${mark} ${eff.title}\n${eff.bn} — ${eff.message}`;
 }
 
 // ── Claims (atomic, on the SiteConfig singleton) ───────────────────────
