@@ -33,7 +33,8 @@
 //   • Bot accounts (Chatgirl) are ALWAYS online — see isBotUser() below.
 //     This is an explicit product rule for bots only; it never applies
 //     to a human user, and it fakes no timestamp or heartbeat.
-//   • Ghost-mode users are never online.
+//   • Ghost mode (2026-12-16 rule) hides ONLY which page the user is
+//     visiting — online/offline/idle presence is real, like anyone else.
 //   • A user whose socket is currently connected to the server (the live
 //     set from GET /users/online) IS online.
 //   • Otherwise: stored isOnline must be true AND lastActiveTime must be
@@ -102,9 +103,8 @@ export function isUserOnline(
   // Bot accounts are always online (see isBotUser above) — before the
   // ghost-mode check, because a bot has no ghost mode to respect.
   if (isBotUser(u)) return true;
-  // Ghost mode: the user chose to be invisible — never show them online,
-  // even if their socket is connected or their stored flag is stale-true.
-  if ((u as any).ghostMode) return false;
+  // Ghost mode hides only the visited page (server strips
+  // currentLocation for non-owners) — presence stays real.
   // Live socket connection = truly connected right now. This is the
   // primary source of truth when the page has the socket set.
   if (socketOnlineIds && socketOnlineIds.has(String((u as any).id))) return true;
@@ -130,9 +130,8 @@ export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()):
 
 // Idle time for the profile "Last Show" box (2026-12-14 user order):
 // how long since the member was last active, in words — "3 min ago",
-// "2 hours ago", "1 day ago". Privacy follows the Last Seen row exactly:
-// ghost-mode members show "Hidden" (their real last activity must never
-// leak — Last Seen already shows them as plain "Offline"), and the bot
+// "2 hours ago", "1 day ago". Ghost members show their real idle time
+// too (2026-12-16 rule: ghost hides only the visited page); the bot
 // is always online so it is never idle. A member who is online but has
 // not acted for a few minutes still shows those minutes ("3 min ago")
 // — that is the point of the row; only sub-minute activity (or a
@@ -141,7 +140,6 @@ export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()):
 export function idleTimeLabel(u: Partial<User> | any, now: number = Date.now()): string {
   if (!u) return '—';
   if (isBotUser(u)) return 'Active now';
-  if ((u as any).ghostMode) return 'Hidden';
   const last = parseLastActiveTime(u);
   if (last === null) return '—';
   const s = Math.floor((now - last) / 1000);

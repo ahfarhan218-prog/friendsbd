@@ -277,7 +277,7 @@ export const mongoService = {
   // the PATCH allow-list (C-3 / H-9) silently drops both fields, so
   // every heartbeat was a no-op and nobody ever counted as online.
   // The server stamps lastActiveTime itself (never client-set) and
-  // derives isOnline from the DB ghostMode flag. Fire-and-forget like
+  // stamps presence server-side (ghost presence is real). Fire-and-forget like
   // updateUser: a failed beat must never surface as an error.
   heartbeat: async (userId: string): Promise<void> => {
     try {

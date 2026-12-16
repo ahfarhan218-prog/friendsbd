@@ -119,13 +119,10 @@ router.get('/content-search', authenticateToken, requireModTool('content-search'
 });
 
 // ── Online members (#13) ───────────────────────────────────────────────
-// GET /api/mod-tools/online-members — who is online right now, INCLUDING
-// ghost-mode members (staff-only visibility of ghost status). Socket
-// presence is the source of truth for normal members (User.isOnline is
-// set on socket connect/disconnect); ghosts are forced isOnline=false by
-// the socket layer, so they are picked up by a 5-minute lastActiveTime
-// recency rule instead and flagged ghost:true. The public Members page
-// never sees ghosts — this endpoint is the only place they are listed.
+// GET /api/mod-tools/online-members — who is online right now.
+// Ghost members show real presence everywhere (2026-12-16 rule; only
+// their visited page is hidden) and are flagged ghost:true here for
+// staff. Socket presence + 5-minute lastActiveTime recency decide.
 router.get('/online-members', authenticateToken, requireModTool('online-members'), async (req, res) => {
   try {
     const now = Date.now();

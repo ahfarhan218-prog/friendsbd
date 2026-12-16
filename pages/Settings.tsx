@@ -131,15 +131,8 @@ const Settings: React.FC = () => {
       if (prefs.emailNotifications !== undefined) setEmailNotifications(prefs.emailNotifications);
       if (prefs.publicProfile !== undefined) setPublicProfile(prefs.publicProfile);
       if (prefs.showOnlineStatus !== undefined) setShowOnlineStatus(prefs.showOnlineStatus);
-      // AUDIT-G: Ghost Mode and Show Online Status contradict each other
-      // (ghost hides you from presence entirely), so a stored
-      // showOnlineStatus=true from before ghost was turned on must not win.
-      if (parsed.ghostMode) {
-        setShowOnlineStatus(false);
-        const healed = JSON.parse(localStorage.getItem(`settings_prefs_${parsed.id}`) || '{}');
-        healed.showOnlineStatus = false;
-        localStorage.setItem(`settings_prefs_${parsed.id}`, JSON.stringify(healed));
-      }
+      // Ghost Mode (2026-12-16) hides only the visited page, so it no
+      // longer contradicts Show Online Status — both can be on.
       if (prefs.profileBanner !== undefined) setActiveBanner(prefs.profileBanner);
       setNotifPrefs((prev) => {
         const next = { ...prev };
@@ -312,20 +305,15 @@ const Settings: React.FC = () => {
     }
   };
 
-  // AUDIT-G: Ghost Mode and Show Online Status are mutually exclusive.
-  // Ghost Mode is the server-side presence flag (presence.ts hides the
-  // user entirely); Show Online Status is a local preference, so letting
-  // both be ON at once promised something Ghost Mode silently overrode.
-  // Turning one on turns the other off.
+  // Ghost Mode hides only which page you are visiting (2026-12-16);
+  // online/offline/idle still shows, so it coexists with Show Online.
   const handleGhostChange = (v: boolean) => {
     setGhostMode(v);
     persistProfileFlag({ ghostMode: v });
-    if (v) { setShowOnlineStatus(false); savePreferences('showOnlineStatus', false); }
   };
   const handleShowOnlineChange = (v: boolean) => {
     setShowOnlineStatus(v);
     savePreferences('showOnlineStatus', v);
-    if (v && ghostMode) { setGhostMode(false); persistProfileFlag({ ghostMode: false }); }
   };
 
   const updateProfile = async () => {
@@ -567,8 +555,8 @@ const Settings: React.FC = () => {
           <SectionHead icon="🛡️" title="Privacy & Security" subtitle="Control who sees you and how you appear" />
           <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Public Profile" desc="Allow others to view your profile" value={publicProfile} onChange={(v) => { setPublicProfile(v); savePreferences('publicProfile', v); }} />
-            <ToggleRow label="Show Online Status" desc="Let others see when you're active — turning it on switches Ghost Mode off" value={showOnlineStatus} onChange={handleShowOnlineChange} />
-            <ToggleRow label="Ghost Mode" desc="Appear offline to others — turning it on hides your online status" value={ghostMode} onChange={handleGhostChange} locked={!isElite} onLocked={() => navigate('/subscribe')} />
+            <ToggleRow label="Show Online Status" desc="Let others see when you're active" value={showOnlineStatus} onChange={handleShowOnlineChange} />
+            <ToggleRow label="Ghost Mode" desc="Hide which page you are visiting — online/offline/idle still shows" value={ghostMode} onChange={handleGhostChange} locked={!isElite} onLocked={() => navigate('/subscribe')} />
             <ToggleRow label="Hidden Visits" desc="Don't show profile visits — saved right away" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); persistProfileFlag({ hiddenVisit: v }); }} locked={!isElite} onLocked={() => navigate('/subscribe')} />
             <button onClick={() => setActiveModal('sessions')} className="w-full bg-white p-4 rounded-xl flex justify-between items-center border border-[#cfe0f5] hover:bg-blue-50/50 transition-colors">
               <div className="text-left"><p className="text-sm font-black text-slate-700">Sessions</p><p className="text-xs sm:text-sm text-slate-500">Manage active sessions</p></div>

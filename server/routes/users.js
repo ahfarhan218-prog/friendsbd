@@ -169,6 +169,11 @@ function viewOf(user, reqUserId, requesterIsAdmin) {
   // this endpoint does not receive another user's design-card data.
   if (reqUserId !== user.id) {
     for (const f of PROFILE_DESIGN_OWNER_ONLY_FIELDS) delete view[f];
+    // Ghost mode (2026-12-16): only the visited page is hidden —
+    // presence (online/offline/idle) stays real. Strip currentLocation
+    // server-side for every non-owner, admins included (the staff
+    // Manage endpoint is separate and unchanged).
+    if (user.ghostMode) delete view.currentLocation;
   }
   return view;
 }
@@ -842,6 +847,11 @@ router.post('/', authenticateToken, async (req, res) => {
     if (safeData.id !== req.user.id) {
       return res.status(403).json({ error: 'Cannot create/modify another user' });
     }
+    // Ghost mode: do not store the visited page (see PATCH guard).
+    if (safeData.currentLocation !== undefined) {
+      const existing = await User.findOne({ id: safeData.id }).select('ghostMode').lean();
+      if (existing && existing.ghostMode) delete safeData.currentLocation;
+    }
     const update = { $set: safeData };
     if (typeof req.body.username === 'string' && req.body.username.trim()) {
       update.$setOnInsert = { username: req.body.username.toLowerCase().trim() };
@@ -919,6 +929,14 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
     const safeData = {};
     for (const key of ALLOWED_UPDATE_FIELDS) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
+    }
+    // Ghost mode: never store the visited page while ghost is on
+    // (turning it on in this same PATCH counts) — defence in depth
+    // behind the viewOf strip, so a stale page label cannot resurface.
+    if (safeData.currentLocation !== undefined || safeData.ghostMode === true) {
+      const meNow = await User.findOne({ id: req.params.userId }).select('ghostMode').lean();
+      const ghostOn = safeData.ghostMode !== undefined ? safeData.ghostMode : !!(meNow && meNow.ghostMode);
+      if (ghostOn) delete safeData.currentLocation;
     }
     const before = safeData.avatar !== undefined
       ? await User.findOne({ id: req.params.userId }).select('avatar').lean()
@@ -1026,8 +1044,8 @@ router.patch('/:userId/online-time', authenticateToken, async (req, res) => {
 // rule counted nobody online (not even the signed-in user). This
 // endpoint is the server-stamped replacement: the client sends NO
 // timestamp (H-9: presence timestamps are server-stamped, never
-// client-set), the server sets lastActiveTime = now and isOnline from
-// the DB ghostMode flag. Self-only (a user can only heartbeat
+// client-set), the server sets lastActiveTime = now and isOnline=true
+// (ghost presence is real; only the visited page is hidden). Self-only
 // themselves); { offline: true } marks a clean disconnect (beforeunload
 // / logout) instead of waiting for the 5-minute window to expire.
 // Socket connect/disconnect stamp the same fields server-side, so both
@@ -1043,7 +1061,7 @@ router.post('/:userId/heartbeat', authenticateToken, async (req, res) => {
     const wasOnline = !!user.isOnline;
     const update = offline
       ? { isOnline: false, lastActiveTime: Date.now() }
-      : { isOnline: !user.ghostMode, lastActiveTime: Date.now() };
+      : { isOnline: true, lastActiveTime: Date.now() };
     await User.findOneAndUpdate({ id: req.params.userId }, { $set: update });
     // Friend-online push on the offline → online transition only (the
     // socket-connect path in server/socketHandler.js does the same for

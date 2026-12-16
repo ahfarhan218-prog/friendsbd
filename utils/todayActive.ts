@@ -193,10 +193,6 @@ export function selectTodayActive(
 
   for (const user of Array.isArray(users) ? users : []) {
     if (!user || typeof user !== 'object') continue;
-    const bot = isBotUser(user);
-    // Ghost mode = invisible. Never list a ghost member's activity or
-    // last page. (The bot has no ghost mode to respect.)
-    if (!bot && (user as any).ghostMode) continue;
 
     const lastActiveTime = parseLastActiveTime(user);
     const online = isUserOnline(user, now, socketOnlineIds);
@@ -206,7 +202,8 @@ export function selectTodayActive(
       lastActiveTime <= now + 5 * 60 * 1000; // tolerate small clock skew only
     if (!online && !activeInWindow) continue;
 
-    const lastPageLabel = normalizeLastPageLabel((user as any).currentLocation);
+    // Ghost (2026-12-16): listed with real presence, page hidden.
+    const lastPageLabel = (user as any).ghostMode ? null : normalizeLastPageLabel((user as any).currentLocation);
     members.push({
       user,
       online,

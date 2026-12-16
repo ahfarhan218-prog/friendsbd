@@ -4,7 +4,8 @@ import { isUserOnline, lastSeenLabel, idleTimeLabel, isBotUser } from '../servic
 // Profile Design (2026-12-07) — "Last Show" box.
 // Four rows, all from real server data, nothing invented:
 //   Last Seen      — shared presence rule (services/presence.ts):
-//                    bots always online, ghost-mode never online, otherwise
+//                    bots always online, otherwise (ghost included —
+//                    ghost hides only Last Page, 2026-12-16 rule)
 //                    online when lastActiveTime is within 5 minutes.
 //   Last Page      — the `currentLocation` field the Layout activity loop
 //                    PATCHes every 10 active seconds (server/routes/auth.js
@@ -14,8 +15,7 @@ import { isUserOnline, lastSeenLabel, idleTimeLabel, isBotUser } from '../servic
 //   Idle Time      — how long since last activity, in words ("3 min
 //                    ago" / "1 day ago"), from the same lastActiveTime
 //                    (2026-12-14 user order, above Online Time). Ghost
-//                    members show "Hidden" — same privacy as Last Seen;
-//                    the bot is never idle ("Active now").
+//                    members show real idle too; bot never idle.
 //   Online Time    — TODAY's online time only (2026-12-09 cleanup: the
 //                    cumulative total moved out — it duplicated the About
 //                    Me row, which is removed). `todayOnlineTime` seconds,
@@ -53,16 +53,14 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
   const online = isUserOnline(profile, now);
   const onlineLabel = isBotUser(profile)
     ? 'Always online'
-    : profile.ghostMode
-      ? 'Offline'
-      : online
-        ? 'Online now'
-        : (lastSeenLabel(profile, now) || 'Offline');
+    : online
+      ? 'Online now'
+      : (lastSeenLabel(profile, now) || 'Offline');
   // Last page the user is on — the `currentLocation` page label (string).
   // Coerce defensively: a non-string stored value must never reach the
   // render (React #310 — live crash 2026-12-07). An object with a label
   // still shows its label; anything else falls back to undefined.
-  const rawLoc: any = profile.currentLocation;
+  const rawLoc: any = profile.ghostMode ? undefined : profile.currentLocation;
   const lastPage: string | undefined =
     typeof rawLoc === 'string' ? rawLoc : (rawLoc && typeof rawLoc.label === 'string' ? rawLoc.label : undefined);
   // Today's online time — see the header comment. A stored

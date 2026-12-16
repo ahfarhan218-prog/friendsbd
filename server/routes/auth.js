@@ -410,7 +410,7 @@ router.post('/login', async (req, res) => {
     const loginHistory = [loginHistoryEntry, ...(user.loginHistory || [])].slice(0, 20);
     await User.findOneAndUpdate(
       { id: user.id },
-      { $set: { isOnline: !user.ghostMode, lastActiveTime: loginNow, lastLoginIp: req.ip || '', deviceFingerprints: loginFingerprints.slice(0, 10), loginHistory } }
+      { $set: { isOnline: true, lastActiveTime: loginNow, lastLoginIp: req.ip || '', deviceFingerprints: loginFingerprints.slice(0, 10), loginHistory } }
     );
 
     // Login alert (site-features): a never-before-seen device fingerprint
@@ -466,7 +466,7 @@ router.post('/login', async (req, res) => {
 
     const token = generateToken(user);
     const safeUser = sanitizeUser(user);
-    safeUser.isOnline = !user.ghostMode;
+    safeUser.isOnline = true;
     safeUser.lastActiveTime = Date.now();
     // Effective premium: the ONE shared definition (utils/membership) —
     // isPremium + premiumExpiry, or a live VIP day pass (premiumUntil).

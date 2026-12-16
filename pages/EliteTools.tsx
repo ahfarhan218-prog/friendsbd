@@ -97,7 +97,7 @@ const EXISTING_TOOLS: ToolDef[] = [
   { id: 'double-ap', icon: '⚡', name: 'Double AP on Coin Grabs', desc: 'Earn twice the AP every time you grab a coin.', cat: 'coin', kind: 'existing' },
   { id: 'frame', icon: '🖼️', name: 'Premium Avatar Frame', desc: 'A golden frame around your avatar.', cat: 'profile', kind: 'existing' },
   { id: 'status', icon: '✏️', name: 'Custom Status', desc: 'Set your own status text on your profile.', cat: 'profile', kind: 'existing' },
-  { id: 'ghost', icon: '👻', name: 'Ghost Mode & Hidden Visits', desc: 'Appear offline while browsing and visit profiles anonymously.', cat: 'privacy', kind: 'existing' },
+  { id: 'ghost', icon: '👻', name: 'Ghost Mode & Hidden Visits', desc: 'Hide which page you are visiting (online status still shows) and visit profiles anonymously.', cat: 'privacy', kind: 'existing' },
   { id: 'forum-edit', icon: '📝', name: 'Edit Topics, Posts & Shouts', desc: 'Edit your forum topics, posts and shouts after posting.', cat: 'community', kind: 'existing' },
   { id: 'smiley', icon: '😀', name: 'Upload Custom Smilies', desc: 'Upload your own smileys and use them in shouts and chat.', cat: 'community', kind: 'existing' },
   { id: 'nickname-color', icon: '🎨', name: 'Nickname Color', desc: 'Change your nickname colour.', cat: 'profile', kind: 'existing' },
@@ -381,7 +381,7 @@ const EliteTools: React.FC = () => {
       try { localStorage.setItem('user_session', JSON.stringify(next)); } catch {}
       return next;
     });
-    toast(value ? (field === 'ghostMode' ? 'Ghost Mode is ON — you appear offline.' : 'Hidden Visits is ON.') : (field === 'ghostMode' ? 'Ghost Mode is OFF — you appear online.' : 'Hidden Visits is OFF.'));
+    toast(value ? (field === 'ghostMode' ? 'Ghost Mode is ON — your current page is hidden.' : 'Hidden Visits is ON.') : (field === 'ghostMode' ? 'Ghost Mode is OFF.' : 'Hidden Visits is OFF.'));
   }, [userId, savingGhost, isElite, navigate]);
 
   // Mirror a server-confirmed profile change into the page state and
@@ -1048,7 +1048,7 @@ const EliteTools: React.FC = () => {
           <>
             <div className="space-y-2 flex-1">
               {([
-                { key: 'ghostMode', label: '👻 Ghost Mode', desc: 'Appear offline to others', value: ghostMode },
+                { key: 'ghostMode', label: '👻 Ghost Mode', desc: 'Hide which page you are visiting — online/offline/idle still shows', value: ghostMode },
                 { key: 'hiddenVisit', label: '🕵️ Hidden Visits', desc: 'Visit profiles anonymously', value: hiddenVisit },
               ] as const).map((t) => (
                 <div key={t.key} className="flex items-center justify-between gap-3 p-2 rounded-xl bg-[#eff6ff]">

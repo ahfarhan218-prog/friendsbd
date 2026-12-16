@@ -153,7 +153,7 @@ router.post('/challenge', async (req, res) => {
     const challengeHistory = [challengeHistoryEntry, ...(user.loginHistory || [])].slice(0, 20);
     await User.findOneAndUpdate(
       { id: user.id },
-      { $set: { isOnline: !user.ghostMode, lastActiveTime: challengeNow, lastLoginIp: req.ip || '', deviceFingerprints: challengeFingerprints.slice(0, 10), loginHistory: challengeHistory } }
+      { $set: { isOnline: true, lastActiveTime: challengeNow, lastLoginIp: req.ip || '', deviceFingerprints: challengeFingerprints.slice(0, 10), loginHistory: challengeHistory } }
     );
     const token = generateToken(user);
     // Admin/mod logins are written to adminLogs (same as /auth/login).
