@@ -734,8 +734,8 @@ const Home: React.FC = () => {
                   </div>
                   <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t border-white/15 sm:border-none pt-2 sm:pt-0 shrink-0">
                     <p className="tpl-card-clock text-base sm:text-lg font-black text-white font-mono tabular-nums tracking-tight">{formattedTime}</p>
-                    <div className="text-right sm:mt-0.5">
-                      <p className="tpl-card-date text-sm text-blue-100 font-bold hidden sm:block">{formattedDate}</p>
+                    <div className="text-right sm:mt-0.5 flex flex-col items-end gap-1">
+                      <p className="tpl-card-date text-xs sm:text-sm text-blue-100 font-bold whitespace-nowrap">{formattedDate}</p>
                       <span className="tpl-card-live inline-flex items-center gap-1 text-sm font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20 text-white">
                         <span className={`inline-block w-1.5 h-1.5 rounded-full ${g.dot} animate-pulse`} />
                         Live
