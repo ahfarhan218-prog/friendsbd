@@ -44,10 +44,11 @@ const SilverCoinGame: React.FC = () => {
   const [now, setNow] = useState(new Date());
   const [dailyLimit, setDailyLimit] = useState(DAILY_LIMIT_FREE);
   const [todayCount, setTodayCount] = useState(0);
+  const [forceExpiresAt, setForceExpiresAt] = useState<number | null>(null);
 
   const bdNow = getDhakaDate();
   const hours = bdNow.getHours();
-  const isGameTime = hours >= 10 && hours < 15;
+  const isGameTime = (hours >= 10 && hours < 15) || (isActive && !!forceExpiresAt && forceExpiresAt > Date.now());
 
   // Wallet audit F6/#11: winners come from the server
   // (GET /api/games/winners?type=silver) with the REAL apAwarded per
@@ -83,14 +84,16 @@ const SilverCoinGame: React.FC = () => {
 
     gameService.initSpawner();
     setIsActive(gameService.checkActiveCoin('silver'));
+    setForceExpiresAt(gameService.getForceExpiresAt('silver'));
     loadWinners();
 
     // Tick every second so the closed-state countdown stays live.
     const clock = setInterval(() => setNow(new Date()), 1000);
 
-    const onDrop = (e: any) => { if (e.detail.type === 'silver') setIsActive(true); };
+    const onDrop = (e: any) => { if (e.detail.type === 'silver') { setIsActive(true); setForceExpiresAt(e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null); } };
     const onClaim = () => {
       setIsActive(false);
+      setForceExpiresAt(null);
       loadWinners();
       // AUDIT-B4: a coin was just claimed server-side — re-check the play_game
       // mission now (the mount-time check runs before any claim exists, so it
@@ -102,7 +105,7 @@ const SilverCoinGame: React.FC = () => {
         if (saved) checkMissionCompletion(JSON.parse(saved), 'play_game').catch(() => {});
       } catch (e) {}
     };
-    const onStateUpdated = (e: any) => { if (e.detail?.type === 'silver') setIsActive(e.detail.active); };
+    const onStateUpdated = (e: any) => { if (e.detail?.type === 'silver') { setIsActive(e.detail.active); setForceExpiresAt(e.detail.active && e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null); } };
 
     window.addEventListener('coin-dropped', onDrop);
     window.addEventListener('silver-claimed', onClaim);

@@ -26,6 +26,7 @@ const TemplatePurchase = require('../models/TemplatePurchase');
 const SiteConfig = require('../models/SiteConfig');
 const tpl = require('../utils/templates');
 const { recordApEarned } = require('../utils/apToday');
+const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen');
 // Combined User Rank (2026-12-13): server-computed unique rank from
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
@@ -1205,8 +1206,18 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     const CLAIM_WINDOWS = { golden: [17, 24], silver: [10, 15], color: [17, 24] };
     const dhakaHour = new Date(Date.now() + 6 * 3600 * 1000).getUTCHours();
     const [winStart, winEnd] = CLAIM_WINDOWS[type];
-    if (dhakaHour < winStart || dhakaHour >= winEnd) {
-      return res.status(409).json({ error: 'This event is closed right now. Coins drop daily 5:00 PM to 12:00 AM BDT (silver 10:00 AM to 3:00 PM BDT).' });
+    const outsideWindow = dhakaHour < winStart || dhakaHour >= winEnd;
+    const gameId = COIN_GAME_IDS[type];
+    if (outsideWindow) {
+      // Sole exception: an admin Force Drop (game.manage) stamped this
+      // exact spawn forceOpen with an unexpired 30-minute expiry. A
+      // normal leftover coin, a forged spawnTime, or an expired force
+      // coin is still closed. The atomic claim below re-checks the
+      // expiry in its filter, so this read cannot race the credit.
+      const liveGame = await Game.findOne({ id: gameId, active: true, spawnTime: spawnMs }).lean();
+      if (!isForceOpen(liveGame)) {
+        return res.status(409).json({ error: 'This event is closed right now. Coins drop daily 5:00 PM to 12:00 AM BDT (silver 10:00 AM to 3:00 PM BDT).' });
+      }
     }
 
     const user = await User.findOne({ id: req.params.userId }).lean();
@@ -1241,10 +1252,20 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
     // The claim only succeeds while the coin is still active with exactly
     // this spawnTime — a second claimant (or a fabricated spawnTime) gets
     // nothing. Claims are stamped here, never via PATCH /games.
-    const gameId = COIN_GAME_IDS[type];
+    // Preserve force state for release-on-credit-failure below: the
+    // claim update clears it, so a failed credit must restore the same
+    // unexpired force coin rather than a normal closed-window coin.
+    const forceStateBeforeClaim = outsideWindow
+      ? await Game.findOne({ id: gameId, active: true, spawnTime: spawnMs }).select('forceOpen forceExpiresAt forceOpenedBy').lean()
+      : null;
+    const claimFilter = { id: gameId, active: true, spawnTime: spawnMs };
+    if (outsideWindow) {
+      claimFilter.forceOpen = true;
+      claimFilter.forceExpiresAt = { $gt: Date.now() };
+    }
     const claimedGame = await Game.findOneAndUpdate(
-      { id: gameId, active: true, spawnTime: spawnMs },
-      { $set: { active: false, claimedBy: req.user.id, claimedByName: user.name || user.username || '', claimedByAvatar: user.avatar || '', claimTime: Date.now() } },
+      claimFilter,
+      { $set: { active: false, claimedBy: req.user.id, claimedByName: user.name || user.username || '', claimedByAvatar: user.avatar || '', claimTime: Date.now(), ...clearedForceOpenFields() } },
       { new: true }
     );
     if (!claimedGame) {
@@ -1362,7 +1383,12 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       // eaten with nobody credited, then surface the error.
       await Game.findOneAndUpdate(
         { id: gameId, claimedBy: req.user.id, spawnTime: spawnMs },
-        { $set: { active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0 } }
+        { $set: {
+          active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0,
+          ...(forceStateBeforeClaim && isForceOpen({ ...forceStateBeforeClaim, active: true })
+            ? { forceOpen: true, forceExpiresAt: forceStateBeforeClaim.forceExpiresAt, forceOpenedBy: forceStateBeforeClaim.forceOpenedBy || null }
+            : clearedForceOpenFields()),
+        } }
       ).catch(() => {});
       throw creditErr;
     }
@@ -1371,7 +1397,12 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       // still be claimed by someone else (nobody was credited).
       await Game.findOneAndUpdate(
         { id: gameId, claimedBy: req.user.id, spawnTime: spawnMs },
-        { $set: { active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0 } }
+        { $set: {
+          active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0,
+          ...(forceStateBeforeClaim && isForceOpen({ ...forceStateBeforeClaim, active: true })
+            ? { forceOpen: true, forceExpiresAt: forceStateBeforeClaim.forceExpiresAt, forceOpenedBy: forceStateBeforeClaim.forceOpenedBy || null }
+            : clearedForceOpenFields()),
+        } }
       );
       return res.status(429).json({ error: `Daily limit reached! You've grabbed ${dailyLimit}/${dailyLimit} coins today.`, dailyGrabs: dailyLimit, dailyGrabLimit: dailyLimit });
     }

@@ -43,6 +43,7 @@ const GoldenCoinGame: React.FC = () => {
   const [serverTime, setServerTime] = useState(new Date());
   const [status, setStatus] = useState<'IDLE' | 'SEARCHING'>('IDLE');
   const [isOpen, setIsOpen] = useState(false);
+  const [forceExpiresAt, setForceExpiresAt] = useState<number | null>(null);
   const [nextSpawn, setNextSpawn] = useState<number | null>(null);
   const [isPremium, setIsPremium] = useState(false);
   const [hasReveal, setHasReveal] = useState(false);
@@ -109,6 +110,7 @@ const GoldenCoinGame: React.FC = () => {
     gameService.initSpawner();
 
     setIsActive(gameService.checkActiveCoin('gold'));
+    setForceExpiresAt(gameService.getForceExpiresAt('gold'));
 
     // Update digital clock and radar
     const clock = setInterval(() => {
@@ -121,12 +123,14 @@ const GoldenCoinGame: React.FC = () => {
     const onDrop = (e: any) => {
       if (e.detail?.type === 'gold') {
         setIsActive(true);
+        setForceExpiresAt(e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null);
         setStatus('IDLE');
       }
     };
 
     const onClaim = (e: any) => {
       setIsActive(false);
+      setForceExpiresAt(null);
       // The claim log is written before this event fires, so the newest
       // grabber (including your own grab) is already in the list.
       loadGrabbers();
@@ -148,6 +152,7 @@ const GoldenCoinGame: React.FC = () => {
     const onStateUpdated = (e: any) => {
       if (e.detail?.type === 'gold') {
         setIsActive(e.detail.active);
+        setForceExpiresAt(e.detail.active && e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null);
         if (e.detail.active) setStatus('IDLE');
       }
     };
@@ -179,6 +184,8 @@ const GoldenCoinGame: React.FC = () => {
     };
   }, []);
 
+  const eventOpen = isOpen || (isActive && !!forceExpiresAt && forceExpiresAt > Date.now());
+
   const handleGrab = async () => {
     if (isClaiming || !isActive) return;
     // AUDIT-D: the event window ends at 12 AM BDT. A coin dropped just
@@ -186,7 +193,7 @@ const GoldenCoinGame: React.FC = () => {
     // so without this guard the GRAB button stayed live at 00:46 AM.
     // The closed panel below hides the button, but the handler must also
     // refuse — never trust the UI alone (the server rejects it too).
-    if (!isOpen) {
+    if (!eventOpen) {
       triggerToast({
         id: 'closed-' + Date.now(),
         senderId: 'system',
@@ -341,7 +348,7 @@ const GoldenCoinGame: React.FC = () => {
                at 00:46 AM, because the Game doc stays active until claimed.
                When the window is closed, the event is closed — period. */}
            <SchedulePill label="Daily 5:00 PM – 12:00 AM BDT" />
-           {!isOpen ? (
+           {!eventOpen ? (
              <CoinArena
                game="gold"
                state="closed"
@@ -488,7 +495,7 @@ const GoldenCoinGame: React.FC = () => {
               <h4 className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
                  <span className="text-lg drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">📡</span> {isPremium || hasReveal ? 'Live Countdown' : 'Coin Drop Radar'}
               </h4>
-              {isOpen && (isPremium || hasReveal) ? (
+              {eventOpen && (isPremium || hasReveal) ? (
                  <div className="p-5 bg-amber-50 rounded-2xl border border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.15)] flex items-center justify-between">
                     <div>
                        <p className="text-xs sm:text-sm font-black uppercase text-amber-700/80 mb-1">Next Drop In</p>

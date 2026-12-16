@@ -53,6 +53,7 @@ const ColorBallGame: React.FC = () => {
     const h = getDhakaDate().getHours();
     return h >= 17 && h < 24;
   });
+  const [forceExpiresAt, setForceExpiresAt] = useState<number | null>(null);
 
   const nextOpeningLabel = () => {
     const bdNow = getDhakaDate();
@@ -112,6 +113,7 @@ const ColorBallGame: React.FC = () => {
 
     gameService.initSpawner();
     setIsActive(gameService.checkActiveCoin('color'));
+    setForceExpiresAt(gameService.getForceExpiresAt('color'));
     loadWinners();
 
     // Re-check the window every second so the page flips to closed at
@@ -122,9 +124,10 @@ const ColorBallGame: React.FC = () => {
       setNow(new Date());
     }, 1000);
 
-    const onDrop = (e: any) => { if (e.detail.type === 'color') setIsActive(true); };
+    const onDrop = (e: any) => { if (e.detail.type === 'color') { setIsActive(true); setForceExpiresAt(e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null); } };
     const onClaim = () => {
       setIsActive(false);
+      setForceExpiresAt(null);
       loadWinners();
       // AUDIT-B4: a ball was just claimed server-side — re-check the play_game
       // mission now (the mount-time check runs before any claim exists, so it
@@ -136,7 +139,7 @@ const ColorBallGame: React.FC = () => {
         if (saved) checkMissionCompletion(JSON.parse(saved), 'play_game').catch(() => {});
       } catch (e) {}
     };
-    const onStateUpdated = (e: any) => { if (e.detail?.type === 'color') setIsActive(e.detail.active); };
+    const onStateUpdated = (e: any) => { if (e.detail?.type === 'color') { setIsActive(e.detail.active); setForceExpiresAt(e.detail.active && e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null); } };
 
     window.addEventListener('coin-dropped', onDrop);
     window.addEventListener('color-claimed', onClaim);
@@ -150,11 +153,13 @@ const ColorBallGame: React.FC = () => {
     };
   }, []);
 
+  const eventOpen = isOpen || (isActive && !!forceExpiresAt && forceExpiresAt > Date.now());
+
   const handleGrab = async () => {
     if (isClaiming || !isActive) return;
     // AUDIT-D: refuse outside 5 PM–12 AM BDT, same as Golden Coin.
     // (The server also rejects the claim and expires live balls.)
-    if (!isOpen) {
+    if (!eventOpen) {
       triggerToast({
         id: 'color-closed-' + Date.now(), senderId: 'system', senderName: 'System',
         senderAvatar: 'https://picsum.photos/seed/sys/100', type: 'SYSTEM',
@@ -237,7 +242,7 @@ const ColorBallGame: React.FC = () => {
           {/* AUDIT-D: the closed branch must come FIRST. The old order
               (`isActive` first) let a live ball show "BALL DETECTED!"
               + a live COLLECT button after 12 AM. */}
-          {!isOpen ? (
+          {!eventOpen ? (
             <CoinArena game="color" state="closed" title="Studio Closed" sub={nextOpeningLabel()} countdown={nextOpeningCountdown}>
               <button type="button" className="ca-grab" disabled>
                 Opens 5:00 PM BDT
