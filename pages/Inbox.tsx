@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Conversation } from '../types';
 import { triggerToast } from '../components/NotificationToast';
@@ -72,7 +72,6 @@ interface ChatPaneProps {
   onSend: () => void;
   onSendText: (text: string) => void;
   onBack?: () => void;
-  onFullView: () => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   showEmoji: boolean;
   setShowEmoji: (v: boolean) => void;
@@ -81,7 +80,7 @@ interface ChatPaneProps {
 
 const ChatPane: React.FC<ChatPaneProps> = ({
   chat, messages, newMessageText, setNewMessageText, isSending, onSend, onSendText,
-  onBack, onFullView, messagesEndRef, showEmoji, setShowEmoji, typingName,
+  onBack, messagesEndRef, showEmoji, setShowEmoji, typingName,
 }) => {
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [showBBCode, setShowBBCode] = useState(false);
@@ -181,12 +180,6 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
           </svg>
-        </button>
-        <button
-          onClick={onFullView}
-          className="hidden sm:flex h-11 px-3.5 shrink-0 rounded-full bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 text-xs font-black uppercase tracking-wider items-center transition-all"
-        >
-          Full View
         </button>
         {/* Duel challenge (47 site features) — 1:1 chats only */}
         {!chat.isGroup && partner && (
@@ -415,6 +408,7 @@ const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose }) 
 
 const InboxInner: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'pms' | 'letters' | 'requests'>('pms');
   const getSessionUser = (): User | null => {
     try { return JSON.parse(localStorage.getItem('user_session') || 'null'); }
@@ -781,6 +775,20 @@ const InboxInner: React.FC = () => {
     setActiveChat(newConv);
     setIsComposing(false);
   };
+
+  // Deep link: /inbox?userId=<id> (circular popup tap, profile Message
+  // button, old /chat links) opens that sender's thread directly.
+  const deepLinkDoneRef = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = searchParams.get('userId');
+    if (!uid || !currentUser || deepLinkDoneRef.current === uid) return;
+    const convId = getConvId(currentUser.id, uid);
+    const existing = conversations.find(c => c.id === convId);
+    if (existing) { deepLinkDoneRef.current = uid; setActiveChat(existing); return; }
+    const friend = allUsers.find(u => u.id === uid);
+    if (friend) { deepLinkDoneRef.current = uid; handleStartComposeChat(friend); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, currentUser?.id, conversations, allUsers]);
 
   // Open letter
   const handleOpenLetter = (letter: InboxLetter) => {
@@ -1173,7 +1181,6 @@ const InboxInner: React.FC = () => {
               isSending={isSending}
               onSend={handleSendMessage}
               onSendText={handleSendText}
-              onFullView={() => navigate('/chat')}
               messagesEndRef={messagesEndRef}
               showEmoji={showEmoji}
               setShowEmoji={setShowEmoji}
@@ -1240,7 +1247,6 @@ const InboxInner: React.FC = () => {
             onSend={handleSendMessage}
             onSendText={handleSendText}
             onBack={() => setActiveChat(null)}
-            onFullView={() => navigate('/chat')}
             messagesEndRef={messagesEndRef}
             showEmoji={showEmoji}
             setShowEmoji={setShowEmoji}

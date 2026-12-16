@@ -231,7 +231,7 @@ const CricketMatch: React.FC = () => {
 
         {/* Refresh / Join Button */}
         <button 
-          onClick={() => navigate('/chat')}
+          onClick={() => navigate('/inbox')}
           className="w-full bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white font-black py-5 rounded-[2rem] shadow-[0_0_20px_rgba(37,99,235,0.3)] flex flex-wrap items-center justify-center gap-3 transition-all hover:shadow-[0_0_30px_rgba(37,99,235,0.5)] active:scale-95 uppercase tracking-[0.2em] text-xs sm:text-sm border border-blue-400/50"
         >
            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>

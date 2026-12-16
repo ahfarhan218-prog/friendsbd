@@ -158,6 +158,20 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
     // Browser push to the OTHER participant only (never the sender's own
     // message). Fire-and-forget; the recipient's pref gates it.
     if (otherId) {
+      // Circular popup (2026-12-16): instant socket event to the
+      // recipient on any page — sender name/avatar only, NO message
+      // text in the payload by design.
+      try {
+        if (global.__socketEmitter) {
+          global.__socketEmitter.emitToUser(otherId, 'inbox:message', {
+            senderId: req.user.id,
+            senderName: msg.senderName,
+            senderAvatar: msg.senderAvatar,
+            convId: req.params.convId,
+            timestamp: msg.timestamp,
+          });
+        }
+      } catch (_) { /* popup is best-effort; badge poll still lands */ }
       const preview = msg.isEncrypted ? '🔒 Encrypted message' : String(msg.displayText || msg.text || '').slice(0, 200);
       firePush(otherId, 'inbox-message', {
         title: `💬 ${msg.senderName}`,
@@ -331,7 +345,7 @@ router.post('/message-notification', authenticateToken, async (req, res) => {
       message: `sent you a message: "${messageText.length > 50 ? messageText.substring(0, 50) + '...' : messageText}"`,
       timestamp: Date.now(),
       isRead: false,
-      link: `/chat?userId=${req.user.id}`,
+      link: `/inbox?userId=${req.user.id}`,
       convId,
     };
     await Notification.findOneAndUpdate(
