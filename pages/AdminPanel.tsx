@@ -130,6 +130,8 @@ const TAB_POWER: Record<string, string[]> = {
   scheduled: ['announcement.post'],
   mass: ['announcement.post'],
   keywords: [],
+  // Special Day auto-wish settings are admin-only (server requireAdmin).
+  specialdays: [],
 };
 
 function tabVisibleFor(user: any, tabId: string): boolean {
@@ -2396,7 +2398,7 @@ const AdminPanel: React.FC = () => {
                 digest, banner, verification, join approval, scheduled,
                 mass announce, keyword alerts). Each section loads its own
                 data on mount, so no lazy-load entry is needed here. */}
-            {['modqueue', 'staffstats', 'digest', 'banner', 'verification', 'joinapproval', 'scheduled', 'mass', 'keywords'].includes(activeTab) && (
+            {['modqueue', 'staffstats', 'digest', 'banner', 'verification', 'joinapproval', 'scheduled', 'mass', 'keywords', 'specialdays'].includes(activeTab) && (
               <motion.div key={activeTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <SiteFeaturesAdminTabs tab={activeTab as any} />
               </motion.div>

@@ -6,6 +6,7 @@ import {
   ScheduledAnnouncement, KeywordAlert, SiteBanner,
 } from '../../services/siteFeatures';
 import { triggerToast } from '../NotificationToast';
+import { specialDaysApi, SpecialDaySetting } from '../../services/specialDays';
 
 // Admin-only staff sections for the 47 site features, rendered as
 // AdminPanel tabs. Every section loads its own data on mount (the tab is
@@ -645,10 +646,219 @@ const KeywordSection: React.FC = () => {
   );
 };
 
+// ── Special Day auto-wish (2026-12-16) ───────────────────────────────────────
+// Admin-only (server requireAdmin): per-day on/off, message edit, channel
+// toggles (banner / notification / shout) and approx-date adjust for
+// lunar days. Fixed days recur on their month/day every year. On the day
+// (Asia/Dhaka) the banner shows 00:00–23:59 and the server sends one
+// notification + one official shout per occurrence automatically.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDayDate = (d: SpecialDaySetting): string => {
+  if (!d.approx) return `${d.day} ${MONTHS[(d.month || 1) - 1]}`;
+  const fmt = (s?: string) => {
+    if (!s) return '';
+    const [, m, dd] = s.split('-');
+    return `${Number(dd)} ${MONTHS[Number(m) - 1]} ${s.slice(0, 4)}`;
+  };
+  return d.start === d.end ? fmt(d.start) : `${fmt(d.start)} – ${fmt(d.end)}`;
+};
+
+const SpecialDaysSection: React.FC = () => {
+  const [days, setDays] = useState<SpecialDaySetting[]>([]);
+  const [today, setToday] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'All' | 'National' | 'Religious' | 'International'>('All');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<any>(null);
+  const [runResult, setRunResult] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await specialDaysApi.list();
+      setDays(Array.isArray(r.days) ? r.days : []);
+      setToday(r.date || '');
+    } catch (e: any) { setError(sfErr(e)); } finally { setLoading(false); }
+  };
+
+  useEffect(() => { load(); }, []); // eslint-disable-line
+
+  const patch = async (id: string, body: any, okMsg: string) => {
+    setBusy(id);
+    try {
+      await specialDaysApi.update(id, body);
+      toast(okMsg);
+      await load();
+      return true;
+    } catch (e: any) { toast(sfErr(e)); return false; } finally { setBusy(null); }
+  };
+
+  const startEdit = (d: SpecialDaySetting) => {
+    setEditingId(d.id);
+    setForm({
+      kicker: d.kicker, title: d.title, bn: d.bn, message: d.message,
+      channels: { ...d.channels }, start: d.start || '', end: d.end || '',
+    });
+  };
+
+  const saveEdit = async (d: SpecialDaySetting) => {
+    if (!form) return;
+    const body: any = {
+      kicker: form.kicker, title: form.title, bn: form.bn,
+      message: form.message, channels: form.channels,
+    };
+    if (d.approx) { body.start = form.start; body.end = form.end; }
+    if (await patch(d.id, body, `${d.name} saved ✓`)) setEditingId(null);
+  };
+
+  const runNow = async () => {
+    setBusy('run');
+    setRunResult('');
+    try {
+      const r = await specialDaysApi.runNow();
+      const sent = Array.isArray(r.sent) ? r.sent.length : 0;
+      setRunResult(r.active?.length
+        ? `Today (${r.date}): ${r.active.join(', ')} — ${sent} channel send(s) done now, rest already sent/off.`
+        : `Today (${r.date}) is not a special day — nothing sent.`);
+      await load();
+    } catch (e: any) { toast(sfErr(e)); } finally { setBusy(null); }
+  };
+
+  const visible = days.filter((d) => filter === 'All' || d.category === filter);
+  const todayDays = days.filter((d) => d.today && d.enabled);
+  const needsUpdate = days.filter((d) => d.needsDateUpdate);
+  const nextDay = days
+    .filter((d) => d.enabled && d.nextOccurrence && !d.nextOccurrence.active)
+    .sort((a, b) => String(a.nextOccurrence!.start).localeCompare(String(b.nextOccurrence!.start)))[0];
+
+  const badge = 'text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border';
+
+  return (
+    <Card
+      title="🇧🇩 Special Day Auto-Wish"
+      desc="Bangladesh important days auto-wish: Home banner full day (00:00–23:59 Asia/Dhaka, auto-hide at date change, no empty gap), one notification to all members and one FriendsBD official shout per occurrence. Mourning days send a respect (shroddha) message. Approx/lunar dates (Eid, Ramadan, Puja…) must be confirmed and adjusted here each year."
+    >
+      <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-600">
+        <span className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2">{days.length} special days · {days.filter((d) => d.enabled).length} on</span>
+        <span className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2">
+          {todayDays.length ? `🔴 Live today (${today}): ${todayDays.map((d) => d.name).join(', ')}` : `No special day today (${today})`}
+        </span>
+        {nextDay && <span className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 py-2">Next: {nextDay.name} · {nextDay.nextOccurrence!.start}</span>}
+        {needsUpdate.length > 0 && (
+          <span className="bg-amber-50 border border-amber-300 text-amber-800 rounded-xl px-3 py-2">
+            ⚠️ {needsUpdate.length} approx date(s) passed — set next year's date: {needsUpdate.map((d) => d.name).join(', ')}
+          </span>
+        )}
+        <button onClick={runNow} disabled={busy !== null} className={btnGhost}>{busy === 'run' ? '…' : '▶ Run due wishes now'}</button>
+      </div>
+      {runResult && <p className="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">{runResult}</p>}
+      <div className="flex flex-wrap gap-2">
+        {(['All', 'National', 'Religious', 'International'] as const).map((c) => (
+          <button key={c} onClick={() => setFilter(c)}
+            className={`px-3 py-2 min-h-[44px] rounded-xl text-sm font-black border ${filter === c ? 'bg-[#2563eb] text-white border-[#2563eb]' : 'bg-white text-slate-600 border-[#cfe0f5]'}`}>
+            {c}
+          </button>
+        ))}
+      </div>
+      {loading ? <Loading /> : error ? <Err msg={error} retry={load} /> : visible.length === 0 ? <Empty msg="No special days in this category" /> : (
+        <div className="space-y-3">
+          {visible.map((d) => (
+            <div key={d.id} className={`border rounded-xl p-3.5 ${d.today && d.enabled ? 'border-[#006a4e]/50 bg-emerald-50/50' : 'border-[#cfe0f5]'} ${d.enabled ? '' : 'opacity-60'}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-black text-[#1e3a8a] bg-[#f0f7ff] border border-[#cfe0f5] rounded-lg px-2 py-1 whitespace-nowrap">{fmtDayDate(d)}</span>
+                <p className="text-sm font-black text-slate-900 flex-1 min-w-[160px]">{d.name}</p>
+                <span className={`${badge} bg-blue-50 text-blue-700 border-blue-100`}>{d.category}</span>
+                {d.mourning && <span className={`${badge} bg-slate-100 text-slate-700 border-slate-300`}>🕯️ Shroddha</span>}
+                {d.approx && <span className={`${badge} bg-amber-50 text-amber-700 border-amber-200`}>Approx date</span>}
+                {d.today && d.enabled && <span className={`${badge} bg-emerald-100 text-emerald-700 border-emerald-300`}>Live today</span>}
+                {d.needsDateUpdate && <span className={`${badge} bg-rose-50 text-rose-700 border-rose-200`}>Set new date</span>}
+                {d.customized && <span className={`${badge} bg-violet-50 text-violet-700 border-violet-200`}>Edited</span>}
+                <button
+                  onClick={() => patch(d.id, { enabled: !d.enabled }, `${d.name} ${d.enabled ? 'off — no wish will go' : 'on ✓'}`)}
+                  disabled={busy !== null}
+                  aria-label={`${d.enabled ? 'Turn off' : 'Turn on'} ${d.name}`}
+                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${d.enabled ? 'bg-[#006a4e]' : 'bg-slate-300'}`}
+                >
+                  <span className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${d.enabled ? 'left-[22px]' : 'left-0.5'}`} />
+                </button>
+                <button onClick={() => (editingId === d.id ? setEditingId(null) : startEdit(d))} className={btnGhost}>
+                  {editingId === d.id ? 'Close' : 'Edit'}
+                </button>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-1.5">
+                {d.note} · Banner {d.channels.banner ? 'on' : 'off'} · Notification {d.channels.notification ? 'on' : 'off'} · Shout {d.channels.shout ? 'on' : 'off'}
+                {d.today && d.sendStatus ? ` · Sent today: notification ${d.sendStatus.notification || 'pending'}, shout ${d.sendStatus.shout || 'pending'}` : ''}
+              </p>
+              <p className="text-sm text-slate-700 mt-1 break-words"><b>{d.title}</b> · {d.bn} — {d.message}</p>
+              {editingId === d.id && form && (
+                <div className="mt-3 space-y-3 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl p-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Small line (kicker)
+                      <input value={form.kicker} onChange={(e) => setForm({ ...form, kicker: e.target.value })} className={inputCls + ' mt-1'} maxLength={120} />
+                    </label>
+                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Title
+                      <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputCls + ' mt-1'} maxLength={120} />
+                    </label>
+                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Bangla line
+                      <input value={form.bn} onChange={(e) => setForm({ ...form, bn: e.target.value })} className={inputCls + ' mt-1'} maxLength={120} />
+                    </label>
+                    {d.approx ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Start date
+                          <input type="date" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} className={inputCls + ' mt-1'} />
+                        </label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">End date
+                          <input type="date" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} className={inputCls + ' mt-1'} />
+                        </label>
+                      </div>
+                    ) : (
+                      <p className="text-xs font-bold text-slate-500 self-end pb-2">Fixed date — recurs every year on {fmtDayDate(d)} (Asia/Dhaka).</p>
+                    )}
+                  </div>
+                  <label className="block text-xs font-black text-slate-500 uppercase tracking-wider">Wish message
+                    <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className={inputCls + ' mt-1 resize-none h-24'} maxLength={1000} />
+                  </label>
+                  <div className="flex flex-wrap gap-4">
+                    {([['banner', '🏠 Home Banner'], ['notification', '🔔 Notification'], ['shout', '📣 Auto Shout']] as const).map(([ch, label]) => (
+                      <label key={ch} className="flex items-center gap-2 text-sm font-black text-slate-700 cursor-pointer min-h-[44px]">
+                        <input
+                          type="checkbox"
+                          checked={!!form.channels[ch]}
+                          onChange={(e) => setForm({ ...form, channels: { ...form.channels, [ch]: e.target.checked } })}
+                          className="w-5 h-5 accent-[#2563eb]"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Banner always shows the latest saved text. Notification/shout send once per occurrence — editing after they sent does not resend them.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => saveEdit(d)} disabled={busy !== null} className={btnPrimary}>{busy === d.id ? '…' : 'Save'}</button>
+                    {d.customized && (
+                      <button onClick={async () => { if (await patch(d.id, { reset: true }, `${d.name} reset to default ✓`)) setEditingId(null); }} disabled={busy !== null} className={btnDanger}>
+                        Reset to default
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+};
+
 // ── Tab router ───────────────────────────────────────────────────────────────
 export type SiteFeatureAdminTab =
   | 'modqueue' | 'staffstats' | 'digest' | 'banner' | 'verification'
-  | 'joinapproval' | 'scheduled' | 'mass' | 'keywords';
+  | 'joinapproval' | 'scheduled' | 'mass' | 'keywords' | 'specialdays';
 
 export const SITE_FEATURE_ADMIN_TABS: { id: SiteFeatureAdminTab; label: string; icon: string }[] = [
   { id: 'modqueue', label: 'Mod Queue', icon: '🛡️' },
@@ -660,6 +870,7 @@ export const SITE_FEATURE_ADMIN_TABS: { id: SiteFeatureAdminTab; label: string; 
   { id: 'scheduled', label: 'Scheduled', icon: '🗓️' },
   { id: 'mass', label: 'Mass Announce', icon: '📢' },
   { id: 'keywords', label: 'Keyword Alerts', icon: '🔔' },
+  { id: 'specialdays', label: 'Special Days', icon: '🇧🇩' },
 ];
 
 const SiteFeaturesAdminTabs: React.FC<{ tab: SiteFeatureAdminTab }> = ({ tab }) => {
@@ -673,6 +884,7 @@ const SiteFeaturesAdminTabs: React.FC<{ tab: SiteFeatureAdminTab }> = ({ tab }) 
     case 'scheduled': return <ScheduledSection />;
     case 'mass': return <MassSection />;
     case 'keywords': return <KeywordSection />;
+    case 'specialdays': return <SpecialDaysSection />;
     default: return null;
   }
 };

@@ -219,6 +219,7 @@ app.use('/api/push',             require('./routes/push'));
 app.use('/api/visitor-messages', require('./routes/visitorMessages'));
 app.use('/api/leaderboard',      require('./routes/leaderboard'));
 app.use('/api/site-config',      require('./routes/siteConfig'));
+app.use('/api/special-days',     require('./routes/specialDays'));
 app.use('/api/word-filters',     require('./routes/wordFilters'));
 app.use('/api/appeals',          require('./routes/appeals'));
 app.use('/api/admin',            require('./routes/admin'));
@@ -697,6 +698,18 @@ if (require.main === module) {
   const { runDuePushes } = require('./utils/pushScheduler');
   setTimeout(() => runDuePushes().catch((e) => console.warn('Push scheduler error:', e.message)), 20000);
   setInterval(() => runDuePushes().catch((e) => console.warn('Push scheduler error:', e.message)), 60000);
+
+  // ── Special Day auto-wish (60s, 2026-12-16) ────────────────────────
+  // Startup run + 60s interval: on a special day (Asia/Dhaka) sends the
+  // all-member notification + FriendsBD official shout exactly once per
+  // occurrence (atomic SiteConfig claims + deterministic ids, see
+  // utils/specialDays.js), so a backend that slept overnight or was
+  // deployed mid-day still sends that day and never double-sends. The
+  // Home banner is pull-based (GET /api/special-days/today, which also
+  // lazily triggers this runner for a just-woken instance).
+  const { runDueSpecialDays } = require('./utils/specialDays');
+  setTimeout(() => runDueSpecialDays().catch((e) => console.warn('Special-day scheduler error:', e.message)), 12000);
+  setInterval(() => runDueSpecialDays().catch((e) => console.warn('Special-day scheduler error:', e.message)), 60000);
 
   // ── Site features: trial-moderator demotion (5 min) ────────────────
   // Demotes moderators whose trialModeratorUntil passed back to role
