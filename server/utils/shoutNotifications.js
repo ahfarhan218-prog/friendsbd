@@ -113,8 +113,8 @@ function reactionGrouped(reactors) {
   if (names.length === 2) return `${names[0]} and ${names[1]} reacted to your shout`;
   return `${names[0]}, ${names[1]} and ${names.length - 2} ${names.length - 2 === 1 ? 'other' : 'others'} reacted to your shout`;
 }
-function replyMessage(senderName) { return `${senderName} replied to your shout`; }
-function mentionMessage(senderName) { return `${senderName} mentioned you in a reply`; }
+function replyMessage(senderName) { return `💬 ${senderName} replied to your shout`; }
+function mentionMessage(senderName) { return `💙 ${senderName} mentioned you in a reply`; }
 function replyReactionMessage(senderName, reaction) {
   return `${senderName} reacted ${reaction || '❤️'} to your reply`;
 }
@@ -175,7 +175,7 @@ async function notifyForNewReplies({ shoutId, ownerId, savedReplies, preSaveIds,
         });
         // Browser push (fire-and-forget; never breaks the reply save).
         firePush(ownerId, 'shout-reply', {
-          title: `${replySenderName} replied to your shout`,
+          title: replyMessage(replySenderName),
           body: String(reply.content || '').slice(0, 200),
           url: link,
           replyUrl: link,
@@ -203,7 +203,7 @@ async function notifyForNewReplies({ shoutId, ownerId, savedReplies, preSaveIds,
           });
           // Browser push (fire-and-forget).
           firePush(target.id, 'shout-mention', {
-            title: `${replySenderName} mentioned you`,
+            title: mentionMessage(replySenderName),
             body: String(reply.content || '').slice(0, 200),
             url: link,
             replyUrl: link,

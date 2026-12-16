@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/decode-logo-assets.mjs && vite",
+    "build": "node scripts/decode-logo-assets.mjs && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

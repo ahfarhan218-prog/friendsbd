@@ -271,25 +271,21 @@ const TemplateStyles: React.FC = () => (
 
 /* ═══════════ HOME TITLE — logo + icons per variant ═══════════ */
 .tpl-hometitle-clean-light .tpl-title-logo {
-  background: linear-gradient(135deg, #1e3a8a, #2563eb) !important; border-color: transparent !important;
   box-shadow: 0 6px 14px rgba(30,58,138,.3);
 }
 .tpl-hometitle-clean-light .tpl-title-icon { background: #eaf2fe !important; border-color: transparent !important; color: #1e3a8a !important; }
 .tpl-hometitle-golden-premium .tpl-title-logo {
-  background: transparent !important; border: 1.5px solid #c9a227 !important; color: #e7c65a !important;
-  font-family: 'DM Serif Display', serif !important; border-radius: 50% !important;
+  border: 1.5px solid #c9a227 !important; border-radius: 14px !important;
+  box-shadow: 0 6px 16px rgba(201,162,39,.35);
 }
 .tpl-hometitle-golden-premium .tpl-title-icon { background: transparent !important; border: 1px solid rgba(201,162,39,.55) !important; color: #e7c65a !important; }
 .tpl-hometitle-fun-rounded .tpl-title-logo {
-  background: linear-gradient(135deg, #f59e0b, #f97316) !important; border-color: transparent !important;
-  border-radius: 50% !important; font-family: 'Nunito', sans-serif !important; font-weight: 900 !important;
+  border-radius: 16px !important;
   box-shadow: 0 6px 14px rgba(249,115,22,.4);
 }
 .tpl-hometitle-fun-rounded .tpl-title-icon { background: #fff !important; border-color: transparent !important; color: #1d4ed8 !important; box-shadow: 0 4px 10px rgba(30,58,138,.15); }
 .tpl-hometitle-minimal-modern .tpl-title-logo {
-  width: 14px !important; height: 14px !important; min-width: 14px; border-radius: 50% !important;
-  background: linear-gradient(135deg, #2563eb, #0ea5e9) !important; border: none !important;
-  font-size: 0 !important; padding: 0 !important;
+  border: none !important; box-shadow: 0 4px 10px rgba(37,99,235,.25);
 }
 .tpl-hometitle-minimal-modern .tpl-title-icon { background: transparent !important; border: none !important; color: #33456b !important; }
 

@@ -11,6 +11,7 @@ import {
 } from '../services/pushService';
 import { invalidateSession } from '../services/sessionService';
 import SecuritySettings from '../components/siteFeatures/SecuritySettings';
+import FriendsBDLogo from '../components/FriendsBDLogo';
 import { formatSerialUserId } from '../utils/serialUserId';
 import { xpBadgeName } from '../utils/xpBadge';
 
@@ -864,7 +865,7 @@ const Settings: React.FC = () => {
             {/* About */}
             {activeModal === 'about' && (
               <div className="p-4 sm:p-6 text-center">
-                <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-600 flex items-center justify-center text-2xl text-white font-black">FBD</div>
+                <FriendsBDLogo size={72} className="mx-auto mb-3 rounded-[18px] shadow-lg shadow-blue-600/25" />
                 <h3 className="text-lg font-black text-slate-700">FriendsBD</h3>
                 <p className="text-sm text-gray-500 mt-1">Version 1.0.0</p>
                 <p className="text-xs sm:text-sm text-gray-500 mt-4 leading-relaxed">A social platform built for everyone.<br />Stay connected, share moments, and have fun!</p>

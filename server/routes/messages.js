@@ -172,9 +172,11 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
           });
         }
       } catch (_) { /* popup is best-effort; badge poll still lands */ }
-      const preview = msg.isEncrypted ? '🔒 Encrypted message' : String(msg.displayText || msg.text || '').slice(0, 200);
+      const preview = msg.isEncrypted
+        ? '🔒 You received an encrypted message. Tap to read it in your inbox.'
+        : String(msg.displayText || msg.text || '').slice(0, 200);
       firePush(otherId, 'inbox-message', {
-        title: `💬 ${msg.senderName}`,
+        title: `💬 New message from ${msg.senderName}`,
         body: preview,
         url: `/inbox?conv=${encodeURIComponent(req.params.convId)}`,
         replyUrl: `/inbox?conv=${encodeURIComponent(req.params.convId)}`,

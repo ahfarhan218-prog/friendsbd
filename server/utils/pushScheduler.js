@@ -267,6 +267,11 @@ const COIN_LABELS = {
   silver_coin: 'Silver Coin',
   color_ball: 'Color Ball',
 };
+const COIN_EMOJI = {
+  golden_coin: '🪙',
+  silver_coin: '🥈',
+  color_ball: '🌈',
+};
 
 async function runCoinDropPush(now = Date.now()) {
   const { Game: GameModel } = getModels();
@@ -282,9 +287,10 @@ async function runCoinDropPush(now = Date.now()) {
     if (!claimed) continue;
     drops += 1;
     const t = dhakaParts(game.nextSpawnTime);
+    const coinLabel = COIN_LABELS[game.id] || game.id;
     const r = await sendPushToAllUsers('coin-drop', {
-      title: `🪙 ${COIN_LABELS[game.id] || game.id} drops in 5 minutes!`,
-      body: `The ${COIN_LABELS[game.id] || game.id} drops at ${t.hhmm} Dhaka — get ready to grab it!`,
+      title: `${COIN_EMOJI[game.id] || '🪙'} ${coinLabel} is dropping soon!`,
+      body: `Get ready, friend! The ${coinLabel} drops at ${t.hhmm} (Dhaka time) — be quick and grab yours before it's gone. 💛`,
       url: '/games',
       tag: `friendsbd:coin:${game.id}:${game.nextSpawnTime}`,
     }).catch(() => ({ sent: 0, failed: 0 }));
