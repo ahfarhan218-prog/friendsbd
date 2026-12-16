@@ -12,6 +12,7 @@ import GlobalSearch from './GlobalSearch';
 import { countOnline } from '../services/presence';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
+import InboxCircularPopup from './InboxCircularPopup';
 // Template Shop (2026-12-10): sidebar + mobile nav variants.
 import TemplateProvider, { useTemplates } from './TemplateContext';
 import { sidebarTplClass, mobileNavTplClass } from './TemplateStyles';
@@ -50,7 +51,7 @@ const getPageLocationLabel = (pathname: string): string => {
   if (pathname === '/home') return 'Home Page';
   if (pathname === '/shouts') return 'Shout History';
   if (pathname === '/apps') return 'App Center';
-  if (pathname === '/chat') return 'Chat Room';
+  if (pathname === '/chat') return 'Inbox';
   if (pathname === '/elite-upgrade') return 'FriendsBD Elite';
   if (pathname === '/profile') return 'My Profile';
   if (pathname.startsWith('/profile/')) return 'Viewing Profile';
@@ -343,7 +344,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     const unsub = mongoService.listenUserNotifications(user.id, (notifs) => {
       // Count only non-MESSAGE type for the notification bell
       setUnreadNotifs(notifs.filter(n => !n.isRead && n.type !== 'MESSAGE').length);
-      // Count unread MESSAGE type for the inbox/chat badge
+      // Count unread MESSAGE type for the inbox badge
       setUnreadMsgs(notifs.filter(n => !n.isRead && n.type === 'MESSAGE').length);
     });
     return () => unsub();
@@ -472,7 +473,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 {active && <span className="nav-active-bar" />}
                 <span className="nav-emoji">{item.emoji}</span>
                 {!sidebarCollapsed && <span className="nav-label">{item.label}</span>}
-                {!sidebarCollapsed && item.id === 'chat' && unreadMsgs > 0 && (
+                {!sidebarCollapsed && item.id === 'apps' && unreadMsgs > 0 && (
                   <span className="nav-badge">{unreadMsgs}</span>
                 )}
                 {/* 2026-12-09 cleanup: the bottom "Notifications" button
@@ -481,7 +482,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 {!sidebarCollapsed && item.id === 'notifications' && unreadNotifs > 0 && (
                   <span className="nav-badge">{unreadNotifs > 9 ? '9+' : unreadNotifs}</span>
                 )}
-                {sidebarCollapsed && item.id === 'chat' && unreadMsgs > 0 && (
+                {sidebarCollapsed && item.id === 'apps' && unreadMsgs > 0 && (
                   <span className="nav-badge-dot" />
                 )}
                 {sidebarCollapsed && item.id === 'notifications' && unreadNotifs > 0 && (
@@ -579,7 +580,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                   )}
                   <div className="mobile-icon-wrap">
                     <span className="mobile-emoji">{item.emoji}</span>
-                    {item.id === 'chat' && unreadMsgs > 0 && (
+                    {item.id === 'apps' && unreadMsgs > 0 && (
                       <span className="mobile-badge">{unreadMsgs > 9 ? '9+' : unreadMsgs}</span>
                     )}
                     {item.id === 'notifications' && unreadNotifs > 0 && (
@@ -593,6 +594,8 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           </div>
         </nav>
       </div>
+
+      <InboxCircularPopup userId={user.id} unreadCount={unreadMsgs} />
 
       {/* ═══════════════════════════════════════════
           STYLES

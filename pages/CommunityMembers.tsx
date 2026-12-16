@@ -183,7 +183,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
         <span className="truncate">{u.fromCountry ? (u.fromCountry.toLowerCase() === 'bangladesh' ? '🇧🇩 Bangladesh' : u.fromCountry.toLowerCase() === 'india' ? '🇮🇳 India' : `🌍 ${u.fromCountry}`) : '🌍 —'}</span>
       </div>
 
-      <button onClick={() => navigate(`/chat?userId=${u.id}`)}
+      <button onClick={() => navigate(`/inbox?userId=${u.id}`)}
         className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-2.5 rounded-xl transition-all text-sm text-center shadow-md shadow-blue-600/25 active:scale-[0.98]">
         💬 Message
       </button>

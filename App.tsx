@@ -1,10 +1,18 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 // MongoDB backend — no Firebase imports needed
 import { User } from './types';
 import { MOCK_USER, MOCK_FRIENDS, syncContextWithSession } from './constants';
 import { validateSession, clearLocalSession, invalidateSession } from './services/sessionService';
+
+// Chat removed 2026-12-16: Inbox is the only messaging surface.
+// Old /chat links land in the Inbox, keeping ?userId= so the thread opens.
+const ChatRedirect: React.FC = () => {
+  const [params] = useSearchParams();
+  const uid = params.get('userId');
+  return <Navigate to={uid ? `/inbox?userId=${encodeURIComponent(uid)}` : '/inbox'} replace />;
+};
 
 // Pages
 import Welcome from './pages/Welcome';
@@ -15,7 +23,6 @@ import UserProfile from './pages/UserProfile';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import Apps from './pages/Apps';
 import Friends from './pages/Friends';
-import Chat from './pages/Chat';
 import Leaderboard from './pages/Leaderboard';
 import TopMembers from './pages/TopMembers';
 import Achievements from './pages/Achievements';
@@ -488,7 +495,7 @@ const AppContent: React.FC = () => {
           <Route path="/profile/:userId"   element={protect(<ErrorBoundary><UserProfile /></ErrorBoundary>)} />
           <Route path="/apps"              element={protect(<Apps />)} />
           <Route path="/friends"           element={protect(<Friends />)} />
-          <Route path="/chat"              element={protect(<Chat />)} />
+          <Route path="/chat"              element={protect(<ChatRedirect />)} />
           <Route path="/ranks"             element={protect(<Leaderboard />)} />
           {/* Top Members (2026-12-13): Apps Center Top Member tile —
               full member list by User Rank, #1 to last. */}
