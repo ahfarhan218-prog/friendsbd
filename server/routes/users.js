@@ -1235,32 +1235,44 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
 
     const update = { $inc: {}, $set: {} };
 
-    // Reset daily logic for all coins
-    if (user.lastDailyReset !== bd) {
+    // Reset daily/weekly logic for all coins.
+    // BUG FIX (2026-12-16, coin/AP not adding to Profile): on a day/week
+    // rollover the reset $set the claimed type's counter to 0 AND the
+    // credit below $inc-ed the SAME path — MongoDB rejects that update
+    // ("Updating the path 'dailySilverPoints' would create a conflict"),
+    // so the whole credit (coin + AP) failed AFTER the Game doc had
+    // already been claimed: toast, coin gone, Profile/Home unchanged.
+    // It bites whenever the midnight reset job (server/index.js) has not
+    // run first — e.g. the Render backend slept overnight. Same correct
+    // pattern as activities.js/shouts.js: on rollover the claimed
+    // counter lands in $set as 1 (= this claim), other counters $set 0,
+    // and only same-period counters are $inc-ed.
+    const DAILY_FIELD = { golden: 'dailyGoldenCoins', silver: 'dailySilverPoints', color: 'dailyColorBalls' };
+    const WEEKLY_FIELD = { golden: 'weeklyGoldenCoins', silver: 'weeklySilverPoints', color: 'weeklyColorBalls' };
+    const dailyReset = user.lastDailyReset !== bd;
+    if (dailyReset) {
         update.$set.lastDailyReset = bd;
-        update.$set.dailyGoldenCoins = 0;
-        update.$set.dailySilverPoints = 0;
-        update.$set.dailyColorBalls = 0;
+        for (const f of Object.values(DAILY_FIELD)) update.$set[f] = f === DAILY_FIELD[type] ? 1 : 0;
         // dailyGrabs is keyed by Dhaka date, so no reset is needed for it.
     }
-    // Reset weekly logic for all coins
     // Wallet audit E14: weeklyAp ALSO resets on week rollover (it
     // accumulated forever before). The reset lands in $set (= this
     // claim's award) instead of $inc, so no $inc/$set conflict.
     let weeklyApReset = false;
-    if (user.lastWeeklyReset !== weekKey) {
+    const weeklyReset = user.lastWeeklyReset !== weekKey;
+    if (weeklyReset) {
         update.$set.lastWeeklyReset = weekKey;
-        update.$set.weeklyGoldenCoins = 0;
-        update.$set.weeklySilverPoints = 0;
-        update.$set.weeklyColorBalls = 0;
+        for (const f of Object.values(WEEKLY_FIELD)) update.$set[f] = f === WEEKLY_FIELD[type] ? 1 : 0;
         update.$set.weeklyAp = apAward;
         weeklyApReset = true;
     }
+    // Daily/weekly counters: $inc only when the period did NOT roll
+    // over (on rollover they were $set to 1 above).
+    if (!dailyReset) update.$inc[DAILY_FIELD[type]] = 1;
+    if (!weeklyReset) update.$inc[WEEKLY_FIELD[type]] = 1;
 
     if (type === 'golden') {
         update.$inc.goldenCoins = 1;
-        update.$inc.dailyGoldenCoins = 1;
-        update.$inc.weeklyGoldenCoins = 1;
         // Atomic daily-grab counter, keyed by the server-computed Dhaka date.
         update.$inc[`dailyGrabs.${bd}`] = 1;
         // AP granted atomically with the coin (same update) — doubled
@@ -1271,8 +1283,6 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         if (!weeklyApReset) update.$inc.weeklyAp = apAward; // E14: on week rollover weeklyAp was $set above (= apAward)
     } else if (type === 'silver') {
         update.$inc.silverPoints = 1;
-        update.$inc.dailySilverPoints = 1;
-        update.$inc.weeklySilverPoints = 1;
         // AP (SILVER_COIN_COLOR_BALL) granted atomically with the coin,
         // so the client needs no separate /ap/adjust call — doubled for
         // active Elite (Phase 3).
@@ -1282,8 +1292,6 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
         if (!weeklyApReset) update.$inc.weeklyAp = apAward; // E14: on week rollover weeklyAp was $set above (= apAward)
     } else if (type === 'color') {
         update.$inc.colorBalls = 1;
-        update.$inc.dailyColorBalls = 1;
-        update.$inc.weeklyColorBalls = 1;
         // AP (SILVER_COIN_COLOR_BALL) granted atomically with the ball —
         // doubled for active Elite (Phase 3).
         update.$inc.ap = apAward;
@@ -1327,7 +1335,19 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       }
     }
 
-    const updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
+    let updated;
+    try {
+      updated = await User.findOneAndUpdate(filter, update, { new: true }).lean();
+    } catch (creditErr) {
+      // Credit write failed AFTER the Game doc was claimed (2026-12-16
+      // rollover-conflict bug): release the coin so it is not silently
+      // eaten with nobody credited, then surface the error.
+      await Game.findOneAndUpdate(
+        { id: gameId, claimedBy: req.user.id, spawnTime: spawnMs },
+        { $set: { active: true, claimedBy: null, claimedByName: null, claimedByAvatar: null, claimTime: 0 } }
+      ).catch(() => {});
+      throw creditErr;
+    }
     if (!updated) {
       // Daily cap hit concurrently: release the Game claim so the coin can
       // still be claimed by someone else (nobody was credited).
