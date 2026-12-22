@@ -239,4 +239,27 @@ test('treasure district bonus + supply drop', () => {
   assert.strictEqual(a.walletMilli - before, -30000 + 30000 + 25000);
 });
 
+test('minimized persisted state heals (players/squads/idempotency stripped)', () => {
+  // Regression 2026-12-22: Mongoose minimize dropped empty {} containers
+  // on first create, so production /state 500d for the first player.
+  const s = freshState();
+  delete s.players; delete s.squads; delete s.idempotency;
+  game.ensureSeason(s, now); // route mutate path
+  const a = player(s, 'a');
+  const pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.districts.length, 64);
+  assert.strictEqual(pub.me.walletPoints, 100);
+  assert.deepStrictEqual(s.squads, {});
+  assert.deepStrictEqual(s.idempotency, {});
+});
+
+test('model keeps empty state containers (minimize:false)', () => {
+  const DistrictConquest = require('../models/DistrictConquest');
+  const doc = new DistrictConquest({ _id: 'district-conquest-bd', version: 0, state: game.createState(now), updatedAt: now });
+  const obj = doc.toObject();
+  assert.deepStrictEqual(obj.state.players, {});
+  assert.deepStrictEqual(obj.state.squads, {});
+  assert.deepStrictEqual(obj.state.idempotency, {});
+});
+
 console.log(`\n${passed} District Conquest harness tests passed.`);

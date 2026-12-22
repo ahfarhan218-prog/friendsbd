@@ -8,6 +8,11 @@ const districtConquestSchema = new mongoose.Schema({
   version: { type: Number, default: 0 },
   state: { type: mongoose.Schema.Types.Mixed, required: true },
   updatedAt: { type: Number, default: Date.now },
+}, {
+  // CRITICAL: Mongoose minimize (default true) strips empty objects on
+  // document create — a fresh state lost players/squads/idempotency {}
+  // and every /state load then crashed (500 "unavailable"). Keep them.
+  minimize: false,
 });
 
 module.exports = mongoose.model('DistrictConquest', districtConquestSchema);
