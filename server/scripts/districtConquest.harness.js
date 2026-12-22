@@ -103,9 +103,9 @@ test('income fractional + 2X Wed-Thu split', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1 0.20/min
   const before = a.walletMilli;
-  now += 61 * 60000; // >=1h Saturday normal = 12 points (tick offsets)
+  now += 61 * 60000; // 61 min Saturday normal, Tier1 0.20/min = 12.2 points exact
   game.settlePlayer(s, a, now);
-  assert.strictEqual(a.walletMilli - before, 12000);
+  assert.strictEqual(a.walletMilli - before, 12200);
   // Wednesday 2X: 1h = 24 points
   const wed = SAT + 4 * 86400000 + 3600000;
   assert.ok(game.is2x(wed));
@@ -225,7 +225,7 @@ test('insufficient balance and double-spend guard (price revalidated)', () => {
   game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
   game.performAction(s, a, 'claim', 'gazipur', tick()); // 10 left
   assert.throws(() => game.performAction(s, a, 'shield24', 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
-  assert.strictEqual(a.walletMilli, 10000);
+  assert.ok(a.walletMilli >= 10000 && a.walletMilli < 11000, `wallet ${a.walletMilli} (10 pts + seconds of income)`);
 });
 
 test('treasure district bonus + supply drop', () => {
@@ -308,13 +308,13 @@ test('shield without points: zero/low balance shield12+24 rejected, nothing set'
   assert.strictEqual(s.districts.dhaka.shieldType, null);
   assert.strictEqual(s.districts.dhaka.shieldExpiresAt, null);
   assert.strictEqual(s.districts.dhaka.pendingShield, null);
-  assert.strictEqual(a.walletMilli, 19000);
+  assert.ok(a.walletMilli >= 19000 && a.walletMilli < 20000, `wallet ${a.walletMilli}`);
   // Unknown shield duration/type never prices at 0 / never activates.
   a.walletMilli = 100000;
   assert.throws(() => game.performAction(s, a, 'shield', 'dhaka', tick()), (e) => /Unknown action/.test(e.error || ''));
   assert.throws(() => game.performAction(s, a, 'shield99', 'dhaka', tick()), (e) => /Unknown action/.test(e.error || ''));
   assert.strictEqual(s.districts.dhaka.shieldType, null);
-  assert.strictEqual(a.walletMilli, 100000);
+  assert.ok(a.walletMilli >= 100000 && a.walletMilli < 101000, `wallet ${a.walletMilli} (no shield charge)`);
 });
 
 test('shield charges exact price and message shows paid + balance', () => {
@@ -322,7 +322,7 @@ test('shield charges exact price and message shows paid + balance', () => {
   game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
   const r = game.performAction(s, a, 'shield12', 'dhaka', tick());
   assert.strictEqual(r.price, 20);
-  assert.strictEqual(a.walletMilli, 50000);
+  assert.ok(a.walletMilli >= 50000 && a.walletMilli < 51000, `wallet ${a.walletMilli} (50 + 1s income)`);
   assert.ok(/Paid 20 Jela Points/.test(r.message), r.message);
   assert.ok(/Balance: 50 pts/.test(r.message), r.message);
   assert.strictEqual(s.districts.dhaka.shieldType, '12h');
@@ -344,6 +344,48 @@ test('invalid/expired shield never shows in public state', () => {
   pub = game.buildPublicState(s, a.id, now, false);
   assert.strictEqual(pub.districts.find((d) => d.id === 'dhaka').shield, null);
   assert.strictEqual(s.districts.dhaka.pendingShield, null);
+});
+
+test('income adds to balance: Tier3 fractional, repeated reads, exact display fields', () => {
+  const s = freshState(); const a = player(s, 'a');
+  const t3 = game.DISTRICTS.find((d) => d.tier === 3);
+  game.performAction(s, a, 'claim', t3.id, tick()); // 70 left, +0.05/min
+  assert.strictEqual(a.walletMilli, 70000);
+  // 10 min of 30s state reads: +0.5 pt in milli, integer still 70 —
+  // this is why income looked frozen; exact fields must show it.
+  for (let i = 0; i < 20; i++) { now += 30000; game.buildPublicState(s, 'a', now); }
+  let pub = game.buildPublicState(s, 'a', now);
+  assert.strictEqual(a.walletMilli, 70500);
+  assert.strictEqual(pub.me.walletPoints, 70);
+  assert.strictEqual(pub.me.walletPointsExact, 70.5);
+  assert.strictEqual(pub.me.incomePerMinute, 0.05);
+  assert.strictEqual(pub.me.incomePerHour, 3);
+  assert.ok(pub.me.nextPointAt > now && pub.me.nextPointAt <= now + 11 * 60000, 'next +1 ETA ~10m');
+  // Repeated reads at same instant: no double, no loss.
+  game.buildPublicState(s, 'a', now); game.buildPublicState(s, 'a', now);
+  assert.strictEqual(a.walletMilli, 70500);
+  // 60 min total from claim: +3 pts. 24h total: +72 pts (no midnight loss).
+  now += 50 * 60000; pub = game.buildPublicState(s, 'a', now);
+  assert.strictEqual(a.walletMilli, 73000);
+  now += 23 * 3600000; pub = game.buildPublicState(s, 'a', now);
+  assert.strictEqual(a.incomeMilli, 72000);
+  assert.strictEqual(pub.me.incomeEarnedPoints, 72);
+});
+
+test('accrued income is spendable; missing lastSettleAt heals', () => {
+  const s = freshState(); const a = player(s, 'a');
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1, 70 left
+  a.walletMilli = 0; // spent everything; income must refill
+  now += 100 * 60000; // Tier1 0.20/min * 100 = 20 pts
+  const r = game.performAction(s, a, 'shield12', 'dhaka', now); // costs 20
+  assert.strictEqual(r.price, 20);
+  assert.strictEqual(a.walletMilli, 0);
+  // Corrupt/missing settle timestamp must not silently kill income.
+  delete a.lastSettleAt; delete a.incomeMilli;
+  game.ensureSeason(s, now);
+  assert.ok(Number.isFinite(a.lastSettleAt));
+  now += 60 * 60000; game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, 12000); // Tier1 1h = 12
 });
 
 console.log(`\n${passed} District Conquest harness tests passed.`);
