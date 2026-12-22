@@ -75,6 +75,23 @@ const PublicRewardHistoryTab: React.FC<PublicRewardHistoryTabProps> = ({ profile
     return () => { cancelled = true; };
   }, [profileUserId]);
 
+  const [certError, setCertError] = useState<string | null>(null);
+
+  // Certificate privacy (2026-12-22): own profile only. The button is
+  // hidden for every other viewer (admin included), and opening goes
+  // through the owner-only server endpoint, so a spoofed session or a
+  // direct call still gets 403 and no certificate.
+  const openCertificate = async (row: RpRewardRow) => {
+    if (!isOwnProfile) return;
+    setCertError(null);
+    try {
+      const cert = await rpService.getCertificate(profileUserId, row.id);
+      setCertReward({ ...row, ...cert, target_username: cert.username || row.target_username });
+    } catch {
+      setCertError('Certificates are only available on your own profile.');
+    }
+  };
+
   const handleDispute = async (row: RpRewardRow) => {
     if (!disputeReason.trim()) return;
     setActioningId(row.id);
@@ -253,9 +270,9 @@ const PublicRewardHistoryTab: React.FC<PublicRewardHistoryTabProps> = ({ profile
                     <span className="px-3 py-2 rounded-xl text-sm font-black text-white bg-gradient-to-r from-[#2563eb] to-[#1e3a8a]">
                       +{item.rp_amount} RP
                     </span>
-                    {status === 'Approved' && (
+                    {isOwnProfile && status === 'Approved' && item.canViewCertificate !== false && (
                       <button
-                        onClick={() => setCertReward(item)}
+                        onClick={() => openCertificate(item)}
                         className="px-3 py-2 min-h-[44px] bg-white border border-[#cfe0f5] text-[#2563eb] text-xs font-black rounded-xl hover:bg-blue-50 transition-all"
                       >
                         📜 Certificate
@@ -274,7 +291,11 @@ const PublicRewardHistoryTab: React.FC<PublicRewardHistoryTabProps> = ({ profile
         <Link to="/ranks" className="text-[#2563eb] font-bold hover:underline">See the RP Leaderboard →</Link>
       </p>
 
-      {certReward && (
+      {certError && (
+        <p className="text-xs font-bold text-rose-600 text-center">{certError}</p>
+      )}
+
+      {isOwnProfile && certReward && (
         <RpCertificate
           winner={{ userId: profileUserId, username: certReward.target_username || 'Winner', position: certReward.position, rp_amount: certReward.rp_amount, reason: certReward.reason, quiz_id: certReward.quiz_id, quiz_title: certReward.quiz_title, created_at: certReward.created_at, actioned_at: certReward.actioned_at }}
           quizTitle={certReward.quiz_title || 'Quiz'}

@@ -735,7 +735,7 @@ router.get('/:quizId/participants', authenticateToken, async (req, res) => {
 });
 
 // GET quiz winners — public: approved placement rewards for the quiz.
-router.get('/:quizId/winners', async (req, res) => {
+router.get('/:quizId/winners', optionalAuth, async (req, res) => {
   try {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
@@ -752,7 +752,19 @@ router.get('/:quizId/winners', async (req, res) => {
     // givenByRole is null on legacy rows (granted_by_role unset).
     res.json(wins.map(w => {
       const u = byId.get(w.target_user_id) || {};
+      const isOwner = !!req.user?.id && req.user.id === w.target_user_id;
       return {
+        id: w.id,
+        // Certificate privacy (2026-12-22): owner only, admin included
+        // in "everyone else" — RP fields below stay public.
+        canViewCertificate: isOwner,
+        certificate: isOwner ? {
+          id: w.id, userId: w.target_user_id, username: w.target_username || '',
+          position: w.position, rp_amount: w.rp_amount,
+          plusses_amount: w.plusses_amount ?? 0, reason: w.reason,
+          quiz_id: w.quiz_id, quiz_title: w.quiz_title,
+          created_at: w.created_at, actioned_at: w.actioned_at,
+        } : null,
         position: w.position, userId: w.target_user_id,
         username: w.target_username || u.username || u.name || '',
         avatar: u.avatar || '',

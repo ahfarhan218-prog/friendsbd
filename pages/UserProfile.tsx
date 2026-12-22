@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { User, ShoutEntry } from '../types';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
-import { isPremiumActive, isStaffUser } from '../services/membership';
+import { isPremiumActive } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
@@ -424,30 +424,15 @@ const UserProfile: React.FC = () => {
     </div>
   );
 
-  // FIX (2026-12-01, "Edit This User" link missing on user profiles):
-  // isStaff used to read `role` from `viewerSession` — a frozen copy of the
-  // login response in localStorage `user_session`, written once at login
-  // (App.tsx handleLogin) and never re-synced from the server afterwards
-  // (Layout/App only mutate online-time/plusses/bio in it). A role granted
-  // or changed after that login left isStaff permanently false, hiding the
-  // whole Admin Control Panel card (incl. "Edit This User"). AdminPanel
-  // itself verifies the role live via GET /auth/me, so the panel worked
-  // while this link stayed hidden. Derive staff from the fresh server
-  // record instead — `currentUser` comes from authenticated GET /users,
-  // already fetched on this page — falling back to the stored session.
-  // Check BOTH role fields against the shared staff definition
-  // (services/membership.ts): an account that is staff via `user_role`
-  // only (head_moderator, senior_moderator, …) counts as staff, and so
-  // does one that is staff via `role` only.
-  // FIX-10: shared staff definition (role OR user_role holding a staff tier).
-  const viewerRecord: any = currentUser || viewerSession;
-  const isStaff = isStaffUser(viewerRecord);
+  // Viewer record for the Manage / Linked Accounts gates: derive it from
+  // the fresh server record (`currentUser`, from authenticated GET /users,
+  // already fetched on this page), falling back to the stored session —
+  // a role granted after login is not in the frozen localStorage copy.
   // Profile Design 2026-12-07: the Manage link must match the server gate
   // exactly — the /manage-user route and GET /:id/manage admit only DB
-  // `role` admin/moderator. isStaff (role OR user_role) is broader: a
-  // head_moderator whose role is still 'user' would see the link but be
-  // bounced to /home by the route guard. Gate the link on the role only.
-  // The Admin Panel card itself stays isStaff-gated (pre-existing).
+  // `role` admin/moderator, so gate the link on the role only (a broader
+  // staff check would show it to users the route guard bounces).
+  const viewerRecord: any = currentUser || viewerSession;
   const viewerCanManage = viewerRecord?.role === 'admin' || viewerRecord?.role === 'moderator';
   // FIX-09: shared premium definition — flag set and not expired;
   // a missing expiry means "never expires" (seeded premium accounts).
@@ -973,7 +958,7 @@ const UserProfile: React.FC = () => {
               </div>
               {isOwnProfile && (
                 <Link to="/wallet" className="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-blue-700 hover:text-blue-900">
-                  👛 Puro Wallet page khulo →
+                  👛 Open full Wallet page →
                 </Link>
               )}
             </div>
@@ -1225,17 +1210,9 @@ const UserProfile: React.FC = () => {
               <LinkedAccountsSection profileId={profile.id} profileName={profile.name} isAdmin={viewerRecord?.role === 'admin'} />
             )}
 
-            {/* Admin Panel */}
-            {isStaff && (
-              <div className="pf-card p-4 sm:p-6 text-center">
-                <span className="text-4xl block mb-3">🛡️</span>
-                <h3 className="text-slate-900 font-black text-lg mb-1">Admin Control Panel</h3>
-                {/* 2026-12-09 cleanup: the "Go to Admin Panel" button
-                    duplicated the identity-card 🛡️ Manage link (same
-                    admin tools, one tap away) — removed; Manage stays. */}
-                <p className="text-slate-500 text-sm">Access site management and moderation tools.</p>
-              </div>
-            )}
+            {/* Admin Control Panel card removed from profile
+                (2026-12-22) — Admin Tools stay available elsewhere
+                (sidebar / Admin Panel page / 🛡️ Manage link). */}
 
             {/* Reward History */}
             <div className="pf-card p-5">

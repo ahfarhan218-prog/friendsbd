@@ -13,7 +13,7 @@ const QuizSubmission = require('../models/QuizSubmission');
 const RewardApproval = require('../models/RewardApproval');
 const Season = require('../models/Season');
 const RpChallenge = require('../models/RpChallenge');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
 const { firePush } = require('../utils/pushSender');
@@ -21,8 +21,28 @@ const { goldDiscountedPrice } = require('../utils/verifiedTick');
 
 const PUBLIC_USER_FIELDS = { _id: 0, id: 1, username: 1, name: 1, avatar: 1 };
 
-function publicApproval(a) {
+// Certificate privacy (2026-12-22): a winner certificate is visible
+// ONLY to its owner, on their own profile. Everyone else — admins
+// included — still sees the public RP row (amount, position, reason),
+// but the certificate payload is stripped server-side and the direct
+// certificate endpoint below 403s non-owners. No admin exemption.
+function certificatePayload(a) {
   return {
+    id: a.id, userId: a.target_user_id, username: a.target_username || '',
+    position: a.position ?? null, rp_amount: a.rp_amount,
+    plusses_amount: a.plusses_amount ?? 0, reason: a.reason,
+    quiz_id: a.quiz_id, quiz_title: a.quiz_title,
+    forum_thread_id: a.forum_thread_id || null,
+    forum_thread_title: a.forum_thread_title || null,
+    created_at: a.created_at, actioned_at: a.actioned_at,
+  };
+}
+
+function publicApproval(a, viewerId) {
+  const isOwner = !!viewerId && viewerId === a.target_user_id;
+  return {
+    canViewCertificate: isOwner,
+    certificate: isOwner ? certificatePayload(a) : null,
     // rp_amount / approvedAt aliases alongside the legacy rp /
     // actioned_at fields (client shape fix, backward compatible).
     id: a.id, rp: a.rp_amount, rp_amount: a.rp_amount, position: a.position ?? null,
@@ -201,7 +221,7 @@ router.get('/champions', async (req, res) => {
 
 // GET /api/rp/profile/:userId — RP profile: totals, titles, cosmetics,
 // streak, wins, per-category RP, approved rewards.
-router.get('/profile/:userId', async (req, res) => {
+router.get('/profile/:userId', optionalAuth, async (req, res) => {
   try {
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found.' });
@@ -213,7 +233,7 @@ router.get('/profile/:userId', async (req, res) => {
       titles: user.rpTitles || [], cosmetics: user.rpCosmetics || { frame: 'none', badgeColor: '', title: '' },
       streak: user.rpStreak || 0, wins: user.rpWins || 0,
       byCategory: user.rpByCategory || { general: 0, sports: 0, entertainment: 0, other: 0 },
-      rewards: rewards.map(publicApproval),
+      rewards: rewards.map(a => publicApproval(a, req.user?.id)),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -223,22 +243,41 @@ router.get('/profile/:userId', async (req, res) => {
 // GET /api/rp/profile/:userId/rewards — PUBLIC approved rewards list for
 // the Profile tab. (Replaces the broken /extras/reward-approvals fetch —
 // that endpoint does not exist.)
-router.get('/profile/:userId/rewards', async (req, res) => {
+router.get('/profile/:userId/rewards', optionalAuth, async (req, res) => {
   try {
     const rewards = await RewardApproval.find({ target_user_id: req.params.userId, status: 'Approved' })
       .sort({ created_at: -1 }).limit(parseLimit(req, 50)).lean();
-    res.json(rewards.map(publicApproval));
+    res.json(rewards.map(a => publicApproval(a, req.user?.id)));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/rp/profile/:userId/rewards/:rewardId/certificate — the
+// certificate itself. Owner only: a stranger or an admin asking
+// directly gets 403 (no admin exemption); the public RP row above
+// stays visible to everyone.
+router.get('/profile/:userId/rewards/:rewardId/certificate', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.id !== req.params.userId) {
+      return res.status(403).json({ error: 'Certificates are only available on your own profile.' });
+    }
+    const reward = await RewardApproval.findOne({
+      id: req.params.rewardId, target_user_id: req.params.userId, status: 'Approved',
+    }).lean();
+    if (!reward) return res.status(404).json({ error: 'Certificate not found.' });
+    res.json(certificatePayload(reward));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // GET /api/rp/feed — public reward feed, newest approved first (limit 20).
-router.get('/feed', async (req, res) => {
+router.get('/feed', optionalAuth, async (req, res) => {
   try {
     const rewards = await RewardApproval.find({ status: 'Approved' })
       .sort({ created_at: -1 }).limit(parseLimit(req, 20)).lean();
-    res.json(rewards.map(publicApproval));
+    res.json(rewards.map(a => publicApproval(a, req.user?.id)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
