@@ -133,7 +133,7 @@ async function postCelebrationShout({ username, position, quizTitle, rpAmount })
       { $set: {
         id, user: 'System Admin', username: 'System Admin', userId: 'system',
         avatar: 'https://picsum.photos/seed/admin/200',
-        content: `🎉 ${username} ${rp.ordinal(position)} hoyeche ${quizTitle} quiz e — ${rpAmount} RP!`,
+        content: `🎉 ${username} finished ${rp.ordinal(position)} in ${quizTitle} — ${rpAmount} RP!`,
         time: '', timestamp: Date.now(),
         userReactions: {}, replies: [], isPremium: false, isPinned: false, isClosed: false,
       } },
@@ -149,10 +149,10 @@ async function postRewardActivity({ username, position, quizTitle, rpAmount, lin
     const id = `act_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     const plussesPart = plussesAmount > 0 ? ` + ${plussesAmount} Plusses` : '';
     const msg = isTopic && position != null
-      ? `🎉 ${username} ${rp.ordinal(position)} hoyeche ${quizTitle} topic e — ${rpAmount} RP${plussesPart}!`
+      ? `🎉 ${username} finished ${rp.ordinal(position)} in ${quizTitle} — ${rpAmount} RP${plussesPart}!`
       : position != null
-        ? `🎉 ${username} ${rp.ordinal(position)} hoyeche ${quizTitle} quiz e — ${rpAmount} RP!`
-        : `${username} ${rpAmount} RP peyeche — ${quizTitle || 'reward'}`;
+        ? `🎉 ${username} finished ${rp.ordinal(position)} in ${quizTitle} — ${rpAmount} RP!`
+        : `${username} received ${rpAmount} RP — ${quizTitle || 'reward'}`;
     await Activity.findOneAndUpdate(
       { id },
       { $set: { id, time: '', username, msg, isTopic: false, topicTitle: quizTitle || '', link: link || '', timestamp: Date.now() } },
@@ -271,7 +271,7 @@ async function approveApproval(approval, approver) {
   if (placement) {
     await notifyUser(
       approval.target_user_id,
-      `Tumi ${rp.ordinal(approval.position)} hoyecho — ${approval.rp_amount} RP peyecho (${approval.quiz_title || 'quiz'})`,
+      `You finished ${rp.ordinal(approval.position)} and received ${approval.rp_amount} RP (${approval.quiz_title || 'quiz'})`,
       approval.quiz_link || undefined
     );
     // Browser push: quiz result / RP approval (fire-and-forget).
@@ -295,7 +295,7 @@ async function approveApproval(approval, approver) {
     const plussesPart = approval.plusses_amount > 0 ? ` + ${approval.plusses_amount} Plusses` : '';
     await notifyUser(
       approval.target_user_id,
-      `Tumi ${rp.ordinal(approval.position)} hoyecho — ${approval.rp_amount} RP${plussesPart} peyecho (${topicTitle})`,
+      `You finished ${rp.ordinal(approval.position)} and received ${approval.rp_amount} RP${plussesPart} (${topicTitle})`,
       topicLink
     );
     firePush(approval.target_user_id, 'quiz-result', {

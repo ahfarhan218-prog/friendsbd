@@ -185,7 +185,7 @@ const Apps: React.FC = () => {
       triggerToast({
         id: 'upcoming-' + appId,
         senderId: 'system',
-        senderName: 'System Core',
+        senderName: 'FriendsBD',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
         message: `✨ The "${name}" portal is currently under active development and will launch in the next update!`,
@@ -420,11 +420,11 @@ const Apps: React.FC = () => {
                             'win_gift': '0',
                           };
                           const realBadge = badgeMap[app.id];
-                          const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!app.badge;
+                          const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!(app as any).badge;
                           if (!showBadge) return null;
                           return (
                             <span className="absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-md z-10 whitespace-nowrap">
-                              {realBadge !== undefined ? realBadge : app.badge}
+                              {realBadge !== undefined ? realBadge : (app as any).badge}
                             </span>
                           );
                         })()}

@@ -103,7 +103,6 @@ export const APP_DRAWER_DATA = [
       { id: 'football', name: 'Football', icon: '⚽', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'colorball', name: 'Color Ball', icon: '🎨', color: 'bg-gradient-to-tr from-amber-400/20 to-blue-500/20 text-blue-700 border-blue-200' },
       { id: AppRoute.MONSTER_CATCHER, name: 'Monster Catcher', icon: '🐲', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
-      { id: 'cricket-system-testing', name: 'Cricket System Testing', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'cricket-2', name: 'Cricket 2', icon: '📝', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // 47 site features
       { id: 'spin', name: 'Lucky Spin', icon: '🎡', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -126,7 +125,6 @@ export const APP_DRAWER_DATA = [
       { id: 'gallery',     name: 'Gallery',     icon: '🖼️', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
       { id: 'stories',     name: 'Stories',     icon: '📸', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
       // 47 site features
-      { id: 'gifts',       name: 'Gift Shop',   icon: '🎁', color: 'bg-rose-500/10 text-rose-400 border-rose-500/20' },
       // FIX-04: Live TV hidden 2026-12-04 — 172/181 streams dead (see
       // pages/LiveTVDashboard.tsx header). Re-add only once working
       // streams are secured and probed.
@@ -140,12 +138,12 @@ export const APP_DRAWER_DATA = [
     columns: 5,
     apps: [
       { id: AppRoute.MY_PROFILE, name: 'My Profile', icon: '👤', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'inbox', name: 'Inbox', icon: '📩', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '0/2' },
-      { id: AppRoute.CONFERENCE, name: 'Conference', icon: '📹', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '145' },
-      { id: AppRoute.NOTIFICATIONS, name: 'Notification', icon: '🔔', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '4' },
-      { id: AppRoute.FRIENDS, name: 'Friends', icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '4/17' },
+      { id: 'inbox', name: 'Inbox', icon: '📩', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.CONFERENCE, name: 'Conference', icon: '📹', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.NOTIFICATIONS, name: 'Notification', icon: '🔔', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: AppRoute.FRIENDS, name: 'Friends', icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'requests', name: 'Requests', icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: AppRoute.FORUM_HOME, name: 'Forums', icon: '💬', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2K' },
+      { id: AppRoute.FORUM_HOME, name: 'Forums', icon: '💬', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'timeline', name: 'Timeline', icon: '🕒', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SHOUTS, name: 'Shouts', icon: '📣', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SMILEY, name: 'Smiley', icon: '😊', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -173,7 +171,7 @@ export const APP_DRAWER_DATA = [
       // Re-added 2026-12-06: real quizzes exist now (RP Reward System, PR #61).
       // No hardcoded badge — Apps.tsx shows the real quiz count.
       { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '18' },
+      { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Achievements (2026-12-14): full list of 35 with progress;
       // profiles show unlocked only + View All to here.
       { id: AppRoute.ACHIEVEMENTS, name: 'Achievements', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -203,7 +201,7 @@ export const APP_DRAWER_DATA = [
       // Elite tools — 11 live benefits + 20 coming soon.
       { id: 'elite-tools', name: 'Elite Tools', icon: '👑', color: 'bg-amber-50 text-amber-800 border-amber-300' },
       { id: '3d_theme', name: '3D Theme', icon: '🎨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'win_gift', name: 'Win Gift', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '2' },
+      { id: 'win_gift', name: 'Win Gift', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200' },
     ]
   },
   {
@@ -213,7 +211,7 @@ export const APP_DRAWER_DATA = [
     icon: '🛡️',
     columns: 4,
     apps: [
-      { id: 'staff', name: 'Staff Panel', icon: '🛡️', color: 'bg-blue-50 text-blue-700 border-blue-200', badge: '10' },
+      { id: 'staff', name: 'Staff Panel', icon: '🛡️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SUPPORT, name: 'Support', icon: '🎧', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.REMINDERS, name: 'Reminders', icon: '⏰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.BB_DASHBOARD, name: 'BB Dashboard', icon: '📊', color: 'bg-blue-50 text-blue-700 border-blue-200' },

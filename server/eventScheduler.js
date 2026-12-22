@@ -1,12 +1,6 @@
 const Event = require('./models/Event');
 
-const AUTO_EVENTS = [
-  { title: '⚡ Double XP Weekend', description: 'Earn double points on all activities!', type: 'tournament', prize: '2x XP Boost', duration: 48 * 60 * 60 * 1000 },
-  { title: '💰 Coin Rush Hour', description: 'Extra coin spawns for the next hour!', type: 'giveaway', prize: 'Bonus Coins', duration: 60 * 60 * 1000 },
-  { title: '🧠 Quiz Tournament', description: 'Compete in the weekend quiz championship!', type: 'quiz', prize: '500 Points + Elite Badge', duration: 24 * 60 * 60 * 1000 },
-  { title: '🎯 Monster Hunter Weekend', description: 'Rare monsters appear more frequently!', type: 'tournament', prize: 'Shiny Monster Egg', duration: 48 * 60 * 60 * 1000 },
-  { title: '🏏 Cricket Cup', description: 'Special cricket tournament with boosted rewards!', type: 'tournament', prize: '1000 Gold Coins', duration: 72 * 60 * 60 * 1000 },
-];
+const AUTO_EVENTS = []; // No auto-created events: prizes must be real and admin-created.
 
 const SCHEDULE_DAYS = [0, 1, 3, 5, 6]; // Sun, Mon, Wed, Fri, Sat
 

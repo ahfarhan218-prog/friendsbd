@@ -88,7 +88,7 @@ const Reminders: React.FC = () => {
         </div>
 
         <div className="relative z-10 text-center space-y-2">
-           <p className="text-xs sm:text-sm font-black uppercase tracking-[0.4em] text-blue-100">Temporal Protocols</p>
+           <p className="text-xs sm:text-sm font-black uppercase tracking-[0.4em] text-blue-100">Reminders</p>
            <h3 className="text-4xl font-black italic tracking-tighter drop-shadow-lg">SESSION TIMERS</h3>
         </div>
       </header>

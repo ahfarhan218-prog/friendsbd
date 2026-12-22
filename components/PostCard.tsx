@@ -18,7 +18,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, index, onOptions
   if (post.is_deleted) {
     return (
       <div className="bg-slate-50 border border-dashed border-slate-200 rounded-3xl p-4 text-center italic text-slate-400 text-xs sm:text-sm">
-        Content purged by authority or user.
+        This post was removed.
       </div>
     );
   }

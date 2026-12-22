@@ -14,40 +14,11 @@ const FEATURES = [
   { icon: '🎁', label: 'Rewards' },
 ];
 
-const AVATARS = [
-  'https://picsum.photos/seed/av1/80',
-  'https://picsum.photos/seed/av2/80',
-  'https://picsum.photos/seed/av3/80',
-  'https://picsum.photos/seed/av4/80',
-  'https://picsum.photos/seed/av5/80',
-];
 
 const Welcome: React.FC = () => {
   const navigate = useNavigate();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [count, setCount] = useState({ users: 0, tournaments: 0, posts: 0 });
   const [pill, setPill] = useState(0);
-
-  // Animated counter
-  useEffect(() => {
-    const targets = { users: 2500, tournaments: 150, posts: 500 };
-    const duration = 1800;
-    const steps = 60;
-    const interval = duration / steps;
-    let step = 0;
-    const timer = setInterval(() => {
-      step++;
-      const progress = step / steps;
-      const ease = 1 - Math.pow(1 - progress, 3);
-      setCount({
-        users: Math.round(ease * targets.users),
-        tournaments: Math.round(ease * targets.tournaments),
-        posts: Math.round(ease * targets.posts),
-      });
-      if (step >= steps) clearInterval(timer);
-    }, interval);
-    return () => clearInterval(timer);
-  }, []);
 
   // Rotating feature pill
   useEffect(() => {
@@ -121,26 +92,12 @@ const Welcome: React.FC = () => {
           </div>
           <div className="nav-pill">
             <span className="live-dot" />
-            {count.users.toLocaleString()}+ Online
+            Community
           </div>
         </nav>
 
         {/* HERO */}
         <section className="hero-section">
-          {/* Floating avatars cluster */}
-          <div className="avatar-cluster">
-            {AVATARS.map((src, i) => (
-              <img
-                key={i}
-                src={src}
-                alt=""
-                className="avatar-img"
-                style={{ '--i': i } as React.CSSProperties}
-              />
-            ))}
-            <div className="avatar-badge">🔴 Live</div>
-          </div>
-
           {/* Rotating feature chip */}
           <div className="feature-chip">
             <span className="chip-icon">{FEATURES[pill].icon}</span>
@@ -150,7 +107,7 @@ const Welcome: React.FC = () => {
           {/* Main headline */}
           <h1 className="hero-title">
             Bangladesh's
-            <span className="gradient-text"> #1 Social</span>
+            <span className="gradient-text"> Social</span>
             <br />Gaming Community
           </h1>
 
@@ -182,32 +139,7 @@ const Welcome: React.FC = () => {
             </button>
           </div>
 
-          {/* Trust line */}
-          <div className="trust-line">
-            <div className="trust-avatars">
-              {AVATARS.slice(0, 3).map((src, i) => (
-                <img key={i} src={src} alt="" className="trust-av" style={{ marginLeft: i > 0 ? '-8px' : '0' }} />
-              ))}
-            </div>
-            <span className="trust-text">Joined by <strong>2,500+</strong> members this month</span>
-          </div>
         </section>
-
-        {/* STATS BAR */}
-        <div className="stats-bar">
-          {[
-            { value: `${count.users.toLocaleString()}+`, label: 'Active Users', icon: '👥' },
-            { value: `${count.tournaments}+`, label: 'Tournaments', icon: '🏆' },
-            { value: `${count.posts}+`, label: 'Daily Posts', icon: '📣' },
-            { value: '24/7', label: 'Community', icon: '🌐' },
-          ].map((s, i) => (
-            <div key={i} className="stat-item">
-              <span className="stat-icon">{s.icon}</span>
-              <span className="stat-value">{s.value}</span>
-              <span className="stat-label">{s.label}</span>
-            </div>
-          ))}
-        </div>
 
         {/* FEATURE PILLS ROW */}
         <div className="pills-row">

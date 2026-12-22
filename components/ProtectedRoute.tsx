@@ -72,7 +72,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     if (verdict === 'pending') {
       return (
         <div className="min-h-screen bg-[#f0f7ff] flex items-center justify-center text-slate-900 font-black animate-pulse">
-          VERIFYING ACCESS...
+          Checking access...
         </div>
       );
     }

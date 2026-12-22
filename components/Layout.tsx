@@ -359,7 +359,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
       let changed = false;
       const updated = reminders.map(r => {
         if (!r.isNotified && r.dueTime <= now) {
-          triggerToast({ id: 'reminder-notif-' + r.id, senderId: 'system', senderName: 'Temporal Protocol', senderAvatar: 'https://picsum.photos/seed/time/100', type: 'SYSTEM', message: `URGENT: ${r.title}`, timestamp: Date.now(), isRead: false });
+          triggerToast({ id: 'reminder-notif-' + r.id, senderId: 'system', senderName: 'Reminder', senderAvatar: 'https://picsum.photos/seed/time/100', type: 'SYSTEM', message: `URGENT: ${r.title}`, timestamp: Date.now(), isRead: false });
           changed = true;
           return { ...r, isNotified: true };
         }

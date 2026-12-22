@@ -64,15 +64,6 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 Try again
               </button>
             </div>
-            {this.state.error && (
-              <details className="text-left pt-2">
-                <summary className="text-xs text-slate-400 font-bold cursor-pointer">Technical details</summary>
-                <pre className="mt-2 overflow-x-auto bg-[#f0f7ff] p-3 rounded-xl text-xs text-slate-600 whitespace-pre-wrap break-words">
-                  {this.state.error.toString()}
-                  {this.state.errorInfo?.componentStack || ''}
-                </pre>
-              </details>
-            )}
           </div>
         </div>
       );

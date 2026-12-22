@@ -27,7 +27,7 @@ async function sendVerificationEmail(email, token, name) {
       from: FROM,
       to: email,
       subject: 'Verify your FriendsBD account',
-      html: `${MAIL_LOGO_HTML}<h2>Welcome to FriendsBD, ${name}! 💙</h2><p>Click <a href="${link}">here</a> to verify your email and join the adda.</p><p>Link: ${link}</p>`
+      html: `${MAIL_LOGO_HTML}<h2>Welcome to FriendsBD, ${name}! 💙</h2><p>Click <a href="${link}">here</a> to verify your email and join FriendsBD.</p>`
     });
     console.log(`[Mail] Verification sent to ${email}`);
   } catch (err) {

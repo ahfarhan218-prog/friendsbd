@@ -61,7 +61,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
     triggerToast({
       id: 'auth-ok-' + Date.now(),
       senderId: 'system',
-      senderName: 'Secured Gate',
+      senderName: 'FriendsBD',
       senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
       type: 'SYSTEM',
       message: `✅ Welcome back, ${user.name}! (User ${formatSerialUserId(user.userId)})`,
@@ -203,7 +203,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           triggerToast({
             id: 'auth-pending-' + Date.now(),
             senderId: 'system',
-            senderName: 'Secured Gate',
+            senderName: 'FriendsBD',
             senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
             type: 'SYSTEM',
             message: `🎉 Welcome, ${user.name}! Account created — check your email to verify, then log in.`,
@@ -226,7 +226,7 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         triggerToast({
           id: 'auth-ok-' + Date.now(),
           senderId: 'system',
-          senderName: 'Secured Gate',
+          senderName: 'FriendsBD',
           senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
           type: 'SYSTEM',
           message: `🎉 Welcome, ${user.name}! Account created. (User ${formatSerialUserId(user.userId)})`,

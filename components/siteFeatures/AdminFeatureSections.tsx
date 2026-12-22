@@ -771,7 +771,7 @@ const SpecialDaysSection: React.FC = () => {
                 <span className="text-sm font-black text-[#1e3a8a] bg-[#f0f7ff] border border-[#cfe0f5] rounded-lg px-2 py-1 whitespace-nowrap">{fmtDayDate(d)}</span>
                 <p className="text-sm font-black text-slate-900 flex-1 min-w-[160px]">{d.name}</p>
                 <span className={`${badge} bg-blue-50 text-blue-700 border-blue-100`}>{d.category}</span>
-                {d.mourning && <span className={`${badge} bg-slate-100 text-slate-700 border-slate-300`}>🕯️ Shroddha</span>}
+                {d.mourning && <span className={`${badge} bg-slate-100 text-slate-700 border-slate-300`}>🕯️ Mourning</span>}
                 {d.approx && <span className={`${badge} bg-amber-50 text-amber-700 border-amber-200`}>Approx date</span>}
                 {d.today && d.enabled && <span className={`${badge} bg-emerald-100 text-emerald-700 border-emerald-300`}>Live today</span>}
                 {d.needsDateUpdate && <span className={`${badge} bg-rose-50 text-rose-700 border-rose-200`}>Set new date</span>}
@@ -802,7 +802,7 @@ const SpecialDaysSection: React.FC = () => {
                     <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Title
                       <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputCls + ' mt-1'} maxLength={120} />
                     </label>
-                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Bangla line
+                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Bengali line
                       <input value={form.bn} onChange={(e) => setForm({ ...form, bn: e.target.value })} className={inputCls + ' mt-1'} maxLength={120} />
                     </label>
                     {d.approx ? (
