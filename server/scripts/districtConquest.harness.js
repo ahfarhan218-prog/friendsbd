@@ -24,7 +24,9 @@ test('64 districts, tiers 8/20/36, adjacency symmetric', () => {
   assert.strictEqual(game.DISTRICTS.filter((d) => d.tier === 3).length, 36);
   for (const d of game.DISTRICTS) {
     assert.ok(d.neighbors.length >= 2, `${d.name} neighbors`);
-    assert.ok(d.polygons.length >= 1 && d.polygons[0].length >= 4, `${d.name} polygon`);
+    // Server data is slim (no polygons — backend deploys server/ only);
+    // polygons live in shared/districtConquest.json for the frontend map.
+    assert.ok(d.centroid && d.centroid.length === 2, `${d.name} centroid`);
     for (const n of d.neighbors) assert.ok(game.BY_ID[n].neighbors.includes(d.id), `${d.id}<->${n}`);
   }
 });

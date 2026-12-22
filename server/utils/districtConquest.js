@@ -4,7 +4,11 @@
 // and idempotent, and this file is harness-testable without a database.
 // Jela Points are a season-only currency (milli-points internally) and
 // never convert to RP/AP/coins. RP prizes stay manual/admin-approved.
-const DISTRICTS = require('../../shared/districtConquest.json').districts;
+// Backend deploys server/ only (Render root/Docker COPY server/), so the
+// district data must live inside server/ — requiring ../../shared crashes
+// startup with MODULE_NOT_FOUND on Render. Slim copy without polygons;
+// keep in sync with shared/districtConquest.json (frontend map data).
+const DISTRICTS = require('../data/districtConquest.json').districts;
 const BY_ID = Object.fromEntries(DISTRICTS.map((d) => [d.id, d]));
 const DHAKA_MS = 6 * 60 * 60 * 1000; // Asia/Dhaka, no DST
 const DAY = 24 * 60 * 60 * 1000;
