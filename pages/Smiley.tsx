@@ -88,7 +88,7 @@ function Pagination({ page, totalPages, total, onPage }: {
   page: number; totalPages: number; total: number; onPage: (p: number) => void;
 }) {
   if (totalPages <= 1) {
-    return <p className="text-xs text-slate-400 mt-3">Mot {total} ta · Per page {PAGE_SIZE} ta</p>;
+    return <p className="text-xs text-slate-400 mt-3">{total} total · {PAGE_SIZE} per page</p>;
   }
   const start = page * PAGE_SIZE + 1;
   const end = Math.min(total, (page + 1) * PAGE_SIZE);
@@ -137,7 +137,7 @@ function Pagination({ page, totalPages, total, onPage }: {
         </button>
       </div>
       <p className="text-center text-xs text-slate-400 mt-2">
-        {start}–{end} dekhano hocche · Mot {total} ta · Per page {PAGE_SIZE} ta · Page {page + 1} / {totalPages}
+        Showing {start}–{end} of {total} · {PAGE_SIZE} per page · Page {page + 1} / {totalPages}
       </p>
     </div>
   );
@@ -303,7 +303,7 @@ const Smiley: React.FC = () => {
       setTab('user');
       setPages((prev) => ({ ...prev, user: 0 }));
       await loadSecondary();
-      toast(res.status === 'Approved' ? '🎉 Smiley live hoye geche!' : '✅ Uploaded! Admin approve korle live hobe.');
+      toast(res.status === 'Approved' ? '🎉 Your smiley is live!' : '✅ Uploaded! It will go live after admin approval.');
     } catch (e: any) {
       setUpError(e?.message || 'Upload failed.');
     } finally {
@@ -322,7 +322,7 @@ const Smiley: React.FC = () => {
       setReqText('');
       const rq = await api('/smileys/requests/mine');
       setMyRequests(Array.isArray(rq.requests) ? rq.requests : []);
-      toast('✅ Request pathano hoyeche!');
+      toast('✅ Request sent!');
     } catch (e: any) {
       toast(`❌ ${e?.message || 'Request failed.'}`);
     }
@@ -340,10 +340,10 @@ const Smiley: React.FC = () => {
       <div className="rounded-2xl sm:rounded-[2rem] bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white px-4 sm:px-6 py-5 sm:py-6 mb-4 shadow-md">
         <h1 className="text-2xl sm:text-3xl font-black">😊 Smiley</h1>
         <p className="text-blue-100 text-sm sm:text-base mt-1">
-          Shout, forum, inbox — sob jaygay smiley use koro! Code likhlei image dekhabe.
+          Use smileys in shouts, forum posts and inbox messages — just type the code.
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
-          <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1 text-xs font-bold">Mot Smiley: {defaults.length + uploads.length}</span>
+          <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1 text-xs font-bold">Total smileys: {defaults.length + uploads.length}</span>
           <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1 text-xs font-bold">Default: {defaults.length}</span>
           <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1 text-xs font-bold">User Uploads: {uploads.length}</span>
         </div>
@@ -373,7 +373,7 @@ const Smiley: React.FC = () => {
       {/* Trending — NO title by user decision (list system, not cards) */}
       <ol aria-label="Trending this week" className="bg-white border border-[#cfe0f5] rounded-2xl divide-y divide-blue-50 mb-4 overflow-hidden">
         {trending.length === 0 ? (
-          <li className="px-4 py-4 text-sm text-slate-400 text-center">Ei soptahe ekhono kono smiley use hoy ni.</li>
+          <li className="px-4 py-4 text-sm text-slate-400 text-center">No smileys used this week yet.</li>
         ) : (
           trending.map((t, i) => {
             const item = getSmileyByCode(t.code);
@@ -388,7 +388,7 @@ const Smiley: React.FC = () => {
                   <span className="block text-sm font-bold text-slate-800 truncate">{item.name}</span>
                   <span className="block text-xs text-slate-400 font-mono">:{item.code}:</span>
                 </span>
-                <span className="text-xs font-bold text-slate-500 shrink-0">Ei soptahe {t.count} bar use</span>
+                <span className="text-xs font-bold text-slate-500 shrink-0">Used {t.count} times this week</span>
               </li>
             );
           })
@@ -517,13 +517,13 @@ const Smiley: React.FC = () => {
         ) : (
           <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 mb-4">
             <p className="text-sm text-slate-500">
-              Smiley upload korte Premium, Moderator ba Admin hote hobe. Premium na thakle ekhono gallery theke smiley use korte parbe!
+              Uploading smileys is for Premium members, Moderators and Admins. You can still use smileys from the gallery.
             </p>
           </div>
         )
       ) : (
         <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 mb-4">
-          <p className="text-sm text-slate-500">Smiley upload korte login koro.</p>
+          <p className="text-sm text-slate-500">Log in to upload a smiley.</p>
         </div>
       )}
 
@@ -659,12 +659,12 @@ const Smiley: React.FC = () => {
       {user && (
         <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 mb-4">
           <h2 className="text-base font-black text-slate-800 mb-1">💡 Smiley Request</h2>
-          <p className="text-xs text-slate-500 mb-3">Kon smiley chai? Request koro — admin/staff baniye debe.</p>
+          <p className="text-xs text-slate-500 mb-3">Which smiley do you want? Send a request and the team will make it.</p>
           <div className="flex gap-2">
             <input
               value={reqText}
               onChange={(e) => setReqText(e.target.value)}
-              placeholder="e.g. Ekta cricket bat smiley chai"
+              placeholder="e.g. A cricket bat smiley"
               maxLength={120}
               className="flex-1 min-w-0 bg-[#f0f7ff] border border-[#cfe0f5] rounded-xl px-3 h-10 text-sm outline-none focus:border-blue-400"
             />

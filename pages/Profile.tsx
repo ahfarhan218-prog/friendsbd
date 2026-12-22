@@ -973,7 +973,7 @@ const Profile: React.FC = () => {
               <div className="mt-4">
                 <div className="flex justify-between text-xs sm:text-sm text-slate-500 font-bold mb-1.5">
                   <span>{badge.name} · {formatBalance(profile.points || 0)} XP</span>
-                  <span>{badge.nextName ? `${badge.nextName} e aro ${formatBalance(badge.remaining)} XP baki` : 'Top badge'}</span>
+                  <span>{badge.nextName ? `${formatBalance(badge.remaining)} XP to ${badge.nextName}` : 'Top badge'}</span>
                 </div>
                 <div className="h-2 bg-[#eff6ff] rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500" style={{ width: `${progress}%` }} />

@@ -691,7 +691,7 @@ const Home: React.FC = () => {
                 <h1 className="tpl-title-wordmark text-[22px] sm:text-[25px] font-extrabold text-white tracking-[-0.01em] leading-[1.05] whitespace-nowrap" style={{ fontFamily: "'Sora', 'Inter', sans-serif" }}>
                   Friends<span className="text-[#fbbf24]">BD</span>
                 </h1>
-                <p className="tpl-title-tagline text-[11.5px] font-semibold text-white/80 leading-tight">Bondhuder adda, protidin</p>
+                <p className="tpl-title-tagline text-[11.5px] font-semibold text-white/80 leading-tight">Friends, every day</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -974,7 +974,7 @@ const Home: React.FC = () => {
                         <span className="font-black text-slate-900">{f.username}</span>{' '}
                         {/* Bonus approvals have no placement — positionLabel
                             is '' for them, so no "nullth hoyeche". */}
-                        {positionLabel(f.position) ? `${positionLabel(f.position)} hoyeche ` : ''}{f.quiz_title ? `“${f.quiz_title}” quiz e` : 'a quiz e'} —{' '}
+                        {positionLabel(f.position) ? `finished ${positionLabel(f.position)} in ` : ''}{f.quiz_title ? `“${f.quiz_title}”` : 'a quiz'} —{' '}
                         <span className="font-black text-blue-700">+{f.rp_amount} RP</span>
                       </p>
                       {f.quiz_link && (

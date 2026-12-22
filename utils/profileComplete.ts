@@ -47,5 +47,5 @@ export function birthdayCountdownText(dateOfBirth: unknown, now: Date = new Date
   if (typeof dateOfBirth !== 'number' || !Number.isFinite(dateOfBirth)) return null;
   const dob = new Date(dateOfBirth);
   const days = daysUntilNext(dob.getMonth(), dob.getDate(), now);
-  return days === 0 ? '🎂 Today!' : `⏳ ${days} din baki`;
+  return days === 0 ? '🎂 Today!' : `⏳ ${days} day${days===1?'':'s'} left`;
 }

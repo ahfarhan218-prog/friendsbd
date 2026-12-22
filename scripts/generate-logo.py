@@ -182,7 +182,7 @@ def render_og():
     d.text((x, 208), "Friends", font=title, fill=WHITE)
     fw = d.textlength("Friends", font=title)
     d.text((x + fw, 208), "BD", font=title, fill=HEART)
-    d.text((x + 4, 345), "Bondhuder adda, protidin", font=sub, fill=(219, 234, 254))
+    d.text((x + 4, 345), "Friends, every day", font=sub, fill=(219, 234, 254))
     d.text((x + 4, 405), "Bangladesh's social community", font=sub, fill=(191, 219, 254))
     return bg.convert("RGB")
 

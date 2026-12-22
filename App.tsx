@@ -251,7 +251,7 @@ const AppContent: React.FC = () => {
         senderName: 'Session Guard',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: '⏰ তোমার session-এর মেয়াদ শেষ। আবার login করো।',
+        message: '⏰ Your session has expired. Please log in again.',
         timestamp: Date.now(),
         isRead: false,
       } as any);
@@ -262,7 +262,7 @@ const AppContent: React.FC = () => {
         senderName: 'Session Guard',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: '📱 অন্য একটি device থেকে login হয়েছে। তুমি logout হয়ে গেছ।',
+        message: '📱 You were logged out because your account signed in on another device.',
         timestamp: Date.now(),
         isRead: false,
       } as any);

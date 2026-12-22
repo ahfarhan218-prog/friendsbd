@@ -295,7 +295,6 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
               </button>
             ))}
           </div>
-          <p className="text-xs text-slate-500 mt-3">{visibleCategories.length} ta category dekhacche — list dekhte jekono category te tap koro.</p>
         </div>
       ) : (
         <div>
