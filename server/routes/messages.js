@@ -58,11 +58,6 @@ async function isParticipant(convId, userId) {
   return true;
 }
 
-async function isAdminUser(userId) {
-  const u = await User.findOne({ id: userId }).lean();
-  return !!u && u.role === 'admin';
-}
-
 // ── MESSAGES ──────────────────────────────────────
 
 // GET messages for a conversation — private DM content, so the caller must
@@ -197,7 +192,7 @@ router.patch('/conv/:convId/messages/:msgId/read', authenticateToken, async (req
       return res.status(403).json({ error: 'Access denied.' });
     }
     await Message.findOneAndUpdate(
-      { convId: req.params.convId, id: req.params.msgId },
+      { convId: req.params.convId, id: req.params.msgId, senderId: { $ne: req.user.id } },
       { $set: { isRead: true } }
     );
     res.json({ success: true });
@@ -208,10 +203,12 @@ router.patch('/conv/:convId/messages/:msgId/read', authenticateToken, async (req
 
 // ── CONVERSATIONS ─────────────────────────────────
 
-// GET conversations for a user — only the user themselves or an admin.
+// GET conversations for a user — ONLY the user themselves (2026-12-22:
+// admin exception removed; nobody, admin included, may list another
+// member's inbox).
 router.get('/conversations/:userId', authenticateToken, async (req, res) => {
   try {
-    if (req.params.userId !== req.user.id && !(await isAdminUser(req.user.id))) {
+    if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied.' });
     }
     const convs = await Conversation.find({ participantIds: req.params.userId })
@@ -222,10 +219,10 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
   }
 });
 
-// GET unread message count for user — only the user themselves or an admin.
+// GET unread message count — only the user themselves.
 router.get('/conversations/:userId/unread-count', authenticateToken, async (req, res) => {
   try {
-    if (req.params.userId !== req.user.id && !(await isAdminUser(req.user.id))) {
+    if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied.' });
     }
     const convs = await Conversation.find({ participantIds: req.params.userId }).lean();
@@ -277,13 +274,14 @@ router.post('/conversations', authenticateToken, async (req, res) => {
       ) {
         return res.status(403).json({ error: 'Conversation participants cannot be changed here.' });
       }
-      const conv = pick(body, ['lastMessage', 'lastTimestamp', 'isGroup', 'groupName', 'icon']);
-      // The last sender is the token holder.
-      conv.lastSenderId = req.user.id;
-      for (const [key, value] of Object.entries(body)) {
-        const m = /^unread_([A-Za-z0-9_-]+)$/.exec(key);
-        if (m && stored.includes(m[1]) && typeof value === 'number') conv[key] = value;
-      }
+      // Privacy/integrity (2026-12-22): clients may only reset their OWN
+      // unread counter here. lastMessage/lastTimestamp/lastSenderId are
+      // written by the server when a real message is sent — a client
+      // $set could inject a fake preview into every participant's list,
+      // and unread_<other> could fake badges on someone else's inbox.
+      const conv = {};
+      if (body[`unread_${req.user.id}`] === 0) conv[`unread_${req.user.id}`] = 0;
+      if (Object.keys(conv).length === 0) return res.json({ success: true });
       await Conversation.findOneAndUpdate({ id: convId }, { $set: conv }, { new: true });
       return res.json({ success: true });
     }
@@ -305,16 +303,13 @@ router.post('/conversations', authenticateToken, async (req, res) => {
         return res.status(400).json({ error: 'Conversation id does not match its participants.' });
       }
     }
+    // No client-supplied preview/timestamp/unread on creation either:
+    // the row starts blank and the first real message fills it in.
     const conv = {
-      ...pick(body, ['lastMessage', 'lastTimestamp', 'isGroup', 'groupName', 'icon']),
+      ...pick(body, ['isGroup', 'groupName', 'icon']),
       id: convId,
       participantIds: requested,
-      lastSenderId: req.user.id,
     };
-    for (const [key, value] of Object.entries(body)) {
-      const m = /^unread_([A-Za-z0-9_-]+)$/.exec(key);
-      if (m && requested.includes(m[1]) && typeof value === 'number') conv[key] = value;
-    }
     await Conversation.findOneAndUpdate(
       { id: convId },
       { $setOnInsert: conv },
@@ -326,33 +321,43 @@ router.post('/conversations', authenticateToken, async (req, res) => {
   }
 });
 
-// POST send message notification — the sender is the token holder.
+// POST send message notification — verified against a real message.
+// The caller and recipient must BOTH be participants of convId, and the
+// preview is derived from the caller's latest stored message in that
+// conversation (never client-supplied text), so nobody can inject a
+// fake "sent you a message" alert into another member's inbox.
 router.post('/message-notification', authenticateToken, async (req, res) => {
   try {
-    const { recipientId, senderName, senderAvatar, messageText, convId } = req.body;
-    if (!recipientId || !messageText) {
-      return res.status(400).json({ error: 'recipientId and messageText are required' });
+    const { recipientId, convId } = req.body || {};
+    if (!recipientId || !convId || recipientId === req.user.id) {
+      return res.status(400).json({ error: 'recipientId and convId are required' });
     }
-    if (convId && !(await isParticipant(convId, req.user.id))) {
+    if (!(await isParticipant(convId, req.user.id)) || !(await isParticipant(convId, recipientId))) {
       return res.status(403).json({ error: 'Access denied.' });
     }
+    const latest = await Message.findOne({ convId, senderId: req.user.id })
+      .sort({ timestamp: -1 }).lean();
+    if (!latest) return res.status(400).json({ error: 'No message to notify about.' });
     const sender = await User.findOne({ id: req.user.id }).lean();
+    const preview = latest.isEncrypted
+      ? '🔒 Encrypted message'
+      : String(latest.displayText || latest.text || '').slice(0, 50);
     const notif = {
-      id: `msg_notif_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      id: `msg_notif_${latest.id}`,
       userId: recipientId,
       senderId: req.user.id,
-      senderName: sender?.name || sender?.username || senderName || 'Someone',
-      senderAvatar: sender?.avatar || senderAvatar || '',
+      senderName: sender?.name || sender?.username || 'Someone',
+      senderAvatar: sender?.avatar || '',
       type: 'MESSAGE',
-      message: `sent you a message: "${messageText.length > 50 ? messageText.substring(0, 50) + '...' : messageText}"`,
-      timestamp: Date.now(),
+      message: `sent you a message: "${preview}${preview.length >= 50 ? '...' : ''}"`,
+      timestamp: latest.timestamp || Date.now(),
       isRead: false,
       link: `/inbox?userId=${req.user.id}`,
       convId,
     };
     await Notification.findOneAndUpdate(
       { userId: recipientId, id: notif.id },
-      { $set: notif },
+      { $setOnInsert: notif },
       { upsert: true, new: true }
     );
     res.json({ success: true });

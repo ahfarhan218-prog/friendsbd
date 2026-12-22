@@ -26,6 +26,32 @@ import { getSocket, subscribeToConv, sendTyping } from '../services/socketServic
 const BBCODE_RE = /\[(b|i|u|big|small|center|quote|url|img|clr|color|size)(=[^\]]+)?\]/i;
 const stripBBCode = (t: string) => (t || '').replace(/\[\/?[a-z]+(=[^\]]+)?\]/gi, '');
 
+
+// ── Inbox privacy (2026-12-22) ─────────────────────────────────────────
+// The chat list cache used ONE global localStorage key for every
+// account on the device, and server sync kept every local draft — so
+// logging in as another member on the same browser showed the previous
+// member's chat list and message previews. The cache is now per-user,
+// the legacy global key is purged unread (its owner is unknown), and a
+// cached row is only shown when it provably belongs to the signed-in
+// user (pm id encodes them, or a group row stamped with their ownerId).
+const convCacheKey = (uid: string) => `friends_bd_conversations:${uid}`;
+const msgDisplayKey = (uid: string, msgId: string) => `msg_display_${uid}_${msgId}`;
+function convBelongsToUser(c: any, uid: string): boolean {
+  if (!c || !uid) return false;
+  if (c.isGroup) return c.ownerId === uid;
+  const otherId = c.participants?.[0]?.id;
+  return !!otherId && otherId !== uid && c.id === getConvId(uid, otherId);
+}
+function saveConvCache(uid: string | undefined, convs: Conversation[]) {
+  if (!uid) return;
+  try {
+    localStorage.setItem(convCacheKey(uid), JSON.stringify(
+      convs.filter(c => convBelongsToUser(c, uid)).map(c => ({ ...c, ownerId: uid } as any))
+    ));
+  } catch {}
+}
+
 interface InboxLetter {
   id: string;
   sender: string;
@@ -460,19 +486,24 @@ const InboxInner: React.FC = () => {
       }
     }).catch(e => console.warn('E2E key setup failed:', e));
 
-    // 2. PM Conversations (with ID migration)
-    const savedConvs = localStorage.getItem('friends_bd_conversations');
-    if (savedConvs) {
+    // 2. PM Conversations — per-user cache only; purge the legacy
+    // global key and legacy plaintext display copies unread.
+    try {
+      localStorage.removeItem('friends_bd_conversations');
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('msg_display_') && user?.id && !k.startsWith(`msg_display_${user.id}_`)) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch {}
+    const savedConvs = user?.id ? localStorage.getItem(convCacheKey(user.id)) : null;
+    if (savedConvs && user?.id) {
       try {
         const parsed = JSON.parse(savedConvs);
-        const migrated = parsed.map((c: any) => {
-          if (c.id && !c.id.startsWith('pm_') && !c.isGroup && c.participants?.[0]?.id && user?.id) {
-            return { ...c, id: getConvId(user.id, c.participants[0].id) };
-          }
-          return c;
-        });
-        setConversations(migrated);
-        localStorage.setItem('friends_bd_conversations', JSON.stringify(migrated));
+        const own = (Array.isArray(parsed) ? parsed : []).filter((c: any) => convBelongsToUser(c, user.id));
+        setConversations(own);
+        saveConvCache(user.id, own);
       } catch (e) {
         setConversations([]);
       }
@@ -552,8 +583,8 @@ const InboxInner: React.FC = () => {
         });
         // Keep local-only drafts (a chat just started on this device).
         const serverIds = new Set(merged.map(c => c.id));
-        for (const c of prev) if (!serverIds.has(c.id)) merged.push(c);
-        localStorage.setItem('friends_bd_conversations', JSON.stringify(merged));
+        for (const c of prev) if (!serverIds.has(c.id) && convBelongsToUser(c, uid)) merged.push(c);
+        saveConvCache(uid, merged);
         return merged;
       });
     });
@@ -634,7 +665,7 @@ const InboxInner: React.FC = () => {
           if (m.isEncrypted && !isMe && m.senderPublicKey) {
             displayText = await decryptMessage(m.text, m.senderPublicKey);
           } else if (m.isEncrypted && isMe) {
-            displayText = localStorage.getItem(`msg_display_${m.id}`) || m.text;
+            displayText = localStorage.getItem(msgDisplayKey(myId, m.id)) || m.text;
           }
           return {
             id: m.id,
@@ -662,7 +693,7 @@ const InboxInner: React.FC = () => {
       // this reset the chat would show as unread forever after reading.
       setConversations(prev => {
         const updated = prev.map(c => c.id === convId ? { ...c, unreadCount: 0 } : c);
-        localStorage.setItem('friends_bd_conversations', JSON.stringify(updated));
+        saveConvCache(currentUser?.id, updated);
         return updated;
       });
       if (activeChat && !activeChat.isGroup) {
@@ -703,7 +734,7 @@ const InboxInner: React.FC = () => {
       }
     }
 
-    if (encrypted) localStorage.setItem(`msg_display_${msgId}`, text);
+    if (encrypted) localStorage.setItem(msgDisplayKey(currentUser.id, msgId), text);
 
     // Optimistic update
     setChatMessages(prev => [
@@ -733,7 +764,7 @@ const InboxInner: React.FC = () => {
     setConversations(prev => {
       const updated = prev.map(c => c.id === activeChat.id
         ? { ...c, lastMessage: encrypted ? '🔒 Encrypted message' : text, timestamp: 'Just now' } : c);
-      localStorage.setItem('friends_bd_conversations', JSON.stringify(updated));
+      saveConvCache(currentUser?.id, updated);
       return updated;
     });
 
@@ -770,7 +801,7 @@ const InboxInner: React.FC = () => {
 
     const updatedConvs = [newConv, ...conversations];
     setConversations(updatedConvs);
-    localStorage.setItem('friends_bd_conversations', JSON.stringify(updatedConvs));
+    saveConvCache(currentUser?.id, updatedConvs);
     
     setActiveChat(newConv);
     setIsComposing(false);

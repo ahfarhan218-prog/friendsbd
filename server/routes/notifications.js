@@ -9,15 +9,12 @@ async function isAdminUser(userId) {
   return !!u && u.role === 'admin';
 }
 
-// The :userId in the path must be the token holder, or the caller must be an admin.
-async function requireSelfOrAdmin(req, res, next) {
-  try {
-    if (req.params.userId === req.user.id) return next();
-    if (await isAdminUser(req.user.id)) return next();
-    return res.status(403).json({ error: 'Access denied.' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// The :userId in the path must be the token holder — ONLY themselves
+// (2026-12-22: admin exception removed; notifications carry inbox
+// previews, so nobody may read/mark/delete another member's).
+function requireSelf(req, res, next) {
+  if (req.params.userId === req.user.id) return next();
+  return res.status(403).json({ error: 'Access denied.' });
 }
 
 // Allow-list helper: only the named fields from `source` are kept.
@@ -103,8 +100,8 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-// GET notifications for a user — private, so self-or-admin only.
-router.get('/:userId', authenticateToken, requireSelfOrAdmin, async (req, res) => {
+// GET notifications for a user — private, so self only.
+router.get('/:userId', authenticateToken, requireSelf, async (req, res) => {
   try {
     const notifs = await Notification.find({ userId: req.params.userId })
       .sort({ timestamp: -1 }).limit(60).lean();
@@ -118,7 +115,10 @@ router.get('/:userId', authenticateToken, requireSelfOrAdmin, async (req, res) =
 // only admins may send SYSTEM-type notifications (those go via POST / above).
 router.post('/:userId', authenticateToken, async (req, res) => {
   try {
-    const body = pick(req.body, ['id', 'senderName', 'senderAvatar', 'type', 'message', 'timestamp', 'link', 'shoutId', 'convId']);
+    const body = pick(req.body, ['id', 'senderName', 'senderAvatar', 'type', 'message', 'timestamp', 'link', 'shoutId']);
+    if (body.type === 'MESSAGE') {
+      return res.status(403).json({ error: 'Message notifications are created by the messages service.' });
+    }
     if (body.type === 'SYSTEM' && !(await isAdminUser(req.user.id))) {
       return res.status(403).json({ error: 'Only admins can send SYSTEM notifications.' });
     }
@@ -144,8 +144,8 @@ router.post('/:userId', authenticateToken, async (req, res) => {
   }
 });
 
-// PATCH mark single notification as read — self-or-admin only.
-router.patch('/:userId/:notifId/read', authenticateToken, requireSelfOrAdmin, async (req, res) => {
+// PATCH mark single notification as read — self only.
+router.patch('/:userId/:notifId/read', authenticateToken, requireSelf, async (req, res) => {
   try {
     await Notification.findOneAndUpdate(
       { userId: req.params.userId, id: req.params.notifId },
@@ -157,8 +157,8 @@ router.patch('/:userId/:notifId/read', authenticateToken, requireSelfOrAdmin, as
   }
 });
 
-// PATCH mark all notifications as read — self-or-admin only.
-router.patch('/:userId/read-all', authenticateToken, requireSelfOrAdmin, async (req, res) => {
+// PATCH mark all notifications as read — self only.
+router.patch('/:userId/read-all', authenticateToken, requireSelf, async (req, res) => {
   try {
     const { notifIds } = req.body;
     if (!Array.isArray(notifIds)) return res.status(400).json({ error: 'notifIds must be an array' });
@@ -172,8 +172,8 @@ router.patch('/:userId/read-all', authenticateToken, requireSelfOrAdmin, async (
   }
 });
 
-// DELETE all notifications — self-or-admin only.
-router.delete('/:userId/all', authenticateToken, requireSelfOrAdmin, async (req, res) => {
+// DELETE all notifications — self only.
+router.delete('/:userId/all', authenticateToken, requireSelf, async (req, res) => {
   try {
     await Notification.deleteMany({ userId: req.params.userId });
     res.json({ success: true });
@@ -182,8 +182,8 @@ router.delete('/:userId/all', authenticateToken, requireSelfOrAdmin, async (req,
   }
 });
 
-// DELETE single notification — self-or-admin only.
-router.delete('/:userId/:notifId', authenticateToken, requireSelfOrAdmin, async (req, res) => {
+// DELETE single notification — self only.
+router.delete('/:userId/:notifId', authenticateToken, requireSelf, async (req, res) => {
   try {
     await Notification.findOneAndDelete({ userId: req.params.userId, id: req.params.notifId });
     res.json({ success: true });
