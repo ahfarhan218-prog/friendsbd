@@ -138,6 +138,12 @@ function ensureStateShape(state, now) {
   if (!Array.isArray(state.quizBank) || !state.quizBank.length) state.quizBank = QUIZ_SEED;
   if (!state.season) state.season = createState(now || Date.now()).season;
   for (const p of Object.values(state.players)) {
+    // Income silently never accrues if these are missing/NaN (wholeMinutes
+    // becomes NaN) — heal them so settle always works.
+    if (!Number.isFinite(p.walletMilli)) p.walletMilli = 100000;
+    if (!Number.isFinite(p.incomeMilli)) p.incomeMilli = 0;
+    if (!Number.isFinite(p.bonusMilli)) p.bonusMilli = 0;
+    if (!Number.isFinite(p.lastSettleAt) || !p.lastSettleAt) p.lastSettleAt = now || Date.now();
     if (!p.holdingPaid) p.holdingPaid = {};
     if (!p.divisionPaid) p.divisionPaid = {};
     if (!p.supplyClaimed) p.supplyClaimed = {};
@@ -230,33 +236,42 @@ function normalize(state, now) {
   }
   state.revengeRights = state.revengeRights.filter((r) => !r.used && r.expiresAt > now);
 }
-function incomeMilli(tier, from, to) {
-  // Whole minutes only; the caller carries the remainder in timestamps.
+function incomeMilliExact(tier, from, to) {
+  // Milli-point precision per Dhaka-day segment (2X splits at midnight).
+  // Fractional segment minutes count, so crossing midnight never drops
+  // the partial minute before it.
   let total = 0; let cursor = from;
   while (cursor < to) {
     const nextMidnight = dhakaMidnight(cursor) + DAY;
     const segEnd = Math.min(to, nextMidnight);
-    const minutes = Math.floor((segEnd - cursor) / 60000);
+    const minutes = (segEnd - cursor) / 60000;
     if (minutes > 0) total += minutes * RATE_MILLI_PER_MIN[tier] * (is2x(cursor) ? 2 : 1);
     cursor = segEnd;
-    if (minutes === 0 && segEnd === to) break;
   }
   return total;
 }
+function incomeMilli(tier, from, to) { return Math.round(incomeMilliExact(tier, from, to)); }
+function fmtPoints(milli) {
+  const v = Math.round(milli) / 1000;
+  return String(parseFloat(v.toFixed(2)));
+}
 function settlePlayer(state, player, now) {
   if (!player) return 0;
-  const wholeMinutes = Math.floor((now - player.lastSettleAt) / 60000);
+  if (!Number.isFinite(player.lastSettleAt) || !player.lastSettleAt) player.lastSettleAt = now;
   let gained = 0;
-  if (wholeMinutes > 0) {
-    const settleTo = player.lastSettleAt + wholeMinutes * 60000;
+  if (now > player.lastSettleAt) {
+    // Exact accrual to `now` (not whole minutes): the first partial
+    // minute after a claim counts, and a fractional milli carry means
+    // frequent state reads neither lose nor invent income.
+    let exact = Number.isFinite(player.settleCarryMilli) ? player.settleCarryMilli : 0;
     for (const id of ownedIds(state, player.id)) {
-      const s = state.districts[id];
-      const from = Math.max(player.lastSettleAt, s.heldSince || player.lastSettleAt);
-      // Align to whole minutes from lastSettleAt so fractions carry.
-      const alignedFrom = player.lastSettleAt + Math.ceil(Math.max(0, from - player.lastSettleAt) / 60000) * 60000;
-      if (alignedFrom < settleTo) gained += incomeMilli(BY_ID[id].tier, alignedFrom, settleTo);
+      const st = state.districts[id];
+      const from = Math.max(player.lastSettleAt, st.heldSince || player.lastSettleAt);
+      if (from < now) exact += incomeMilliExact(BY_ID[id].tier, from, now);
     }
-    player.lastSettleAt = settleTo;
+    gained = Math.floor(exact);
+    player.settleCarryMilli = exact - gained;
+    player.lastSettleAt = now;
     if (gained > 0) {
       player.incomeMilli += gained;
       ledger(state, player, gained, 'District income', now);
@@ -535,7 +550,7 @@ function performAction(state, player, type, districtId, now) {
   }
   // Always show the charge + resulting balance: a shield (or any paid
   // action) must never look free, even when a reward offsets the cost.
-  message += ` Paid ${price} Jela Points. Balance: ${Math.floor(player.walletMilli / 1000)} pts.`;
+  message += ` Paid ${price} Jela Points. Balance: ${fmtPoints(player.walletMilli)} pts.`;
   return { ok: true, message, price, effects };
 }
 
@@ -803,7 +818,15 @@ function buildPublicState(state, meId, now, canManage = false) {
   const quizToday = me.quiz && me.quiz.date === dhakaDateStr(now) ? me.quiz : null;
   const currentQuestion = quizToday && !quizToday.finished
     ? state.quizBank.find((q) => q.id === quizToday.questionIds[quizToday.answers.length]) : null;
-  const incomePerHour = ownedIds(state, meId).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier] * 60 / 1000, 0) * (is2x(now) ? 2 : 1);
+  const rateMilliPerMin = ownedIds(state, meId).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier], 0) * (is2x(now) ? 2 : 1);
+  const incomePerHour = rateMilliPerMin * 60 / 1000;
+  // Income accrues in milli-points (Tier 3 = +0.05/min, so the integer
+  // balance only ticks +1 every 20 min). Expose the exact fractional
+  // balance + next-point ETA so players can SEE income adding.
+  const milliToNextPoint = 1000 - (Math.abs(me.walletMilli) % 1000);
+  const nextPointAt = rateMilliPerMin > 0
+    ? now + Math.ceil((milliToNextPoint / rateMilliPerMin) * 60000)
+    : null;
   return {
     serverNow: now,
     season: {
@@ -815,7 +838,11 @@ function buildPublicState(state, meId, now, canManage = false) {
     me: {
       id: me.id, name: me.name, username: me.username, avatar: me.avatar,
       walletMilli: me.walletMilli, walletPoints: Math.floor(me.walletMilli / 1000),
+      walletPointsExact: Math.round(me.walletMilli) / 1000,
+      incomePerMinute: rateMilliPerMin / 1000,
       incomePerHour: Math.round(incomePerHour * 10) / 10,
+      incomeEarnedPoints: Math.round(me.incomeMilli) / 1000,
+      nextPointAt,
       score: myRow ? myRow.score : 0, rank: myRow ? myRow.rank : null,
       districts: ownedIds(state, meId), firstPickUsed: me.firstPickUsed, streak: me.streak,
       underdog: { eligible: now >= state.season.startsAt + 48 * 3600000 && !me.underdogChoice && (!myRow || myRow.rank > 10), choice: me.underdogChoice, discountPending: me.underdogDiscountPending },

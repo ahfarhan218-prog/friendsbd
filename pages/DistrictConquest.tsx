@@ -64,6 +64,12 @@ function ownerColor(ownerId: Any): string {
 }
 const INCOME_HR: Record<number, number> = { 1: 12, 2: 6, 3: 3 };
 const fmt = (n: Any) => (n === null || n === undefined || isNaN(Number(n)) ? '0' : Number(n).toLocaleString('en-US'));
+// Exact Jela Points with fraction (income adds +0.05/min on Tier 3, so an
+// integer-only balance looks frozen for 20 minutes). 70 -> "70", 70.5 -> "70.5"
+const fmtPts = (milli: Any) => {
+  const v = Math.round(Number(milli) || 0) / 1000;
+  return fmt(parseFloat(v.toFixed(2)));
+};
 function timeLeft(until: Any, now: number): string {
   if (!until) return '';
   const ms = new Date(until).getTime() - now;
@@ -617,6 +623,8 @@ export default function DistrictConquest() {
   const districts: Any[] = state?.districts || [];
   const selected = districts.find((d) => d.id === selectedId) || null;
   const wallet = Number(me.walletPoints ?? Math.floor((me.walletMilli || 0) / 1000));
+  const walletExact = fmtPts(me.walletMilli ?? wallet * 1000);
+  const nextPointMins = me.nextPointAt ? Math.max(1, Math.ceil((me.nextPointAt - now) / 60000)) : null;
   const season = state?.season || {};
   const searchHits = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -697,8 +705,8 @@ export default function DistrictConquest() {
 
       {/* Colorful stat cards (live values only) */}
       <div className="dc-stats" aria-label="Your status">
-        <div className="dc-stat dc-stat-gold"><div className="dc-stat-icon">💰</div><div className="dc-stat-value">{fmt(wallet)} pts</div><div className="dc-stat-label">Jela Points</div></div>
-        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">+{fmt(me.incomePerHour)}/hr</div><div className="dc-stat-label">Income</div></div>
+        <div className="dc-stat dc-stat-gold"><div className="dc-stat-icon">💰</div><div className="dc-stat-value">{walletExact} pts</div><div className="dc-stat-label">Jela Points</div></div>
+        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">+{fmt(me.incomePerMinute ?? 0)}/min</div><div className="dc-stat-label">Income +{fmt(me.incomePerHour)}/hr{nextPointMins ? ` · next +1 in ~${nextPointMins}m` : ''}</div></div>
         <div className="dc-stat dc-stat-blue"><div className="dc-stat-icon">🏰</div><div className="dc-stat-value">{fmt((me.districts || []).length)}</div><div className="dc-stat-label">Districts</div></div>
         <div className="dc-stat dc-stat-violet"><div className="dc-stat-icon">⭐</div><div className="dc-stat-value">{fmt(me.score)}{me.rank ? ` · #${me.rank}` : ''}</div><div className="dc-stat-label">Score · Rank</div></div>
         <div className="dc-stat dc-stat-orange"><div className="dc-stat-icon">🔥</div><div className="dc-stat-value">{fmt(me.streak)}</div><div className="dc-stat-label">Day Streak</div></div>
@@ -784,7 +792,7 @@ export default function DistrictConquest() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 12, marginTop: 12 }}>
             <section className="dc-card dc-feature-card">
               <h3 style={{ marginTop: 0, color: NAVY }}>🏰 My Empire</h3>
-              <p style={{ margin: '4px 0' }}>Balance <b>{fmt(wallet)} pts</b> · Income <b>+{fmt(me.incomePerHour)}/hr</b> · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
+              <p style={{ margin: '4px 0' }}>Balance <b>{walletExact} pts</b> · Income <b>+{fmt(me.incomePerMinute ?? 0)}/min</b> (+{fmt(me.incomePerHour)}/hr{nextPointMins ? `, next +1 in ~${nextPointMins}m` : ''}) · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
               {(me.districts || []).length === 0
                 ? <p>{wallet < 30
                     ? <>Not enough Jela Points to claim yet — need 30, you have {fmt(wallet)}. Earn from the <b>Daily Quiz</b> and <b>Missions</b> tabs first.</>
