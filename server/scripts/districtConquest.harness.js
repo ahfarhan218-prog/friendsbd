@@ -290,4 +290,60 @@ test('zero balance: claim blocked in UI state and server, never negative', () =>
   assert.strictEqual(a.walletMilli, 0);
 });
 
+test('shield without points: zero/low balance shield12+24 rejected, nothing set', () => {
+  const s = freshState(); const a = player(s, 'a');
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
+  a.walletMilli = 0;
+  const pub = game.buildPublicState(s, a.id, now, false);
+  const dhaka = pub.districts.find((d) => d.id === 'dhaka');
+  for (const type of ['shield12', 'shield24']) {
+    const act = dhaka.actions.find((x) => x.type === type);
+    assert.strictEqual(act.enabled, false, type);
+    assert.strictEqual(act.affordable, false, type);
+    assert.ok(act.price === 20 || act.price === 40, `${type} price ${act.price}`);
+    assert.throws(() => game.performAction(s, a, type, 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
+  }
+  a.walletMilli = 19000; // enough for neither 20 nor 40
+  assert.throws(() => game.performAction(s, a, 'shield12', 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
+  assert.strictEqual(s.districts.dhaka.shieldType, null);
+  assert.strictEqual(s.districts.dhaka.shieldExpiresAt, null);
+  assert.strictEqual(s.districts.dhaka.pendingShield, null);
+  assert.strictEqual(a.walletMilli, 19000);
+  // Unknown shield duration/type never prices at 0 / never activates.
+  a.walletMilli = 100000;
+  assert.throws(() => game.performAction(s, a, 'shield', 'dhaka', tick()), (e) => /Unknown action/.test(e.error || ''));
+  assert.throws(() => game.performAction(s, a, 'shield99', 'dhaka', tick()), (e) => /Unknown action/.test(e.error || ''));
+  assert.strictEqual(s.districts.dhaka.shieldType, null);
+  assert.strictEqual(a.walletMilli, 100000);
+});
+
+test('shield charges exact price and message shows paid + balance', () => {
+  const s = freshState(); const a = player(s, 'a');
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
+  const r = game.performAction(s, a, 'shield12', 'dhaka', tick());
+  assert.strictEqual(r.price, 20);
+  assert.strictEqual(a.walletMilli, 50000);
+  assert.ok(/Paid 20 Jela Points/.test(r.message), r.message);
+  assert.ok(/Balance: 50 pts/.test(r.message), r.message);
+  assert.strictEqual(s.districts.dhaka.shieldType, '12h');
+  assert.ok(s.districts.dhaka.shieldExpiresAt > now);
+});
+
+test('invalid/expired shield never shows in public state', () => {
+  const s = freshState(); const a = player(s, 'a');
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  // Corrupt/inconsistent persisted shield fields must heal, not display.
+  s.districts.dhaka.shieldType = '12h'; s.districts.dhaka.shieldExpiresAt = null;
+  game.ensureSeason(s, now);
+  let pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.districts.find((d) => d.id === 'dhaka').shield, null);
+  assert.strictEqual(s.districts.dhaka.shieldType, null);
+  s.districts.dhaka.shieldType = 'bogus'; s.districts.dhaka.shieldExpiresAt = now + 3600000;
+  s.districts.dhaka.pendingShield = { type: 'bogus', startsAt: now };
+  game.ensureSeason(s, now);
+  pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.districts.find((d) => d.id === 'dhaka').shield, null);
+  assert.strictEqual(s.districts.dhaka.pendingShield, null);
+});
+
 console.log(`\n${passed} District Conquest harness tests passed.`);
