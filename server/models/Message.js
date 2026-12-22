@@ -12,7 +12,16 @@ const messageSchema = new mongoose.Schema({
   isPinned: { type: Boolean, default: false },
   reactions: { type: Map, of: String, default: {} },
   seenBy: [String],
-  isEdited: Boolean
+  isEdited: Boolean,
+  // Structured system-action metadata (2026-12-22, Staff PIN notify):
+  // written ONLY by server code (utils/staffPinNotify.js) — the client
+  // message-send allow-list never accepts these fields, so a member
+  // cannot forge a system message with an action button. The inbox UI
+  // renders the button only on Chatgirl-sent 'staff-pin' messages.
+  systemAction: String,
+  pinEvent: String,
+  actionLabel: String,
+  actionLink: String
 }, { _id: false });
 
 messageSchema.index({ convId: 1, id: 1 }, { unique: true });

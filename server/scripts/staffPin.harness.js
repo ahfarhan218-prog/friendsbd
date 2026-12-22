@@ -77,9 +77,15 @@ const FakeUser = {
 };
 const FakeAdminLog = { create: async () => ({}) };
 const FakeNotification = { findOneAndUpdate: async () => ({}) };
+// Staff PIN notify (utils/staffPinNotify.js) writes a Chatgirl inbox
+// message + conversation row on set/reset/change — faked here so this
+// harness never touches a real DB; behaviour is covered by
+// staffPinNotify.harness.js.
+const FakeMessage = { findOneAndUpdate: async () => ({}) };
+const FakeConversation = { findOneAndUpdate: async () => ({}) };
 
 const modelPath = (name) => path.join(__dirname, '..', 'models', `${name}.js`);
-for (const [name, fake] of [['User', FakeUser], ['AdminLog', FakeAdminLog], ['Notification', FakeNotification]]) {
+for (const [name, fake] of [['User', FakeUser], ['AdminLog', FakeAdminLog], ['Notification', FakeNotification], ['Message', FakeMessage], ['Conversation', FakeConversation]]) {
   const m = new Module(modelPath(name));
   m.filename = modelPath(name);
   m.loaded = true;
