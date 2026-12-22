@@ -71,6 +71,11 @@ export interface RpRewardRow {
   actioned_at?: number | string;
   disputed?: boolean;
   appealed?: boolean;
+  /** Certificate privacy (2026-12-22): server sets true ONLY for the
+   *  owner; everyone else (admin included) gets false + certificate
+   *  null, while the RP row itself stays public. */
+  canViewCertificate?: boolean;
+  certificate?: any;
 }
 
 export interface RpProfile {
@@ -112,6 +117,12 @@ export type RpGivenByRole = 'admin' | 'moderator' | 'host' | 'user' | null;
 /** A granted winner — from a Quiz Board quiz or a forum topic reward.
  *  Topic winners carry threadTitle instead of quizTitle. */
 export interface QuizWinner {
+  /** RewardApproval id — needed for the owner-only certificate fetch. */
+  id?: string;
+  /** Certificate privacy (2026-12-22): true only for the winner
+   *  themselves; false/null-certificate for everyone else. */
+  canViewCertificate?: boolean;
+  certificate?: any;
   userId: string;
   username: string;
   avatar?: string;
@@ -510,6 +521,11 @@ export const rpService = {
   getRpProfileRewards: (userId: string) =>
     get<any>(`/rp/profile/${encodeURIComponent(userId)}/rewards`)
       .then(asArray<any>).then(list => list.map(normalizeRewardRow)),
+
+  /** Owner-only certificate fetch — the server 403s strangers and
+   *  admins alike; only the winner's own profile can open it. */
+  getCertificate: (userId: string, rewardId: string) =>
+    get<any>(`/rp/profile/${encodeURIComponent(userId)}/rewards/${encodeURIComponent(rewardId)}/certificate`),
 
   getRpFeed: (limit?: number) =>
     get<any>(`/rp/feed${limit ? `?limit=${limit}` : ''}`)

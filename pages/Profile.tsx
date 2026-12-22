@@ -1012,7 +1012,7 @@ const Profile: React.FC = () => {
               {/* /wallet is always the viewer's own wallet — owner only. */}
               {isOwnProfile && (
                 <Link to="/wallet" className="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-blue-700 hover:text-blue-900">
-                  👛 Puro Wallet page khulo →
+                  👛 Open full Wallet page →
                 </Link>
               )}
             </div>
@@ -1261,17 +1261,9 @@ const Profile: React.FC = () => {
               <LinkedAccountsSection profileId={profile.id} profileName={profile.name} isAdmin={role === 'admin'} />
             )}
 
-            {/* Admin Panel */}
-            {isStaff && (
-              <div className="pf-card p-4 sm:p-6 text-center">
-                <span className="text-4xl block mb-3">🛡️</span>
-                <h3 className="text-slate-900 font-black text-lg mb-1">Admin Control Panel</h3>
-                {/* 2026-12-09 cleanup: the "Go to Admin Panel" button
-                    duplicated the identity-card 🛡️ Manage link (same
-                    admin tools, one tap away) — removed; Manage stays. */}
-                <p className="text-slate-500 text-sm">Access site management and moderation tools.</p>
-              </div>
-            )}
+            {/* Admin Control Panel card removed from profile
+                (2026-12-22) — Admin Tools stay available elsewhere
+                (sidebar / Admin Panel page / 🛡️ Manage link). */}
 
             {/* Reward History */}
             <div className="pf-card p-5">

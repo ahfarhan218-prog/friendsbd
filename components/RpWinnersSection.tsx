@@ -40,6 +40,24 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle, 
   const [winners, setWinners] = useState<QuizWinner[]>([]);
   const [loading, setLoading] = useState(true);
   const [certWinner, setCertWinner] = useState<QuizWinner | null>(null);
+  const [certError, setCertError] = useState<string | null>(null);
+  // Certificate privacy (2026-12-22): only the winner themselves sees
+  // a Certificate button (admins viewing someone else's win do not);
+  // opening fetches through the owner-only server endpoint.
+  const sessionUserId = (() => {
+    try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; } catch { return null; }
+  })();
+  const openCertificate = async (w: QuizWinner) => {
+    if (!sessionUserId || sessionUserId !== w.userId) return;
+    setCertError(null);
+    if (!w.id) { setCertWinner(w); return; }
+    try {
+      const cert = await rpService.getCertificate(w.userId, w.id);
+      setCertWinner({ ...w, ...cert, username: cert.username || w.username });
+    } catch {
+      setCertError('Certificates are only available on your own profile.');
+    }
+  };
 
   useEffect(() => {
     if (!threadId && !quizId) return;
@@ -112,16 +130,21 @@ const RpWinnersSection: React.FC<RpWinnersSectionProps> = ({ quizId, quizTitle, 
                 +{w.plusses_amount} Plusses
               </span>
             )}
-            <button
-              onClick={() => setCertWinner(w)}
-              className="forum-btn-ghost shrink-0 px-3 py-2 text-xs min-h-[44px] normal-case tracking-normal"
-            >
-              📜 Certificate
-            </button>
+            {sessionUserId && sessionUserId === w.userId && w.canViewCertificate !== false && (
+              <button
+                onClick={() => openCertificate(w)}
+                className="forum-btn-ghost shrink-0 px-3 py-2 text-xs min-h-[44px] normal-case tracking-normal"
+              >
+                📜 Certificate
+              </button>
+            )}
           </div>
         ))}
       </div>
-      {certWinner && (
+      {certError && (
+        <p className="text-xs font-bold text-rose-600 text-center">{certError}</p>
+      )}
+      {certWinner && sessionUserId === certWinner.userId && (
         <RpCertificate
           winner={certWinner}
           quizTitle={isTopic

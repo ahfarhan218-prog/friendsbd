@@ -354,7 +354,7 @@ router.get('/threads/:threadId/related', async (req, res) => {
 // topic placement rewards for this topic (decoupled from the Quiz
 // Board; quiz_id is '' on these rows, forum_thread_id identifies the
 // topic). givenByRole is null on legacy rows (granted_by_role unset).
-router.get('/threads/:threadId/winners', async (req, res) => {
+router.get('/threads/:threadId/winners', optionalAuth, async (req, res) => {
   try {
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
@@ -368,7 +368,20 @@ router.get('/threads/:threadId/winners', async (req, res) => {
     const byId = new Map(users.map(u => [u.id, u]));
     res.json(wins.map(w => {
       const u = byId.get(w.target_user_id) || {};
+      const isOwner = !!req.user?.id && req.user.id === w.target_user_id;
       return {
+        id: w.id,
+        // Certificate privacy (2026-12-22): owner only, admin included
+        // in "everyone else" — RP fields below stay public.
+        canViewCertificate: isOwner,
+        certificate: isOwner ? {
+          id: w.id, userId: w.target_user_id, username: w.target_username || '',
+          position: w.position, rp_amount: w.rp_amount,
+          plusses_amount: w.plusses_amount ?? 0, reason: w.reason,
+          forum_thread_id: w.forum_thread_id || null,
+          forum_thread_title: w.forum_thread_title || null,
+          created_at: w.created_at, actioned_at: w.actioned_at,
+        } : null,
         position: w.position, userId: w.target_user_id,
         username: w.target_username || u.username || u.name || '',
         avatar: u.avatar || '',
