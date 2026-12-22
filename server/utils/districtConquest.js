@@ -112,6 +112,38 @@ function createState(now) {
     hallOfFame: [], idempotency: {}, treasureClaimedDate: null, treasureOverride: null, flags: [], audit: [],
   };
 }
+// Heal a persisted state whose empty objects were stripped (Mongoose
+// minimize on first create dropped players/squads/idempotency, which
+// crashed every load). Safe/idempotent: only fills missing containers.
+function ensureStateShape(state, now) {
+  if (!state.players) state.players = {};
+  if (!state.squads) state.squads = {};
+  if (!state.idempotency) state.idempotency = {};
+  if (!state.championFrames) state.championFrames = {};
+  if (!state.districts) state.districts = {};
+  for (const d of DISTRICTS) if (!state.districts[d.id]) state.districts[d.id] = emptyDistrictState();
+  for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit']) {
+    if (!Array.isArray(state[k])) state[k] = [];
+  }
+  if (!Array.isArray(state.quizBank) || !state.quizBank.length) state.quizBank = QUIZ_SEED;
+  if (!state.season) state.season = createState(now || Date.now()).season;
+  for (const p of Object.values(state.players)) {
+    if (!p.holdingPaid) p.holdingPaid = {};
+    if (!p.divisionPaid) p.divisionPaid = {};
+    if (!p.supplyClaimed) p.supplyClaimed = {};
+    if (!p.missions) p.missions = { date: dhakaDateStr(now || Date.now()), counters: {}, claimed: {} };
+    if (!p.missions.counters) p.missions.counters = {};
+    if (!p.missions.claimed) p.missions.claimed = {};
+  }
+  for (const s of Object.values(state.squads)) {
+    if (!Array.isArray(s.memberIds)) s.memberIds = [];
+    if (!Array.isArray(s.invites)) s.invites = [];
+    if (!Array.isArray(s.chat)) s.chat = [];
+    if (!Array.isArray(s.allianceIds)) s.allianceIds = [];
+    if (!s.divisionPaid) s.divisionPaid = {};
+  }
+  return state;
+}
 function ensurePlayer(state, user, now) {
   let p = state.players[user.id];
   if (!p) { p = newPlayer(user, now); state.players[user.id] = p; }
@@ -686,6 +718,7 @@ function resetSeason(state, now, immediate = false) {
 }
 // Auto-rollover when the freeze time passes; safe to call on every load.
 function ensureSeason(state, now) {
+  ensureStateShape(state, now);
   normalize(state, now);
   if (state.season.status === 'active' && now >= state.season.freezeAt) {
     return resetSeason(state, now, false);
@@ -796,7 +829,7 @@ function buildPublicState(state, meId, now, canManage = false) {
   };
 }
 module.exports = {
-  DISTRICTS, BY_ID, createState, ensurePlayer, ensureSeason, normalize, settlePlayer,
+  DISTRICTS, BY_ID, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
   performAction, claimMission, startQuiz, answerQuiz, claimUnderdog,
   createSquad, inviteSquad, respondSquad, leaveSquad, removeFromSquad, squadChat, squadAlliance,
   finalizeSeason, resetSeason, buildPublicState, leaderboard, scoreOf, ownedIds,
