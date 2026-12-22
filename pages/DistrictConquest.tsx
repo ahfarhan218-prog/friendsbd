@@ -244,15 +244,16 @@ function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onS
       let fill = '#e3eefc';
       if (lay === 'tiers') fill = g.tier === 1 ? '#f59e0b' : g.tier === 2 ? '#60a5fa' : '#bfdbfe';
       else if (lay === 'defence') {
-        if (d.shield && d.lockLevel > 0) fill = '#14b8a6';
-        else if (d.shield) fill = '#22d3ee';
+        const shieldOn = d.shield && new Date(d.shield.expiresAt).getTime() > now;
+        if (shieldOn && d.lockLevel > 0) fill = '#14b8a6';
+        else if (shieldOn) fill = '#22d3ee';
         else if (d.lockLevel > 0) fill = ['#c4b5fd', '#a78bfa', '#7c3aed'][Math.min(2, d.lockLevel - 1)];
         else fill = d.ownerId ? '#93c5fd' : '#e3eefc';
       } else fill = d.ownerId ? ownerColor(d.ownerId) : '#e3eefc';
       ctx.fillStyle = fill;
       ctx.fill(rec.path);
       // Shield hatch
-      if (d.shield && !dim) {
+      if (d.shield && new Date(d.shield.expiresAt).getTime() > now && !dim) {
         ctx.save(); ctx.clip(rec.path);
         ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.6 / v.k;
         const [x0, y0, x1, y1] = rec.bbox, step = 9 / v.k;
@@ -309,7 +310,7 @@ function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onS
         ctx.fillText('★', sx, sy - 9);
       }
       const badges: { t: string; bg: string }[] = [];
-      if (d.shield) badges.push({ t: '🛡', bg: '#0891b2' });
+      if (d.shield && new Date(d.shield.expiresAt).getTime() > now) badges.push({ t: '🛡', bg: '#0891b2' });
       if (d.lockLevel > 0) badges.push({ t: `L${d.lockLevel}`, bg: '#7c3aed' });
       if (d.myRevengeExpiresAt && new Date(d.myRevengeExpiresAt).getTime() > now) badges.push({ t: '!', bg: '#dc2626' });
       if (d.treasure) badges.push({ t: '◆', bg: GOLD });
@@ -805,7 +806,7 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
           : <span style={{ flex: 1 }}>🌱 Empty district — claim it!</span>}
         {d.heldSince && <span style={{ color: '#64748b', fontSize: 13 }}>since {whenText(d.heldSince)}</span>}
       </div>
-      {d.shield && <p style={{ margin: '8px 0' }}>🛡 Shield ({d.shield.type}) — <b>{timeLeft(d.shield.expiresAt, now)}</b> left</p>}
+      {d.shield && new Date(d.shield.expiresAt).getTime() > now && <p style={{ margin: '8px 0' }}>🛡 Shield ({d.shield.type}) — <b>{timeLeft(d.shield.expiresAt, now)}</b> left</p>}
       {!d.shield && d.shieldCooldownUntil && new Date(d.shieldCooldownUntil).getTime() > now &&
         <p style={{ margin: '8px 0' }}>🛡 Shield cooldown — <b>{timeLeft(d.shieldCooldownUntil, now)}</b> left</p>}
       {d.lockLevel > 0 && <p style={{ margin: '8px 0' }}>🔒 Lock Level {d.lockLevel}</p>}

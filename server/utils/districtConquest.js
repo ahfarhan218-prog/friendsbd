@@ -122,6 +122,16 @@ function ensureStateShape(state, now) {
   if (!state.championFrames) state.championFrames = {};
   if (!state.districts) state.districts = {};
   for (const d of DISTRICTS) if (!state.districts[d.id]) state.districts[d.id] = emptyDistrictState();
+  // Heal inconsistent shield fields so a shield can never display/act
+  // without a valid paid type + expiry (e.g. type set, expiry stripped).
+  // A valid expired shield is left for normalize() (cooldown/pending).
+  for (const d of DISTRICTS) {
+    const s = state.districts[d.id];
+    if (s.shieldType && !['12h', '24h'].includes(s.shieldType)) { s.shieldType = null; s.shieldExpiresAt = null; }
+    if (s.shieldType && !s.shieldExpiresAt) s.shieldType = null;
+    if (!s.shieldType && s.shieldExpiresAt && s.shieldExpiresAt > (now || Date.now())) s.shieldExpiresAt = null;
+    if (s.pendingShield && (!['12h', '24h'].includes(s.pendingShield.type) || !s.pendingShield.startsAt)) s.pendingShield = null;
+  }
   for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit']) {
     if (!Array.isArray(state[k])) state[k] = [];
   }
@@ -523,6 +533,9 @@ function performAction(state, player, type, districtId, now) {
     credit(state, player, 25, 'Supply Drop', now);
     message += ' Supply Drop +25!';
   }
+  // Always show the charge + resulting balance: a shield (or any paid
+  // action) must never look free, even when a reward offsets the cost.
+  message += ` Paid ${price} Jela Points. Balance: ${Math.floor(player.walletMilli / 1000)} pts.`;
   return { ok: true, message, price, effects };
 }
 
@@ -816,7 +829,7 @@ function buildPublicState(state, meId, now, canManage = false) {
         id: d.id, name: d.name, division: d.division, tier: d.tier, neighbors: d.neighbors, centroid: d.centroid,
         ownerId: s.ownerId, ownerName: owner ? owner.name : null, ownerAvatar: owner ? owner.avatar : null,
         lockLevel: s.lockLevel,
-        shield: s.shieldExpiresAt && s.shieldExpiresAt > now ? { type: s.shieldType, expiresAt: s.shieldExpiresAt } : null,
+        shield: s.shieldExpiresAt && s.shieldExpiresAt > now && ['12h', '24h'].includes(s.shieldType) ? { type: s.shieldType, expiresAt: s.shieldExpiresAt } : null,
         pendingShield: s.pendingShield || null,
         shieldCooldownUntil: s.shieldCooldownUntil || 0,
         siege: s.siegeUntil > now ? { byId: s.siegeBy, byName: state.players[s.siegeBy] ? state.players[s.siegeBy].name : '', until: s.siegeUntil } : null,
