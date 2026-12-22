@@ -3,6 +3,7 @@ const router = express.Router();
 const User = require('../models/User');
 const ReputationLog = require('../models/ReputationLog');
 const { authenticateToken } = require('../middleware/auth');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 const REPUTATION_RULES = {
   shout_like:     { points: 1,  desc: 'Received a like on shout' },
@@ -52,6 +53,9 @@ router.post('/award', authenticateToken, async (req, res) => {
     if (!caller || caller.role !== 'admin') {
       return res.status(403).json({ error: 'Only an admin can award reputation.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, caller);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
+
 
     // Dedupe by (userId, action, sourceId): one award per source event.
     const exists = await ReputationLog.findOne({ userId, action, sourceId });

@@ -16,6 +16,7 @@ const { recordApEarned } = require('../utils/apToday');
 const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
 const { isPremiumActive } = require('../utils/membership');
 const { goldDiscountedPrice } = require('../utils/verifiedTick');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
 // Elite-only quiz (Quiz.eliteOnly): only ACTIVE Elite members may see
@@ -79,9 +80,13 @@ async function isStaff(userId) {
 
 async function requireStaff(req, res, next) {
   try {
-    if (!(await isStaff(req.user.id))) {
+    const staffUser = await User.findOne({ id: req.user.id }).lean();
+    if (!staffUser || (staffUser.role !== 'admin' && staffUser.role !== 'moderator')) {
       return res.status(403).json({ error: 'Only admins and moderators can manage quizzes.' });
     }
+    // Staff PIN gate: quiz management is a staff-only write.
+    const pinCheck = checkStaffPinUnlock(req, staffUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     next();
   } catch (err) {
     res.status(500).json({ error: err.message });

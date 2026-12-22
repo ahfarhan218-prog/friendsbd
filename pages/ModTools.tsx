@@ -12,6 +12,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchModTools, ModTool } from '../services/modTools';
+import { StaffPinSelfService } from '../components/StaffPinManager';
+import { triggerToast } from '../components/NotificationToast';
 
 const ModTools: React.FC = () => {
   const navigate = useNavigate();
@@ -110,6 +112,7 @@ const ModTools: React.FC = () => {
       </header>
 
       <div className="px-3 sm:px-4 -mt-6 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
+        <StaffPinSelfService onMessage={(msg) => triggerToast({ id: 'pin-' + Date.now(), senderId: 'admin', senderName: 'Admin', senderAvatar: '', type: 'SYSTEM', message: msg, timestamp: Date.now(), isRead: false } as any)} />
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => navigate('/mod-tools/tasks')} className="px-3 py-2 rounded-xl bg-white border border-[#cfe0f5] text-slate-700 font-black text-xs uppercase tracking-wider min-h-[40px] shadow-sm">📋 My Tasks</button>
           {isAdmin ? <button type="button" onClick={() => navigate('/mod-tools/permissions')} className="px-3 py-2 rounded-xl bg-white border border-[#cfe0f5] text-slate-700 font-black text-xs uppercase tracking-wider min-h-[40px] shadow-sm">🔑 Manage Permissions</button> : null}

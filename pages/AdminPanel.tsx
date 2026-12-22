@@ -75,6 +75,7 @@ import Avatar from '../components/Avatar';
 import RpApprovalCard from '../components/RpApprovalCard';
 import { rpService } from '../services/rpService';
 import SiteFeaturesAdminTabs, { SITE_FEATURE_ADMIN_TABS } from '../components/siteFeatures/AdminFeatureSections';
+import StaffPinManager from '../components/StaffPinManager';
 import { xpBadgeName } from '../utils/xpBadge';
 
 const ROLES = [
@@ -2232,6 +2233,11 @@ const AdminPanel: React.FC = () => {
             {/* ── SYSTEM & SECURITY ── */}
             {activeTab === 'system' && (
               <motion.div key="system" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle>🔐 Staff PIN</SectionTitle>
+                  <StaffPinManager onMessage={toast} />
+                </Card>
+
                 <Card>
                   <SectionTitle>👥 Role Management</SectionTitle>
                   <p className="text-xs text-slate-500 font-medium mb-3">Admins, moderators and staff. Role changes are checked against the database role, audit-logged, and bump the user's token version, so a demoted admin's session stops working.</p>

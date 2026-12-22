@@ -145,6 +145,8 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
 export function clearLocalSession(): void {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('auth_token');
+  // Staff PIN gate: logout drops the PIN unlock — re-login needs the PIN again.
+  try { sessionStorage.removeItem('staff_pin_unlock'); } catch { /* ignore */ }
   // Inbox privacy: drop every cached chat list / plaintext display copy
   // on logout so the next account on this device sees none of it.
   try {

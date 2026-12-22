@@ -4,6 +4,7 @@ const AdminLog = require('../models/AdminLog');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireModTool } = require('../middleware/admin');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 // Admin check, matching the pattern in routes/users.js: verify the role
 // against the DB record, never trust the JWT role claim alone.
@@ -13,6 +14,9 @@ async function requireAdmin(req, res, next) {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    // Staff PIN gate: admin-only writes also need a PIN unlock.
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     next();
   } catch (err) {
     res.status(500).json({ error: err.message });

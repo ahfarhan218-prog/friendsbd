@@ -32,8 +32,9 @@ const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen'
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
 const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
 const Photo = require('../models/Photo');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes', 'staffPin',
 // Fake-ID detection: server-side only — never sent to any client.
 'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks'];
 
@@ -185,6 +186,8 @@ async function requireAdmin(req, res, next) {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     req.adminUser = adminUser;
     next();
   } catch (err) {
@@ -631,6 +634,8 @@ router.post('/:id/restrict', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     const { reason, until } = req.body || {};
     if (!reason || typeof reason !== 'string') {
       return res.status(400).json({ error: 'reason is required.' });
@@ -667,6 +672,8 @@ router.post('/:id/unrestrict', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     const target = await User.findOneAndUpdate(
       { id: req.params.id },
       { $unset: { restrictedUntil: '', restrictedReason: '' } },
@@ -699,6 +706,8 @@ router.post('/:id/trial-moderator', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     const days = req.body?.days === undefined ? 7 : Number(req.body.days);
     if (!Number.isFinite(days) || days < 1 || days > 90) {
       return res.status(400).json({ error: 'days must be between 1 and 90.' });
@@ -1444,6 +1453,10 @@ router.delete('/:userId', authenticateToken, async (req, res) => {
     if (req.params.userId !== req.user.id && (!user || user.role !== 'admin')) {
       return res.status(403).json({ error: 'Not authorized to delete this user.' });
     }
+    if (req.params.userId !== req.user.id) {
+      const pinCheck = checkStaffPinUnlock(req, user);
+      if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
+    }
     const deleted = await User.findOneAndDelete({ id: req.params.userId });
     if (!deleted) return res.status(404).json({ error: 'User not found' });
     res.json({ success: true });
@@ -1713,6 +1726,8 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
 
     const { reason, updates } = req.body;
     if (!reason) return res.status(400).json({ error: 'Reason is required' });
@@ -1801,6 +1816,8 @@ router.post('/:userId/equip-frame', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     const { frameId, reason } = req.body || {};
     const { SHOP_CATALOG } = require('./shop');
     const frame = SHOP_CATALOG.find((i) => i.id === frameId && i.kind === 'frame');
@@ -1833,6 +1850,8 @@ router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
 
     const { reason } = req.body;
     if (!reason) return res.status(400).json({ error: 'Reason is required' });
@@ -2248,6 +2267,8 @@ router.get('/:userId/audit', authenticateToken, async (req, res) => {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     const logs = await AdminLog.find({ targetId: req.params.userId, targetType: 'user' })
       .sort({ timestamp: -1 })
       .lean();

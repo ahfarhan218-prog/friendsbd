@@ -22,6 +22,7 @@ const { hasModTool, hasPermission, logAdminAction, notifyUser } = require('../mi
 const { isActiveModerator } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
 const { approveApproval, rejectApproval } = require('../utils/approveReward');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 const MOD_KINDS = ['report', 'appeal', 'reward-approval', 'anon-shout', 'spam-flag', 'verification', 'dispute'];
 
@@ -52,6 +53,8 @@ function requireModQueueAccess(req, res, next) {
       if (!user || !modQueueUserCan(user, kind)) {
         return res.status(403).json({ error: 'This tool has not been assigned to you.' });
       }
+      const pinCheck = checkStaffPinUnlock(req, user);
+      if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
       req.adminUser = user;
       next();
     } catch (err) {

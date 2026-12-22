@@ -35,6 +35,7 @@ const { queueModItem } = require('../utils/moderation');
 const { visibleModToolsFor, MOD_TOOL_REGISTRY } = require('../utils/modTools');
 const { computeLinkedAccounts, ipForRole } = require('../utils/fakeId');
 const { REWARD_TYPES, validateReward, describeReward, grantTaskReward } = require('../utils/taskRewards');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 router.get('/', authenticateToken, requireAdminOrMod, async (req, res) => {
   try {
@@ -200,8 +201,11 @@ async function requireBulkAction(req, res, next) {
   try {
     const user = await User.findOne({ id: req.user.id }).lean();
     if (!user) return res.status(403).json({ error: 'This tool has not been assigned to you.' });
-    if (user.role === 'admin') { req.adminUser = user; return next(); }
-    if (isActiveModerator(user) && hasModTool(user, 'bulk-action') && hasPermission(user, 'user.ban')) {
+    const allowed = user.role === 'admin'
+      || (isActiveModerator(user) && hasModTool(user, 'bulk-action') && hasPermission(user, 'user.ban'));
+    if (allowed) {
+      const pinCheck = checkStaffPinUnlock(req, user);
+      if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
       req.adminUser = user;
       return next();
     }

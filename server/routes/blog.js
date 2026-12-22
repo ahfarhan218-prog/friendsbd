@@ -3,6 +3,7 @@ const router = express.Router();
 const BlogPost = require('../models/BlogPost');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 // Security (C-2): blog writes are admin-only (DB role check, never the
 // JWT claim). The author is always the token holder; a client-supplied
@@ -14,6 +15,9 @@ async function requireAdmin(req, res, next) {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    // Staff PIN gate: admin-only writes also need a PIN unlock.
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     next();
   } catch (err) {
     res.status(500).json({ error: err.message });

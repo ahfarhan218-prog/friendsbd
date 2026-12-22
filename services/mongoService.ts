@@ -44,6 +44,16 @@ export function getAuthHeaders(): Record<string, string> {
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
+  // Staff PIN gate: attach the PIN-unlock token (sessionStorage, set by
+  // services/staffPin.ts after PIN entry) so admin/mod tool APIs accept
+  // the request. Harmless on normal endpoints — the server only reads
+  // it on staff tool routes. Read directly here to avoid an import cycle.
+  try {
+    const pinUnlock = sessionStorage.getItem('staff_pin_unlock');
+    if (pinUnlock) headers['X-Staff-Pin-Unlock'] = pinUnlock;
+  } catch {
+    /* sessionStorage unavailable */
+  }
   return headers;
 }
 
@@ -132,6 +142,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     if (verdict === 'dead') {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_session');
+      try { sessionStorage.removeItem('staff_pin_unlock'); } catch { /* ignore */ }
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
