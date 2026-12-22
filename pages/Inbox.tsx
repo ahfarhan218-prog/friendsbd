@@ -66,12 +66,20 @@ interface InboxLetter {
 interface Message {
   id: string;
   sender: string;
+  senderId?: string;
   text: string;
   displayText?: string;
   time: string;
   isMe: boolean;
   isRead?: boolean;
   isEncrypted?: boolean;
+  // Server-written system-action metadata (Staff PIN notify): only
+  // ever set by the server on Chatgirl messages — clients cannot send
+  // these fields (server allow-list), and the button below renders
+  // only for Chatgirl-sent 'staff-pin' messages with an inbox link.
+  systemAction?: string;
+  actionLabel?: string;
+  actionLink?: string;
 }
 
 // ── Messenger-style panes (UI only — all data/logic lives in InboxInner) ──
@@ -108,6 +116,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
   chat, messages, newMessageText, setNewMessageText, isSending, onSend, onSendText,
   onBack, messagesEndRef, showEmoji, setShowEmoji, typingName,
 }) => {
+  const navigate = useNavigate();
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [showBBCode, setShowBBCode] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -254,6 +263,20 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                   <div className="font-medium text-[14px] leading-snug break-words"><BBCodeParser rawText={msg.displayText || msg.text} /></div>
                 ) : (
                   <p className="font-medium text-[14px] leading-snug break-words"><SmileyText text={msg.displayText || msg.text} /></p>
+                )}
+                {/* Staff PIN notify: Ask Admin button. Rendered ONLY on
+                    a Chatgirl-sent system message whose action link is
+                    an in-app inbox deep link — never on member-sent
+                    messages, whatever fields they carry. */}
+                {!msg.isMe && msg.senderId === 'bot_chatgirl' && msg.systemAction === 'staff-pin'
+                  && typeof msg.actionLink === 'string'
+                  && /^\/inbox\?userId=[A-Za-z0-9_-]+$/.test(msg.actionLink) && (
+                  <button
+                    onClick={() => navigate(`${msg.actionLink}&ts=${Date.now()}`)}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2563eb] hover:bg-[#1e3a8a] text-white text-xs font-black uppercase tracking-wider transition-all active:scale-95"
+                  >
+                    {msg.actionLabel || 'Ask Admin'}
+                  </button>
                 )}
                 <div className={`flex items-center gap-2 mt-1 ${msg.isMe ? 'justify-end text-blue-100' : 'justify-start text-slate-400'}`}>
                   <span className="text-[10px] font-bold">{msg.time}</span>
@@ -670,12 +693,16 @@ const InboxInner: React.FC = () => {
           return {
             id: m.id,
             sender: m.senderName,
+            senderId: m.senderId,
             text: m.text,
             displayText,
             time: m.time,
             isMe,
             isRead: m.isRead,
             isEncrypted: m.isEncrypted,
+            systemAction: m.systemAction,
+            actionLabel: m.actionLabel,
+            actionLink: m.actionLink,
           };
         })
       );
@@ -812,12 +839,15 @@ const InboxInner: React.FC = () => {
   const deepLinkDoneRef = useRef<string | null>(null);
   useEffect(() => {
     const uid = searchParams.get('userId');
-    if (!uid || !currentUser || deepLinkDoneRef.current === uid) return;
+    // The optional ts nonce (Ask Admin button) makes repeat clicks on
+    // the same target re-open the thread instead of no-oping.
+    const deepLinkKey = uid ? `${uid}:${searchParams.get('ts') || ''}` : null;
+    if (!uid || !currentUser || deepLinkDoneRef.current === deepLinkKey) return;
     const convId = getConvId(currentUser.id, uid);
     const existing = conversations.find(c => c.id === convId);
-    if (existing) { deepLinkDoneRef.current = uid; setActiveChat(existing); return; }
+    if (existing) { deepLinkDoneRef.current = deepLinkKey; setActiveChat(existing); return; }
     const friend = allUsers.find(u => u.id === uid);
-    if (friend) { deepLinkDoneRef.current = uid; handleStartComposeChat(friend); }
+    if (friend) { deepLinkDoneRef.current = deepLinkKey; handleStartComposeChat(friend); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, currentUser?.id, conversations, allUsers]);
 

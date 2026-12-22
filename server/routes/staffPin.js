@@ -19,12 +19,16 @@
 // anyone else's — an admin sets the initial PIN, the member can then
 // change it with the old PIN. Raw PINs are never stored, returned or
 // logged; only bcrypt hashes live on the User doc (utils/staffPin.js).
+// Every successful set/reset/change also notifies the affected staff
+// member (Chatgirl inbox message with an Ask Admin button +
+// notification, PIN never included — utils/staffPinNotify.js).
 const express = require('express');
 const router = express.Router();
 const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { requireAdmin, requireAdminRoleOnly, logAdminAction, notifyUser } = require('../middleware/admin');
+const { requireAdmin, requireAdminRoleOnly, logAdminAction } = require('../middleware/admin');
+const { notifyStaffPinEvent } = require('../utils/staffPinNotify');
 const {
   isValidPin,
   isStaff,
@@ -143,6 +147,8 @@ router.post('/bootstrap', pinLimiter, authenticateToken, requireAdminRoleOnly, a
       targetType: 'user',
       details: 'Admin set their own first Staff PIN',
     });
+    // Chatgirl inbox message + notification (never contains the PIN).
+    await notifyStaffPinEvent(req.user.id, 'set');
     // Setting the first PIN also unlocks this session — no need to
     // immediately re-type the PIN just created.
     const { unlockToken, expiresInSeconds } = issueUnlockToken(req, updated);
@@ -177,6 +183,9 @@ router.post('/change', pinLimiter, authenticateToken, async (req, res) => {
       targetType: 'user',
       details: 'Staff member changed their own Staff PIN',
     });
+    // Chatgirl inbox message + notification (never contains the PIN) —
+    // also the "wasn't me" alarm if someone else changed it.
+    await notifyStaffPinEvent(req.user.id, 'change');
     const { unlockToken, expiresInSeconds } = issueUnlockToken(req, updated);
     res.json({ success: true, unlockToken, expiresInSeconds, ...statusPayload(req, updated), unlocked: true });
   } catch (err) {
@@ -247,14 +256,10 @@ router.post('/staff/:userId', pinLimiter, authenticateToken, requireAdmin, async
       targetType: 'user',
       details: `Admin ${hadPin ? 'reset' : 'set'} the Staff PIN for @${target.username || target.id}`,
     });
-    if (target.id !== req.user.id) {
-      await notifyUser(
-        target.id,
-        hadPin
-          ? 'An admin reset your Staff PIN. Ask the admin for your new PIN, then you can change it in Moderator Tools.'
-          : 'An admin set your Staff PIN for Admin / Moderator Tools. Ask the admin for your PIN, then you can change it in Moderator Tools.'
-      );
-    }
+    // Chatgirl inbox message (with Ask Admin button) + notification to
+    // the affected staff member only — never contains the PIN. Sent
+    // even when an admin resets their own PIN here, as an audit trail.
+    await notifyStaffPinEvent(target.id, hadPin ? 'reset' : 'set');
     // If the admin reset their OWN PIN here, their old unlock token is
     // now invalid (version bump) — mint a fresh one so they are not
     // thrown out of the panel mid-task. They already proved the old
