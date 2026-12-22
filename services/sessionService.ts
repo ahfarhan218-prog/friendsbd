@@ -145,6 +145,16 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
 export function clearLocalSession(): void {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('auth_token');
+  // Inbox privacy: drop every cached chat list / plaintext display copy
+  // on logout so the next account on this device sees none of it.
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && (k === 'friends_bd_conversations' || k.startsWith('friends_bd_conversations:') || k.startsWith('msg_display_'))) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch (_) {}
 }
 
 /** H-2: does the stored session say this user must change their password?

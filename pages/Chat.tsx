@@ -75,20 +75,16 @@ const Chat: React.FC = () => {
       }
     });
 
-    const savedConvs = localStorage.getItem('friends_bd_conversations');
+    localStorage.removeItem('friends_bd_conversations');
+    const savedConvs = user?.id ? localStorage.getItem(`friends_bd_conversations:${user.id}`) : null;
     if (savedConvs) {
       try {
         const parsed = JSON.parse(savedConvs);
         // Migrate old conv IDs to symmetric pm_X_Y format
-        const migrated = parsed.map((c: any) => {
-          if (c.id && !c.id.startsWith('pm_') && !c.isGroup && c.participants?.[0]?.id && user?.id) {
-            const correctId = getConvId(user.id, c.participants[0].id);
-            return { ...c, id: correctId };
-          }
-          return c;
-        });
+        const migrated = (Array.isArray(parsed) ? parsed : []).filter((c: any) =>
+          user?.id && !c.isGroup && c.participants?.[0]?.id && c.id === getConvId(user.id, c.participants[0].id));
         setConversations(migrated);
-        localStorage.setItem('friends_bd_conversations', JSON.stringify(migrated));
+        if (user?.id) localStorage.setItem(`friends_bd_conversations:${user.id}`, JSON.stringify(migrated));
       } catch (e) {
         setConversations([]);
       }
@@ -123,7 +119,7 @@ const Chat: React.FC = () => {
 
             const updatedConvs = [newConv, ...conversations.filter(c => c.id !== newConv.id)];
             setConversations(updatedConvs);
-            localStorage.setItem('friends_bd_conversations', JSON.stringify(updatedConvs));
+            localStorage.setItem(`friends_bd_conversations:${currentUser.id}`, JSON.stringify(updatedConvs));
             setActiveChat(newConv);
             setSearchParams({});
           }
@@ -155,7 +151,7 @@ const Chat: React.FC = () => {
             if (m.isEncrypted && !isMe && m.senderPublicKey) {
               displayText = await decryptMessage(m.text, m.senderPublicKey);
             } else if (m.isEncrypted && isMe) {
-              displayText = localStorage.getItem(`msg_display_${m.id}`) || m.text;
+              displayText = localStorage.getItem(`msg_display_${myId}_${m.id}`) || m.text;
             }
           } catch {
             // Decryption failed — show text as-is
@@ -201,7 +197,7 @@ const Chat: React.FC = () => {
         const updated = prev.map(c =>
           c.id === convId ? { ...c, unreadCount: 0 } : c
         );
-        localStorage.setItem('friends_bd_conversations', JSON.stringify(updated));
+        localStorage.setItem(`friends_bd_conversations:${myId}`, JSON.stringify(updated));
         return updated;
       });
     });
@@ -250,7 +246,7 @@ const Chat: React.FC = () => {
 
     // Store plaintext locally for display (my own message)
     if (encrypted) {
-      localStorage.setItem(`msg_display_${msgId}`, text);
+      localStorage.setItem(`msg_display_${currentUser.id}_${msgId}`, text);
     }
 
     const firestoreMsg = {
@@ -325,7 +321,7 @@ const Chat: React.FC = () => {
           ? { ...c, lastMessage: encrypted ? '🔒 Encrypted message' : text, timestamp: 'Just now' }
           : c
       );
-      localStorage.setItem('friends_bd_conversations', JSON.stringify(updated));
+      localStorage.setItem(`friends_bd_conversations:${currentUser.id}`, JSON.stringify(updated));
       return updated;
     });
 
