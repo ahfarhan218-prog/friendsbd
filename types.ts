@@ -189,7 +189,9 @@ export enum AppRoute {
   TOP_MEMBERS = 'top-members',
   // Achievements (2026-12-14): Apps Center full list of 35 at
   // /achievements; profiles show unlocked only + View All.
-  ACHIEVEMENTS = 'achievements'
+  ACHIEVEMENTS = 'achievements',
+  // District Conquest BD (2026-12-22): 64-district territory game.
+  DISTRICT_CONQUEST = 'district-conquest'
 }
 
 export interface ForumCategory {

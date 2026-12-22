@@ -57,6 +57,7 @@ const PUSH_TYPES = [
   { key: 'mod-alert', label: 'Moderation alerts' },
   { key: 'maintenance', label: 'Maintenance notices' },
   { key: 'announcement', label: 'Announcements' },
+  { key: 'district-conquest', label: 'District Conquest alerts' },
 ];
 const PUSH_TYPE_KEYS = PUSH_TYPES.map((t) => t.key);
 const PUSH_TYPE_SET = new Set(PUSH_TYPE_KEYS);

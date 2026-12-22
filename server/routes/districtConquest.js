@@ -1,0 +1,270 @@
+// District Conquest BD API (2026-12-22). Server-authoritative: the
+// client sends only action type + district; prices, balances, timers
+// and ownership are decided by utils/districtConquest.js inside a
+// version-CAS save of the single season-state document.
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const { authenticateToken } = require('../middleware/auth');
+const { requirePermission, hasPermission, logAdminAction } = require('../middleware/admin');
+const User = require('../models/User');
+const Notification = require('../models/Notification');
+const Shout = require('../models/Shout');
+const DistrictConquest = require('../models/DistrictConquest');
+const game = require('../utils/districtConquest');
+const { sendPushToUser } = require('../utils/pushSender');
+
+const router = express.Router();
+const DOC_ID = 'district-conquest-bd';
+const actionLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+
+async function loadUser(req) {
+  return User.findOne({ id: req.user.id }).lean();
+}
+// Mutate the season state atomically. fn(state, me, now) returns a
+// result object (may carry effects[] for notifications/shouts/push,
+// fired only after the CAS save succeeds). Throws {status,error}.
+async function mutate(req, fn, idempotencyKey) {
+  const user = await loadUser(req);
+  if (!user) throw { status: 401, error: 'Account not found.' };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let doc = await DistrictConquest.findById(DOC_ID).lean();
+    if (!doc) {
+      try {
+        doc = await DistrictConquest.create({ _id: DOC_ID, version: 0, state: game.createState(Date.now()), updatedAt: Date.now() });
+        doc = doc.toObject();
+      } catch (_) { continue; }
+    }
+    const state = doc.state;
+    const now = Date.now();
+    const seasonFx = game.ensureSeason(state, now);
+    const me = game.ensurePlayer(state, user, now);
+    if (state.championFrames && state.championFrames[me.id]) me.championFrame = true;
+    if (idempotencyKey && state.idempotency[idempotencyKey]) {
+      const saved = state.idempotency[idempotencyKey];
+      if (saved.userId === me.id) return { ...saved.result, effects: [], duplicate: true, state, me, user };
+    }
+    const result = fn(state, me, now) || { ok: true };
+    result.effects = [...(seasonFx.effects || []), ...(result.effects || [])];
+    if (idempotencyKey) {
+      state.idempotency[idempotencyKey] = { userId: me.id, at: now, result: { ok: result.ok, message: result.message, price: result.price } };
+      const keys = Object.keys(state.idempotency);
+      if (keys.length > 2000) for (const k of keys.slice(0, keys.length - 2000)) delete state.idempotency[k];
+    }
+    const saved = await DistrictConquest.findOneAndUpdate(
+      { _id: DOC_ID, version: doc.version },
+      { $set: { state, version: doc.version + 1, updatedAt: now } },
+      { new: true }
+    ).lean();
+    if (saved) return { ...result, state, me, user };
+    // CAS conflict: someone else committed first — re-read and re-validate.
+  }
+  throw { status: 409, error: 'The map changed just now. Please try again.' };
+}
+async function runEffects(effects, actor) {
+  for (const fx of effects || []) {
+    try {
+      if (fx.kind === 'notify') {
+        const id = `dc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        await Notification.findOneAndUpdate({ id }, {
+          $set: {
+            id, userId: fx.userId, senderId: 'district-conquest', senderName: 'District Conquest BD',
+            senderAvatar: '', type: 'GAME_ALERT', message: fx.message, timestamp: Date.now(),
+            isRead: false, link: '/district-conquest',
+          },
+        }, { upsert: true });
+      } else if (fx.kind === 'push') {
+        sendPushToUser(fx.userId, 'district-conquest', { title: fx.title || 'District Conquest BD', body: fx.message, url: '/district-conquest' }).catch(() => {});
+      } else if (fx.kind === 'shout') {
+        const author = await User.findOne({ id: fx.userId }).lean();
+        if (author && !author.shoutBan && !author.isBanned) {
+          const id = `dcshout_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          await Shout.findOneAndUpdate({ id }, {
+            $set: {
+              id, user: author.name || author.username, username: author.username, userId: author.id,
+              avatar: author.avatar || '', content: fx.message, time: 'now', timestamp: Date.now(),
+              userReactions: {}, replies: [], status: 'live',
+            },
+          }, { upsert: true });
+        }
+      } else if (fx.kind === 'champion-badge') {
+        await User.updateOne({ id: fx.userId }, {
+          $addToSet: { badges: 'District Champion' },
+          $set: { 'rpCosmetics.frame': 'district-champion' },
+        });
+      }
+    } catch (err) {
+      console.warn('[district-conquest] effect failed (non-fatal):', err.message);
+    }
+  }
+}
+function handle(res, promise) {
+  promise.then(async (r) => {
+    await runEffects(r.effects, r.user);
+    const { effects, state, me, user, ...body } = r;
+    res.json(body);
+  }).catch((err) => {
+    if (err && err.status) return res.status(err.status).json({ error: err.error });
+    console.error('[district-conquest]', err);
+    res.status(500).json({ error: 'District Conquest is unavailable right now. Please try again.' });
+  });
+}
+
+router.get('/state', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => {
+    game.settlePlayer(state, me, now);
+    return game.buildPublicState(state, me.id, now, hasPermission(req._dcUser || {}, 'game.manage'));
+  }).then(async (r) => {
+    // canManage needs the fresh DB user; recompute flag on the way out.
+    const user = await loadUser(req);
+    r.me.canManage = hasPermission(user || {}, 'game.manage');
+    r.me.isAdmin = !!(user && user.role === 'admin');
+    return r;
+  }));
+});
+router.post('/action', authenticateToken, actionLimiter, (req, res) => {
+  const { type, districtId, idempotencyKey } = req.body || {};
+  handle(res, mutate(req, (state, me, now) => game.performAction(state, me, String(type || ''), String(districtId || ''), now),
+    idempotencyKey ? `${req.user.id}:${String(idempotencyKey).slice(0, 80)}` : null));
+});
+router.post('/quiz/start', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => { game.startQuiz(state, me, now); return { ok: true, message: 'Quiz started. 30 seconds per question.', effects: [] }; }));
+});
+router.post('/quiz/answer', authenticateToken, actionLimiter, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => game.answerQuiz(state, me, (req.body || {}).optionIndex, now)));
+});
+router.post('/missions/claim', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => game.claimMission(state, me, String((req.body || {}).missionId || ''), now)));
+});
+router.post('/underdog', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => game.claimUnderdog(state, me, String((req.body || {}).choice || ''), now)));
+});
+router.post('/squad/create', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => game.createSquad(state, me, (req.body || {}).name, now)));
+});
+router.post('/squad/invite', authenticateToken, (req, res) => {
+  handle(res, (async () => {
+    const username = String((req.body || {}).username || '').trim();
+    const target = await User.findOne({ username: new RegExp(`^${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean()
+      || await User.findOne({ name: new RegExp(`^${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean();
+    return mutate(req, (state, me, now) => game.inviteSquad(state, me, target, now));
+  })());
+});
+router.post('/squad/respond', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => game.respondSquad(state, me, String((req.body || {}).squadId || ''), !!(req.body || {}).accept, now)));
+});
+router.post('/squad/leave', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => game.leaveSquad(state, me, now)));
+});
+router.post('/squad/remove', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me) => game.removeFromSquad(state, me, String((req.body || {}).userId || ''))));
+});
+router.post('/squad/chat', authenticateToken, actionLimiter, (req, res) => {
+  handle(res, (async () => {
+    const user = await loadUser(req);
+    if (user && user.chatBan) throw { status: 403, error: 'You are chat-banned.' };
+    return mutate(req, (state, me, now) => game.squadChat(state, me, (req.body || {}).text, now));
+  })());
+});
+router.post('/squad/alliance', authenticateToken, (req, res) => {
+  handle(res, mutate(req, (state, me) => game.squadAlliance(state, me, String((req.body || {}).squadId || ''))));
+});
+
+// ── Admin: Staff PIN gate + game.manage power (permission-hidden) ──
+const adminGate = [authenticateToken, requirePermission('game.manage')];
+const EVENT_LABELS = { 'border-rush': 'Border Rush: capture 40 points', 'supply-drop': 'Supply Drop: +25 on first action', 'lock-sale': 'Lock Sale: 25% off Locks', 'revenge-hour': 'Revenge Hour: revenge 15 points', treasure: 'Treasure district moved' };
+router.post('/admin/event', ...adminGate, (req, res) => {
+  const { type, minutes, districtId } = req.body || {};
+  handle(res, mutate(req, (state, me, now) => {
+    if (!EVENT_LABELS[type]) throw { status: 400, error: 'Unknown event type.' };
+    const mins = Math.min(24 * 60, Math.max(5, Number(minutes) || 60));
+    if (type === 'treasure') {
+      if (!game.BY_ID[districtId]) throw { status: 400, error: 'Choose a treasure district.' };
+      state.treasureOverride = { districtId, date: game.dhakaDateStr(now) };
+      state.treasureClaimedDate = null;
+    } else {
+      state.events.push({ id: `ev_${now}`, type, label: EVENT_LABELS[type], startsAt: now, endsAt: now + mins * 60000 });
+    }
+    game.war(state, 'flash-event', me, null, game.BY_ID[districtId] || null, 0, `Flash Event: ${EVENT_LABELS[type]} (${mins} minutes).`, now);
+    state.audit.push({ by: me.id, action: `event:${type}`, at: now });
+    return { ok: true, message: `Event started: ${EVENT_LABELS[type]}.`, effects: [] };
+  }));
+});
+router.post('/admin/quiz', ...adminGate, (req, res) => {
+  const { text, options, correctIndex, category } = req.body || {};
+  handle(res, mutate(req, (state, me, now) => {
+    const opts = Array.isArray(options) ? options.map((o) => String(o || '').trim()).filter(Boolean) : [];
+    if (!String(text || '').trim() || opts.length !== 4 || !(correctIndex >= 0 && correctIndex < 4)) {
+      throw { status: 400, error: 'Question needs text, 4 options and a correct answer.' };
+    }
+    state.quizBank.push({ id: `q_${now}`, text: String(text).trim().slice(0, 300), options: opts, correctIndex: Number(correctIndex), category: String(category || 'General').slice(0, 40), active: true });
+    state.audit.push({ by: me.id, action: 'quiz:add', at: now });
+    return { ok: true, message: 'Quiz question added.', effects: [] };
+  }));
+});
+router.post('/admin/freeze', ...adminGate, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => {
+    if (state.season.status === 'frozen') throw { status: 400, error: 'Season is already frozen.' };
+    state.season.status = 'frozen';
+    const { entry, effects } = game.finalizeSeason(state, now);
+    state.audit.push({ by: me.id, action: 'season:freeze', at: now });
+    logAdminAction({ byId: me.id, byName: me.name, action: 'district-conquest-freeze', targetType: 'game', details: entry.championName || '' });
+    return { ok: true, message: `Season frozen. Champion: ${entry.championName || 'none'}. RP prize is manual.`, effects };
+  }));
+});
+router.post('/admin/reset-season', ...adminGate, (req, res) => {
+  handle(res, mutate(req, (state, me, now) => {
+    const wasFrozen = state.season.status === 'frozen';
+    if (wasFrozen) state.season.status = 'archived'; // finalize already ran at freeze
+    const { effects } = game.resetSeason(state, now, true);
+    state.audit.push({ by: me.id, action: 'season:reset', at: now });
+    logAdminAction({ byId: me.id, byName: me.name, action: 'district-conquest-reset', targetType: 'game', details: state.season.name });
+    return { ok: true, message: `New season started: ${state.season.name}.`, effects };
+  }));
+});
+router.post('/admin/adjust', ...adminGate, (req, res) => {
+  const { username, points, reason } = req.body || {};
+  handle(res, (async () => {
+    const target = await User.findOne({ username: String(username || '').trim() }).lean();
+    if (!target) throw { status: 404, error: 'Player not found.' };
+    if (target.id === req.user.id) throw { status: 400, error: 'Admins cannot adjust their own Jela Points.' };
+    const pts = Math.trunc(Number(points) || 0);
+    if (!pts || Math.abs(pts) > 1000) throw { status: 400, error: 'Points must be between -1000 and 1000.' };
+    if (!String(reason || '').trim()) throw { status: 400, error: 'A reason is required.' };
+    return mutate(req, (state, me, now) => {
+      const player = game.ensurePlayer(state, target, now);
+      game.credit(state, player, pts, `Admin adjustment: ${String(reason).trim().slice(0, 120)}`, now, false);
+      state.audit.push({ by: me.id, action: 'adjust', targetId: target.id, points: pts, reason: String(reason).trim(), at: now });
+      logAdminAction({ byId: me.id, byName: me.name, action: 'district-conquest-adjust', targetId: target.id, targetType: 'user', details: `${pts} Jela Points: ${reason}` });
+      return { ok: true, message: `${pts > 0 ? '+' : ''}${pts} Jela Points for ${player.name}.`, effects: [{ kind: 'notify', userId: target.id, message: `Admin adjusted your Jela Points by ${pts}. Reason: ${reason}` }] };
+    });
+  })());
+});
+router.get('/admin/flags', ...adminGate, async (req, res) => {
+  try {
+    const doc = await DistrictConquest.findById(DOC_ID).lean();
+    const playerIds = doc ? Object.keys(doc.state.players || {}) : [];
+    const users = await User.find({ id: { $in: playerIds } }).select('id name username lastLoginIp signupIp deviceFingerprints').lean();
+    const flags = [];
+    const byIp = {}; const byDevice = {};
+    for (const u of users) {
+      for (const ip of [u.lastLoginIp, u.signupIp]) if (ip) (byIp[ip] = byIp[ip] || []).push(u);
+      for (const d of u.deviceFingerprints || []) (byDevice[d] = byDevice[d] || []).push(u);
+    }
+    const seen = new Set();
+    const add = (group, reason) => {
+      const uniq = [...new Map(group.map((u) => [u.id, u])).values()];
+      if (uniq.length < 2) return;
+      const key = uniq.map((u) => u.id).sort().join('|') + reason;
+      if (seen.has(key)) return;
+      seen.add(key);
+      for (const u of uniq) flags.push({ userId: u.id, name: u.name || u.username, reason, sharedWith: uniq.filter((x) => x.id !== u.id).map((x) => x.name || x.username) });
+    };
+    Object.values(byIp).forEach((g) => add(g, 'Shared IP with another player'));
+    Object.values(byDevice).forEach((g) => add(g, 'Shared device with another player'));
+    res.json({ flags });
+  } catch (err) {
+    res.status(500).json({ error: 'Flags unavailable.' });
+  }
+});
+
+module.exports = router;

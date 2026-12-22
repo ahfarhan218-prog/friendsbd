@@ -99,6 +99,8 @@ import Timeline from './pages/Timeline';
 import Requests from './pages/Requests';
 import Winners from './pages/Winners';
 import GameHub from './pages/GameHub';
+// District Conquest BD: lazy so the 64-district map data stays out of the main bundle.
+const DistrictConquest = React.lazy(() => import('./pages/DistrictConquest'));
 import StaffForum from './pages/StaffForum';
 
 // BBCode System Pages
@@ -601,6 +603,7 @@ const AppContent: React.FC = () => {
           <Route path="/colorball"         element={protect(<ColorBallGame />)} />
           <Route path="/color-ball-leaderboard" element={protect(<ColorBallLeaderboard />)} />
           <Route path="/monster-catcher"   element={protect(<MonsterCatcher />)} />
+          <Route path="/district-conquest" element={protect(<React.Suspense fallback={<div className="p-8 text-center font-bold text-[#1e3a8a]">Loading District Conquest BD...</div>}><DistrictConquest /></React.Suspense>)} />
 
           {/* BBCode System Routes */}
           <Route path="/bb-dashboard"      element={protect(<BBCodeDashboard />)} />

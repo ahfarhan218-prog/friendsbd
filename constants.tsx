@@ -103,6 +103,7 @@ export const APP_DRAWER_DATA = [
       { id: 'football', name: 'Football', icon: '⚽', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'colorball', name: 'Color Ball', icon: '🎨', color: 'bg-gradient-to-tr from-amber-400/20 to-blue-500/20 text-blue-700 border-blue-200' },
       { id: AppRoute.MONSTER_CATCHER, name: 'Monster Catcher', icon: '🐲', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
+      { id: AppRoute.DISTRICT_CONQUEST, name: 'District Conquest BD', icon: '🗺️', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' },
       { id: 'cricket-2', name: 'Cricket 2', icon: '📝', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // 47 site features
       { id: 'spin', name: 'Lucky Spin', icon: '🎡', color: 'bg-blue-50 text-blue-700 border-blue-200' },
