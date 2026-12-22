@@ -206,6 +206,7 @@ app.use('/api/search',           require('./routes/search'));
 app.use('/api/reputation',       require('./routes/reputation'));
 app.use('/api/announcements',    require('./routes/announcements'));
 app.use('/api/monster',          require('./routes/monster'));
+app.use('/api/district-conquest', require('./routes/districtConquest'));
 app.use('/api/stats',            require('./routes/stats'));
 app.use('/api/proxy',            require('./routes/proxy'));
 app.use('/api/channels',         require('./routes/channels'));

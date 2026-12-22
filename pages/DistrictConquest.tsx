@@ -1,0 +1,1249 @@
+// District Conquest BD — weekly 64-district territory game (frontend only).
+// Server is the single source of truth: GET /district-conquest/state drives
+// everything; every action POSTs then refetches state. Map polygons come from
+// shared/districtConquest.json and are drawn on Canvas 2D (Path2D), not SVG.
+// Mobile-first: map is the first screen, district actions open as a bottom
+// sheet, all tap targets >= 44px, no horizontal overflow at 360-430px.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
+// @ts-ignore - JSON module; Vite resolves it, tsconfig has no resolveJsonModule yet
+import mapData from '../shared/districtConquest.json';
+
+const NAVY = '#1e3a8a';
+const BLUE = '#2563eb';
+const BG = '#f0f7ff';
+const BORDER = '#cfe0f5';
+const GOLD = '#d97706';
+
+type Any = any;
+
+const GEO: Any[] = ((mapData as Any)?.districts || []) as Any[];
+const GEO_BY_ID: Record<string, Any> = Object.fromEntries(GEO.map((d) => [d.id, d]));
+const DIVISIONS = Array.from(new Set(GEO.map((d) => d.division).filter(Boolean))).sort();
+
+// World projection: x = lon * cos(lat~23.7deg), y = -lat. Bounds from data.
+const COS_LAT = 0.915;
+let MIN_X = Infinity, MAX_X = -Infinity, MIN_Y = Infinity, MAX_Y = -Infinity;
+for (const d of GEO) for (const ring of d.polygons || []) for (const p of ring) {
+  const x = p[0] * COS_LAT, y = -p[1];
+  if (x < MIN_X) MIN_X = x; if (x > MAX_X) MAX_X = x;
+  if (y < MIN_Y) MIN_Y = y; if (y > MAX_Y) MAX_Y = y;
+}
+const WORLD_W = Math.max(0.001, MAX_X - MIN_X);
+const WORLD_H = Math.max(0.001, MAX_Y - MIN_Y);
+const toWorld = (lon: number, lat: number): [number, number] => [lon * COS_LAT - MIN_X, -lat - MIN_Y];
+
+// Prebuilt Path2D per district in world coords + bbox for hatching.
+const PATHS: Record<string, { path: Path2D; bbox: [number, number, number, number]; c: [number, number] }> = {};
+if (typeof Path2D !== 'undefined') {
+  for (const d of GEO) {
+    const path = new Path2D();
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const ring of d.polygons || []) {
+      ring.forEach((p: number[], i: number) => {
+        const [x, y] = toWorld(p[0], p[1]);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (i === 0) path.moveTo(x, y); else path.lineTo(x, y);
+      });
+      path.closePath();
+    }
+    const c = d.centroid ? toWorld(d.centroid[0], d.centroid[1]) : [(x0 + x1) / 2, (y0 + y1) / 2] as [number, number];
+    PATHS[d.id] = { path, bbox: [x0, y0, x1, y1], c };
+  }
+}
+
+const PALETTE = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d',
+  '#ea580c', '#4f46e5', '#0d9488', '#b91c1c', '#9333ea', '#c026d3', '#0284c7', '#16a34a',
+  '#ca8a04', '#e11d48', '#2563eb', '#15803d', '#a16207', '#6d28d9', '#be185d', '#0369a1'];
+function ownerColor(ownerId: Any): string {
+  if (!ownerId) return '#e3eefc';
+  const s = String(ownerId);
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return PALETTE[Math.abs(h) % PALETTE.length];
+}
+const INCOME_HR: Record<number, number> = { 1: 12, 2: 6, 3: 3 };
+const fmt = (n: Any) => (n === null || n === undefined || isNaN(Number(n)) ? '0' : Number(n).toLocaleString('en-US'));
+function timeLeft(until: Any, now: number): string {
+  if (!until) return '';
+  const ms = new Date(until).getTime() - now;
+  if (isNaN(ms)) return '';
+  if (ms <= 0) return 'expired';
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600),
+    m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+const whenText = (at: Any) => {
+  if (!at) return '';
+  const d = new Date(at);
+  return isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function beep(kind: 'win' | 'tap' | 'error') {
+  try {
+    const AC = (window as Any).AudioContext || (window as Any).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const notes = kind === 'win' ? [523, 659, 784] : kind === 'error' ? [196] : [440];
+    notes.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.09 + 0.16);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.09); o.stop(ctx.currentTime + i * 0.09 + 0.18);
+    });
+    setTimeout(() => ctx.close?.(), 700);
+  } catch { /* sound is optional */ }
+}
+
+const CSS = `
+.dc-root{background:${BG};min-height:100dvh;width:100%;max-width:100%;overflow-x:hidden;box-sizing:border-box;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0f2a5c;padding:10px 10px 96px}
+.dc-root *{box-sizing:border-box;min-width:0}
+.dc-wrap{max-width:1240px;margin:0 auto;width:100%}
+.dc-card{background:#fff;border:1px solid ${BORDER};border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(30,58,138,.06)}
+.dc-btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid ${BLUE};background:${BLUE};color:#fff;
+  font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation}
+.dc-btn:disabled{opacity:.45;cursor:not-allowed}
+.dc-btn-ghost{background:#fff;color:${NAVY};border-color:${BORDER}}
+.dc-btn-gold{background:${GOLD};border-color:${GOLD}}
+.dc-btn-red{background:#dc2626;border-color:#dc2626}
+.dc-chip{min-height:44px;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid ${BORDER};
+  display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}
+.dc-tab{min-height:48px;padding:10px 18px;border-radius:999px;border:1px solid ${BORDER};background:#fff;color:${NAVY};
+  font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto;touch-action:manipulation}
+.dc-tab-on{background:${NAVY};color:#fff;border-color:${NAVY}}
+.dc-scrollrow{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dc-scrollrow::-webkit-scrollbar{display:none}
+.dc-input{min-height:48px;width:100%;padding:10px 12px;border:1px solid ${BORDER};border-radius:10px;font-size:16px;background:#fff;color:#0f2a5c}
+.dc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.dc-mapbox{position:relative;border:1px solid ${BORDER};border-radius:14px;overflow:hidden;background:#dcebfb}
+.dc-mapbox canvas{display:block;width:100%;height:min(58dvh,560px);min-height:340px;touch-action:none;cursor:grab}
+.dc-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.dc-zoom button{min-width:44px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid ${BORDER};
+  background:rgba(255,255,255,.95);color:${NAVY};font-weight:800;font-size:14px;cursor:pointer;touch-action:manipulation}
+.dc-banner{border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
+.dc-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e6effa}
+.dc-row:last-child{border-bottom:none}
+.dc-avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:0 0 auto;background:#dbeafe;
+  display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:${NAVY};overflow:hidden}
+.dc-champ{border:3px solid #f59e0b;box-shadow:0 0 0 2px #fde68a}
+.dc-bar{height:10px;border-radius:999px;background:#e3eefc;overflow:hidden}
+.dc-bar>div{height:100%;background:${BLUE};border-radius:999px;transition:width .3s}
+.dc-modal{position:fixed;inset:0;background:rgba(15,42,92,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.dc-sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
+  max-height:88dvh;overflow-y:auto}
+.dc-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:120;
+  background:${NAVY};color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;font-size:15px;max-width:92vw;
+  text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.25);overflow-wrap:anywhere}
+.dc-attack{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;background:${NAVY};color:#fff;
+  font-weight:800;padding:10px 18px;border-radius:999px;font-size:15px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+@keyframes dcPop{0%{transform:translateX(-50%) scale(.8);opacity:0}60%{transform:translateX(-50%) scale(1.06)}100%{transform:translateX(-50%) scale(1);opacity:1}}
+.dc-attack{animation:dcPop .35s ease-out}
+.dc-table{width:100%;border-collapse:collapse;font-size:15px}
+.dc-table td,.dc-table th{padding:9px 6px;border-bottom:1px solid #e6effa;text-align:left;overflow-wrap:anywhere}
+@media (min-width:861px){
+  .dc-root{padding:16px 16px 48px}
+  .dc-grid{grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);align-items:start}
+  .dc-mapbox canvas{height:min(72dvh,720px)}
+  .dc-modal{align-items:center}
+  .dc-sheet{border-radius:18px}
+  .dc-toast{bottom:28px}
+}
+@media (max-width:860px){
+  /* District detail = bottom sheet above the app bottom nav, one-handed. */
+  .dc-panel{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:70;
+    max-height:54dvh;overflow-y:auto;border-radius:18px;box-shadow:0 10px 36px rgba(15,42,92,.35);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .dc-panel-empty{display:none}
+  .dc-mapbox canvas{height:min(56dvh,520px)}
+}
+@media (prefers-reduced-motion:reduce){.dc-attack{animation:none}.dc-bar>div{transition:none}}
+`;
+
+function Avatar({ src, name, champ, size }: Any) {
+  const [bad, setBad] = useState(false);
+  const st: Any = size ? { width: size, height: size } : undefined;
+  if (src && !bad) return <img className={`dc-avatar${champ ? ' dc-champ' : ''}`} style={st} src={src} alt="" onError={() => setBad(true)} />;
+  return <span className={`dc-avatar${champ ? ' dc-champ' : ''}`} style={st}>{String(name || '?').trim().charAt(0).toUpperCase() || '?'}</span>;
+}
+
+/* ---------------- Canvas map: tap select, drag pan, pinch/wheel zoom ---------------- */
+function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onSelect }: Any) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const viewRef = useRef({ k: 100, x: 0, y: 0, fit: 100, fitted: false, moved: false });
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<Any>(null);
+  const [, setTick] = useState(0);
+  const stateRef = useRef<Any>({});
+  stateRef.current = { districts, me, selectedId, division, layer, attackFx };
+
+  const byId = useMemo(() => Object.fromEntries((districts || []).map((d: Any) => [d.id, d])), [districts]);
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(50, Math.round(rect.width)), H = Math.max(50, Math.round(rect.height));
+    if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+    const v = viewRef.current;
+    v.fit = Math.min(W / WORLD_W, H / WORLD_H) * 0.98;
+    if (!v.fitted || !v.moved) {
+      v.k = v.fit; v.x = (W - WORLD_W * v.k) / 2; v.y = (H - WORLD_H * v.k) / 2; v.fitted = true;
+    }
+    const { districts: ds, me: my, selectedId: sel, division: div, layer: lay, attackFx: fx } = stateRef.current;
+    const map: Record<string, Any> = Object.fromEntries((ds || []).map((d: Any) => [d.id, d]));
+    const selD = sel ? map[sel] : null;
+    const neighbors = new Set<string>(selD?.neighbors || GEO_BY_ID[sel]?.neighbors || []);
+    const now = Date.now();
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#dcebfb'; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(dpr * v.k, 0, 0, dpr * v.k, dpr * v.x, dpr * v.y);
+
+    for (const g of GEO) {
+      const d = map[g.id] || g;
+      const rec = PATHS[g.id];
+      if (!rec) continue;
+      const dim = div && g.division !== div;
+      ctx.globalAlpha = dim ? 0.25 : 1;
+      let fill = '#e3eefc';
+      if (lay === 'tiers') fill = g.tier === 1 ? '#f59e0b' : g.tier === 2 ? '#60a5fa' : '#bfdbfe';
+      else if (lay === 'defence') {
+        if (d.shield && d.lockLevel > 0) fill = '#14b8a6';
+        else if (d.shield) fill = '#22d3ee';
+        else if (d.lockLevel > 0) fill = ['#c4b5fd', '#a78bfa', '#7c3aed'][Math.min(2, d.lockLevel - 1)];
+        else fill = d.ownerId ? '#93c5fd' : '#e3eefc';
+      } else fill = d.ownerId ? ownerColor(d.ownerId) : '#e3eefc';
+      ctx.fillStyle = fill;
+      ctx.fill(rec.path);
+      // Shield hatch
+      if (d.shield && !dim) {
+        ctx.save(); ctx.clip(rec.path);
+        ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.6 / v.k;
+        const [x0, y0, x1, y1] = rec.bbox, step = 9 / v.k;
+        ctx.beginPath();
+        for (let x = x0 - (y1 - y0); x < x1; x += step) { ctx.moveTo(x, y1); ctx.lineTo(x + (y1 - y0), y0); }
+        ctx.stroke(); ctx.restore();
+      }
+      const mine = my && d.ownerId && String(d.ownerId) === String(my.id);
+      ctx.strokeStyle = mine ? NAVY : 'rgba(30,58,138,.55)';
+      ctx.lineWidth = (mine ? 2 : 1) / v.k;
+      ctx.setLineDash([]);
+      ctx.stroke(rec.path);
+      ctx.globalAlpha = 1;
+    }
+    // Neighbours of selected: gold dashed; selected: thick navy outline
+    for (const g of GEO) {
+      const rec = PATHS[g.id];
+      if (!rec) continue;
+      if (neighbors.has(g.id)) {
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.6 / v.k; ctx.setLineDash([6 / v.k, 4 / v.k]);
+        ctx.stroke(rec.path); ctx.setLineDash([]);
+      }
+      if (g.id === sel) {
+        ctx.strokeStyle = NAVY; ctx.lineWidth = 3.4 / v.k; ctx.stroke(rec.path);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / v.k; ctx.stroke(rec.path);
+      }
+    }
+    // Attack flash on the district
+    if (fx && PATHS[fx.districtId]) {
+      const rec = PATHS[fx.districtId];
+      const age = now - fx.at;
+      const t = reducedMotion() ? 0.5 : Math.min(1, age / 1500);
+      ctx.globalAlpha = 0.55 * (1 - t);
+      ctx.fillStyle = '#facc15'; ctx.fill(rec.path);
+      ctx.globalAlpha = 1;
+      if (!reducedMotion()) {
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3 / v.k;
+        ctx.beginPath(); ctx.arc(rec.c[0], rec.c[1], (8 + t * 46) / v.k, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    // Screen-space markers + labels
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const showNames = v.k > v.fit * 1.7;
+    for (const g of GEO) {
+      const d = map[g.id] || g;
+      const rec = PATHS[g.id];
+      if (!rec) continue;
+      if (div && g.division !== div) continue;
+      const sx = rec.c[0] * v.k + v.x, sy = rec.c[1] * v.k + v.y;
+      if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (g.tier === 1) {
+        ctx.font = 'bold 15px system-ui'; ctx.fillStyle = '#92400e';
+        ctx.fillText('★', sx, sy - 9);
+      }
+      const badges: { t: string; bg: string }[] = [];
+      if (d.shield) badges.push({ t: '🛡', bg: '#0891b2' });
+      if (d.lockLevel > 0) badges.push({ t: `L${d.lockLevel}`, bg: '#7c3aed' });
+      if (d.myRevengeExpiresAt && new Date(d.myRevengeExpiresAt).getTime() > now) badges.push({ t: '!', bg: '#dc2626' });
+      if (d.treasure) badges.push({ t: '◆', bg: GOLD });
+      if (d.siege) badges.push({ t: '⚔', bg: '#b91c1c' });
+      badges.slice(0, 3).forEach((b, i) => {
+        const bx = sx + (i - (Math.min(3, badges.length) - 1) / 2) * 22, by = sy + (g.tier === 1 ? 8 : 0);
+        ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2);
+        ctx.fillStyle = b.bg; ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 9px system-ui';
+        ctx.fillText(b.t, bx, by + 0.5);
+      });
+      if (showNames || g.id === sel || neighbors.has(g.id)) {
+        ctx.font = `${g.id === sel ? '800' : '600'} 11px system-ui`;
+        ctx.fillStyle = NAVY;
+        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3;
+        const ly = sy + (badges.length ? 24 : g.tier === 1 ? 12 : 2);
+        ctx.strokeText(g.name, sx, ly); ctx.fillText(g.name, sx, ly);
+      }
+    }
+  }, []);
+
+  useEffect(() => { draw(); });
+  useEffect(() => {
+    const onResize = () => draw();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [draw]);
+  // Animate attack pulse
+  useEffect(() => {
+    if (!attackFx || reducedMotion()) return;
+    let raf = 0;
+    const loop = () => { draw(); if (Date.now() - attackFx.at < 1600) raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [attackFx, draw]);
+
+  const zoomAt = (cx: number, cy: number, factor: number) => {
+    const v = viewRef.current;
+    const k2 = Math.min(v.fit * 9, Math.max(v.fit * 0.7, v.k * factor));
+    const s = k2 / v.k;
+    v.x = cx - (cx - v.x) * s; v.y = cy - (cy - v.y) * s; v.k = k2; v.moved = true;
+    draw();
+  };
+  const centerOn = (id: string, mult: number) => {
+    const canvas = canvasRef.current, rec = PATHS[id];
+    if (!canvas || !rec) return;
+    const rect = canvas.getBoundingClientRect(), v = viewRef.current;
+    v.k = Math.min(v.fit * 9, v.fit * mult);
+    v.x = rect.width / 2 - rec.c[0] * v.k; v.y = rect.height / 2 - rec.c[1] * v.k; v.moved = true;
+    draw();
+  };
+  // Expose zoom-to-district for search select
+  useEffect(() => { (window as Any).__dcZoomTo = (id: string) => centerOn(id, 3.4); }, []);
+  const dhaka = GEO.find((g) => g.id === 'dhaka') || GEO.find((g) => /dhaka/i.test(g.name));
+
+  const localPos = (e: Any) => {
+    const r = canvasRef.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const hitTest = (px: number, py: number): string | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const v = viewRef.current;
+    // Inverse-transform the tap into world coords, then isPointInPath on the
+    // world-space Path2D (identity transform) — exact at any zoom/pan.
+    const wx = (px - v.x) / v.k, wy = (py - v.y) / v.k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    let hit: string | null = null;
+    for (const g of GEO) {
+      const rec = PATHS[g.id];
+      if (rec && ctx.isPointInPath(rec.path, wx, wy)) hit = g.id; // last (smallest enclave) wins
+    }
+    draw();
+    return hit;
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const p = localPos(e);
+    pointers.current.set(e.pointerId, p);
+    if (pointers.current.size === 1) gesture.current = { start: p, last: p, t: Date.now(), moved: 0, pinch: 0 };
+    else if (pointers.current.size === 2) {
+      const [a, b] = Array.from(pointers.current.values());
+      gesture.current = { pinch: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, moved: 99, t: Date.now() };
+    }
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    const p = localPos(e);
+    pointers.current.set(e.pointerId, p);
+    const g = gesture.current, v = viewRef.current;
+    if (!g) return;
+    if (pointers.current.size === 2) {
+      const [a, b] = Array.from(pointers.current.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (g.pinch > 0) zoomAt(mid.x, mid.y, dist / g.pinch);
+      v.x += mid.x - g.mid.x; v.y += mid.y - g.mid.y; v.moved = true;
+      g.pinch = dist; g.mid = mid; g.moved = 99;
+      draw();
+    } else if (pointers.current.size === 1 && g.last) {
+      const dx = p.x - g.last.x, dy = p.y - g.last.y;
+      g.moved += Math.abs(dx) + Math.abs(dy);
+      if (g.moved > 6) { v.x += dx; v.y += dy; v.moved = true; draw(); }
+      g.last = p;
+    }
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const p = localPos(e);
+    const g = gesture.current;
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size === 0) {
+      if (g && g.moved <= 6 && Date.now() - g.t < 500) {
+        const id = hitTest(p.x, p.y);
+        if (id) onSelect(id);
+      }
+      gesture.current = null;
+    }
+  };
+  // Non-passive wheel listener so zooming the map does not scroll the page.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handler = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.18 : 1 / 1.18);
+    };
+    canvas.addEventListener('wheel', handler, { passive: false });
+    return () => canvas.removeEventListener('wheel', handler);
+  });
+  const fullMap = () => { viewRef.current.moved = false; viewRef.current.fitted = false; draw(); setTick((t) => t + 1); };
+
+  return (
+    <div className="dc-mapbox">
+      <canvas ref={canvasRef} aria-label="Bangladesh district map. Tap a district to select it."
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
+      {attackFx && Date.now() - attackFx.at < 2600 && <div className="dc-attack">{attackFx.label}</div>}
+      <div className="dc-zoom">
+        <button type="button" aria-label="Zoom in" onClick={() => { const r = canvasRef.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.35); }}>＋</button>
+        <button type="button" aria-label="Zoom out" onClick={() => { const r = canvasRef.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.35); }}>－</button>
+        {dhaka && <button type="button" onClick={() => centerOn(dhaka.id, 3.4)}>Dhaka</button>}
+        <button type="button" onClick={fullMap}>Full map</button>
+      </div>
+      <div style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 5, background: 'rgba(255,255,255,.92)', border: `1px solid ${BORDER}`, borderRadius: 10, padding: '6px 10px', fontSize: 12, fontWeight: 600, color: NAVY, maxWidth: '70%' }}>
+        ★ Tier 1 · 🛡 Shield · L1–L3 Lock · ! Revenge · ◆ Treasure
+        {selectedId && byId[selectedId] ? <> · <b>{byId[selectedId].name}</b> selected</> : ' · Tap a district'}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Main page ---------------- */
+export default function DistrictConquest() {
+  const [state, setState] = useState<Any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const [tab, setTab] = useState('map');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [division, setDivision] = useState('');
+  const [search, setSearch] = useState('');
+  const [layer, setLayer] = useState('owners');
+  const [busy, setBusy] = useState('');
+  const [confirm, setConfirm] = useState<Any>(null);
+  const [attackFx, setAttackFx] = useState<Any>(null);
+  const [now, setNow] = useState(Date.now());
+  const [sound, setSound] = useState(() => { try { return localStorage.getItem('dc_sound') === '1'; } catch { return false; } });
+  const toastTimer = useRef<Any>(null);
+
+  const showToast = useCallback((msg: string) => {
+    if (!msg) return;
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 4200);
+  }, []);
+
+  const fetchState = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/district-conquest/state`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Could not load the game (${res.status}).`);
+      setState(data); setError('');
+      return data;
+    } catch (e: Any) {
+      if (!silent) setError(e?.message || 'Could not load District Conquest. Check your connection and retry.');
+      return null;
+    } finally { if (!silent) setLoading(false); }
+  }, []);
+
+  useEffect(() => { fetchState(); }, [fetchState]);
+  useEffect(() => {
+    const t = setInterval(() => fetchState(true), 30000);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { clearInterval(t); clearInterval(tick); };
+  }, [fetchState]);
+  useEffect(() => { try { localStorage.setItem('dc_sound', sound ? '1' : '0'); } catch { /* ignore */ } }, [sound]);
+
+  const post = useCallback(async (path: string, body: Any = {}, opts: Any = {}) => {
+    setBusy(opts.busyKey || path);
+    try {
+      const res = await fetch(`${API_BASE}/district-conquest${path}`, {
+        method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.error) {
+        showToast(data?.error || `Action failed (${res.status}).`);
+        if (sound) beep('error');
+        await fetchState(true);
+        return null;
+      }
+      if (data?.state) setState(data.state);
+      if (data?.message) showToast(data.message);
+      else if (opts.success) showToast(opts.success);
+      if (opts.fx) {
+        setAttackFx({ ...opts.fx, at: Date.now() });
+        if (sound) beep('win');
+        setTimeout(() => setAttackFx(null), 2800);
+      } else if (sound && opts.beep) beep('tap');
+      await fetchState(true);
+      return data;
+    } catch {
+      showToast('Network error. Please try again.');
+      return null;
+    } finally { setBusy(''); }
+  }, [fetchState, showToast, sound]);
+
+  const me = state?.me || {};
+  const districts: Any[] = state?.districts || [];
+  const selected = districts.find((d) => d.id === selectedId) || null;
+  const wallet = Number(me.walletPoints ?? Math.floor((me.walletMilli || 0) / 1000));
+  const season = state?.season || {};
+  const searchHits = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    return districts.filter((d) => d.name.toLowerCase().includes(q) || (d.ownerName || '').toLowerCase().includes(q)).slice(0, 8);
+  }, [search, districts]);
+
+  const doAction = (action: Any, district: Any) => {
+    const price = Number(action.price || 0);
+    setConfirm({
+      title: `${action.label} — ${district.name}?`,
+      body: price > 0
+        ? `This costs ${fmt(price)} Jela Points. Your balance: ${fmt(wallet)} → ${fmt(wallet - price)} points after payment.`
+        : 'This action is free.',
+      confirmLabel: price > 0 ? `Pay ${fmt(price)} points` : 'Confirm',
+      onConfirm: async () => {
+        setConfirm(null);
+        const key = (window.crypto as Any)?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        await post('/action', { type: action.type, districtId: district.id, idempotencyKey: key }, {
+          busyKey: `action-${action.type}`,
+          fx: ['capture', 'claim', 'revenge', 'siege'].includes(action.type)
+            ? { districtId: district.id, label: `${action.label}: ${district.name}!` } : null,
+          beep: true,
+        });
+      },
+    });
+  };
+
+  const tabs = [
+    ['map', '🗺 Map / Empire'], ['quiz', '❓ Quiz'], ['missions', '🎯 Missions'],
+    ['squad', '👥 Squad'], ['rankings', '🏆 Rankings'], ['warlog', '⚔ War Log'], ['rules', '📜 Rules'],
+    ...(me.canManage ? [['admin', '🛠 Admin']] : []),
+  ];
+
+  if (loading && !state) return (
+    <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
+      <div className="dc-card" style={{ textAlign: 'center', padding: 40 }}>
+        <div style={{ fontSize: 40 }}>🗺</div><h2 style={{ color: NAVY }}>District Conquest BD</h2>
+        <p>Loading the 64-district map…</p>
+      </div></div></div>
+  );
+  if (error && !state) return (
+    <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
+      <div className="dc-card" style={{ textAlign: 'center', padding: 32 }}>
+        <div style={{ fontSize: 40 }}>⚠️</div><h2 style={{ color: NAVY }}>District Conquest BD</h2>
+        <p style={{ overflowWrap: 'anywhere' }}>{error}</p>
+        <button className="dc-btn" onClick={() => fetchState()}>Retry</button>
+      </div></div></div>
+  );
+
+  const activeEvents: Any[] = (state?.events || []).filter((e: Any) => e.active);
+  const top5: Any[] = [...(state?.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 5);
+
+  return (
+    <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
+      {/* Compact header */}
+      <header style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        <h1 style={{ margin: 0, fontSize: 21, color: NAVY, flex: '1 1 auto' }}>🗺 District Conquest BD</h1>
+        <button className="dc-btn dc-btn-ghost" aria-label="Toggle sound" onClick={() => { setSound(!sound); if (!sound) beep('tap'); }}>
+          {sound ? '🔊 Sound on' : '🔇 Sound off'}
+        </button>
+        <button className="dc-btn dc-btn-ghost" onClick={() => fetchState()} disabled={loading}>↻ Refresh</button>
+      </header>
+
+      {/* Wallet / season chips */}
+      <div className="dc-scrollrow" aria-label="Your status">
+        <span className="dc-chip"><Avatar src={me.avatar} name={me.name} champ={me.championFrame} size={28} />
+          {me.name || 'Player'}{me.championFrame ? ' 👑 Champion' : ''}</span>
+        <span className="dc-chip">💰 {fmt(wallet)} pts</span>
+        <span className="dc-chip">📈 +{fmt(me.incomePerHour)}/hr</span>
+        <span className="dc-chip">🏰 {fmt((me.districts || []).length)} districts</span>
+        <span className="dc-chip">⭐ Score {fmt(me.score)}{me.rank ? ` · Rank #${me.rank}` : ''}</span>
+        <span className="dc-chip">🔥 Streak {fmt(me.streak)}</span>
+        <span className="dc-chip">⏳ {season.name || 'Season'}{season.freezeAt ? ` · ends in ${timeLeft(season.freezeAt, now)}` : ''}{season.phase ? ` · ${season.phase}` : ''}</span>
+      </div>
+
+      {/* Banners */}
+      {season.is2x && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>⚡ 2X INCOME is LIVE — every district pays double right now!</p>}
+      {season.finalPush && <p className="dc-banner" style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' }}>🚨 Final Push! The season is about to freeze — defend your districts!</p>}
+      {activeEvents.map((e: Any) => (
+        <p key={e.id} className="dc-banner" style={{ background: '#dbeafe', color: NAVY, border: `1px solid ${BORDER}` }}>
+          🎉 {e.label || e.type}{e.endsAt ? ` · ends in ${timeLeft(e.endsAt, now)}` : ''}
+        </p>
+      ))}
+      {state?.treasure?.districtId && !state.treasure.claimed && (
+        <p className="dc-banner" style={{ background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
+          ◆ Treasure District: <b>{state.treasure.districtName}</b> — capture it for a {fmt(state.treasure.bonus)}-point bonus!
+          <button className="dc-btn dc-btn-gold" style={{ marginLeft: 10, minHeight: 44 }}
+            onClick={() => { setTab('map'); setSelectedId(state.treasure.districtId); setTimeout(() => (window as Any).__dcZoomTo?.(state.treasure.districtId), 80); }}>View</button>
+        </p>
+      )}
+      {me.underdog?.eligible && !me.underdog?.choice && (
+        <div className="dc-banner" style={{ background: '#ede9fe', color: '#5b21b6', border: '1px solid #c4b5fd' }}>
+          🐺 Underdog bonus — pick one:
+          <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <button className="dc-btn" disabled={!!busy} onClick={() => post('/underdog', { choice: 'discount' }, { success: 'Underdog discount activated!' })}>Discount on captures</button>
+            <button className="dc-btn dc-btn-ghost" disabled={!!busy} onClick={() => post('/underdog', { choice: 'credit' }, { success: 'Underdog credit added!' })}>Free points credit</button>
+          </span>
+        </div>
+      )}
+
+      {/* Tabs: horizontally scrollable, one-handed */}
+      <nav className="dc-scrollrow" aria-label="District Conquest sections">
+        {tabs.map(([id, label]) => (
+          <button key={id} className={`dc-tab${tab === id ? ' dc-tab-on' : ''}`} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </nav>
+
+      {tab === 'map' && (
+        <>
+          {/* Map controls */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'stretch', marginBottom: 4 }}>
+            <div style={{ flex: '1 1 180px', position: 'relative' }}>
+              <input className="dc-input" placeholder="Search district or owner…" value={search}
+                onChange={(e) => setSearch(e.target.value)} aria-label="Search district or owner" />
+              {searchHits.length > 0 && (
+                <div className="dc-card" style={{ position: 'absolute', left: 0, right: 0, top: 54, zIndex: 30, padding: 6 }}>
+                  {searchHits.map((d: Any) => (
+                    <button key={d.id} className="dc-btn dc-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', border: 'none', marginBottom: 2 }}
+                      onClick={() => { setSelectedId(d.id); setSearch(''); (window as Any).__dcZoomTo?.(d.id); }}>
+                      <span style={{ width: 14, height: 14, borderRadius: 4, background: ownerColor(d.ownerId), flex: '0 0 auto' }} />
+                      {d.name} · {d.division} · {d.ownerName || 'Empty'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <select className="dc-input" style={{ flex: '0 1 190px', width: 'auto' }} value={layer}
+              onChange={(e) => setLayer(e.target.value)} aria-label="Map layer">
+              <option value="owners">Layer: Owners</option>
+              <option value="tiers">Layer: Tiers</option>
+              <option value="defence">Layer: Shield &amp; Lock</option>
+            </select>
+          </div>
+          <div className="dc-scrollrow" aria-label="Division filter">
+            <button className={`dc-tab${!division ? ' dc-tab-on' : ''}`} onClick={() => setDivision('')}>All Bangladesh</button>
+            {DIVISIONS.map((dv) => (
+              <button key={dv} className={`dc-tab${division === dv ? ' dc-tab-on' : ''}`}
+                onClick={() => setDivision(division === dv ? '' : dv)}>{dv}</button>
+            ))}
+          </div>
+
+          <div className="dc-grid">
+            <DistrictMap districts={districts} me={me} selectedId={selectedId} division={division}
+              layer={layer} attackFx={attackFx} onSelect={setSelectedId} />
+            <DistrictPanel district={selected} me={me} wallet={wallet} now={now} busy={busy}
+              onAction={doAction} onClose={() => setSelectedId(null)}
+              onSelectNeighbor={(id: string) => setSelectedId(id)} districts={districts} />
+          </div>
+
+          {/* Stats BELOW the map (mobile order) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 12, marginTop: 12 }}>
+            <section className="dc-card">
+              <h3 style={{ marginTop: 0, color: NAVY }}>🏰 My Empire</h3>
+              <p style={{ margin: '4px 0' }}>Balance <b>{fmt(wallet)} pts</b> · Income <b>+{fmt(me.incomePerHour)}/hr</b> · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
+              {(me.districts || []).length === 0
+                ? <p>{me.firstPickUsed ? 'You hold no district. Claim an empty one or take revenge to re-enter!' : 'First pick: claim any empty district for only 30 points!'}</p>
+                : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {(me.districts || []).map((id: string) => {
+                      const d = districts.find((x) => x.id === id);
+                      return <button key={id} className="dc-chip" style={{ cursor: 'pointer' }}
+                        onClick={() => { setSelectedId(id); (window as Any).__dcZoomTo?.(id); }}>
+                        {d?.tier === 1 ? '★ ' : ''}{d?.name || id}{d?.shield ? ' 🛡' : ''}{d?.lockLevel ? ` L${d.lockLevel}` : ''}
+                      </button>;
+                    })}
+                  </div>}
+              {(state?.ledger || []).length > 0 && <>
+                <h4 style={{ color: NAVY, marginBottom: 4 }}>Recent points</h4>
+                {(state.ledger || []).slice(0, 6).map((l: Any, i: number) => (
+                  <div key={i} className="dc-row" style={{ fontSize: 14 }}>
+                    <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{l.reason}</span>
+                    <b style={{ color: l.changeMilli >= 0 ? '#059669' : '#dc2626' }}>{l.changeMilli >= 0 ? '+' : ''}{(l.changeMilli / 1000).toFixed(1)}</b>
+                    <span style={{ color: '#64748b' }}>{whenText(l.at)}</span>
+                  </div>
+                ))}</>}
+            </section>
+
+            <section className="dc-card">
+              <h3 style={{ marginTop: 0, color: NAVY }}>🏁 Ranking Race — Top 5</h3>
+              {top5.length === 0 ? <p>No players yet this season.</p> : top5.map((p: Any, i: number) => (
+                <div key={p.id} className="dc-row">
+                  <b style={{ width: 30 }}>{['🥇', '🥈', '🥉', '4.', '5.'][i]}</b>
+                  <Avatar src={p.avatar} name={p.name} size={34} />
+                  <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{p.name}</b>{p.squadName ? <span style={{ color: '#64748b' }}> · {p.squadName}</span> : null}</span>
+                  <span>{fmt(p.districts)} 🏰</span><b>{fmt(p.score)}</b>
+                </div>
+              ))}
+              <h4 style={{ color: NAVY, marginBottom: 4 }}>Divisions</h4>
+              {(state?.divisions || []).map((dv: Any) => (
+                <div key={dv.name} className="dc-row" style={{ fontSize: 14 }}>
+                  <button className="dc-chip" style={{ cursor: 'pointer' }} onClick={() => setDivision(dv.name)}>{dv.name}</button>
+                  <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{dv.leaderName ? <>Led by <b>{dv.leaderName}</b> ({fmt(dv.leaderCount)})</> : 'No leader yet'}</span>
+                  <span>Mine {fmt(dv.myCount)}/{fmt(dv.total)}</span>
+                </div>
+              ))}
+            </section>
+          </div>
+        </>
+      )}
+
+      {tab === 'quiz' && <QuizTab quiz={state?.quiz} streak={me.streak} now={now} busy={busy} post={post} />}
+      {tab === 'missions' && <MissionsTab missions={state?.missions || []} busy={busy} post={post} />}
+      {tab === 'squad' && <SquadTab state={state} me={me} busy={busy} post={post} />}
+      {tab === 'rankings' && <RankingsTab state={state} />}
+      {tab === 'warlog' && <WarLogTab warLog={state?.warLog || []} />}
+      {tab === 'rules' && <RulesTab prizeNote={state?.prizeNote} />}
+      {tab === 'admin' && me.canManage && <AdminTab districts={districts} busy={busy} post={post} setConfirm={setConfirm} />}
+    </div>
+
+    {confirm && (
+      <div className="dc-modal" role="dialog" aria-modal="true">
+        <div className="dc-sheet">
+          <h3 style={{ marginTop: 0, color: NAVY, overflowWrap: 'anywhere' }}>{confirm.title}</h3>
+          <p style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{confirm.body}</p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button className="dc-btn" style={{ flex: '1 1 150px' }} disabled={!!busy} onClick={confirm.onConfirm}>{confirm.confirmLabel || 'Confirm'}</button>
+            <button className="dc-btn dc-btn-ghost" style={{ flex: '1 1 110px' }} onClick={() => setConfirm(null)}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    )}
+    {toast && <div className="dc-toast" role="status">{toast}</div>}
+    </div>
+  );
+}
+
+/* District detail: side panel on desktop, bottom sheet on mobile */
+function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, onSelectNeighbor, districts }: Any) {
+  if (!d) return (
+    <aside className="dc-card dc-panel dc-panel-empty">
+      <h3 style={{ marginTop: 0, color: NAVY }}>Select a district</h3>
+      <p>Tap any district on the map to see its owner, income, defences and actions. Gold dashed borders are its neighbours — you can only capture districts next to your own.</p>
+      <p>★ Tier 1 pays 12 pts/hr · Tier 2 pays 6/hr · Tier 3 pays 3/hr.</p>
+    </aside>
+  );
+  const mine = d.ownerId && String(d.ownerId) === String(me.id);
+  const neighbors = (d.neighbors || []).map((id: string) => districts.find((x: Any) => x.id === id)).filter(Boolean);
+  return (
+    <aside className="dc-card dc-panel" aria-label={`${d.name} details`}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <span style={{ width: 18, height: 18, borderRadius: 5, background: ownerColor(d.ownerId), flex: '0 0 auto', marginTop: 4, border: `1px solid ${BORDER}` }} />
+        <div style={{ flex: 1 }}>
+          <h3 style={{ margin: 0, color: NAVY, fontSize: 20, overflowWrap: 'anywhere' }}>{d.tier === 1 ? '★ ' : ''}{d.name}{d.treasure ? ' ◆' : ''}</h3>
+          <div style={{ color: '#475569', fontSize: 14 }}>{d.division} Division · Tier {d.tier} · +{INCOME_HR[d.tier] || 3} pts/hr</div>
+        </div>
+        <button className="dc-btn dc-btn-ghost" aria-label="Close district panel" onClick={onClose}>✕</button>
+      </div>
+
+      <div className="dc-row">
+        {d.ownerId ? <><Avatar src={d.ownerAvatar} name={d.ownerName} size={36} />
+          <span style={{ flex: 1, overflowWrap: 'anywhere' }}>Owner <b>{d.ownerName || 'Unknown'}</b>{mine ? ' (you)' : ''}</span></>
+          : <span style={{ flex: 1 }}>🌱 Empty district — claim it!</span>}
+        {d.heldSince && <span style={{ color: '#64748b', fontSize: 13 }}>since {whenText(d.heldSince)}</span>}
+      </div>
+      {d.shield && <p style={{ margin: '8px 0' }}>🛡 Shield ({d.shield.type}) — <b>{timeLeft(d.shield.expiresAt, now)}</b> left</p>}
+      {!d.shield && d.shieldCooldownUntil && new Date(d.shieldCooldownUntil).getTime() > now &&
+        <p style={{ margin: '8px 0' }}>🛡 Shield cooldown — <b>{timeLeft(d.shieldCooldownUntil, now)}</b> left</p>}
+      {d.lockLevel > 0 && <p style={{ margin: '8px 0' }}>🔒 Lock Level {d.lockLevel}</p>}
+      {d.siege && <p style={{ margin: '8px 0' }}>⚔ Under siege by <b>{d.siege.byName}</b> — capture window <b>{timeLeft(d.siege.until, now)}</b></p>}
+      {d.myRevengeExpiresAt && new Date(d.myRevengeExpiresAt).getTime() > now &&
+        <p style={{ margin: '8px 0', color: '#b91c1c', fontWeight: 700 }}>! Your revenge window: {timeLeft(d.myRevengeExpiresAt, now)} left</p>}
+      {d.treasure && <p style={{ margin: '8px 0', color: '#854d0e', fontWeight: 700 }}>◆ Treasure district — bonus for capturing it!</p>}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+        {(d.actions || []).length === 0 && <p style={{ color: '#64748b' }}>No actions available on this district right now.</p>}
+        {(d.actions || []).map((a: Any) => (
+          <div key={a.type}>
+            <button className={`dc-btn${['capture', 'revenge', 'siege'].includes(a.type) ? ' dc-btn-red' : ''}`}
+              style={{ width: '100%', minHeight: 52, fontSize: 16 }}
+              disabled={!a.enabled || !!busy} onClick={() => onAction(a, d)}>
+              {a.label}{Number(a.price) > 0 ? ` — ${fmt(a.price)} pts` : ' — Free'}
+            </button>
+            {!a.enabled && a.reason && <div style={{ fontSize: 13, color: '#b45309', padding: '4px 2px 0', overflowWrap: 'anywhere' }}>{a.reason}</div>}
+            {a.enabled && Number(a.price) > wallet && <div style={{ fontSize: 13, color: '#b45309', padding: '4px 2px 0' }}>You have {fmt(wallet)} pts — earn more from income, quiz and missions.</div>}
+          </div>
+        ))}
+      </div>
+
+      {neighbors.length > 0 && <>
+        <h4 style={{ color: NAVY, margin: '14px 0 6px' }}>Neighbours</h4>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {neighbors.map((n: Any) => (
+            <button key={n.id} className="dc-chip" style={{ cursor: 'pointer' }} onClick={() => onSelectNeighbor(n.id)}>
+              <span style={{ width: 12, height: 12, borderRadius: 3, background: ownerColor(n.ownerId) }} />
+              {n.name}{n.ownerName ? ` · ${n.ownerName}` : ' · Empty'}
+            </button>
+          ))}
+        </div></>}
+    </aside>
+  );
+}
+
+/* ---------------- Quiz ---------------- */
+function QuizTab({ quiz, streak, now, busy, post }: Any) {
+  const q = quiz || {};
+  const [picked, setPicked] = useState<number | null>(null);
+  useEffect(() => { setPicked(null); }, [q.question?.id, q.currentIndex]);
+  const deadline = q.deadlineAt ? new Date(q.deadlineAt).getTime() : 0;
+  const remain = deadline ? Math.max(0, deadline - now) : 0;
+  // Timer bar assumes a 30s question window if the server gives only a deadline.
+  const pct = deadline ? Math.min(100, (remain / 30000) * 100) : 100;
+  return (
+    <section className="dc-card" style={{ maxWidth: 640, margin: '0 auto' }}>
+      <h3 style={{ marginTop: 0, color: NAVY }}>❓ Daily Quiz {q.date ? `· ${q.date}` : ''}</h3>
+      <p style={{ margin: '4px 0 12px' }}>🔥 Streak <b>{fmt(streak)} days</b> · Earned today <b>{fmt(q.earned)} pts</b>
+        {q.total ? <> · Correct <b>{fmt(q.correct)}/{fmt(q.total)}</b></> : null}</p>
+      {q.finished ? (
+        <div style={{ textAlign: 'center', padding: '18px 0' }}>
+          <div style={{ fontSize: 44 }}>🎉</div>
+          <p style={{ fontSize: 17 }}>Quiz finished! You got <b>{fmt(q.correct)}/{fmt(q.total)}</b> correct and earned <b>{fmt(q.earned)} points</b>. Come back tomorrow to keep your streak.</p>
+        </div>
+      ) : q.question ? (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, color: NAVY, flexWrap: 'wrap', gap: 6 }}>
+            <span>Question {fmt((q.currentIndex || 0) + 1)} of {fmt(q.total)}</span>
+            <span>{q.question.category || 'General'}</span>
+            {deadline > 0 && <span style={{ color: remain < 6000 ? '#dc2626' : NAVY }}>⏱ {Math.ceil(remain / 1000)}s</span>}
+          </div>
+          <div className="dc-bar" style={{ margin: '8px 0 14px' }}><div style={{ width: `${pct}%`, background: remain < 6000 ? '#dc2626' : BLUE }} /></div>
+          <p style={{ fontSize: 19, fontWeight: 700, overflowWrap: 'anywhere' }}>{q.question.text}</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {(q.question.options || []).map((opt: string, i: number) => (
+              <button key={i} className={`dc-btn${picked === i ? '' : ' dc-btn-ghost'}`}
+                style={{ minHeight: 56, justifyContent: 'flex-start', textAlign: 'left', fontSize: 16, overflowWrap: 'anywhere' }}
+                disabled={!!busy || picked !== null}
+                onClick={async () => {
+                  setPicked(i);
+                  const r = await post('/quiz/answer', { optionIndex: i }, { busyKey: 'quiz-answer' });
+                  if (r) setPicked(null);
+                }}>
+                <b>{'ABCD'[i] || i + 1}.</b>&nbsp;{opt}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div style={{ textAlign: 'center', padding: '14px 0' }}>
+          <p style={{ fontSize: 16 }}>Answer today&apos;s questions to earn Jela Points for claims, shields and captures. Faster correct answers earn more!</p>
+          <button className="dc-btn" style={{ minHeight: 54, fontSize: 17, width: '100%', maxWidth: 360 }}
+            disabled={!!busy} onClick={() => post('/quiz/start', {}, { busyKey: 'quiz-start' })}>
+            {q.attempted ? 'Continue Quiz' : 'Start Today\'s Quiz'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------------- Missions ---------------- */
+function MissionsTab({ missions, busy, post }: Any) {
+  return (
+    <section className="dc-card" style={{ maxWidth: 720, margin: '0 auto' }}>
+      <h3 style={{ marginTop: 0, color: NAVY }}>🎯 Daily Missions</h3>
+      {missions.length === 0 && <p>No missions today. Check back tomorrow!</p>}
+      {missions.map((m: Any) => {
+        const pct = m.target ? Math.min(100, ((m.progress || 0) / m.target) * 100) : 0;
+        return (
+          <div key={m.id} style={{ padding: '12px 0', borderBottom: '1px solid #e6effa' }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ flex: '1 1 200px', fontWeight: 700, overflowWrap: 'anywhere' }}>{m.label}</span>
+              <span className="dc-chip">🎁 {fmt(m.reward)} pts</span>
+              <span style={{ fontWeight: 700 }}>{fmt(m.progress)}/{fmt(m.target)}</span>
+              {m.claimed ? <span className="dc-chip" style={{ color: '#059669' }}>✅ Claimed</span>
+                : <button className="dc-btn dc-btn-gold" disabled={!m.claimable || !!busy}
+                    onClick={() => post('/missions/claim', { missionId: m.id }, { busyKey: `mission-${m.id}`, success: `Mission reward claimed: +${fmt(m.reward)} points!`, beep: true })}>
+                    {m.claimable ? 'Claim' : 'In progress'}
+                  </button>}
+            </div>
+            <div className="dc-bar" style={{ marginTop: 8 }}><div style={{ width: `${pct}%` }} /></div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/* ---------------- Squad ---------------- */
+function SquadTab({ state, me, busy, post }: Any) {
+  const [name, setName] = useState('');
+  const [invite, setInvite] = useState('');
+  const [chat, setChat] = useState('');
+  const [ally, setAlly] = useState('');
+  const squad = state?.mySquad || null;
+  const squads: Any[] = state?.squads || [];
+  const isCaptain = squad && String(squad.captainId) === String(me.id);
+  const invitesReceived: Any[] = squad?.invitesReceived || state?.invitesReceived || [];
+  const otherSquads = squads.filter((s) => !squad || String(s.id) !== String(squad.id));
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,330px),1fr))', gap: 12 }}>
+      <section className="dc-card">
+        <h3 style={{ marginTop: 0, color: NAVY }}>👥 My Squad</h3>
+        {invitesReceived.length > 0 && <>
+          <h4 style={{ color: NAVY, margin: '6px 0' }}>Invitations</h4>
+          {invitesReceived.map((inv: Any) => (
+            <div key={inv.squadId} className="dc-row" style={{ flexWrap: 'wrap' }}>
+              <span style={{ flex: '1 1 160px', overflowWrap: 'anywhere' }}><b>{inv.squadName}</b> · Captain {inv.captainName}</span>
+              <button className="dc-btn" disabled={!!busy} onClick={() => post('/squad/respond', { squadId: inv.squadId, accept: true }, { success: 'Joined the squad!' })}>Accept</button>
+              <button className="dc-btn dc-btn-ghost" disabled={!!busy} onClick={() => post('/squad/respond', { squadId: inv.squadId, accept: false })}>Decline</button>
+            </div>
+          ))}</>}
+        {!squad ? (
+          <>
+            <p>Squads of up to 3 players fight together — combined score, squad chat and alliances. Create your own or accept an invitation.</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input className="dc-input" style={{ flex: '1 1 200px' }} placeholder="Squad name" maxLength={40}
+                value={name} onChange={(e) => setName(e.target.value)} aria-label="Squad name" />
+              <button className="dc-btn" disabled={!!busy || !name.trim()}
+                onClick={async () => { if (await post('/squad/create', { name: name.trim() }, { success: 'Squad created!' })) setName(''); }}>
+                Create Squad</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p style={{ margin: '4px 0', overflowWrap: 'anywhere' }}><b style={{ fontSize: 18 }}>{squad.name}</b> · Score <b>{fmt(squad.score)}</b>
+              {squad.rosterLocked ? ' · 🔒 Roster locked' : ''}{isCaptain ? ' · You are Captain 👑' : ''}</p>
+            {(squad.members || []).map((m: Any) => (
+              <div key={m.id} className="dc-row">
+                <Avatar src={m.avatar} name={m.name} size={36} />
+                <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{m.name}</b>{String(m.id) === String(squad.captainId) ? ' 👑 Captain' : ''}{String(m.id) === String(me.id) ? ' (you)' : ''}</span>
+                {isCaptain && String(m.id) !== String(me.id) &&
+                  <button className="dc-btn dc-btn-ghost" disabled={!!busy}
+                    onClick={() => post('/squad/remove', { userId: m.id }, { success: 'Member removed.' })}>Remove</button>}
+              </div>
+            ))}
+            {(squad.invites || []).length > 0 && <p style={{ fontSize: 14, color: '#64748b' }}>
+              Pending invites: {(squad.invites || []).map((i: Any) => i.name).join(', ')}</p>}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              <input className="dc-input" style={{ flex: '1 1 180px' }} placeholder="Invite by username" value={invite}
+                onChange={(e) => setInvite(e.target.value)} aria-label="Invite by username" />
+              <button className="dc-btn" disabled={!!busy || !invite.trim()}
+                onClick={async () => { if (await post('/squad/invite', { username: invite.trim() }, { success: 'Invitation sent!' })) setInvite(''); }}>Invite</button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              <select className="dc-input" style={{ flex: '1 1 180px', width: 'auto' }} value={ally}
+                onChange={(e) => setAlly(e.target.value)} aria-label="Alliance squad">
+                <option value="">Choose alliance squad…</option>
+                {otherSquads.map((s: Any) => <option key={s.id} value={s.id}>{s.name} ({fmt((s.memberIds || []).length)} members)</option>)}
+              </select>
+              <button className="dc-btn dc-btn-ghost" disabled={!!busy || !ally}
+                onClick={() => post('/squad/alliance', { squadId: ally }, { success: 'Alliance updated!' })}>Set Alliance</button>
+            </div>
+            {(squad.allianceSquadIds || []).length > 0 && <p style={{ fontSize: 14 }}>
+              🤝 Allies: {(squad.allianceSquadIds || []).map((id: string) => squads.find((s) => String(s.id) === String(id))?.name || id).join(', ')}</p>}
+            <button className="dc-btn dc-btn-red" style={{ marginTop: 12 }} disabled={!!busy}
+              onClick={() => post('/squad/leave', {}, { success: 'You left the squad.' })}>Leave Squad</button>
+          </>
+        )}
+      </section>
+
+      <section className="dc-card">
+        <h3 style={{ marginTop: 0, color: NAVY }}>💬 Squad Chat</h3>
+        {!squad ? <p>Join a squad to use squad chat.</p> : <>
+          <div style={{ maxHeight: 340, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 2 }}>
+            {(squad.chat || []).length === 0 && <p style={{ color: '#64748b' }}>No messages yet. Say hello to your squad!</p>}
+            {(squad.chat || []).map((c: Any) => (
+              <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                <Avatar src={c.avatar} name={c.name} size={32} />
+                <div style={{ background: String(c.userId) === String(me.id) ? '#dbeafe' : '#f1f5f9', borderRadius: 12, padding: '8px 12px', flex: 1 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: NAVY }}>{c.name} <span style={{ color: '#94a3b8', fontWeight: 600 }}>{whenText(c.at)}</span></div>
+                  <div style={{ overflowWrap: 'anywhere' }}>{c.text}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <input className="dc-input" style={{ flex: 1 }} placeholder="Message your squad…" maxLength={300} value={chat}
+              onChange={(e) => setChat(e.target.value)} aria-label="Squad chat message"
+              onKeyDown={(e) => { if (e.key === 'Enter' && chat.trim()) { post('/squad/chat', { text: chat.trim() }); setChat(''); } }} />
+            <button className="dc-btn" disabled={!!busy || !chat.trim()}
+              onClick={async () => { const t = chat.trim(); setChat(''); await post('/squad/chat', { text: t }); }}>Send</button>
+          </div>
+        </>}
+        <h4 style={{ color: NAVY, marginBottom: 4 }}>All Squads</h4>
+        {squads.length === 0 && <p>No squads yet this season.</p>}
+        {[...squads].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 10).map((s: Any, i: number) => (
+          <div key={s.id} className="dc-row" style={{ fontSize: 14 }}>
+            <b style={{ width: 26 }}>{i + 1}.</b>
+            <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{s.name}</b> · {fmt((s.memberIds || []).length)} members</span>
+            <b>{fmt(s.score)}</b>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+/* ---------------- Rankings ---------------- */
+function RankingsTab({ state }: Any) {
+  const [sub, setSub] = useState('solo');
+  const players = [...(state?.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+  const squads = [...(state?.squads || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+  return (
+    <section className="dc-card" style={{ maxWidth: 760, margin: '0 auto' }}>
+      <h3 style={{ marginTop: 0, color: NAVY }}>🏆 Rankings</h3>
+      <div className="dc-scrollrow">
+        {[['solo', 'Solo'], ['squad', 'Squads'], ['division', 'Divisions']].map(([id, label]) => (
+          <button key={id} className={`dc-tab${sub === id ? ' dc-tab-on' : ''}`} onClick={() => setSub(id)}>{label}</button>
+        ))}
+      </div>
+      {sub === 'solo' && (players.length === 0 ? <p>No players yet.</p> : players.map((p: Any, i: number) => (
+        <div key={p.id} className="dc-row">
+          <b style={{ width: 34 }}>{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`}</b>
+          <Avatar src={p.avatar} name={p.name} champ={i === 0} size={38} />
+          <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{p.name}</b>
+            <span style={{ color: '#64748b' }}> @{p.username}{p.squadName ? ` · ${p.squadName}` : ''}{p.isCaptain ? ' 👑' : ''}</span></span>
+          <span title="Districts">🏰 {fmt(p.districts)}</span>
+          <span title="Tier 1 districts">★ {fmt(p.tier1)}</span>
+          <b>{fmt(p.score)}</b>
+        </div>
+      )))}
+      {sub === 'squad' && (squads.length === 0 ? <p>No squads yet.</p> : squads.map((s: Any, i: number) => (
+        <div key={s.id} className="dc-row">
+          <b style={{ width: 34 }}>{i + 1}.</b>
+          <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{s.name}</b>
+            <span style={{ color: '#64748b' }}> · {(s.members || []).map((m: Any) => m.name).join(', ')}</span></span>
+          <b>{fmt(s.score)}</b>
+        </div>
+      )))}
+      {sub === 'division' && (state?.divisions || []).map((dv: Any) => (
+        <div key={dv.name} className="dc-row" style={{ flexWrap: 'wrap' }}>
+          <b style={{ flex: '1 1 130px' }}>{dv.name}</b>
+          <span style={{ flex: '2 1 180px', overflowWrap: 'anywhere' }}>{dv.leaderName ? <>Leader <b>{dv.leaderName}</b> ({fmt(dv.leaderCount)} districts)</> : 'No leader yet'}</span>
+          <span>Mine {fmt(dv.myCount)}/{fmt(dv.total)}</span>
+          <span>Squads {fmt(dv.squadCount)}</span>
+        </div>
+      ))}
+      {state?.prizeNote && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', marginTop: 14 }}>🎁 {state.prizeNote}</p>}
+      {(state?.hallOfFame || []).length > 0 && <>
+        <h4 style={{ color: NAVY }}>👑 Hall of Fame</h4>
+        {(state.hallOfFame || []).map((h: Any, i: number) => (
+          <div key={i} className="dc-row" style={{ flexWrap: 'wrap', fontSize: 14 }}>
+            <b style={{ flex: '1 1 140px', overflowWrap: 'anywhere' }}>{h.seasonName}</b>
+            <span style={{ flex: '2 1 200px', overflowWrap: 'anywhere' }}>Champion <b>{h.championName}</b> ({fmt(h.score)}) · Most districts {h.mostDistrictsName || '—'} · Best squad {h.bestSquadName || '—'}</span>
+            <span style={{ color: '#64748b' }}>{whenText(h.at)}</span>
+          </div>
+        ))}</>}
+    </section>
+  );
+}
+
+/* ---------------- War Log ---------------- */
+function WarLogTab({ warLog }: Any) {
+  const [type, setType] = useState('');
+  const [div, setDiv] = useState('');
+  const [q, setQ] = useState('');
+  const types = Array.from(new Set(warLog.map((w: Any) => w.type).filter(Boolean))).sort() as string[];
+  const rows = warLog.filter((w: Any) =>
+    (!type || w.type === type) && (!div || w.division === div) &&
+    (!q.trim() || `${w.actorName} ${w.targetName} ${w.districtName} ${w.text}`.toLowerCase().includes(q.trim().toLowerCase())));
+  return (
+    <section className="dc-card" style={{ maxWidth: 760, margin: '0 auto' }}>
+      <h3 style={{ marginTop: 0, color: NAVY }}>⚔ War Log</h3>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        <input className="dc-input" style={{ flex: '2 1 180px' }} placeholder="Search player or district…" value={q}
+          onChange={(e) => setQ(e.target.value)} aria-label="Search war log" />
+        <select className="dc-input" style={{ flex: '1 1 130px', width: 'auto' }} value={type} onChange={(e) => setType(e.target.value)} aria-label="Event type">
+          <option value="">All events</option>
+          {types.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select className="dc-input" style={{ flex: '1 1 130px', width: 'auto' }} value={div} onChange={(e) => setDiv(e.target.value)} aria-label="Division">
+          <option value="">All divisions</option>
+          {DIVISIONS.map((dv) => <option key={dv} value={dv}>{dv}</option>)}
+        </select>
+      </div>
+      {rows.length === 0 && <p>No war events match. The map is quiet… for now.</p>}
+      {rows.slice(0, 100).map((w: Any) => (
+        <div key={w.id} className="dc-row" style={{ alignItems: 'flex-start' }}>
+          <span style={{ fontSize: 20 }}>{w.type === 'capture' ? '⚔' : w.type === 'claim' ? '🏰' : w.type === 'revenge' ? '🔥' : w.type === 'siege' ? '💥' : w.type === 'shield' ? '🛡' : w.type === 'lock' ? '🔒' : '📣'}</span>
+          <span style={{ flex: 1, overflowWrap: 'anywhere' }}>
+            {w.text || <><b>{w.actorName}</b>{w.targetName ? <> → <b>{w.targetName}</b></> : null}{w.districtName ? <> · {w.districtName}</> : null}</>}
+            <span style={{ display: 'block', fontSize: 13, color: '#64748b' }}>
+              {w.division ? `${w.division} · ` : ''}{whenText(w.at)}{w.points ? ` · ${fmt(w.points)} pts` : ''}
+            </span>
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/* ---------------- Rules ---------------- */
+function RulesTab({ prizeNote }: Any) {
+  const prices: [string, string][] = [
+    ['First claim of an empty district', '30 pts'],
+    ['Claim an empty district (after first pick)', '60 pts'],
+    ['Border capture (enemy, no shield/lock)', '60 pts'],
+    ['Revenge reclaim (within 24 hours)', '30 pts'],
+    ['Shield 12 hours (blocks capture & revenge)', '20 pts'],
+    ['Shield 24 hours (absolute protection)', '40 pts'],
+    ['Lock Level 1 / 2 / 3 (total invested)', '40 / 60 / 80 pts'],
+    ['Siege: break Lock L1 / L2 / L3', '50 / 75 / 100 pts'],
+  ];
+  return (
+    <section className="dc-card" style={{ maxWidth: 760, margin: '0 auto' }}>
+      <h3 style={{ marginTop: 0, color: NAVY }}>📜 How to Play</h3>
+      <ol style={{ paddingLeft: 22, lineHeight: 1.65, marginTop: 0 }}>
+        <li>Claim an empty district — your first pick costs only 30 points.</li>
+        <li>Districts earn income every minute, even while you are offline: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. During 2X windows income doubles.</li>
+        <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
+        <li>Lose a district? You get a 24-hour revenge window to reclaim it for 30 points, from anywhere.</li>
+        <li>Defend with Shields and Locks. A 24-hour Shield blocks everything; after it expires there is a short shield cooldown.</li>
+        <li>Earn more from the Daily Quiz, Daily Missions, treasure districts and events like Border Rush and Supply Drop.</li>
+        <li>Form a 3-player squad, chat, and make alliances. Score comes from districts held over time — hold more, hold longer.</li>
+        <li>When the season freezes, the champion enters the Hall of Fame and wears the champion frame next season.</li>
+      </ol>
+      <h4 style={{ color: NAVY }}>💰 Price List</h4>
+      <table className="dc-table"><tbody>
+        {prices.map(([a, b]) => <tr key={a}><td>{a}</td><td style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap' }}>{b}</td></tr>)}
+      </tbody></table>
+      <p style={{ fontSize: 14, color: '#475569' }}>Exact prices are always shown on the action button before you pay, including event discounts. Jela Points are season-only and do not convert into RP, AP, Plusses, coins or Taka.</p>
+      {prizeNote && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>🎁 {prizeNote}</p>}
+    </section>
+  );
+}
+
+/* ---------------- Admin ---------------- */
+function AdminTab({ districts, busy, post, setConfirm }: Any) {
+  const [evType, setEvType] = useState('border-rush');
+  const [minutes, setMinutes] = useState(60);
+  const [evDistrict, setEvDistrict] = useState('');
+  const [qText, setQText] = useState('');
+  const [qOpts, setQOpts] = useState(['', '', '', '']);
+  const [qCorrect, setQCorrect] = useState(0);
+  const [qCat, setQCat] = useState('Bangladesh');
+  const [adjUser, setAdjUser] = useState('');
+  const [adjPoints, setAdjPoints] = useState(0);
+  const [adjReason, setAdjReason] = useState('');
+  const [flags, setFlags] = useState<Any[] | null>(null);
+  const [flagsErr, setFlagsErr] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE}/district-conquest/admin/flags`, { headers: getAuthHeaders() })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d?.error || `Flags unavailable (${r.status})`); return d; })
+      .then((d) => { if (alive) setFlags(d.flags || []); })
+      .catch((e) => { if (alive) { setFlags([]); setFlagsErr(e?.message || 'Flags unavailable.'); } });
+    return () => { alive = false; };
+  }, []);
+
+  const danger = (title: string, body: string, path: string, success: string) => setConfirm({
+    title, body, confirmLabel: 'Yes, do it',
+    onConfirm: async () => { setConfirm(null); await post(path, {}, { success }); },
+  });
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,330px),1fr))', gap: 12 }}>
+      <section className="dc-card">
+        <h3 style={{ marginTop: 0, color: NAVY }}>🛠 Start Event</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <select className="dc-input" value={evType} onChange={(e) => setEvType(e.target.value)} aria-label="Event type">
+            <option value="border-rush">Border Rush</option>
+            <option value="supply-drop">Supply Drop</option>
+            <option value="lock-sale">Lock Sale</option>
+            <option value="revenge-hour">Revenge Hour</option>
+            <option value="treasure">Treasure District</option>
+          </select>
+          <label style={{ fontWeight: 700 }}>Duration (minutes)
+            <input className="dc-input" type="number" min={1} max={10080} value={minutes}
+              onChange={(e) => setMinutes(Number(e.target.value))} /></label>
+          {evType === 'treasure' && (
+            <select className="dc-input" value={evDistrict} onChange={(e) => setEvDistrict(e.target.value)} aria-label="Treasure district">
+              <option value="">Random district</option>
+              {districts.map((d: Any) => <option key={d.id} value={d.id}>{d.name} ({d.division})</option>)}
+            </select>
+          )}
+          <button className="dc-btn" disabled={!!busy || minutes < 1}
+            onClick={() => post('/admin/event', { type: evType, minutes, ...(evDistrict ? { districtId: evDistrict } : {}) }, { success: 'Event started!' })}>
+            Start Event</button>
+        </div>
+        <h3 style={{ color: NAVY }}>⚖ Adjust Points</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <input className="dc-input" placeholder="Username" value={adjUser} onChange={(e) => setAdjUser(e.target.value)} aria-label="Username" />
+          <input className="dc-input" type="number" placeholder="Points (+ or -)" value={adjPoints}
+            onChange={(e) => setAdjPoints(Number(e.target.value))} aria-label="Points" />
+          <input className="dc-input" placeholder="Reason (shown to player)" value={adjReason}
+            onChange={(e) => setAdjReason(e.target.value)} aria-label="Reason" />
+          <button className="dc-btn" disabled={!!busy || !adjUser.trim() || !adjPoints}
+            onClick={() => post('/admin/adjust', { username: adjUser.trim(), points: adjPoints, reason: adjReason.trim() }, { success: 'Points adjusted.' })}>
+            Adjust</button>
+        </div>
+        <h3 style={{ color: NAVY }}>Season Control</h3>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="dc-btn dc-btn-gold" style={{ flex: '1 1 150px' }} disabled={!!busy}
+            onClick={() => danger('Freeze the season?', 'Actions stop and final standings are locked for prizes and Hall of Fame.', '/admin/freeze', 'Season frozen.')}>
+            ❄ Freeze Season</button>
+          <button className="dc-btn dc-btn-red" style={{ flex: '1 1 150px' }} disabled={!!busy}
+            onClick={() => danger('Reset the season?', 'All districts, wallets, squads and scores reset for a new season. This cannot be undone.', '/admin/reset-season', 'New season started!')}>
+            ↻ Reset Season</button>
+        </div>
+      </section>
+
+      <section className="dc-card">
+        <h3 style={{ marginTop: 0, color: NAVY }}>❓ Add Quiz Question</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <input className="dc-input" placeholder="Question text" value={qText} onChange={(e) => setQText(e.target.value)} aria-label="Question text" />
+          {qOpts.map((o, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="radio" name="dc-correct" checked={qCorrect === i} onChange={() => setQCorrect(i)}
+                aria-label={`Option ${'ABCD'[i]} is correct`} style={{ width: 24, height: 24, flex: '0 0 auto' }} />
+              <input className="dc-input" placeholder={`Option ${'ABCD'[i]}`} value={o} aria-label={`Option ${'ABCD'[i]}`}
+                onChange={(e) => setQOpts(qOpts.map((x, j) => (j === i ? e.target.value : x)))} />
+            </div>
+          ))}
+          <input className="dc-input" placeholder="Category" value={qCat} onChange={(e) => setQCat(e.target.value)} aria-label="Category" />
+          <button className="dc-btn" disabled={!!busy || !qText.trim() || qOpts.some((o) => !o.trim())}
+            onClick={async () => {
+              const r = await post('/admin/quiz', { text: qText.trim(), options: qOpts.map((o) => o.trim()), correctIndex: qCorrect, category: qCat.trim() }, { success: 'Quiz question added!' });
+              if (r) { setQText(''); setQOpts(['', '', '', '']); setQCorrect(0); }
+            }}>Add Question</button>
+          <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Select the radio button next to the correct option.</p>
+        </div>
+        <h3 style={{ color: NAVY }}>🚩 Anti-Cheat Flags</h3>
+        {flags === null ? <p>Loading flags…</p>
+          : flagsErr ? <p style={{ color: '#b45309', overflowWrap: 'anywhere' }}>{flagsErr}</p>
+          : flags.length === 0 ? <p>✅ No flags. Clean game!</p>
+          : flags.map((f: Any, i: number) => (
+            <div key={f.userId || i} className="dc-row" style={{ alignItems: 'flex-start' }}>
+              <span>🚩</span>
+              <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{f.name}</b> — {f.reason}
+                {(f.sharedWith || []).length > 0 && <span style={{ display: 'block', fontSize: 13, color: '#64748b' }}>Shared with: {(f.sharedWith || []).join(', ')}</span>}
+              </span>
+            </div>
+          ))}
+      </section>
+    </div>
+  );
+}
