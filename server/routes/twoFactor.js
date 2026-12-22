@@ -172,7 +172,7 @@ router.post('/challenge', async (req, res) => {
     }
     const { isPremiumActive } = require('../utils/membership');
     const safeUser = { ...user };
-    for (const f of ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'twoFactorSecret', 'twoFactorBackupCodes']) delete safeUser[f];
+    for (const f of ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'twoFactorSecret', 'twoFactorBackupCodes', 'staffPin']) delete safeUser[f];
     safeUser.isPremium = isPremiumActive(user);
     safeUser.mustChangePassword = !!user.mustChangePassword;
     res.json({ success: true, user: safeUser, token, mustChangePassword: !!user.mustChangePassword });

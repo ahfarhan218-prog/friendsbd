@@ -1,18 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { rpService, RpApproval } from '../services/rpService';
 import RpApprovalCard from '../components/RpApprovalCard';
 import { triggerToast } from '../components/NotificationToast';
 
-// Workstream C: local auth-header helper (same Bearer token as
-// mongoService.getAuthHeaders()).
-const authHeaders = (): Record<string, string> => {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const token = localStorage.getItem('auth_token');
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  return headers;
-};
+// Shared auth headers (Bearer + Staff PIN unlock) from mongoService.
+const authHeaders = getAuthHeaders;
 
 const STATUS_FILTERS = ['Pending', 'Approved', 'Rejected', 'Revoked'] as const;
 

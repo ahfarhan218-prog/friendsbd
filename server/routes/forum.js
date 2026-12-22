@@ -8,6 +8,7 @@ const { blockWhenClosed } = require('./siteConfig');
 const { checkTextAgainstFilter, applyStrike, enforceText, queueModItem, checkSpam, isRestricted, checkKeywordAlerts } = require('../utils/moderation');
 const { isPremiumActive } = require('../utils/membership');
 const { effectiveTick } = require('../utils/verifiedTick');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
@@ -41,6 +42,9 @@ async function requireAdmin(req, res, next) {
     if (!adminUser || adminUser.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required.' });
     }
+    // Staff PIN gate: admin-only writes also need a PIN unlock.
+    const pinCheck = checkStaffPinUnlock(req, adminUser);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     next();
   } catch (err) {
     res.status(500).json({ error: err.message });

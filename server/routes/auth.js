@@ -20,6 +20,7 @@ const { isDisposableEmail } = require('../utils/disposableDomains');
 const { sanitizeDeviceId } = require('../utils/fakeId');
 const { getNextSerialUserId } = require('../utils/userSerial');
 const { effectiveTick } = require('../utils/verifiedTick');
+const { revokeStaffPinUnlock } = require('../utils/staffPin');
 
 const SALT_ROUNDS = 12;
 // M-3: minimum password length raised from 6 to 10 characters.
@@ -53,7 +54,7 @@ const checkUsernameLimiter = rateLimit({
 // so early registrations duplicated them.
 const getNextUserId = () => getNextSerialUserId(User, Meta);
 
-const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes',
+const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes', 'staffPin',
 // Fake-ID detection: server-side only — never sent to any client.
 'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks'];
 
@@ -695,6 +696,10 @@ router.post('/logout', authenticateToken, async (req, res) => {
       { id: req.user.id },
       { $set: { sessionToken: null, sessionExpiry: 0 }, $inc: { tokenVersion: 1 } }
     );
+    // Staff PIN gate: logout also revokes PIN-unlock tokens server-side
+    // (the tokenVersion bump above already invalidates them; this makes
+    // the revocation explicit and independent of that mechanism).
+    await revokeStaffPinUnlock(req.user.id).catch(() => {});
     res.json({ success: true, message: 'Logged out on all devices.' });
   } catch (err) {
     res.status(500).json({ error: err.message });

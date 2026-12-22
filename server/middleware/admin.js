@@ -10,12 +10,45 @@ const User = require('../models/User');
 const AdminLog = require('../models/AdminLog');
 const Notification = require('../models/Notification');
 const { MOD_TOOL_KEYS, isActiveModerator } = require('../utils/modTools');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
+
+// Staff PIN gate (2026-12-22): every guard below runs the PIN check
+// AFTER its role/permission check, so permission-hidden behaviour is
+// unchanged (a moderator without a tool gets the same 403 as before,
+// with no PIN state revealed) and a staff member WITH the power must
+// also carry a valid PIN-unlock token (x-staff-pin-unlock header,
+// minted by POST /api/staff-pin/verify). See utils/staffPin.js.
+function pinGate(req, res, dbUser) {
+  const check = checkStaffPinUnlock(req, dbUser);
+  if (check.ok) return true;
+  res.status(check.status).json({ error: check.error, code: check.code, lockUntil: check.lockUntil });
+  return false;
+}
 
 function logId() {
   return `log_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 }
 
 async function requireAdmin(req, res, next) {
+  try {
+    const adminUser = await User.findOne({ id: req.user.id }).lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+    if (!pinGate(req, res, adminUser)) return;
+    req.adminUser = adminUser;
+    next();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+// Admin role WITHOUT the PIN gate. ONLY for the Staff PIN bootstrap
+// path (an admin who has no PIN yet setting their first PIN — gating
+// that behind a PIN would lock every admin out on day one). The
+// handler itself must refuse once a PIN exists. Never use this for a
+// tool endpoint.
+async function requireAdminRoleOnly(req, res, next) {
   try {
     const adminUser = await User.findOne({ id: req.user.id }).lean();
     if (!adminUser || adminUser.role !== 'admin') {
@@ -36,6 +69,7 @@ async function requireAdminOrMod(req, res, next) {
     if (!user || (user.role !== 'admin' && user.role !== 'moderator')) {
       return res.status(403).json({ error: 'Admin or moderator access required.' });
     }
+    if (!pinGate(req, res, user)) return;
     req.adminUser = user;
     next();
   } catch (err) {
@@ -194,6 +228,7 @@ function requireModTool(toolKey, legacyPowerKeys = []) {
         return res.status(403).json({ error: 'This tool has not been assigned to you.' });
       }
       if (hasModTool(user, toolKey) || legacy.some((k) => hasPermission(user, k))) {
+        if (!pinGate(req, res, user)) return;
         req.adminUser = user;
         return next();
       }
@@ -215,6 +250,7 @@ function requirePermission(key) {
       if (!user || !hasPermission(user, key)) {
         return res.status(403).json({ error: 'This power has not been assigned to you.' });
       }
+      if (!pinGate(req, res, user)) return;
       req.adminUser = user;
       next();
     } catch (err) {
@@ -223,4 +259,4 @@ function requirePermission(key) {
   };
 }
 
-module.exports = { requireAdmin, requireAdminOrMod, requirePermission, requireModTool, hasModTool, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };
+module.exports = { requireAdmin, requireAdminRoleOnly, requireAdminOrMod, requirePermission, requireModTool, hasModTool, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };

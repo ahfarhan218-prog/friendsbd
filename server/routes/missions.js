@@ -38,7 +38,7 @@ const DAILY_MISSIONS = [
 
 // Never leak sensitive fields in the returned user record (same list as
 // server/routes/users.js SENSITIVE_FIELDS, plus email which is self-only).
-const STRIP_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'email'];
+const STRIP_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'staffPin', 'email'];
 function sanitizeUser(user) {
   if (!user) return user;
   const safe = { ...user };

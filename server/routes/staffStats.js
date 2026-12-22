@@ -11,6 +11,7 @@ const AdminLog = require('../models/AdminLog');
 const Report = require('../models/Report');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/admin');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 function monthRange(monthStr) {
   const m = /^\d{4}-\d{2}$/.test(monthStr || '') ? monthStr : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
@@ -61,6 +62,9 @@ router.get('/me', authenticateToken, async (req, res) => {
     if (me.role !== 'admin' && me.role !== 'moderator') {
       return res.status(403).json({ error: 'Staff only.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, me);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
+
     const { month, start, end } = monthRange(req.query.month);
     res.json({ month, ...(await staffRow(me, start, end)) });
   } catch (err) {

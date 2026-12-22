@@ -18,6 +18,7 @@ const router = express.Router();
 const User = require('../models/User');
 const { ApTransaction } = require('../models/ApTransaction');
 const { authenticateToken } = require('../middleware/auth');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 const { isPremiumActive } = require('../utils/membership');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
@@ -402,6 +403,9 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     if (!caller || (caller.role !== 'admin' && caller.role !== 'moderator')) {
       return res.status(403).json({ error: 'Only admins and moderators can adjust another user\'s AP.' });
     }
+    const pinCheck = checkStaffPinUnlock(req, caller);
+    if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
+
     const isHourly = actionType === 'ONLINE_TIME_PER_HOUR';
     // Hourly grant to the TARGET: same Elite-aware amounts as /adjust,
     // read from the target's server-side doc, with the same cooldown /

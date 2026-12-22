@@ -56,6 +56,8 @@ import ModTools from './pages/ModTools';
 import ModToolRunner from './pages/ModToolRunner';
 import ModTasks from './pages/ModTasks';
 import ModToolPermissions from './pages/ModToolPermissions';
+import StaffPinGate from './components/StaffPinGate';
+import { clearStaffPinUnlock } from './services/staffPin';
 import GoldenCoinGame from './pages/GoldenCoinGame';
 import GoldenCoinLeaderboard from './pages/GoldenCoinLeaderboard';
 import SilverCoinGame from './pages/SilverCoinGame';
@@ -427,6 +429,8 @@ const AppContent: React.FC = () => {
 
   // ── Login handler (called from Auth page) ─────────────────────────────────
   const handleLogin = (u: User) => {
+    // Staff PIN gate: a fresh login always starts PIN-locked.
+    clearStaffPinUnlock();
     setUser(u);
     localStorage.setItem('user_session', JSON.stringify(u));
     Object.assign(MOCK_USER, u);
@@ -450,8 +454,10 @@ const AppContent: React.FC = () => {
   // Admin pages: real JWT + DB-role check (ProtectedRoute verifies via
   // GET /auth/me). Matches the server, where every admin endpoint is
   // admin-only — a forged localStorage session no longer opens /admin.
+  // Staff PIN gate (2026-12-22): admin/staff tool pages sit behind the
+  // PIN screen; the server enforces the same gate on the tool APIs.
   const protectAdmin = (element: React.ReactNode) => (
-    <ProtectedRoute requireAdmin>{element}</ProtectedRoute>
+    <ProtectedRoute requireAdmin><StaffPinGate>{element}</StaffPinGate></ProtectedRoute>
   );
 
   // Staff pages (Profile Design 2026-12-07): admin OR moderator, verified
@@ -461,7 +467,7 @@ const AppContent: React.FC = () => {
   // assignment, change password, admin-update) stay admin-only on the
   // server; the page hides them for moderators.
   const protectStaff = (element: React.ReactNode) => (
-    <ProtectedRoute allowedRoles={['admin', 'moderator']}>{element}</ProtectedRoute>
+    <ProtectedRoute allowedRoles={['admin', 'moderator']}><StaffPinGate>{element}</StaffPinGate></ProtectedRoute>
   );
 
   return (

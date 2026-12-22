@@ -50,6 +50,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const rp = require('../utils/rp');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
 const {
   newApprovalId, trunc, upsertApproval, committedRpForQuiz,
   approveApproval, rejectApproval,
@@ -67,6 +68,17 @@ async function canGrantForQuiz(userId, quiz) {
   if (!u) return false;
   if (u.role === 'admin' || u.role === 'moderator') return true;
   return quiz.creatorId === userId;
+}
+
+// Staff PIN gate: a staff member granting RP must be PIN-unlocked; a
+// non-staff quiz host granting for their own quiz is a normal feature
+// and is not gated. Returns true when the request may proceed.
+function staffPinOk(req, res, requester) {
+  if (!requester || (requester.role !== 'admin' && requester.role !== 'moderator')) return true;
+  const pinCheck = checkStaffPinUnlock(req, requester);
+  if (pinCheck.ok) return true;
+  res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
+  return false;
 }
 
 function validPosition(v) {
@@ -282,6 +294,7 @@ router.post('/', authenticateToken, async (req, res) => {
       if (requester.role !== 'admin' && requester.role !== 'moderator') {
         return res.status(403).json({ error: 'Only an admin or a moderator can grant a reward for a forum topic.' });
       }
+      if (!staffPinOk(req, res, requester)) return;
       if (targetUserId === req.user.id) {
         return res.status(400).json({ error: 'You cannot reward yourself.' });
       }
@@ -377,6 +390,7 @@ router.post('/', authenticateToken, async (req, res) => {
       if (!(await canGrantForQuiz(req.user.id, quiz))) {
         return res.status(403).json({ error: 'Only an admin, a moderator, or the quiz host can grant a reward for this quiz.' });
       }
+      if (!staffPinOk(req, res, requester)) return;
       if (targetUserId === req.user.id) {
         return res.status(400).json({ error: 'You cannot reward yourself.' });
       }
@@ -478,6 +492,7 @@ router.post('/bulk', authenticateToken, async (req, res) => {
     }
     const requester = await User.findOne({ id: req.user.id }).lean();
     if (!requester) return res.status(400).json({ error: 'Unknown requester.' });
+    if (!staffPinOk(req, res, requester)) return;
     const groupId = `grp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     let committed = await committedRpForQuiz(quiz.id);
     const created = [];

@@ -244,6 +244,22 @@ const userSchema = new mongoose.Schema({
   restrictedUntil: Number, // restricted mode: cannot post while in future
   restrictedReason: String,
   trialModeratorUntil: Number, // trial moderator expiry (server-enforced in requirePermission)
+  // ── Staff PIN gate (2026-12-22) — see server/utils/staffPin.js.
+  // Admin/Moderator Tools require a 4-6 digit PIN on top of login.
+  // Only the bcrypt hash is stored; the whole `staffPin` object is
+  // server-side only and stripped from every user payload
+  // (SENSITIVE_FIELDS in routes/auth.js + routes/users.js).
+  // failedAttempts/lockUntil implement the 5-wrong → 15-min lock;
+  // version is bumped on PIN set/change/reset, explicit lock and
+  // logout, revoking every outstanding PIN-unlock token.
+  staffPin: {
+    hash: String,
+    failedAttempts: { type: Number, default: 0 },
+    lockUntil: { type: Number, default: 0 },
+    version: { type: Number, default: 0 },
+    updatedAt: Number,
+    updatedBy: String,
+  },
   usernameChangedAt: Number, // last paid username change (max 1/month)
   previousUsernames: { type: [String], default: [] },
   cosmetics: { type: [String], default: [] }, // owned shop item ids

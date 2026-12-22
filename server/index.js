@@ -125,7 +125,7 @@ const aiLimiter = rateLimit({
 app.use(cors({
   origin: CORS_ORIGINS,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Staff-Pin-Unlock'],
   credentials: true
 }));
 app.use(helmet({
@@ -226,6 +226,7 @@ app.use('/api/admin',            require('./routes/admin'));
 // ── Site features (2026-12-06) ──────────────────────────────────────
 app.use('/api/mod-queue',        require('./routes/modQueue'));
 app.use('/api/mod-tools',        require('./routes/modTools'));
+app.use('/api/staff-pin',        require('./routes/staffPin'));
 app.use('/api/keyword-alerts',   require('./routes/keywordAlerts'));
 app.use('/api/scheduled',        require('./routes/scheduled'));
 app.use('/api/scheduled-shouts', require('./routes/scheduledShouts'));
