@@ -102,12 +102,12 @@ function beep(kind: 'win' | 'tap' | 'error') {
 }
 
 const CSS = `
-.dc-root{background:${BG};min-height:100dvh;width:100%;max-width:100%;overflow-x:hidden;box-sizing:border-box;
+.dc-root{background:radial-gradient(720px 340px at 88% -60px,rgba(245,158,11,.20),transparent 62%),radial-gradient(820px 420px at -10% 0,rgba(37,99,235,.18),transparent 58%),linear-gradient(180deg,#eaf3ff 0,${BG} 340px);min-height:100dvh;width:100%;max-width:100%;overflow-x:hidden;box-sizing:border-box;
   font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0f2a5c;padding:10px 10px 96px}
 .dc-root *{box-sizing:border-box;min-width:0}
 .dc-wrap{max-width:1240px;margin:0 auto;width:100%}
-.dc-card{background:#fff;border:1px solid ${BORDER};border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(30,58,138,.06)}
-.dc-btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid ${BLUE};background:${BLUE};color:#fff;
+.dc-card{background:linear-gradient(180deg,#fff,#fbfdff);border:1px solid ${BORDER};border-radius:18px;padding:16px;box-shadow:0 10px 28px rgba(30,58,138,.09),0 2px 6px rgba(30,58,138,.05)}
+.dc-btn{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid ${BLUE};background:linear-gradient(135deg,#3b82f6,${BLUE} 55%,${NAVY});color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.28);transition:transform .15s,box-shadow .15s,opacity .15s;
   font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation;
   flex:0 0 auto;white-space:nowrap;line-height:1.2}
 .dc-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
@@ -117,24 +117,28 @@ const CSS = `
 .dc-searchbox{flex:1 1 auto;position:relative;min-width:0}
 .dc-layerselect{flex:0 0 168px;width:168px}
 .dc-btn:disabled{opacity:.45;cursor:not-allowed}
-.dc-btn-ghost{background:#fff;color:${NAVY};border-color:${BORDER}}
-.dc-btn-gold{background:${GOLD};border-color:${GOLD}}
-.dc-btn-red{background:#dc2626;border-color:#dc2626}
+.dc-btn:active{transform:translateY(1px) scale(.99)}
+.dc-btn-ghost{background:#fff;color:${NAVY};border-color:${BORDER};box-shadow:0 4px 12px rgba(30,58,138,.08)}
+.dc-btn-gold{background:linear-gradient(135deg,#fbbf24,${GOLD} 55%,#d97706);border-color:#d97706;box-shadow:0 6px 16px rgba(245,158,11,.35)}
+.dc-btn-red{background:linear-gradient(135deg,#ef4444,#dc2626 60%,#991b1b);border-color:#991b1b;box-shadow:0 6px 16px rgba(220,38,38,.28)}
 .dc-chip{min-height:44px;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid ${BORDER};
-  display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap;flex:0 0 auto;line-height:1.2}
+  display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap;flex:0 0 auto;line-height:1.2;box-shadow:0 3px 10px rgba(30,58,138,.07)}
 .dc-tab{min-height:48px;padding:10px 18px;border-radius:999px;border:1px solid ${BORDER};background:#fff;color:${NAVY};
   font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto;white-space:nowrap;line-height:1.2;touch-action:manipulation}
-.dc-tab-on{background:${NAVY};color:#fff;border-color:${NAVY}}
+.dc-tab{box-shadow:0 4px 12px rgba(30,58,138,.08);transition:transform .15s,box-shadow .15s}
+.dc-tab:active{transform:scale(.98)}
+.dc-tab-on{background:linear-gradient(135deg,#3b82f6,${BLUE} 45%,${NAVY});color:#fff;border-color:${NAVY};box-shadow:0 8px 20px rgba(37,99,235,.35)}
 .dc-scrollrow{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
 .dc-scrollrow::-webkit-scrollbar{display:none}
-.dc-input{min-height:48px;width:100%;padding:10px 12px;border:1px solid ${BORDER};border-radius:10px;font-size:16px;background:#fff;color:#0f2a5c}
+.dc-input{min-height:48px;width:100%;padding:10px 12px;border:1.5px solid ${BORDER};border-radius:14px;font-size:16px;background:#fff;color:#0f2a5c;box-shadow:inset 0 1px 3px rgba(30,58,138,.05)}
+.dc-input:focus{outline:3px solid rgba(37,99,235,.22);border-color:${BLUE}}
 .dc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.dc-mapbox{position:relative;border:1px solid ${BORDER};border-radius:14px;overflow:hidden;background:#dcebfb}
+.dc-mapbox{position:relative;border:2px solid rgba(37,99,235,.35);border-radius:20px;overflow:hidden;background:linear-gradient(180deg,#e3f0ff,#cfe5fd);box-shadow:0 18px 44px rgba(30,58,138,.22),0 0 0 4px rgba(37,99,235,.07),0 0 34px rgba(245,158,11,.14);animation:dcFadeUp .45s ease-out}
 .dc-mapbox canvas{display:block;width:100%;height:min(58dvh,560px);min-height:340px;touch-action:none;cursor:grab}
 .dc-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:5}
 .dc-zoom button{min-width:44px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid ${BORDER};
-  background:rgba(255,255,255,.95);color:${NAVY};font-weight:800;font-size:14px;cursor:pointer;touch-action:manipulation}
-.dc-banner{border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;margin:0 0 8px;overflow-wrap:anywhere;line-height:1.35}
+  background:rgba(255,255,255,.96);color:${NAVY};font-weight:800;font-size:14px;cursor:pointer;touch-action:manipulation;box-shadow:0 5px 14px rgba(30,58,138,.18)}
+.dc-banner{border-radius:16px;padding:11px 14px;box-shadow:0 8px 20px rgba(30,58,138,.10);font-weight:700;font-size:14px;margin:0 0 8px;overflow-wrap:anywhere;line-height:1.35}
 .dc-banner-flex{display:flex;align-items:center;gap:10px}
 .dc-banner-flex>.dc-banner-text{flex:1 1 auto;min-width:0}
 .dc-banner-flex>.dc-btn{flex:0 0 auto}
@@ -145,8 +149,8 @@ const CSS = `
 .dc-champ{border:3px solid #f59e0b;box-shadow:0 0 0 2px #fde68a}
 .dc-bar{height:10px;border-radius:999px;background:#e3eefc;overflow:hidden}
 .dc-bar>div{height:100%;background:${BLUE};border-radius:999px;transition:width .3s}
-.dc-modal{position:fixed;inset:0;background:rgba(15,42,92,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center}
-.dc-sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
+.dc-modal{position:fixed;inset:0;background:rgba(15,42,92,.58);backdrop-filter:blur(3px);z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.dc-sheet{background:linear-gradient(180deg,#fff,#f4f9ff);width:100%;max-width:520px;border-radius:22px 22px 0 0;border-top:4px solid ${GOLD};box-shadow:0 -14px 44px rgba(15,42,92,.35);animation:dcSheetUp .3s ease-out;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
   max-height:88dvh;overflow-y:auto}
 .dc-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:120;
   background:${NAVY};color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;font-size:15px;max-width:92vw;
@@ -157,6 +161,58 @@ const CSS = `
 .dc-attack{animation:dcPop .35s ease-out}
 .dc-table{width:100%;border-collapse:collapse;font-size:15px}
 .dc-table td,.dc-table th{padding:9px 6px;border-bottom:1px solid #e6effa;text-align:left;overflow-wrap:anywhere}
+
+/* Attractive demo look: hero, stat cards, treasure, legend, podium */
+@keyframes dcFadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes dcSheetUp{from{opacity:.4;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes dcShine{0%{transform:translateX(-130%) skewX(-18deg)}100%{transform:translateX(240%) skewX(-18deg)}}
+.dc-hero{position:relative;overflow:hidden;border-radius:22px;padding:18px;margin-bottom:10px;color:#fff;
+  background:radial-gradient(420px 200px at 92% -40px,rgba(251,191,36,.55),transparent 62%),radial-gradient(520px 260px at -8% 115%,rgba(56,189,248,.45),transparent 60%),linear-gradient(128deg,#172554 0,${NAVY} 42%,${BLUE} 100%);
+  box-shadow:0 18px 42px rgba(30,58,138,.34),inset 0 1px 0 rgba(255,255,255,.25);animation:dcFadeUp .4s ease-out}
+.dc-hero::after{content:'';position:absolute;right:-44px;top:-64px;width:190px;height:190px;border-radius:50%;
+  border:26px solid rgba(255,255,255,.09);pointer-events:none}
+.dc-hero-main{position:relative;z-index:1;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.dc-hero-text{flex:1 1 260px;min-width:0}
+.dc-eyebrow{font-size:11px;font-weight:900;letter-spacing:.16em;color:#fcd34d;text-transform:uppercase;margin-bottom:4px}
+.dc-hero .dc-title{color:#fff;font-size:30px;font-weight:900;letter-spacing:-.02em;text-shadow:0 2px 14px rgba(0,0,0,.28)}
+.dc-hero-sub{margin:5px 0 0;color:#dbeafe;font-size:14px;line-height:1.4;max-width:560px}
+.dc-hero-pills{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
+.dc-hero-pill{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 11px;border-radius:999px;
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:13px;font-weight:800;max-width:100%;overflow-wrap:anywhere;backdrop-filter:blur(4px)}
+.dc-hero-pill-gold{background:linear-gradient(135deg,#fbbf24,#d97706);border-color:rgba(255,255,255,.35);color:#fff7e0}
+.dc-hero .dc-header-actions{position:relative;z-index:1}
+.dc-hero-btn{background:rgba(255,255,255,.14)!important;color:#fff!important;border-color:rgba(255,255,255,.38)!important;backdrop-filter:blur(4px);box-shadow:none}
+.dc-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin:0 0 10px;animation:dcFadeUp .45s ease-out}
+.dc-stat{border-radius:16px;padding:11px 12px;border:1px solid ${BORDER};background:#fff;box-shadow:0 8px 20px rgba(30,58,138,.09);min-width:0}
+.dc-stat-icon{font-size:19px;line-height:1}
+.dc-stat-value{font-size:19px;font-weight:900;color:${NAVY};line-height:1.2;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc-stat-label{font-size:10.5px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:#64748b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc-stat-gold{background:linear-gradient(145deg,#fffbeb,#fef3c7);border-color:#fcd34d}
+.dc-stat-green{background:linear-gradient(145deg,#ecfdf5,#d1fae5);border-color:#6ee7b7}
+.dc-stat-blue{background:linear-gradient(145deg,#eff6ff,#dbeafe);border-color:#93c5fd}
+.dc-stat-violet{background:linear-gradient(145deg,#f5f3ff,#ede9fe);border-color:#c4b5fd}
+.dc-stat-orange{background:linear-gradient(145deg,#fff7ed,#ffedd5);border-color:#fdba74}
+.dc-stat-navy{background:linear-gradient(145deg,${NAVY},${BLUE});border-color:${NAVY}}
+.dc-stat-navy .dc-stat-value{color:#fff}.dc-stat-navy .dc-stat-label{color:#bfdbfe}
+.dc-treasure{position:relative;overflow:hidden;background:linear-gradient(120deg,#fef3c7,#fde68a 48%,#fbbf24);color:#78350f;border:1.5px solid #f59e0b}
+.dc-treasure::after{content:'';position:absolute;top:0;bottom:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);animation:dcShine 3.2s ease-in-out infinite;pointer-events:none}
+.dc-legend{position:absolute;left:8px;bottom:8px;z-index:5;background:rgba(255,255,255,.94);border:1px solid ${BORDER};border-radius:12px;
+  padding:7px 11px;font-size:12px;font-weight:700;color:${NAVY};max-width:72%;box-shadow:0 6px 18px rgba(30,58,138,.16);backdrop-filter:blur(4px);line-height:1.35}
+.dc-panel{border-top:4px solid ${BLUE}}
+.dc-feature-card{position:relative;overflow:hidden}
+.dc-feature-card::before{content:'';position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,${BLUE},#38bdf8,${GOLD})}
+.dc-race-first{background:linear-gradient(90deg,#fffbeb,transparent);border-radius:12px;padding-left:8px;padding-right:8px}
+.dc-podium{display:grid;grid-template-columns:1fr 1.14fr 1fr;gap:9px;align-items:end;margin:6px 0 16px}
+.dc-podium-card{text-align:center;border-radius:18px;padding:14px 8px 12px;border:1px solid ${BORDER};background:linear-gradient(180deg,#fff,#eff6ff);
+  box-shadow:0 10px 24px rgba(30,58,138,.10);min-width:0}
+.dc-podium-1{padding-top:20px;padding-bottom:18px;background:linear-gradient(180deg,#fffbeb,#fef3c7);border:2px solid #f59e0b;box-shadow:0 14px 32px rgba(245,158,11,.28)}
+.dc-podium-medal{font-size:26px;line-height:1.1}
+.dc-podium-name{font-weight:900;color:${NAVY};overflow-wrap:anywhere;line-height:1.25;margin-top:6px}
+.dc-podium-score{font-size:20px;font-weight:900;color:${BLUE};margin-top:3px}
+.dc-podium-meta{font-size:12px;color:#64748b;font-weight:700}
+.dc-statecard{text-align:center;color:#fff;border:none;background:radial-gradient(420px 200px at 90% -40px,rgba(251,191,36,.5),transparent 62%),linear-gradient(128deg,#172554,${NAVY} 45%,${BLUE});
+  box-shadow:0 18px 42px rgba(30,58,138,.32)}
+.dc-statecard h2{color:#fff!important;font-size:27px}
 @media (min-width:861px){
   .dc-root{padding:16px 16px 48px}
   .dc-grid{grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);align-items:start}
@@ -188,8 +244,22 @@ const CSS = `
     max-height:54dvh;overflow-y:auto;border-radius:18px;box-shadow:0 10px 36px rgba(15,42,92,.35);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   .dc-panel-empty{display:none}
   .dc-mapbox canvas{height:min(56dvh,520px)}
+  .dc-hero{padding:14px;border-radius:19px;margin-bottom:8px}
+  .dc-hero .dc-title{font-size:24px}
+  .dc-hero-sub{font-size:13px}
+  .dc-hero .dc-header-actions{margin-top:11px}
+  .dc-stats{display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:2px 2px 8px;margin-bottom:4px;-webkit-overflow-scrolling:touch}
+  .dc-stats::-webkit-scrollbar{display:none}
+  .dc-stat{flex:0 0 31%;min-width:106px;padding:9px 10px}
+  .dc-stat-value{font-size:17px}
+  .dc-legend{max-width:64%;font-size:11px}
+  .dc-podium{gap:6px}
+  .dc-podium-card{padding:11px 5px 10px;border-radius:15px}
+  .dc-podium-1{padding-top:16px;padding-bottom:14px}
+  .dc-podium-name{font-size:13px}
+  .dc-podium-score{font-size:17px}
 }
-@media (prefers-reduced-motion:reduce){.dc-attack{animation:none}.dc-bar>div{transition:none}}
+@media (prefers-reduced-motion:reduce){.dc-attack,.dc-hero,.dc-stats,.dc-mapbox,.dc-sheet,.dc-treasure::after{animation:none}.dc-bar>div,.dc-btn,.dc-tab{transition:none}}
 `;
 
 function Avatar({ src, name, champ, size }: Any) {
@@ -459,7 +529,7 @@ function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onS
         {dhaka && <button type="button" onClick={() => centerOn(dhaka.id, 3.4)}>Dhaka</button>}
         <button type="button" onClick={fullMap}>Full map</button>
       </div>
-      <div style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 5, background: 'rgba(255,255,255,.92)', border: `1px solid ${BORDER}`, borderRadius: 10, padding: '6px 10px', fontSize: 12, fontWeight: 600, color: NAVY, maxWidth: '70%' }}>
+      <div className="dc-legend">
         ★ Tier 1 · 🛡 Shield · L1–L3 Lock · ! Revenge · ◆ Treasure
         {selectedId && byId[selectedId] ? <> · <b>{byId[selectedId].name}</b> selected</> : ' · Tap a district'}
       </div>
@@ -583,14 +653,14 @@ export default function DistrictConquest() {
 
   if (loading && !state) return (
     <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
-      <div className="dc-card" style={{ textAlign: 'center', padding: 40 }}>
+      <div className="dc-card dc-statecard" style={{ padding: 40 }}>
         <div style={{ fontSize: 40 }}>🗺</div><h2 style={{ color: NAVY }}>District Conquest BD</h2>
         <p>Loading the 64-district map…</p>
       </div></div></div>
   );
   if (error && !state) return (
     <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
-      <div className="dc-card" style={{ textAlign: 'center', padding: 32 }}>
+      <div className="dc-card dc-statecard" style={{ padding: 32 }}>
         <div style={{ fontSize: 40 }}>⚠️</div><h2 style={{ color: NAVY }}>District Conquest BD</h2>
         <p style={{ overflowWrap: 'anywhere' }}>{error}</p>
         <button className="dc-btn" onClick={() => fetchState()}>Retry</button>
@@ -602,27 +672,37 @@ export default function DistrictConquest() {
 
   return (
     <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
-      {/* Compact header */}
-      <header className="dc-header">
-        <h1 className="dc-title">🗺 District Conquest BD</h1>
-        <div className="dc-header-actions">
-          <button className="dc-btn dc-btn-ghost" aria-label="Toggle sound" onClick={() => { setSound(!sound); if (!sound) beep('tap'); }}>
-            {sound ? '🔊 Sound on' : '🔇 Sound off'}
-          </button>
-          <button className="dc-btn dc-btn-ghost" onClick={() => fetchState()} disabled={loading}>↻ Refresh</button>
+      {/* Attractive hero (demo look, live data) */}
+      <header className="dc-hero">
+        <div className="dc-hero-main">
+          <div className="dc-hero-text">
+            <div className="dc-eyebrow">FriendsBD · 64 Districts · 8 Divisions</div>
+            <h1 className="dc-title">🗺 District Conquest BD</h1>
+            <p className="dc-hero-sub">Claim districts, defend your empire and conquer Bangladesh — one district at a time.</p>
+            <div className="dc-hero-pills">
+              <span className="dc-hero-pill"><Avatar src={me.avatar} name={me.name} champ={me.championFrame} size={24} />
+                {me.name || 'Player'}{me.championFrame ? ' 👑 Champion' : ''}</span>
+              <span className="dc-hero-pill dc-hero-pill-gold">⏳ {season.name || 'Season'}{season.freezeAt ? ` · ends in ${timeLeft(season.freezeAt, now)}` : ''}{season.phase ? ` · ${season.phase}` : ''}</span>
+              {season.is2x && <span className="dc-hero-pill">⚡ 2X LIVE</span>}
+            </div>
+          </div>
+          <div className="dc-header-actions">
+            <button className="dc-btn dc-hero-btn" aria-label="Toggle sound" onClick={() => { setSound(!sound); if (!sound) beep('tap'); }}>
+              {sound ? '🔊 Sound on' : '🔇 Sound off'}
+            </button>
+            <button className="dc-btn dc-hero-btn" onClick={() => fetchState()} disabled={loading}>↻ Refresh</button>
+          </div>
         </div>
       </header>
 
-      {/* Wallet / season chips */}
-      <div className="dc-scrollrow" aria-label="Your status">
-        <span className="dc-chip"><Avatar src={me.avatar} name={me.name} champ={me.championFrame} size={28} />
-          {me.name || 'Player'}{me.championFrame ? ' 👑 Champion' : ''}</span>
-        <span className="dc-chip">💰 {fmt(wallet)} pts</span>
-        <span className="dc-chip">📈 +{fmt(me.incomePerHour)}/hr</span>
-        <span className="dc-chip">🏰 {fmt((me.districts || []).length)} districts</span>
-        <span className="dc-chip">⭐ Score {fmt(me.score)}{me.rank ? ` · Rank #${me.rank}` : ''}</span>
-        <span className="dc-chip">🔥 Streak {fmt(me.streak)}</span>
-        <span className="dc-chip">⏳ {season.name || 'Season'}{season.freezeAt ? ` · ends in ${timeLeft(season.freezeAt, now)}` : ''}{season.phase ? ` · ${season.phase}` : ''}</span>
+      {/* Colorful stat cards (live values only) */}
+      <div className="dc-stats" aria-label="Your status">
+        <div className="dc-stat dc-stat-gold"><div className="dc-stat-icon">💰</div><div className="dc-stat-value">{fmt(wallet)} pts</div><div className="dc-stat-label">Jela Points</div></div>
+        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">+{fmt(me.incomePerHour)}/hr</div><div className="dc-stat-label">Income</div></div>
+        <div className="dc-stat dc-stat-blue"><div className="dc-stat-icon">🏰</div><div className="dc-stat-value">{fmt((me.districts || []).length)}</div><div className="dc-stat-label">Districts</div></div>
+        <div className="dc-stat dc-stat-violet"><div className="dc-stat-icon">⭐</div><div className="dc-stat-value">{fmt(me.score)}{me.rank ? ` · #${me.rank}` : ''}</div><div className="dc-stat-label">Score · Rank</div></div>
+        <div className="dc-stat dc-stat-orange"><div className="dc-stat-icon">🔥</div><div className="dc-stat-value">{fmt(me.streak)}</div><div className="dc-stat-label">Day Streak</div></div>
+        <div className="dc-stat dc-stat-navy"><div className="dc-stat-icon">⏳</div><div className="dc-stat-value">{season.freezeAt ? timeLeft(season.freezeAt, now) : (season.phase || 'Live')}</div><div className="dc-stat-label">{season.name || 'Season'}</div></div>
       </div>
 
       {/* Banners */}
@@ -634,7 +714,7 @@ export default function DistrictConquest() {
         </p>
       ))}
       {state?.treasure?.districtId && !state.treasure.claimed && (
-        <p className="dc-banner dc-banner-flex" style={{ background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
+        <p className="dc-banner dc-banner-flex dc-treasure">
           <span className="dc-banner-text">◆ Treasure District: <b>{state.treasure.districtName}</b> — capture it for a {fmt(state.treasure.bonus)}-point bonus!</span>
           <button className="dc-btn dc-btn-gold"
             onClick={() => { setTab('map'); setSelectedId(state.treasure.districtId); setTimeout(() => (window as Any).__dcZoomTo?.(state.treasure.districtId), 80); }}>View</button>
@@ -702,7 +782,7 @@ export default function DistrictConquest() {
 
           {/* Stats BELOW the map (mobile order) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 12, marginTop: 12 }}>
-            <section className="dc-card">
+            <section className="dc-card dc-feature-card">
               <h3 style={{ marginTop: 0, color: NAVY }}>🏰 My Empire</h3>
               <p style={{ margin: '4px 0' }}>Balance <b>{fmt(wallet)} pts</b> · Income <b>+{fmt(me.incomePerHour)}/hr</b> · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
               {(me.districts || []).length === 0
@@ -729,10 +809,10 @@ export default function DistrictConquest() {
                 ))}</>}
             </section>
 
-            <section className="dc-card">
+            <section className="dc-card dc-feature-card">
               <h3 style={{ marginTop: 0, color: NAVY }}>🏁 Ranking Race — Top 5</h3>
               {top5.length === 0 ? <p>No players yet this season.</p> : top5.map((p: Any, i: number) => (
-                <div key={p.id} className="dc-row">
+                <div key={p.id} className={`dc-row${i === 0 ? ' dc-race-first' : ''}`}>
                   <b style={{ width: 30 }}>{['🥇', '🥈', '🥉', '4.', '5.'][i]}</b>
                   <Avatar src={p.avatar} name={p.name} size={34} />
                   <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{p.name}</b>{p.squadName ? <span style={{ color: '#64748b' }}> · {p.squadName}</span> : null}</span>
@@ -1062,6 +1142,22 @@ function RankingsTab({ state }: Any) {
           <button key={id} className={`dc-tab${sub === id ? ' dc-tab-on' : ''}`} onClick={() => setSub(id)}>{label}</button>
         ))}
       </div>
+      {sub === 'solo' && players.length >= 3 && (
+        <div className="dc-podium" aria-label="Top 3 podium">
+          {[players[1], players[0], players[2]].map((p: Any, k: number) => {
+            const rank = [2, 1, 3][k];
+            return (
+              <div key={p.id} className={`dc-podium-card${rank === 1 ? ' dc-podium-1' : ''}`}>
+                <div className="dc-podium-medal">{['🥇', '🥈', '🥉'][rank - 1]}</div>
+                <Avatar src={p.avatar} name={p.name} champ={rank === 1} size={rank === 1 ? 54 : 44} />
+                <div className="dc-podium-name">{p.name}</div>
+                <div className="dc-podium-score">{fmt(p.score)}</div>
+                <div className="dc-podium-meta">🏰 {fmt(p.districts)} districts · Rank #{rank}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {sub === 'solo' && (players.length === 0 ? <p>No players yet.</p> : players.map((p: Any, i: number) => (
         <div key={p.id} className="dc-row">
           <b style={{ width: 34 }}>{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`}</b>
