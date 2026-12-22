@@ -108,17 +108,24 @@ const CSS = `
 .dc-wrap{max-width:1240px;margin:0 auto;width:100%}
 .dc-card{background:#fff;border:1px solid ${BORDER};border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(30,58,138,.06)}
 .dc-btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid ${BLUE};background:${BLUE};color:#fff;
-  font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation}
+  font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation;
+  flex:0 0 auto;white-space:nowrap;line-height:1.2}
+.dc-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.dc-title{margin:0;font-size:21px;color:${NAVY};flex:1 1 auto;line-height:1.2}
+.dc-header-actions{display:flex;gap:8px;flex:0 0 auto}
+.dc-mapcontrols{display:flex;gap:8px;align-items:stretch;margin-bottom:2px}
+.dc-searchbox{flex:1 1 auto;position:relative;min-width:0}
+.dc-layerselect{flex:0 0 168px;width:168px}
 .dc-btn:disabled{opacity:.45;cursor:not-allowed}
 .dc-btn-ghost{background:#fff;color:${NAVY};border-color:${BORDER}}
 .dc-btn-gold{background:${GOLD};border-color:${GOLD}}
 .dc-btn-red{background:#dc2626;border-color:#dc2626}
 .dc-chip{min-height:44px;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid ${BORDER};
-  display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}
+  display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap;flex:0 0 auto;line-height:1.2}
 .dc-tab{min-height:48px;padding:10px 18px;border-radius:999px;border:1px solid ${BORDER};background:#fff;color:${NAVY};
-  font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto;touch-action:manipulation}
+  font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto;white-space:nowrap;line-height:1.2;touch-action:manipulation}
 .dc-tab-on{background:${NAVY};color:#fff;border-color:${NAVY}}
-.dc-scrollrow{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dc-scrollrow{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
 .dc-scrollrow::-webkit-scrollbar{display:none}
 .dc-input{min-height:48px;width:100%;padding:10px 12px;border:1px solid ${BORDER};border-radius:10px;font-size:16px;background:#fff;color:#0f2a5c}
 .dc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
@@ -127,7 +134,10 @@ const CSS = `
 .dc-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:5}
 .dc-zoom button{min-width:44px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid ${BORDER};
   background:rgba(255,255,255,.95);color:${NAVY};font-weight:800;font-size:14px;cursor:pointer;touch-action:manipulation}
-.dc-banner{border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
+.dc-banner{border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;margin:0 0 8px;overflow-wrap:anywhere;line-height:1.35}
+.dc-banner-flex{display:flex;align-items:center;gap:10px}
+.dc-banner-flex>.dc-banner-text{flex:1 1 auto;min-width:0}
+.dc-banner-flex>.dc-btn{flex:0 0 auto}
 .dc-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e6effa}
 .dc-row:last-child{border-bottom:none}
 .dc-avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:0 0 auto;background:#dbeafe;
@@ -156,6 +166,23 @@ const CSS = `
   .dc-toast{bottom:28px}
 }
 @media (max-width:860px){
+  /* Compact phone header: title row, then Sound/Refresh as a full 2-col grid
+     so their text can never be squeezed or clipped. Stat chips/tabs/divisions
+     keep natural width (flex:0 0 auto) and scroll sideways instead of
+     shrinking; the next chip peeking in is the scroll affordance. */
+  .dc-root{padding:8px 8px 96px}
+  .dc-header{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:4px}
+  .dc-title{font-size:19px}
+  .dc-header-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .dc-header-actions .dc-btn{width:100%;padding:8px 10px;font-size:14px}
+  .dc-scrollrow{gap:6px;padding:2px 2px 6px}
+  .dc-chip{min-height:40px;padding:6px 11px;font-size:13px}
+  button.dc-chip{min-height:44px}
+  .dc-tab{min-height:44px;padding:8px 14px;font-size:14px}
+  .dc-banner{padding:8px 10px;margin-bottom:6px;font-size:13.5px}
+  .dc-banner-flex .dc-btn{min-height:44px;padding:8px 14px}
+  .dc-input{min-height:44px;padding:8px 10px}
+  .dc-layerselect{flex-basis:142px;width:142px}
   /* District detail = bottom sheet above the app bottom nav, one-handed. */
   .dc-panel{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:70;
     max-height:54dvh;overflow-y:auto;border-radius:18px;box-shadow:0 10px 36px rgba(15,42,92,.35);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
@@ -575,12 +602,14 @@ export default function DistrictConquest() {
   return (
     <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
       {/* Compact header */}
-      <header style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-        <h1 style={{ margin: 0, fontSize: 21, color: NAVY, flex: '1 1 auto' }}>🗺 District Conquest BD</h1>
-        <button className="dc-btn dc-btn-ghost" aria-label="Toggle sound" onClick={() => { setSound(!sound); if (!sound) beep('tap'); }}>
-          {sound ? '🔊 Sound on' : '🔇 Sound off'}
-        </button>
-        <button className="dc-btn dc-btn-ghost" onClick={() => fetchState()} disabled={loading}>↻ Refresh</button>
+      <header className="dc-header">
+        <h1 className="dc-title">🗺 District Conquest BD</h1>
+        <div className="dc-header-actions">
+          <button className="dc-btn dc-btn-ghost" aria-label="Toggle sound" onClick={() => { setSound(!sound); if (!sound) beep('tap'); }}>
+            {sound ? '🔊 Sound on' : '🔇 Sound off'}
+          </button>
+          <button className="dc-btn dc-btn-ghost" onClick={() => fetchState()} disabled={loading}>↻ Refresh</button>
+        </div>
       </header>
 
       {/* Wallet / season chips */}
@@ -604,9 +633,9 @@ export default function DistrictConquest() {
         </p>
       ))}
       {state?.treasure?.districtId && !state.treasure.claimed && (
-        <p className="dc-banner" style={{ background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
-          ◆ Treasure District: <b>{state.treasure.districtName}</b> — capture it for a {fmt(state.treasure.bonus)}-point bonus!
-          <button className="dc-btn dc-btn-gold" style={{ marginLeft: 10, minHeight: 44 }}
+        <p className="dc-banner dc-banner-flex" style={{ background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
+          <span className="dc-banner-text">◆ Treasure District: <b>{state.treasure.districtName}</b> — capture it for a {fmt(state.treasure.bonus)}-point bonus!</span>
+          <button className="dc-btn dc-btn-gold"
             onClick={() => { setTab('map'); setSelectedId(state.treasure.districtId); setTimeout(() => (window as Any).__dcZoomTo?.(state.treasure.districtId), 80); }}>View</button>
         </p>
       )}
@@ -630,14 +659,14 @@ export default function DistrictConquest() {
       {tab === 'map' && (
         <>
           {/* Map controls */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'stretch', marginBottom: 4 }}>
-            <div style={{ flex: '1 1 180px', position: 'relative' }}>
-              <input className="dc-input" placeholder="Search district or owner…" value={search}
+          <div className="dc-mapcontrols">
+            <div className="dc-searchbox">
+              <input className="dc-input" placeholder="Search district…" value={search}
                 onChange={(e) => setSearch(e.target.value)} aria-label="Search district or owner" />
               {searchHits.length > 0 && (
                 <div className="dc-card" style={{ position: 'absolute', left: 0, right: 0, top: 54, zIndex: 30, padding: 6 }}>
                   {searchHits.map((d: Any) => (
-                    <button key={d.id} className="dc-btn dc-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', border: 'none', marginBottom: 2 }}
+                    <button key={d.id} className="dc-btn dc-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', border: 'none', marginBottom: 2, whiteSpace: 'normal', textAlign: 'left' }}
                       onClick={() => { setSelectedId(d.id); setSearch(''); (window as Any).__dcZoomTo?.(d.id); }}>
                       <span style={{ width: 14, height: 14, borderRadius: 4, background: ownerColor(d.ownerId), flex: '0 0 auto' }} />
                       {d.name} · {d.division} · {d.ownerName || 'Empty'}
@@ -646,11 +675,11 @@ export default function DistrictConquest() {
                 </div>
               )}
             </div>
-            <select className="dc-input" style={{ flex: '0 1 190px', width: 'auto' }} value={layer}
+            <select className="dc-input dc-layerselect" value={layer}
               onChange={(e) => setLayer(e.target.value)} aria-label="Map layer">
-              <option value="owners">Layer: Owners</option>
-              <option value="tiers">Layer: Tiers</option>
-              <option value="defence">Layer: Shield &amp; Lock</option>
+              <option value="owners">Owners</option>
+              <option value="tiers">Tiers</option>
+              <option value="defence">Shield &amp; Lock</option>
             </select>
           </div>
           <div className="dc-scrollrow" aria-label="Division filter">
@@ -666,7 +695,8 @@ export default function DistrictConquest() {
               layer={layer} attackFx={attackFx} onSelect={setSelectedId} />
             <DistrictPanel district={selected} me={me} wallet={wallet} now={now} busy={busy}
               onAction={doAction} onClose={() => setSelectedId(null)}
-              onSelectNeighbor={(id: string) => setSelectedId(id)} districts={districts} />
+              onSelectNeighbor={(id: string) => setSelectedId(id)} districts={districts}
+              onGoTab={(t: string) => { setTab(t); setSelectedId(null); }} />
           </div>
 
           {/* Stats BELOW the map (mobile order) */}
@@ -675,7 +705,9 @@ export default function DistrictConquest() {
               <h3 style={{ marginTop: 0, color: NAVY }}>🏰 My Empire</h3>
               <p style={{ margin: '4px 0' }}>Balance <b>{fmt(wallet)} pts</b> · Income <b>+{fmt(me.incomePerHour)}/hr</b> · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
               {(me.districts || []).length === 0
-                ? <p>{me.firstPickUsed ? 'You hold no district. Claim an empty one or take revenge to re-enter!' : 'First pick: claim any empty district for only 30 points!'}</p>
+                ? <p>{wallet < 30
+                    ? <>Not enough Jela Points to claim yet — need 30, you have {fmt(wallet)}. Earn from the <b>Daily Quiz</b> and <b>Missions</b> tabs first.</>
+                    : me.firstPickUsed ? 'You hold no district. Claim an empty one or take revenge to re-enter!' : 'First pick: claim any empty district for only 30 points!'}</p>
                 : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {(me.districts || []).map((id: string) => {
                       const d = districts.find((x) => x.id === id);
@@ -746,7 +778,7 @@ export default function DistrictConquest() {
 }
 
 /* District detail: side panel on desktop, bottom sheet on mobile */
-function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, onSelectNeighbor, districts }: Any) {
+function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, onSelectNeighbor, districts, onGoTab }: Any) {
   if (!d) return (
     <aside className="dc-card dc-panel dc-panel-empty">
       <h3 style={{ marginTop: 0, color: NAVY }}>Select a district</h3>
@@ -784,17 +816,27 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
         {(d.actions || []).length === 0 && <p style={{ color: '#64748b' }}>No actions available on this district right now.</p>}
-        {(d.actions || []).map((a: Any) => (
+        {(d.actions || []).map((a: Any) => {
+          const cantAfford = Number(a.price) > 0 && Number(a.price) > wallet;
+          return (
           <div key={a.type}>
             <button className={`dc-btn${['capture', 'revenge', 'siege'].includes(a.type) ? ' dc-btn-red' : ''}`}
-              style={{ width: '100%', minHeight: 52, fontSize: 16 }}
-              disabled={!a.enabled || !!busy} onClick={() => onAction(a, d)}>
+              style={{ width: '100%', minHeight: 52, fontSize: 16, whiteSpace: 'normal' }}
+              disabled={!a.enabled || cantAfford || !!busy} onClick={() => onAction(a, d)}>
               {a.label}{Number(a.price) > 0 ? ` — ${fmt(a.price)} pts` : ' — Free'}
             </button>
             {!a.enabled && a.reason && <div style={{ fontSize: 13, color: '#b45309', padding: '4px 2px 0', overflowWrap: 'anywhere' }}>{a.reason}</div>}
-            {a.enabled && Number(a.price) > wallet && <div style={{ fontSize: 13, color: '#b45309', padding: '4px 2px 0' }}>You have {fmt(wallet)} pts — earn more from income, quiz and missions.</div>}
+            {a.enabled && cantAfford && <div style={{ fontSize: 13, color: '#b45309', padding: '4px 2px 0', overflowWrap: 'anywhere' }}>
+              Not enough Jela Points. Need {fmt(a.price)}, you have {fmt(wallet)}. Earn more from the Daily Quiz, Missions, or district income.</div>}
           </div>
-        ))}
+          );
+        })}
+        {(d.actions || []).some((a: Any) => Number(a.price) > wallet) && onGoTab && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button className="dc-btn" onClick={() => onGoTab('quiz')}>❓ Daily Quiz</button>
+            <button className="dc-btn dc-btn-ghost" onClick={() => onGoTab('missions')}>🎯 Missions</button>
+          </div>
+        )}
       </div>
 
       {neighbors.length > 0 && <>

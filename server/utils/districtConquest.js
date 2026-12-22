@@ -168,6 +168,10 @@ function ledger(state, player, changeMilli, reason, now) {
 }
 function credit(state, player, points, reason, now, isBonus = true) {
   if (!points) return;
+  // Balance can never go negative (e.g. admin negative adjustment).
+  if (player.walletMilli + Math.round(points * 1000) < 0) {
+    throw { status: 400, error: `Not enough Jela Points. ${player.name} has ${Math.floor(player.walletMilli / 1000)}.` };
+  }
   if (isBonus) player.bonusMilli += Math.round(points * 1000);
   ledger(state, player, Math.round(points * 1000), reason, now);
   player.scoreReachedAt = now;
@@ -314,8 +318,18 @@ function priceFor(state, player, type, district, s, now) {
 const ACTION_LABELS = { claim: 'Claim', capture: 'Capture', revenge: 'Revenge', shield12: 'Shield 12h', shield24: 'Shield 24h', lock: 'Buy / Upgrade Lock', siege: 'Siege (break Lock)' };
 function validate(state, player, type, district, now) {
   const s = state.districts[district.id];
-  const fail = (reason) => ({ type, label: ACTION_LABELS[type], price: priceFor(state, player, type, district, s, now), enabled: false, reason });
-  const ok = () => ({ type, label: ACTION_LABELS[type], price: priceFor(state, player, type, district, s, now), enabled: true, reason: '' });
+  const fail = (reason) => ({ type, label: ACTION_LABELS[type], price: priceFor(state, player, type, district, s, now), enabled: false, affordable: false, reason });
+  const ok = () => {
+    const price = priceFor(state, player, type, district, s, now);
+    // No points = no claim/capture/revenge/shield/lock/siege. Blocked here
+    // so the UI disables the button before tap, and again in performAction.
+    if (player.walletMilli < price * 1000) {
+      const have = Math.floor(player.walletMilli / 1000);
+      return { type, label: ACTION_LABELS[type], price, enabled: false, affordable: false,
+        reason: `Not enough Jela Points. Need ${price}, you have ${have}. Earn more from the Daily Quiz, Missions, or district income.` };
+    }
+    return { type, label: ACTION_LABELS[type], price, enabled: true, affordable: true, reason: '' };
+  };
   if (state.season.status !== 'active') return fail('The season is frozen.');
   const shieldActive = s.shieldExpiresAt && s.shieldExpiresAt > now;
   const siegeMine = s.siegeBy === player.id && s.siegeUntil > now;
@@ -433,7 +447,7 @@ function performAction(state, player, type, districtId, now) {
   const check = validate(state, player, type, district, now);
   if (!check.enabled) throw { status: 400, error: check.reason };
   const price = check.price;
-  if (player.walletMilli < price * 1000) throw { status: 400, error: `Not enough Jela Points. Need ${price}, you have ${Math.floor(player.walletMilli / 1000)}.` };
+  if (player.walletMilli < price * 1000) throw { status: 400, error: `Not enough Jela Points. Need ${price}, you have ${Math.floor(player.walletMilli / 1000)}. Earn more from the Daily Quiz, Missions, or district income.` };
   const s = state.districts[districtId];
   const effects = [];
   const defender = s.ownerId ? state.players[s.ownerId] : null;

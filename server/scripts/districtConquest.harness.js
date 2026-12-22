@@ -262,4 +262,32 @@ test('model keeps empty state containers (minimize:false)', () => {
   assert.deepStrictEqual(obj.state.idempotency, {});
 });
 
+test('fresh state: 64/64 districts unowned, no seeded owners', () => {
+  const s = freshState();
+  const owned = game.DISTRICTS.filter((d) => s.districts[d.id].ownerId);
+  assert.strictEqual(owned.length, 0);
+  const a = player(s, 'a');
+  const pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.districts.filter((d) => d.ownerId).length, 0);
+  assert.strictEqual(pub.me.walletPoints, 100); // starting points
+});
+
+test('zero balance: claim blocked in UI state and server, never negative', () => {
+  const s = freshState(); const a = player(s, 'a');
+  a.walletMilli = 0;
+  const pub = game.buildPublicState(s, a.id, now, false);
+  const dhaka = pub.districts.find((d) => d.id === 'dhaka');
+  const claim = dhaka.actions.find((x) => x.type === 'claim');
+  assert.strictEqual(claim.enabled, false);
+  assert.strictEqual(claim.affordable, false);
+  assert.ok(/Not enough Jela Points\. Need 30, you have 0/.test(claim.reason), claim.reason);
+  assert.ok(/Daily Quiz/.test(claim.reason) && /Missions/.test(claim.reason));
+  assert.throws(() => game.performAction(s, a, 'claim', 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
+  assert.strictEqual(s.districts.dhaka.ownerId, null);
+  assert.strictEqual(a.walletMilli, 0);
+  // Admin-style negative adjustment cannot drive balance below zero.
+  assert.throws(() => game.credit(s, a, -10, 'Admin adjustment: test', now, false), (e) => /Not enough/.test(e.error || ''));
+  assert.strictEqual(a.walletMilli, 0);
+});
+
 console.log(`\n${passed} District Conquest harness tests passed.`);
