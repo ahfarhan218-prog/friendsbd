@@ -224,6 +224,7 @@ app.use('/api/site-config',      require('./routes/siteConfig'));
 app.use('/api/special-days',     require('./routes/specialDays'));
 app.use('/api/word-filters',     require('./routes/wordFilters'));
 app.use('/api/appeals',          require('./routes/appeals'));
+app.use('/api/support',          require('./routes/support'));
 app.use('/api/admin',            require('./routes/admin'));
 // ── Site features (2026-12-06) ──────────────────────────────────────
 app.use('/api/mod-queue',        require('./routes/modQueue'));

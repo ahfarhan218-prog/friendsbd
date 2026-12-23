@@ -155,6 +155,7 @@ const PERMISSION_GROUPS = [
       { key: 'user.ban', label: 'Ban / Unban User', desc: 'Ban or unban a user account' },
       { key: 'appeal.review', label: 'Review Ban Appeals', desc: 'Approve or reject ban appeals' },
       { key: 'report.review', label: 'Review Reports', desc: 'Resolve or dismiss user reports' },
+      { key: 'support.review', label: 'Support Tickets', desc: 'Reply to and manage support tickets' },
     ],
   },
   {

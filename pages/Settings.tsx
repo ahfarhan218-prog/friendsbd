@@ -42,13 +42,15 @@ const NOTIF_TYPES = [
 type NotifKey = (typeof NOTIF_TYPES)[number]['key'];
 
 const SECTION_NAV = [
-  { id: 'account', label: 'Account' },
-  { id: 'privacy', label: 'Privacy' },
-  { id: 'security', label: 'Security' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'referrals', label: 'Referrals' },
-  { id: 'support', label: 'Support' },
+  { id: 'account', label: 'Account', icon: '👤', desc: 'Profile, username, banner & account info', keywords: 'profile name bio avatar username banner email' },
+  { id: 'privacy', label: 'Privacy', icon: '🔒', desc: 'Who can see you and your activity', keywords: 'public online ghost hidden visits sessions' },
+  { id: 'security', label: 'Security', icon: '🛡️', desc: 'Password, two-factor auth & login alerts', keywords: 'password 2fa two factor login sessions' },
+  { id: 'notifications', label: 'Notifications', icon: '🔔', desc: 'Push, sound, email & quiet hours', keywords: 'push sound email quiet mentions replies reactions' },
+  { id: 'referrals', label: 'Referrals', icon: '🎁', desc: 'Invite friends and earn rewards', keywords: 'invite link friends reward' },
+  { id: 'support', label: 'Support', icon: '💬', desc: 'Contact support and about FriendsBD', keywords: 'help contact about version' },
+  { id: 'danger', label: 'Danger Zone', icon: '⚠️', desc: 'Deactivate, delete request & logout', keywords: 'deactivate delete logout account remove' },
 ] as const;
+type SectionId = (typeof SECTION_NAV)[number]['id'];
 
 const Settings: React.FC = () => {
   const navigate = useNavigate();
@@ -106,6 +108,11 @@ const Settings: React.FC = () => {
   });
 
   // Password reset link flow (see sendPasswordReset below).
+  const [activeSection, setActiveSection] = useState<SectionId>('account');
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const [deleteRequest, setDeleteRequest] = useState<any>(null);
+  const [deactivateDays, setDeactivateDays] = useState<7 | 15 | null>(null);
+  const [dangerBusy, setDangerBusy] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordSent, setPasswordSent] = useState(false);
 
@@ -174,6 +181,11 @@ const Settings: React.FC = () => {
     getPushState().then(setPushState).catch(() => {});
     getPushPrefs().then((p) => { setPushPrefs(p); setPushNotifications(p.master); }).catch(() => {});
     listPushSubscriptions().then(setPushDevices).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/users/me/account-status`, { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}` } })
+      .then(r => r.ok ? r.json() : null).then(d => { if (d) setDeleteRequest(d.deleteRequest); }).catch(() => {});
   }, []);
 
   // Master browser-push toggle: turning it ON subscribes this browser
@@ -380,10 +392,26 @@ const Settings: React.FC = () => {
     }
   };
 
-  const sendSupport = () => {
-    showToast('Message sent to support');
-    setSupportMessage('');
-    setActiveModal(null);
+  // Real support ticket (2026-12-23): Settings Contact Support creates
+  // an actual ticket staff can reply to — the old fake toast is gone.
+  const [supportBusy, setSupportBusy] = useState(false);
+  const sendSupport = async () => {
+    if (!supportMessage.trim() || supportBusy) return;
+    setSupportBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/support/tickets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}` },
+        body: JSON.stringify({ category: 'Other', subject: 'Support request from Settings', message: supportMessage.trim() }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Could not send support ticket');
+      showToast('✅ Support ticket sent. Replies appear in Help & Support → My Tickets.');
+      setSupportMessage('');
+      setActiveModal(null);
+    } catch (e: any) {
+      showToast(e?.message || 'Could not send support ticket');
+    } finally { setSupportBusy(false); }
   };
 
   const handleLogout = () => {
@@ -403,24 +431,44 @@ const Settings: React.FC = () => {
     showToast('Logged out from all devices');
   };
 
-  const handleDeleteAccount = async () => {
-    if (!currentUser) return;
-    if (!window.confirm('Are you absolutely sure you want to permanently delete your account? This cannot be undone.')) return;
+  const dangerFetch = async (path: string, method: string, body?: any) => {
+    const res = await fetch(`${API_BASE}${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}` }, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  };
+  const handleDeactivate = async () => {
+    if (!deactivateDays) return;
+    setDangerBusy(true);
     try {
-      // Real delete: DELETE /users/:id (authenticated, self only).
-      // Previously this only cleared the local session and left the account.
-      if (currentUser.id !== 'me') await mongoService.deleteUser(currentUser.id);
-      localStorage.removeItem('user_session');
-      localStorage.removeItem('auth_token');
-      navigate('/welcome');
-    } catch (e) {
-      showToast('Could not delete account — try again');
-    }
+      const d = await dangerFetch('/users/me/deactivate', 'POST', { days: deactivateDays });
+      showToast(`Account deactivated until ${new Date(d.deactivatedUntil).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' })}`);
+      localStorage.removeItem('user_session'); localStorage.removeItem('auth_token');
+      setTimeout(() => navigate('/welcome'), 900);
+    } catch (e: any) { showToast(e.message || 'Could not deactivate'); }
+    finally { setDangerBusy(false); }
+  };
+  const handleDeleteRequest = async () => {
+    setDangerBusy(true);
+    try {
+      const d = await dangerFetch('/users/me/delete-request', 'POST', {});
+      setDeleteRequest({ status: 'pending', requestedAt: d.requestedAt });
+      setActiveModal(null); showToast('Delete request sent. Admin will review it.');
+    } catch (e: any) { showToast(e.message || 'Could not send delete request'); }
+    finally { setDangerBusy(false); }
+  };
+  const cancelDeleteRequest = async () => {
+    setDangerBusy(true);
+    try { await dangerFetch('/users/me/delete-request', 'DELETE'); setDeleteRequest(null); showToast('Delete request cancelled'); }
+    catch (e: any) { showToast(e.message || 'Could not cancel request'); }
+    finally { setDangerBusy(false); }
   };
 
-  const scrollToSection = (id: string) => {
-    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const scrollToSection = (id: SectionId) => setActiveSection(id);
+  const visibleSections = SECTION_NAV.filter(sec => {
+    const q = settingsSearch.trim().toLowerCase();
+    return !q || `${sec.label} ${sec.desc} ${sec.keywords}`.toLowerCase().includes(q);
+  });
 
   const joinedDate = currentUser?.createdAt ? new Date(currentUser.createdAt).toLocaleDateString() : '-';
   // WALLET AUDIT E2 (2026-12-10): prefer the canonical
@@ -471,6 +519,7 @@ const Settings: React.FC = () => {
                   <p className="text-sm font-black text-[#1e3a8a] truncate max-w-[160px]">{currentUser.name || 'User'}</p>
                   <p className="text-xs text-slate-500 font-medium truncate max-w-[160px]">@{currentUser.username || 'username'}</p>
                 </div>
+                <button onClick={() => setActiveModal('profile')} className="px-4 py-2 rounded-xl bg-[#2563eb] text-white text-sm font-black">Edit Profile</button>
                 {currentUser.avatar ? (
                   <img src={currentUser.avatar} alt="" className="w-11 h-11 rounded-full object-cover border-2 border-[#cfe0f5]" />
                 ) : (
@@ -503,27 +552,29 @@ const Settings: React.FC = () => {
           </div>
         </header>
 
-        {/* Section quick nav */}
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {SECTION_NAV.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => scrollToSection(s.id)}
-              className="py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 text-slate-500 hover:text-[#1e3a8a] hover:bg-blue-50 bg-white border border-[#cfe0f5]"
-            >
-              {s.label}
-            </button>
-          ))}
-          <button
-            onClick={() => scrollToSection('danger')}
-            className="py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 text-red-600 hover:bg-red-50 bg-white border border-red-200"
-          >
-            Danger Zone
-          </button>
+        <div className="st-card p-3 flex items-center gap-3">
+          <span aria-hidden>🔍</span>
+          <input value={settingsSearch} onChange={e => setSettingsSearch(e.target.value)} placeholder="Search settings" className="flex-1 min-w-0 bg-transparent outline-none text-sm font-bold text-slate-700 placeholder:text-slate-400" />
+          {settingsSearch && <button onClick={() => setSettingsSearch('')} className="text-xs font-black text-[#2563eb]">Clear</button>}
         </div>
-
+        <div className="grid lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">
+          <aside className="st-card p-2 lg:sticky lg:top-5">
+            <div className="px-3 py-2 space-y-4 border-b border-[#cfe0f5] mb-2">
+              <ToggleRow label="Show Online Status" desc="Let others see when you're active" value={showOnlineStatus} onChange={handleShowOnlineChange} />
+              <ToggleRow label="Push Notifications" desc="Browser push on this device" value={pushPrefs ? pushPrefs.master : pushNotifications} onChange={handlePushMasterToggle} />
+            </div>
+            {visibleSections.map(sec => (
+              <button key={sec.id} onClick={() => scrollToSection(sec.id)} className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors ${activeSection === sec.id ? 'bg-blue-50 border border-[#cfe0f5]' : 'hover:bg-blue-50/60 border border-transparent'}`}>
+                <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${sec.id === 'danger' ? 'bg-red-50' : 'bg-blue-50'}`}>{sec.icon}</span>
+                <span className="flex-1 min-w-0"><span className={`block text-sm font-black ${sec.id === 'danger' ? 'text-red-600' : 'text-[#1e3a8a]'}`}>{sec.label}</span><span className="block text-xs text-slate-500 truncate">{sec.desc}</span></span>
+                <span className="text-slate-400 font-black">›</span>
+              </button>
+            ))}
+            {visibleSections.length === 0 && <p className="p-4 text-sm font-bold text-slate-500">No settings found.</p>}
+          </aside>
+          <div className="space-y-4 min-w-0">
         {/* ── Account ── */}
-        <section id="settings-account" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+        {activeSection === 'account' && (<section id="settings-account" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="👤" title="Account" subtitle="Manage your account settings" />
           <div className="p-2 space-y-1">
             <RowButton icon="📝" title="Edit Profile" desc="Name, bio, avatar, gender, country & more" onClick={() => setActiveModal('profile')} />
@@ -549,10 +600,10 @@ const Settings: React.FC = () => {
               ))}
             </div>
           </div>
-        </section>
+        </section>)}
 
         {/* ── Privacy & Security ── */}
-        <section id="settings-privacy" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+        {activeSection === 'privacy' && (<section id="settings-privacy" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="🛡️" title="Privacy & Security" subtitle="Control who sees you and how you appear" />
           <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Public Profile" desc="Allow others to view your profile" value={publicProfile} onChange={(v) => { setPublicProfile(v); savePreferences('publicProfile', v); }} />
@@ -564,16 +615,16 @@ const Settings: React.FC = () => {
               <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             </button>
           </div>
-        </section>
+        </section>)}
 
         {/* ── Security (2FA, login alerts, username change) ── */}
-        <section id="settings-security" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+        {activeSection === 'security' && (<section id="settings-security" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="🔐" title="Security" subtitle="Two-factor auth, login alerts & username" />
           <SecuritySettings />
-        </section>
+        </section>)}
 
         {/* ── Notifications & Push ── */}
-        <section id="settings-notifications" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+        {activeSection === 'notifications' && (<section id="settings-notifications" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="🔔" title="Notifications & Push" subtitle="Manage notification preferences" />
           <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Push Notifications" desc="Master switch for browser push notifications — turning it on subscribes this browser" value={pushPrefs ? pushPrefs.master : pushNotifications} onChange={handlePushMasterToggle} />
@@ -671,10 +722,10 @@ const Settings: React.FC = () => {
               )}
             </div>
           </div>
-        </section>
+        </section>)}
 
         {/* ── Referrals ── */}
-        <section id="settings-referrals" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+        {activeSection === 'referrals' && (<section id="settings-referrals" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="🎁" title="Referrals" subtitle="Invite friends and earn rewards" accent="emerald" />
           <div className="p-4 sm:p-5 space-y-3">
             <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Your Referral Link</p>
@@ -684,27 +735,31 @@ const Settings: React.FC = () => {
             <button onClick={() => { if (currentUser) { navigator.clipboard.writeText(`${window.location.origin}/signup?ref=${currentUser.id}`); showToast('✅ Referral link copied!'); } }} className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold py-2.5 rounded-xl text-sm">Copy Referral Link</button>
             <button onClick={() => navigate('/referrals')} className="w-full bg-white border border-[#cfe0f5] text-slate-900 font-bold py-2.5 rounded-xl text-sm">View Referrals</button>
           </div>
-        </section>
+        </section>)}
 
         {/* ── Help & Support ── */}
-        <section id="settings-support" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
+        {activeSection === 'support' && (<section id="settings-support" className="st-card overflow-hidden scroll-mt-5 animate-fade-in">
           <SectionHead icon="💬" title="Help & Support" subtitle="Get help when you need it" />
           <div className="p-2 space-y-1">
             <RowButton icon="💬" title="Contact Support" desc="Get in touch with our team" onClick={() => setActiveModal('support')} />
             <RowButton icon="ℹ️" title="About" desc="Version 1.0.0 - FriendsBD" onClick={() => setActiveModal('about')} />
           </div>
-        </section>
+        </section>)}
 
         {/* ── Danger Zone ── */}
-        <section id="settings-danger" className="st-card overflow-hidden scroll-mt-5 animate-fade-in !border-red-200">
+        {activeSection === 'danger' && (<section id="settings-danger" className="st-card overflow-hidden scroll-mt-5 animate-fade-in !border-red-200">
           <div className="px-4 sm:px-6 pt-5 pb-3 flex items-center gap-3">
             <span className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-lg shrink-0">⚠️</span>
             <div>
               <h3 className="text-sm font-black text-red-600 uppercase tracking-widest">Danger Zone</h3>
-              <p className="text-xs sm:text-sm text-red-400/80">These actions cannot be undone</p>
+              <p className="text-xs sm:text-sm text-red-400/80">Deactivate for 7 or 15 days, or request deletion for Admin review</p>
             </div>
           </div>
           <div className="p-2 pt-0 space-y-1">
+            <button onClick={() => { setDeactivateDays(null); setActiveModal('deactivate'); }} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-amber-50 transition-all border border-[#cfe0f5]">
+              <div className="flex items-center gap-4"><div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-lg">⏸️</div>
+              <div className="text-left"><p className="text-sm font-black text-amber-700">Deactivate Account</p><p className="text-xs sm:text-sm text-slate-500">Pause your account for 7 or 15 days</p></div></div><span className="text-slate-400 font-black">›</span>
+            </button>
             <button onClick={handleLogout} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-red-50 transition-all border border-[#cfe0f5]">
               <div className="flex flex-wrap items-center gap-4">
                 <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-lg">🚪</div>
@@ -712,15 +767,22 @@ const Settings: React.FC = () => {
               </div>
               <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             </button>
-            <button onClick={handleDeleteAccount} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-red-50 transition-all border border-[#cfe0f5]">
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-lg">❌</div>
-                <div className="text-left"><p className="text-sm font-black text-red-600">Delete Account</p><p className="text-xs sm:text-sm text-red-500/60">Permanently delete your account from FriendsBD</p></div>
+            {deleteRequest ? (
+              <div className="p-4 bg-red-50 rounded-xl border border-red-200">
+                <p className="text-sm font-black text-red-600">Delete Request Pending</p>
+                <p className="text-xs sm:text-sm text-red-500/80 mt-1">Admin will review. Account deletes only if admin accepts.</p>
+                <button onClick={cancelDeleteRequest} disabled={dangerBusy} className="mt-3 px-4 py-2 rounded-xl bg-white border border-red-200 text-red-600 text-sm font-black disabled:opacity-50">Cancel request</button>
               </div>
-              <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-            </button>
+            ) : (
+              <button onClick={() => setActiveModal('deleteRequest')} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-red-50 transition-all border border-[#cfe0f5]">
+                <div className="flex items-center gap-4"><div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-lg">❌</div>
+                <div className="text-left"><p className="text-sm font-black text-red-600">Request Account Deletion</p><p className="text-xs sm:text-sm text-red-500/60">Admin will review. Account deletes only if admin accepts.</p></div></div><span className="text-red-400 font-black">›</span>
+              </button>
+            )}
           </div>
-        </section>
+        </section>)}
+          </div>
+        </div>
       </div>
 
       {/* ── Modals ── */}
@@ -728,6 +790,28 @@ const Settings: React.FC = () => {
         <div className="popup-overlay bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setActiveModal(null)}>
           <div className="popup-panel bg-white w-full max-w-sm rounded-[2rem] shadow-2xl border border-[#cfe0f5]" onClick={e => e.stopPropagation()}>
 
+            {activeModal === 'deactivate' && (
+              <div className="p-4 sm:p-6">
+                <h3 className="text-lg font-black text-slate-700 mb-2">Deactivate Account</h3>
+                <p className="text-sm text-slate-500">Choose how long to pause your account. You cannot log in until the reactivation date.</p>
+                <div className="grid grid-cols-2 gap-3 mt-4">
+                  {([7, 15] as const).map(days => (
+                    <button key={days} onClick={() => setDeactivateDays(days)} className={`p-4 rounded-2xl border-2 font-black ${deactivateDays === days ? 'border-[#2563eb] bg-blue-50 text-[#1e3a8a]' : 'border-[#cfe0f5] text-slate-600'}`}>{days} days</button>
+                  ))}
+                </div>
+                {deactivateDays && <p className="text-xs font-bold text-slate-500 mt-3">Reactivation date: {new Date(Date.now() + deactivateDays * 86400000).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' })}</p>}
+                <div className="mt-6 flex gap-3"><button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-500 border border-[#cfe0f5] text-sm">Cancel</button>
+                <button onClick={handleDeactivate} disabled={!deactivateDays || dangerBusy} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-amber-600 disabled:opacity-50 text-sm">{dangerBusy ? 'Working…' : 'Deactivate'}</button></div>
+              </div>
+            )}
+            {activeModal === 'deleteRequest' && (
+              <div className="p-4 sm:p-6">
+                <h3 className="text-lg font-black text-red-600 mb-2">Request Account Deletion</h3>
+                <p className="text-sm text-slate-500 leading-relaxed">You cannot delete your account directly. Admin will review. Account deletes only if admin accepts.</p>
+                <div className="mt-6 flex gap-3"><button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-500 border border-[#cfe0f5] text-sm">Cancel</button>
+                <button onClick={handleDeleteRequest} disabled={dangerBusy} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-red-600 disabled:opacity-50 text-sm">{dangerBusy ? 'Sending…' : 'Send Delete Request'}</button></div>
+              </div>
+            )}
             {/* Edit Profile */}
             {activeModal === 'profile' && (
               <div className="p-4 sm:p-6">
@@ -857,7 +941,7 @@ const Settings: React.FC = () => {
                 <textarea value={supportMessage} onChange={e => setSupportMessage(e.target.value)} rows={4} placeholder="Describe your issue..." className="w-full bg-white border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm text-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder-gray-500" />
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-500 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
-                  <button onClick={sendSupport} disabled={!supportMessage.trim()} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">Send</button>
+                  <button onClick={sendSupport} disabled={!supportMessage.trim() || supportBusy} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">{supportBusy ? 'Sending…' : 'Send Ticket'}</button>
                 </div>
               </div>
             )}

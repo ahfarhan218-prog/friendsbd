@@ -320,6 +320,8 @@ const userSchema = new mongoose.Schema({
     updatedAt: Number,
   },
   approvalStatus: { type: String, enum: ['approved', 'pending-approval', 'rejected'], default: 'approved' }, // join approval
+  deactivatedAt: Number,
+  deactivatedUntil: Number, // epoch ms; login blocked until this time (7/15 days only)
   castleAttempts: { type: Number, default: 0 }, // legacy Mystery Castle (removed 2026-12-23) — harmless, no reward path reads it
   castleAttemptsDate: String, // legacy, see castleAttempts
   // ── Economy caps (2026-12-23, group A; server/utils/economyCaps.js) ──

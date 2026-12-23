@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
+const { isDeactivated } = require('../utils/accountLifecycle');
 const AdminLog = require('../models/AdminLog');
 const { Meta } = require('../models/ApTransaction');
 const crypto = require('crypto');
@@ -377,6 +378,10 @@ router.post('/login', async (req, res) => {
     if (user.approvalStatus === 'pending-approval') {
       return res.status(403).json({ error: 'pending-approval' });
     }
+    if (isDeactivated(user)) {
+      return res.status(403).json({ error: `Your account is deactivated until ${new Date(user.deactivatedUntil).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}.`, code: 'ACCOUNT_DEACTIVATED', deactivatedUntil: user.deactivatedUntil });
+    }
+    if (user.deactivatedUntil) await User.findOneAndUpdate({ id: user.id }, { $set: { deactivatedAt: null, deactivatedUntil: null } });
 
     // 2FA (site-features): with 2FA enabled, login returns a short-lived
     // temp token instead of a full JWT. The frontend completes it via

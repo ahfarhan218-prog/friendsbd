@@ -45,6 +45,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'user.ban', label: 'Ban / Unban User', desc: 'Ban or unban a user account' },
       { key: 'appeal.review', label: 'Review Ban Appeals', desc: 'Approve or reject ban appeals' },
       { key: 'report.review', label: 'Review Reports', desc: 'Resolve or dismiss user reports' },
+      { key: 'support.review', label: 'Support Tickets', desc: 'Reply to and manage support tickets' },
     ],
   },
   {
@@ -94,6 +95,8 @@ export function hasAnyPermission(user: MaybeUser, keys: string[]): boolean {
 export const ADMIN_PANEL_TAB_POWER: Record<string, string[]> = {
   dashboard: ['analytics.view', 'game.manage'],
   users: [],
+  deleterequests: [], // Admin only: account delete requests
+  support: ['support.review'],
   moderation: ['wordfilter.manage', 'appeal.review', 'report.review', 'shout.delete'],
   wallet: ['deposit.approve', 'reward.approve', 'balance.adjust'],
   broadcast: ['announcement.post'],
