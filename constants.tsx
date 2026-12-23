@@ -95,11 +95,6 @@ export const APP_DRAWER_DATA = [
       { id: AppRoute.COIN_GAME, name: 'Golden Coin', icon: '💰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SILVER_GAME, name: 'Silver Rush', icon: '🔘', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.LOTTO, name: 'Lotto', icon: '✨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'genie-cave', name: 'Genie Cave', icon: '🧞‍♂️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'farm', name: 'Farm', icon: '🚜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'ludo', name: 'Ludo', icon: '🎲', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: AppRoute.CRICKET, name: 'Cricket', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'football', name: 'Football', icon: '⚽', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'colorball', name: 'Color Ball', icon: '🎨', color: 'bg-gradient-to-tr from-amber-400/20 to-blue-500/20 text-blue-700 border-blue-200' },
       { id: AppRoute.MONSTER_CATCHER, name: 'Monster Catcher', icon: '🐲', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
       { id: AppRoute.DISTRICT_CONQUEST, name: 'District Conquest BD', icon: '🗺️', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' },
@@ -198,15 +193,12 @@ export const APP_DRAWER_DATA = [
       // single tile labelled /shop as 'Gift Shop' (Apps partial C).
       { id: AppRoute.SHOP, name: 'Profile Shop', icon: '🛍️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'gifts', name: 'Gift Shop', icon: '🎁', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'popularity', name: 'Popularity', icon: '👜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'verified', name: 'Verified', icon: '✔️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'convert', name: 'Convert', icon: '⛓️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'subscribe', name: 'Subscribe', icon: '⚡', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Elite Tools (Phase 1, 2026-12-09): the single page for all 31
       // Elite tools — 11 live benefits + 20 coming soon.
       { id: 'elite-tools', name: 'Elite Tools', icon: '👑', color: 'bg-amber-50 text-amber-800 border-amber-300' },
-      { id: '3d_theme', name: '3D Theme', icon: '🎨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'win_gift', name: 'Win Gift', icon: '🏅', color: 'bg-blue-50 text-blue-700 border-blue-200' },
     ]
   },
   {

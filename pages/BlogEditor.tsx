@@ -42,12 +42,14 @@ const BlogEditor: React.FC = () => {
       const body = { title, content, status: saveStatus, tags: tags.split(',').map(t => t.trim()).filter(Boolean) };
       if (id) {
         const r = await fetch(`${API_BASE}/blog/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
-        if (r.ok) { setStatus(saveStatus); setMsg(saveStatus === 'draft' ? '✅ Draft saved!' : '✅ Updated!'); setTimeout(() => navigate('/blog'), 1000); }
-        else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) { setStatus(d.post?.status === 'draft' ? 'draft' : 'published'); setMsg('✅ ' + (d.message || (saveStatus === 'draft' ? 'Draft saved!' : 'Updated!'))); setTimeout(() => navigate('/blog'), 1500); }
+        else { setMsg('❌ ' + (d.error || 'Failed')); }
       } else {
         const r = await fetch(`${API_BASE}/blog`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
-        if (r.ok) navigate('/blog');
-        else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.post?.id) { setMsg('✅ ' + (d.message || 'Published. Your post is now live.')); setTimeout(() => navigate('/blog'), 1500); }
+        else { setMsg('❌ ' + (d.error || 'Publishing failed. Your text is still here — please try again.')); }
       }
     } catch (e: any) { setMsg('❌ ' + e.message); }
     finally { setSaving(false); }

@@ -62,7 +62,7 @@ const BlogViewer: React.FC = () => {
             <img src={post.authorAvatar} className="w-12 h-12 rounded-full object-cover border-2 border-blue-500/30" alt="" />
             <div>
               <p className="text-sm font-bold text-slate-900">{post.authorName}</p>
-              <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt || post.createdAt).toLocaleDateString()} · {post.views || 0} views{post.status === 'draft' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Draft — only you and admins can see this</span>}</p>
+              <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt || post.createdAt).toLocaleDateString()} · {post.views || 0} views{post.status === 'draft' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Draft — only you and admins can see this</span>}{post.status === 'pending' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Pending approval — saved, not public yet</span>}{post.status === 'rejected' && <span className="ml-2 px-2 py-0.5 rounded-full bg-red-500/10 text-red-700 font-bold">Rejected by an admin — not public</span>}</p>
             </div>
           </div>
 

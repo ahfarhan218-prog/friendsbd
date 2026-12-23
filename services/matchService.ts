@@ -6,8 +6,9 @@ const apiFetch = async <T>(path: string, options?: RequestInit): Promise<T> => {
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     ...options
   });
-  if (!res.ok) throw new Error(`Match API ${path} failed: ${res.status}`);
-  return res.json();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Match API ${path} failed: ${res.status}`);
+  return data;
 };
 
 // Polling-based listener for match state
@@ -27,6 +28,18 @@ function createPoller<T>(
   };
   run();
   return () => { active = false; };
+}
+
+export interface TournamentState {
+  entryFeeGolden: number;
+  prizeGolden: number;
+  dailyLimit: number;
+  playedToday: number;
+  remainingToday: number;
+  balanceGolden: number;
+  moveWindowMinutes: number;
+  myMatches: any[];
+  openMatches: any[];
 }
 
 export const matchService = {
@@ -55,5 +68,39 @@ export const matchService = {
       callback,
       2000
     );
+  },
+
+  // ── Cricket Tournament (paid, server-decided) ──
+  // Creating a match charges nothing; joining charges both players'
+  // entry fees and starts the match. Moves go to submit-move, where
+  // the server alone decides the score, winner and payout.
+  async getTournamentState(): Promise<TournamentState> {
+    return apiFetch<TournamentState>('/matches/tournament/state');
+  },
+
+  async createTournamentMatch(): Promise<any> {
+    return apiFetch('/matches/tournament/create', {
+      method: 'POST',
+      body: JSON.stringify({ idempotencyKey: `create-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
+    });
+  },
+
+  async joinTournamentMatch(matchId: string): Promise<any> {
+    return apiFetch(`/matches/tournament/${matchId}/join`, { method: 'POST', body: '{}' });
+  },
+
+  async cancelTournamentMatch(matchId: string): Promise<any> {
+    return apiFetch(`/matches/tournament/${matchId}/cancel`, { method: 'POST', body: '{}' });
+  },
+
+  async claimTournamentTimeout(matchId: string): Promise<any> {
+    return apiFetch(`/matches/tournament/${matchId}/claim-timeout`, { method: 'POST', body: '{}' });
+  },
+
+  async submitTournamentMove(matchId: string, post: string): Promise<any> {
+    return apiFetch(`/matches/${matchId}/submit-move`, {
+      method: 'POST',
+      body: JSON.stringify({ post })
+    });
   }
 };

@@ -31,12 +31,12 @@ const dueRunner = read('server/utils/dueRunner.js');
 //     draft owner/admin only, BBCode viewer, owner edit/delete UI.
 ok('blog POST member (no admin gate)', blog.includes("router.post('/', authenticateToken, async") && !blog.includes('requireAdmin'));
 ok('blog author from token only', blog.includes('authorId: req.user.id') && !blog.includes('req.body.authorId'));
-ok('blog PATCH+DELETE owner-or-admin', (blog.match(/requireOwnerOrAdmin\(req, res, existing, user\)/g) || []).length === 2);
+ok('blog PATCH+DELETE+review owner-or-admin', (blog.match(/requireOwnerOrAdmin\(req, res, existing, user\)/g) || []).length === 3);
 ok('blog PIN only admin-on-other', blog.includes('if (post.authorId === user.id) return true;') && blog.includes('checkStaffPinUnlock(req, user)'));
 ok('blog non-owner non-admin 403', blog.includes("Only the author or an admin can change this post."));
 ok('blog draft create + status validate', blog.includes("['published', 'draft'].includes(status)"));
-ok('blog list own drafts / admin all', blog.includes("{ status: 'draft', authorId: user.id }") && blog.includes('if (isAdmin(user)) filter = {}'));
-ok('blog draft 404 to others', blog.includes('canSeePost(post, user)') && blog.includes("post.status !== 'draft'"));
+ok('blog list own unpublished / admin all', blog.includes("{ status: { $in: NON_PUBLIC_STATUSES }, authorId: user.id }") && blog.includes('if (isAdmin(user)) filter = {}'));
+ok('blog unpublished 404 to others', blog.includes('canSeePost(post, user)') && blog.includes("NON_PUBLIC_STATUSES = ['draft', 'pending', 'rejected']"));
 ok('blog viewer BBCode', blogViewer.includes('BBCodeParser') && blogViewer.includes('rawText={post.content'));
 ok('blog viewer owner edit+delete UI', blogViewer.includes('canManage') && blogViewer.includes('handleDelete') && blogViewer.includes("method: 'DELETE'"));
 ok('blog editor draft/publish + auth load', blogEditor.includes("handleSave('draft')") && blogEditor.includes("handleSave('published')") && blogEditor.includes('getAuthHeaders()'));

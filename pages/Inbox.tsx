@@ -862,36 +862,44 @@ const InboxInner: React.FC = () => {
   };
 
   // Manage Request Actions
-  // FIX-16: accepting used to only hide the row locally (and the tab was
-  // never populated anyway). Accepting a friend request now follows the
-  // sender back (POST /users/:id/follow) and marks the invite read on the
-  // server; declining just marks it read.
+  // Accept/reject run server-side in one ownership-checked call
+  // (POST /notifications/:userId/:notifId/respond — accepting a friend
+  // request follows the sender back). The row is removed and success
+  // is toasted only after the server confirms; on failure the row
+  // stays and the error is shown instead of a false success.
   const handleRequestAction = async (id: string, name: string, approved: boolean) => {
-    const req = requests.find(r => r.id === id);
-    setRequests(prev => prev.filter(r => r.id !== id));
+    if (!currentUser?.id) return;
     try {
-      if (approved && req?.senderId && req.senderId !== currentUser?.id) {
-        await fetch(`${API_BASE}/users/${req.senderId}/follow`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
-        });
-      }
-      if (currentUser?.id) {
-        await fetch(`${API_BASE}/notifications/${currentUser.id}/${id}/read`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
-        });
-      }
-    } catch (e) { console.warn('Request action error:', e); }
-    
-    triggerToast({
-      id: `req-toast-${id}`,
-      senderId: 'system',
-      senderName: 'Notification Unit',
-      senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
-      type: 'SYSTEM',
-      message: approved ? `You accepted ${name}'s request!` : `Declined request from ${name}.`,
-      timestamp: Date.now(),
-      isRead: false
-    });
+      const res = await fetch(`${API_BASE}/notifications/${currentUser.id}/${id}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ action: approved ? 'accept' : 'reject' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save your answer. Please try again.');
+      setRequests(prev => prev.filter(r => r.id !== id));
+      triggerToast({
+        id: `req-toast-${id}`,
+        senderId: 'system',
+        senderName: 'Notification Unit',
+        senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
+        type: 'SYSTEM',
+        message: data.message || (approved ? `You accepted ${name}'s request!` : `Declined request from ${name}.`),
+        timestamp: Date.now(),
+        isRead: false
+      });
+    } catch (e: any) {
+      triggerToast({
+        id: `req-toast-err-${id}-${Date.now()}`,
+        senderId: 'system',
+        senderName: 'Notification Unit',
+        senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
+        type: 'SYSTEM',
+        message: e?.message || 'Could not save your answer. Please try again.',
+        timestamp: Date.now(),
+        isRead: false
+      });
+    }
   };
 
   // ── Messenger layout: derived values (UI only, no new data) ──

@@ -71,7 +71,6 @@ export interface User {
   plusses: number;
   goldenCoins: number;
   colorBalls?: number;
-  magicPoints?: number;
   ap?: number;
   weeklyAp?: number;
   lastWeeklyReset?: string; // Dhaka Monday YYYY-MM-DD weeklyAp/weeklyPoints belong to
@@ -156,7 +155,6 @@ export enum AppRoute {
   CONFERENCE = 'conference',
   NOTIFICATIONS = 'notifications',
   FRIENDS = 'friends',
-  CRICKET = 'cricket',
   QUIZ = 'quiz',
   SHOP = 'shop',
   PREMIUM = 'premium',
@@ -455,8 +453,22 @@ export interface CurrentOver {
 
 export interface MatchState {
   id?: string;
-  status: 'WAITING' | 'LIVE' | 'COMPLETED';
+  kind?: 'tournament' | 'forum';
+  status: 'WAITING' | 'STARTING' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
   topicId: string;
+  // Paid Cricket Tournament fields (server-decided; see
+  // server/utils/tournamentMatch.js). Secret posts are never sent
+  // before an innings resolves — only submitted flags.
+  player1?: { id: string; name: string; username?: string; avatar?: string } | null;
+  player2?: { id: string; name: string; username?: string; avatar?: string } | null;
+  entryFeeGolden?: number;
+  prizeGolden?: number;
+  paidBy?: string[];
+  winnerId?: string | null;
+  resultReason?: string | null;
+  payoutStatus?: 'none' | 'pending' | 'paid' | 'refunded';
+  moveDeadlineAt?: number | null;
+  posts?: Record<string, any>;
   innings: number;
   battingTeam: string;
   bowlingTeam: string;

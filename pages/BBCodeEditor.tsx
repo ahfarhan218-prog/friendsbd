@@ -13,6 +13,7 @@ const BBCodeEditor: React.FC = () => {
   const [publishing, setPublishing] = useState(false);
   const [category, setCategory] = useState('shout');
   const [publishError, setPublishError] = useState('');
+  const [publishMessage, setPublishMessage] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const insertTag = (tag: string, placeholder: string = '', isClosed: boolean = true) => {
@@ -35,9 +36,14 @@ const BBCodeEditor: React.FC = () => {
     if (!content.trim() || publishing) return;
     setPublishing(true);
     setPublishError('');
+    setPublishMessage('');
     try {
       // Author comes from the login token on the server; the chosen
       // category is stored as the post tag the dashboard filters by.
+      // Any logged-in member can publish: normal posts go live at
+      // once, and a non-admin announcement is saved as pending for
+      // admin approval. Either way the server returns the saved post
+      // and its status — nothing is silently lost.
       const res = await fetch(`${API_BASE}/blog`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -48,14 +54,23 @@ const BBCodeEditor: React.FC = () => {
         })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Publishing failed. Please try again.');
+      if (!res.ok || !data.post || !data.post.id) {
+        throw new Error(data.error || 'Publishing failed. Your text is still here — please try again.');
       }
-      navigate('/bb-dashboard');
+      if (data.post.status === 'pending') {
+        // Saved, but not public yet: say so clearly, clear the editor
+        // so it is not submitted twice, and stay here (the dashboard
+        // feed only shows published posts).
+        setPublishMessage(data.message || 'Saved. Your announcement is waiting for admin approval and is not public yet. You can see its status on the BB Dashboard.');
+        setTitle('');
+        setContent('');
+        return;
+      }
+      navigate('/bb-dashboard', { state: { bbMessage: data.message || 'Published. Your post is now live.' } });
     } catch (e: any) {
       // Stay in the editor with the text intact and say what failed —
       // never navigate away as if the post had published.
-      setPublishError(e?.message || 'Publishing failed. Please try again.');
+      setPublishError(e?.message || 'Publishing failed. Your text is still here — please try again.');
     } finally {
       setPublishing(false);
     }
@@ -106,6 +121,15 @@ const BBCodeEditor: React.FC = () => {
             </div>
             {publishError && (
               <p className="text-sm font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">{publishError}</p>
+            )}
+            {publishMessage && (
+              <div className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                <p>{publishMessage}</p>
+                <button onClick={() => navigate('/bb-dashboard')} className="mt-2 text-blue-700 underline">View BB Dashboard</button>
+              </div>
+            )}
+            {category === 'announcement' && (
+              <p className="text-xs font-bold text-slate-500">Announcements from members are saved for admin approval before they go public. Other categories publish immediately.</p>
             )}
           </div>
 
