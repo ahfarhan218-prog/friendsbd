@@ -54,7 +54,10 @@ function resolveLink(ev: { link?: string; msg?: string; category: Category; user
   const stored = typeof ev.link === 'string' ? ev.link.trim() : '';
   if (stored.startsWith('/') && !stored.startsWith('//')) {
     // Legacy value that never existed as a route (real route is /colorball).
-    return stored === '/color-game' ? '/colorball' : stored;
+    if (stored === '/color-game') return '/colorball';
+    // Old Mystery Castle removed (2026-12-23) — legacy links go to Magic Mystery Castle.
+    if (stored === '/castle') return '/magic-mystery-castle';
+    return stored;
   }
   const m = ev.msg || '';
   if (ev.category === 'shout') return '/shouts';
@@ -65,7 +68,7 @@ function resolveLink(ev: { link?: string; msg?: string; category: Category; user
     if (m.includes('Golden Coin')) return '/coin-game';
     if (m.includes('Silver Coin')) return '/silver-game';
     if (m.includes('caught a ')) return '/monster-catcher';
-    if (m.includes('Mystery Castle')) return '/castle';
+    if (m.includes('Mystery Castle')) return '/magic-mystery-castle';
     if (m.includes('Lotto')) return '/lotto';
     return '/apps';
   }

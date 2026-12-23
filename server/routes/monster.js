@@ -8,6 +8,7 @@ const { authenticateToken } = require('../middleware/auth');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
+const { ARENA_DAILY_LIMIT, ARENA_COOLDOWN_MS, ARENA_WIN_AP, arenaState, claimArenaBattle } = require('../utils/economyCaps');
 
 // Security (C-2): every monster write is authenticated and the acting user
 // is always the token holder. The `?testDuration=1` backdoor is REMOVED —
@@ -475,72 +476,113 @@ router.post('/fuse', authenticateToken, async (req, res) => {
   }
 });
 
-// ARENA COMBAT
+// ARENA COMBAT — economy caps (2026-12-23, group A): max 5 battles per
+// Asia/Dhaka day, 1 hour cooldown between battles, win pays 10 AP (was
+// an uncapped +50 AP on every call — direct API/console farming). The
+// battle slot is claimed atomically (utils/economyCaps.claimArenaBattle)
+// BEFORE the battle runs, so concurrent calls cannot slip past the cap
+// or cooldown, and a claimed battle is spent win or lose.
 router.post('/arena/battle', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const { teamIds } = req.body; // array of monsterNames
   try {
     const user = await User.findOne({ id: userId });
     if (!user) return res.status(404).json({ error: 'User not found' });
-    if (!teamIds || !Array.isArray(teamIds) || teamIds.length === 0 || teamIds.length > 6) {
-      return res.status(400).json({ error: 'Team must have 1-6 monsters.' });
+    if (!teamIds || !Array.isArray(teamIds) || teamIds.length === 0 || teamIds.length > 3) {
+      return res.status(400).json({ error: 'Team must have 1-3 monsters.' });
     }
     if (!teamIds.every(t => typeof t === 'string')) {
       return res.status(400).json({ error: 'Invalid team.' });
     }
+    // No stacking the same monster repeatedly via direct API — the UI
+    // deploys up to 3 distinct monsters, the server now enforces it.
+    const team = [...new Set(teamIds)];
 
-    // Validate user owns these monsters
+    // Validate user owns these monsters (before claiming a battle slot,
+    // so an invalid team never burns one of the 5 daily battles).
     let playerPower = 0;
-    for (let mName of teamIds) {
-      const owned = user.monsters.find(m => m.monsterName === mName);
+    for (let mName of team) {
+      const owned = (user.monsters || []).find(m => m.monsterName === mName);
       if (!owned) return res.status(400).json({ error: `You don't own ${mName}` });
       const rarityData = RARITY_DATA[owned.rarity || 'Common'];
       playerPower += rarityData.baseStat;
     }
 
+    // Server-authoritative atomic claim: daily cap + cooldown in one
+    // conditional update. Null = blocked (or lost a concurrent race).
+    const now = Date.now();
+    const claimed = await claimArenaBattle(userId, now);
+    if (!claimed) {
+      const fresh = await User.findOne({ id: userId }).lean();
+      const st = arenaState(fresh, now);
+      const waitMins = Math.ceil(st.cooldownRemainingMs / 60000);
+      return res.status(429).json({
+        error: st.reason === 'daily-limit'
+          ? `Daily arena limit reached (${ARENA_DAILY_LIMIT}/day). Come back tomorrow!`
+          : `Arena cooldown — your team is resting. Next battle in ${waitMins} minute${waitMins === 1 ? '' : 's'}.`,
+        code: st.reason === 'daily-limit' ? 'ARENA_DAILY_LIMIT' : 'ARENA_COOLDOWN',
+        paid: 0,
+        balance: fresh?.ap || 0,
+        remaining: st.remaining,
+        battlesUsed: st.used,
+        dailyLimit: ARENA_DAILY_LIMIT,
+        cooldownRemainingMs: st.cooldownRemainingMs,
+        nextBattleAt: st.nextBattleAt,
+      });
+    }
+    const battlesUsed = claimed.arenaBattlesToday || 0;
+    const remaining = Math.max(0, ARENA_DAILY_LIMIT - battlesUsed);
+
     // Generate Boss
     const boss = RARITY_DATA.Legendary.monsters[0]; // Shadow
     const bossPower = RARITY_DATA.Legendary.baseStat * 1.5; // Boss multiplier
-    
+
     const logs = [];
     logs.push(`⚔️ The Legendary Boss ${boss.name} (${boss.element}) appears!`);
-    logs.push(`🛡️ You deployed a team of ${teamIds.length} monsters. (Team Power: ${playerPower})`);
+    logs.push(`🛡️ You deployed a team of ${team.length} monsters. (Team Power: ${playerPower})`);
 
-    // Simple RPS Element Logic check if any player monster counters boss
-    // E.g., boss is Dark. Usually nothing counters Dark but let's just make it simple stat check with slight RNG
     const rng = Math.random() * 0.4 - 0.2; // -20% to +20% variation
     const finalPlayerPower = playerPower * (1 + rng);
-    
+
     logs.push(`🔥 Clash occurs! Boss Power: ${Math.floor(bossPower)} vs Your Power: ${Math.floor(finalPlayerPower)}`);
 
     let isWin = finalPlayerPower > bossPower;
-    
+    let paid = 0;
+    let balance = claimed.ap || 0;
+
     if (isWin) {
       logs.push(`🎉 VICTORY! Your team defeated ${boss.name}!`);
-      // Atomic AP credit (canonical `ap`, mirrored to `balance_ap`).
-      // E14 follow-up: same week-rollover-safe pipeline update as the
-      // hunt claim above — a plain $inc lets the Monday global reset
-      // wipe the week's first grant when it lands before the reset
-      // tick stamps lastWeeklyReset. Same FIX-07 2-decimal rounding
-      // as /api/ap/adjust.
+      // Atomic AP credit (canonical `ap`, mirrored to `balance_ap`),
+      // week-rollover-safe pipeline, same as the hunt claim. Win pays
+      // ARENA_WIN_AP (10), and the slot claim above already bounded
+      // this to 5 battles/day with a 1h cooldown.
       const bossWeekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
       const bossRound2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
-      await User.findOneAndUpdate({ id: userId }, [{ $set: {
-        ap: bossRound2('ap', 50),
-        balance_ap: bossRound2('balance_ap', 50),
-        totalAp: bossRound2('totalAp', 50),
-        weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', bossWeekKey] }, bossRound2('weeklyAp', 50), 50] },
+      const credited = await User.findOneAndUpdate({ id: userId }, [{ $set: {
+        ap: bossRound2('ap', ARENA_WIN_AP),
+        balance_ap: bossRound2('balance_ap', ARENA_WIN_AP),
+        totalAp: bossRound2('totalAp', ARENA_WIN_AP),
+        weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', bossWeekKey] }, bossRound2('weeklyAp', ARENA_WIN_AP), ARENA_WIN_AP] },
         lastWeeklyReset: bossWeekKey,
-      } }]);
-      // Template Shop: track AP earned today (Dhaka day) for the identity
-      // card's "Today Active Point" box. Best-effort — never breaks the win.
-      await recordApEarned(userId, 50);
-      logs.push(`💎 You earned +50 AP!`);
+      } }], { new: true }).lean();
+      paid = ARENA_WIN_AP;
+      balance = credited?.ap ?? balance + ARENA_WIN_AP;
+      // Template Shop: track AP earned today (Dhaka day). Best-effort.
+      await recordApEarned(userId, ARENA_WIN_AP);
+      logs.push(`💎 You earned +${ARENA_WIN_AP} AP! Balance: ${balance} AP.`);
     } else {
       logs.push(`💀 DEFEAT! Your team was wiped out by ${boss.name}.`);
     }
+    logs.push(`⚔️ Battles left today: ${remaining}/${ARENA_DAILY_LIMIT}. Next battle after the 1 hour cooldown.`);
 
-    res.json({ success: true, isWin, logs });
+    res.json({
+      success: true, isWin, logs,
+      paid, rewardAp: paid, balance, remaining,
+      battlesUsed, battlesRemaining: remaining,
+      dailyLimit: ARENA_DAILY_LIMIT,
+      cooldownMs: ARENA_COOLDOWN_MS,
+      nextBattleAt: now + ARENA_COOLDOWN_MS,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

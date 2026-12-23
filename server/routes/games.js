@@ -111,66 +111,18 @@ router.get('/winners', async (req, res) => {
   }
 });
 
-// POST /api/games/castle/resolve {outcome:'win'|'trap'|'lose'} — Wallet
-// audit F4/#14: the Mystery Castle win/trap deltas, server-side. The
-// client used to add +25 silver / −5 points to localStorage only.
-// Amounts are fixed server-side, never client-supplied. Attempt limit
-// mirrors the client (5/day, Asia/Dhaka day, stored on the User doc as
-// castleAttempts + castleAttemptsDate) and is enforced atomically: the
-// filter only matches while attempts remain (or the day rolled over),
-// so concurrent resolves cannot exceed the cap. Win: +25 silverPoints.
-// Trap: −5 points floored at 0. Lose: no balance change. Returns
-// {silverPoints, points, attemptsLeft} or 429 when the cap is hit.
-router.post('/castle/resolve', authenticateToken, async (req, res) => {
-  try {
-    const { outcome } = req.body || {};
-    if (!['win', 'trap', 'lose'].includes(outcome)) {
-      return res.status(400).json({ error: "outcome must be 'win', 'trap' or 'lose'." });
-    }
-    const CASTLE_DAILY_LIMIT = 5;
-    const CASTLE_WIN_SILVER = 25;
-    const CASTLE_TRAP_POINTS = 5;
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-    // One pipeline update: reset the counter on a new day, else +1;
-    // silver/points move only for their outcome (trap floored at 0).
-    const updated = await User.findOneAndUpdate(
-      {
-        id: req.user.id,
-        $or: [
-          { castleAttemptsDate: { $ne: today } },
-          { castleAttempts: { $lt: CASTLE_DAILY_LIMIT } },
-          { castleAttempts: { $exists: false } },
-        ],
-      },
-      [{
-        $set: {
-          castleAttemptsDate: today,
-          castleAttempts: { $cond: [{ $eq: ['$castleAttemptsDate', today] }, { $add: [{ $ifNull: ['$castleAttempts', 0] }, 1] }, 1] },
-          silverPoints: outcome === 'win'
-            ? { $add: [{ $ifNull: ['$silverPoints', 0] }, CASTLE_WIN_SILVER] }
-            : { $ifNull: ['$silverPoints', 0] },
-          points: outcome === 'trap'
-            ? { $max: [0, { $subtract: [{ $ifNull: ['$points', 0] }, CASTLE_TRAP_POINTS] }] }
-            : { $ifNull: ['$points', 0] },
-        },
-      }],
-      { new: true }
-    ).lean();
-    if (!updated) {
-      const exists = await User.findOne({ id: req.user.id }).lean();
-      if (!exists) return res.status(404).json({ error: 'User not found.' });
-      return res.status(429).json({ error: `Daily castle limit reached (${CASTLE_DAILY_LIMIT}/day).`, attemptsLeft: 0 });
-    }
-    res.json({
-      success: true,
-      outcome,
-      silverPoints: updated.silverPoints || 0,
-      points: updated.points || 0,
-      attemptsLeft: Math.max(0, CASTLE_DAILY_LIMIT - (updated.castleAttempts || 0)),
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// Old Mystery Castle REMOVED (2026-12-23, economy fixes group A): the
+// door game and its +25 silver / -5 points reward path are gone. The
+// endpoint answers 410 Gone for any method so stale clients/bookmarks
+// get a clear answer and can never mint silver again. Play Magic
+// Mystery Castle (/magic-mystery-castle, server/routes/mmc.js) instead.
+// Legacy castleAttempts fields on User docs are harmless and unread.
+router.all('/castle/resolve', (req, res) => {
+  res.status(410).json({
+    error: 'Mystery Castle has been removed. Play Magic Mystery Castle instead!',
+    code: 'CASTLE_REMOVED',
+    redirect: '/magic-mystery-castle',
+  });
 });
 
 // GET single game state — auto-create if missing to prevent 404 FetchErrors

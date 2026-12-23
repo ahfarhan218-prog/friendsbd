@@ -87,6 +87,7 @@ export interface User {
     date: string;
     completed: string[];
   };
+  lotto_active_until?: number;
   premiumExpiry?: number;
   goldenRevealUntil?: number;
   premiumPlan?: string;
@@ -144,11 +145,6 @@ export interface LottoPackage {
   coinsType: 'gold' | 'silver';
 }
 
-export interface CastleState {
-  attemptsLeft: number;
-  lastPlayedDate: string;
-}
-
 export enum AppRoute {
   TOURNAMENT = 'tournament',
   RANKS = 'ranks',
@@ -175,7 +171,6 @@ export enum AppRoute {
   SILVER_GAME = 'silver-game',
   SILVER_LEADERBOARD = 'silver-leaderboard',
   LOTTO = 'lotto',
-  CASTLE = 'castle',
   REMINDERS = 'reminders',
   MISSIONS = 'missions',
   AP_LEADERBOARD = 'ap-leaderboard',

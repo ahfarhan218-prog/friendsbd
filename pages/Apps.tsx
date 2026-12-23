@@ -84,7 +84,6 @@ const Apps: React.FC = () => {
     'coin-game',
     'silver-game',
     'lotto',
-    'castle',
     'genie-cave',
     'farm',
     'ludo',

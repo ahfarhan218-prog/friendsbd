@@ -83,7 +83,7 @@ const STARTER_TOPICS = {
   },
   '8': {
     title: '🎮 What are you playing right now?',
-    content: 'Cricket PvP, Ludo, Mystery Castle, Monster Catcher — what is on your screen today?\n\nTell us what you are playing, your high score, and who wants a match. Challenge a friend below!',
+    content: 'Cricket PvP, Ludo, Magic Mystery Castle, Monster Catcher — what is on your screen today?\n\nTell us what you are playing, your high score, and who wants a match. Challenge a friend below!',
   },
   'cricket': {
     title: '🏏 Cricket Matches — season discussion hub',

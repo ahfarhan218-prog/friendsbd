@@ -65,7 +65,6 @@ import SilverCoinLeaderboard from './pages/SilverCoinLeaderboard';
 import ColorBallGame from './pages/ColorBallGame';
 import ColorBallLeaderboard from './pages/ColorBallLeaderboard';
 import LottoService from './pages/LottoService';
-import MysteryCastle from './pages/MysteryCastle';
 import Reminders from './pages/Reminders';
 import DailyMissions from './pages/DailyMissions';
 import APLeaderboard from './pages/APLeaderboard';
@@ -501,7 +500,8 @@ const AppContent: React.FC = () => {
           <Route path="/silver-game"       element={protect(<SilverCoinGame />)} />
           <Route path="/silver-leaderboard" element={protect(<SilverCoinLeaderboard />)} />
           <Route path="/lotto"             element={protect(<LottoService />)} />
-          <Route path="/castle"            element={protect(<MysteryCastle />)} />
+          {/* Old Mystery Castle removed (2026-12-23): /castle now redirects to Magic Mystery Castle. */}
+          <Route path="/castle"            element={<Navigate to="/magic-mystery-castle" replace />} />
           <Route path="/genie-cave"        element={protect(<GenieCave />)} />
           <Route path="/reminders"         element={protect(<Reminders />)} />
           <Route path="/missions"          element={protect(<DailyMissions />)} />
@@ -547,8 +547,7 @@ const AppContent: React.FC = () => {
           <Route path="/color-ball-leaderboard" element={protect(<ColorBallLeaderboard />)} />
           <Route path="/monster-catcher"   element={protect(<MonsterCatcher />)} />
           <Route path="/district-conquest" element={protect(<React.Suspense fallback={<div className="p-8 text-center font-bold text-[#1e3a8a]">Loading District Conquest BD...</div>}><DistrictConquest /></React.Suspense>)} />
-          {/* Magic Mystery Castle (2026-12-23): daily ticket→bus→target→key game.
-              Separate from the /castle Mystery Castle door game above. */}
+          {/* Magic Mystery Castle (2026-12-23): daily ticket→bus→target→key game. */}
           <Route path="/magic-mystery-castle" element={protect(<React.Suspense fallback={<div className="p-8 text-center font-bold text-[#1e3a8a]">Loading Magic Mystery Castle...</div>}><MagicMysteryCastle /></React.Suspense>)} />
 
           {/* BBCode System Routes */}

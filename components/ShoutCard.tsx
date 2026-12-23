@@ -15,6 +15,7 @@ import { EliteName } from './EliteIdentity';
 import { singleSmileyCode } from '../services/smileyService';
 import { triggerToast } from './NotificationToast';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { formatAp } from '../utils/formatNumber';
 
 const REACTIONS = [
   { type: 'like',  icon: '👍', label: 'Like',  bg: 'from-blue-500 to-blue-600'   },
@@ -167,13 +168,30 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
     }
   };
 
-  const handleBoost = async () => {
+  // Boost choice: 50 golden or 100 AP per 6h (Gold Tick pays half,
+  // server-side). Toast shows the actual paid amount + new balance
+  // from the server response; session balances are synced from it.
+  const handleBoost = async (payWith: 'goldenCoins' | 'ap') => {
     setBoostBusy(true);
     try {
-      const res: any = await shoutsApi.boost(shout.id, 6);
+      const res: any = await shoutsApi.boost(shout.id, 6, payWith);
       const until = res?.boostUntil || Date.now() + 6 * 3600 * 1000;
       onBoost?.(shout.id, until);
-      triggerToast({ id: 'boost-' + Date.now(), senderId: 'system', senderName: 'Boost', senderAvatar: '', type: 'SYSTEM', message: '🚀 Shout boosted for 6 hours — it pins to the top of the feed!', timestamp: Date.now(), isRead: false } as any);
+      if (res && typeof res === 'object') {
+        try {
+          const s = JSON.parse(localStorage.getItem('user_session') || '{}');
+          if (typeof res.goldenCoins === 'number') s.goldenCoins = res.goldenCoins;
+          if (typeof res.ap === 'number') s.ap = res.ap;
+          if (typeof res.balance_ap === 'number') s.balance_ap = res.balance_ap;
+          localStorage.setItem('user_session', JSON.stringify(s));
+          window.dispatchEvent(new Event('storage'));
+        } catch { /* session sync is best-effort */ }
+      }
+      const paidLabel = res?.payWith === 'ap' ? 'AP' : 'golden';
+      const paidNote = typeof res?.paid === 'number'
+        ? ` Paid ${res.paid} ${paidLabel}${res?.discountApplied ? ' (Gold Tick 50% off)' : ''}.${typeof res?.balance === 'number' ? ` Balance: ${paidLabel === 'AP' ? formatAp(res.balance) : res.balance} ${paidLabel}.` : ''}`
+        : '';
+      triggerToast({ id: 'boost-' + Date.now(), senderId: 'system', senderName: 'Boost', senderAvatar: '', type: 'SYSTEM', message: `🚀 Shout boosted for 6 hours — it pins to the top of the feed!${paidNote}`, timestamp: Date.now(), isRead: false } as any);
     } catch (e: any) {
       triggerToast({ id: 'boost-fail-' + Date.now(), senderId: 'system', senderName: 'Boost', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
     } finally {
@@ -455,10 +473,16 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     {savedId ? '🔖 Saved — tap to remove' : '🔖 Save Shout'}
                   </button>
                   {isOwner && !isBoosted && (
-                    <button onClick={handleBoost} disabled={boostBusy}
-                      className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-700 hover:bg-blue-100 rounded-xl transition-all flex flex-wrap items-center gap-3 disabled:opacity-50">
-                      🚀 Boost · 50 golden / 6h
-                    </button>
+                    <>
+                      <button onClick={() => handleBoost('goldenCoins')} disabled={boostBusy}
+                        className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-blue-700 hover:bg-blue-100 rounded-xl transition-all flex flex-wrap items-center gap-3 disabled:opacity-50">
+                        🚀 Boost · {currentUser.verifiedTick === 'gold' ? 25 : 50} golden / 6h
+                      </button>
+                      <button onClick={() => handleBoost('ap')} disabled={boostBusy}
+                        className="w-full text-left px-3 py-2.5 text-xs sm:text-sm font-black uppercase text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all flex flex-wrap items-center gap-3 disabled:opacity-50">
+                        ⚡ Boost · {currentUser.verifiedTick === 'gold' ? 50 : 100} AP / 6h
+                      </button>
+                    </>
                   )}
                   {canPinShout && (
                     <>

@@ -95,7 +95,6 @@ export const APP_DRAWER_DATA = [
       { id: AppRoute.COIN_GAME, name: 'Golden Coin', icon: '💰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SILVER_GAME, name: 'Silver Rush', icon: '🔘', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.LOTTO, name: 'Lotto', icon: '✨', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: AppRoute.CASTLE, name: 'Castle', icon: '🏰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'genie-cave', name: 'Genie Cave', icon: '🧞‍♂️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'farm', name: 'Farm', icon: '🚜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'ludo', name: 'Ludo', icon: '🎲', color: 'bg-blue-50 text-blue-700 border-blue-200' },

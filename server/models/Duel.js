@@ -18,6 +18,15 @@ const duelSchema = new mongoose.Schema({
   eliteOnly: { type: Boolean, default: false },
   status: { type: String, enum: ['pending', 'accepted', 'declined', 'completed', 'disputed'], default: 'pending', index: true },
   winnerId: String,
+  // Economy caps (2026-12-23): the one reward decision for this duel.
+  // rewardClaimed flips atomically in utils/economyCaps.awardDuelWinner
+  // so agreed-result and mod-settlement paths can never both pay.
+  rewardClaimed: { type: Boolean, default: false },
+  rewardClaimedAt: Number,
+  rewardDate: String, // Dhaka day the reward decision was made
+  rewardRp: Number, // RP actually paid (0 when capped)
+  rewardGolden: Number, // golden actually paid (0 when capped)
+  rewardReason: String, // 'awarded' | 'daily-cap' | 'pair-already-rewarded'
   reports: [{
     userId: String,
     winnerId: String,

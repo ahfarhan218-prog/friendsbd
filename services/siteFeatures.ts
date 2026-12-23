@@ -84,7 +84,7 @@ export interface Digest { weekStart: number; newMembers: number; reportsOpened: 
 export interface VerificationRequest { id: string; userId: string; username?: string; name?: string; avatar?: string; reason: string; createdAt: number; status?: string; }
 export interface ScheduledAnnouncement { id: string; text: string; publishAt: number; kind: 'announcement' | 'shout'; published?: boolean; createdAt?: number; }
 export interface KeywordAlert { id: string; keyword: string; createdAt?: number; }
-export interface ShopItem { id: string; kind: 'frame' | 'badgeColor' | 'nameColor' | 'theme' | 'shoutStyle'; name: string; cost: number; costCurrency: 'points' | 'reputation_points'; preview?: string; eliteOnly?: boolean; discountedCost?: number; }
+export interface ShopItem { id: string; kind: 'frame' | 'badgeColor' | 'nameColor' | 'theme' | 'shoutStyle'; name: string; cost: number; costCurrency: 'points' | 'reputation_points'; apCost?: number; preview?: string; eliteOnly?: boolean; discountedCost?: number; discountedApCost?: number; goldDiscount?: boolean; }
 export interface GiftItem { id: string; name: string; emoji: string; costGolden: number; }
 export interface ReceivedGift { giftId: string; giftName?: string; emoji?: string; fromUserId: string; fromUsername?: string; at: number; }
 export interface SpinPrize { prize: { type: string; label: string; amount?: number; itemId?: string; name?: string }; label?: string; amount?: number; kind?: string; eliteMultiplier?: number; isElite?: boolean; spinsToday?: number; spinsLeft?: number; balances?: { silverPoints: number; points: number; goldenCoins: number }; }
@@ -240,7 +240,8 @@ export const shoutNotifApi = {
 // ── Anonymous shout ──────────────────────────────────────────────────────────
 export const shoutsApi = {
   anonymous: (text: string) => post<any>('/shouts/anonymous', { text }),
-  boost: (id: string, hours = 6) => post<any>(`/shouts/${id}/boost`, { hours }),
+  // payWith: 'goldenCoins' (50/6h) or 'ap' (100 AP/6h) — server-priced.
+  boost: (id: string, hours = 6, payWith?: 'goldenCoins' | 'ap') => post<any>(`/shouts/${id}/boost`, { hours, ...(payWith ? { payWith } : {}) }),
 };
 
 // ── Photo tagging ────────────────────────────────────────────────────────────
@@ -365,7 +366,8 @@ export const digestApi = {
 // ── Profile shop / VIP day pass ──────────────────────────────────────────────
 export const shopApi = {
   catalog: () => get<ShopItem[]>('/shop/catalog'),
-  buy: (itemId: string) => post<any>('/shop/buy', { itemId }),
+  // payWith 'ap' pays the item's AP price; omitted pays costCurrency.
+  buy: (itemId: string, payWith?: 'ap' | 'points' | 'reputation_points') => post<any>('/shop/buy', { itemId, ...(payWith ? { payWith } : {}) }),
   // NOTE: the server returns { cosmetics, activeCosmetics } — the old
   // type said `owned` and every reader got [] (owned styles never
   // showed on Home). Read `cosmetics` (fall back to `owned`).
