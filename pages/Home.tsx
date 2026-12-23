@@ -780,42 +780,9 @@ const Home: React.FC = () => {
           </div>
         )}
 
-        {/* Elite Member Tools banner + quick tile (Phase 1, 2026-12-09) —
-            the entry point to /elite-tools. Shown to everyone: Elite
-            members open their tools, free members see what Elite unlocks
-            and can subscribe from the tools page. Status comes from the
-            session cache; the tools page itself re-checks the server. */}
-        <div className="rounded-2xl overflow-hidden text-white border border-[#2b4a8f] shadow-sm" style={{ background: 'radial-gradient(600px 220px at 85% -40%, rgba(245,179,1,.55), transparent 60%), linear-gradient(120deg, #081638, #0b1e4b 55%, #173a7d)' }}>
-          <div className="p-4 sm:p-5 flex flex-wrap items-center gap-4">
-            <span className="text-4xl sm:text-5xl leading-none shrink-0" aria-hidden="true">👑</span>
-            <div className="flex-1 min-w-[200px]">
-              <h2 className="text-lg sm:text-2xl font-black tracking-tight">Elite <span className="text-amber-300">Member Tools</span></h2>
-              <p className="text-xs sm:text-sm text-blue-100 mt-1">
-                {isPremiumActive(activeUser)
-                  ? `You're Elite${typeof activeUser.premiumExpiry === 'number' && activeUser.premiumExpiry > 0 ? ` · ${Math.max(0, Math.ceil((activeUser.premiumExpiry - Date.now()) / (24 * 3600 * 1000)))} days left` : ''} — all 31 Elite tools in one place.`
-                  : 'Coin radar, ghost mode, custom status and 28 more tools — all 31 Elite tools in one place.'}
-              </p>
-            </div>
-            <button onClick={() => navigate('/elite-tools')} className="font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300 shrink-0 min-h-[48px]">Open Elite Tools →</button>
-          </div>
-        </div>
-
-        {/* Moderator Tools tile — standalone, directly under the gold
-            Elite banner (2026-12-10, user pick: the quick-row grid is
-            gone, so the tile lives here instead). Staff only (same role
-            check as the shout-type buttons below: DB `role`
-            admin/moderator from the /auth/me session user). Members never
-            see this tile, not even locked. The /mod-tools page itself
-            re-checks staff server-side. */}
-        {['admin', 'moderator'].includes(activeUser.role || '') && (
-          <button onClick={() => navigate('/mod-tools')} className="w-full bg-white border border-[#cfe0f5] rounded-2xl p-4 shadow-sm text-[#1e3a8a] font-black text-sm min-h-[84px] flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform">
-            <span className="text-2xl">🛡️</span>Moderator Tools
-          </button>
-        )}
-
-        {/* Quick tiles removed (2026-12-10, user pick): Elite Tools,
-            Golden Coin, Quiz and Shop no longer appear on Home. The gold
-            Elite banner above stays — it was not asked to be removed. */}
+        {/* Tools entries moved off Home (2026-12-23, user pick Option A):
+            PC uses the sidebar "My Tools" section, mobile uses the header
+            crown/shield icons in Layout. Permission-hidden there too. */}
 
         {/* Featured member of the week + birthdays + memories */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
