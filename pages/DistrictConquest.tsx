@@ -656,7 +656,6 @@ export default function DistrictConquest() {
   const tabs = [
     ['map', '🗺 Map / Empire'], ['quiz', '❓ Quiz'], ['missions', '🎯 Missions'],
     ['squad', '👥 Squad'], ['rankings', '🏆 Rankings'], ['warlog', '⚔ War Log'], ['rules', '📜 Rules'],
-    ...(me.canManage ? [['admin', '🛠 Admin']] : []),
   ];
 
   if (loading && !state) return (
@@ -689,7 +688,7 @@ export default function DistrictConquest() {
             <p className="dc-hero-sub">Claim districts, defend your empire and conquer Bangladesh — one district at a time.</p>
             <div className="dc-hero-pills">
               <span className="dc-hero-pill"><Avatar src={me.avatar} name={me.name} champ={me.championFrame} size={24} />
-                {me.name || 'Player'}{me.championFrame ? ' 👑 Champion' : ''}</span>
+                {me.name || 'Player'}{me.adminFrame ? ' 👑 Admin' : ''}{me.championFrame ? ' 🏆 Champion' : ''}</span>
               <span className="dc-hero-pill dc-hero-pill-gold">⏳ {season.name || 'Season'}{season.freezeAt ? ` · ends in ${timeLeft(season.freezeAt, now)}` : ''}{season.phase ? ` · ${season.phase}` : ''}</span>
               {season.is2x && <span className="dc-hero-pill">⚡ 2X LIVE</span>}
             </div>
@@ -715,6 +714,43 @@ export default function DistrictConquest() {
 
       {/* Banners */}
       {season.is2x && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>⚡ 2X INCOME is LIVE — every district pays double right now!</p>}
+      {state?.announcement?.text && (
+        <p className="dc-banner" style={{ background: 'linear-gradient(90deg,#1e3a8a,#2563eb)', color: '#fff', border: '1px solid #1e3a8a' }}>
+          📢 <b>Admin Announcement:</b> {state.announcement.text}
+        </p>
+      )}
+      {me.frozen && (
+        <p className="dc-banner" style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' }}>
+          🧊 Your District Conquest account is frozen by Admin. Reason: {me.frozen.reason || 'Under review.'} You cannot earn, spend or claim until Admin unfreezes you. Your FriendsBD account is unaffected.
+        </p>
+      )}
+      {state?.boss?.districtId && (
+        <p className="dc-banner dc-banner-flex" style={{ background: 'linear-gradient(90deg,#fef3c7,#fde68a)', color: '#92400e', border: '1px solid #f59e0b' }}>
+          <span className="dc-banner-text">👑 <b>Boss District: {state.boss.districtName}</b> — capture it for +{fmt(state.boss.bonus)} Jela Points!</span>
+          <button className="dc-btn dc-btn-gold" onClick={() => { setTab('map'); setSelectedId(state.boss.districtId); }}>View</button>
+        </p>
+      )}
+      {state?.giftDrop?.districtId && (
+        <p className="dc-banner dc-banner-flex" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #6ee7b7' }}>
+          <span className="dc-banner-text">🎁 <b>Gift Drop: {state.giftDrop.districtName}</b> — +{fmt(state.giftDrop.bonus)} pts, first capture wins{state.giftDrop.live ? ' — LIVE now!' : ` · starts in ${timeLeft(state.giftDrop.startsAt, now)}`}.</span>
+          <button className="dc-btn" onClick={() => { setTab('map'); setSelectedId(state.giftDrop.districtId); }}>View</button>
+        </p>
+      )}
+      {state?.divisionWar?.status === 'active' && (
+        <div className="dc-banner" style={{ background: '#ede9fe', color: '#5b21b6', border: '1px solid #c4b5fd' }}>
+          ⚔ <b>Division War LIVE</b> · ends in {timeLeft(state.divisionWar.endsAt, now)}
+          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            {(state.divisionWar.scores || []).map((x: Any) => (
+              <span key={x.name} className="dc-chip">{x.name}: {fmt(x.score)} ({fmt(x.owned)} 🏰)</span>
+            ))}
+          </span>
+        </div>
+      )}
+      {(state?.schedules || []).map((x: Any) => (
+        <p key={x.id} className="dc-banner" style={{ background: '#f0f7ff', color: NAVY, border: `1px solid ${BORDER}` }}>
+          ⏰ {x.kind === 'treasure' ? `Treasure District ${x.districtName || ''}` : 'Supply Drop'} starts in {timeLeft(x.startsAt, now)}.
+        </p>
+      ))}
       {season.finalPush && <p className="dc-banner" style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' }}>🚨 Final Push! The season is about to freeze — defend your districts!</p>}
       {activeEvents.map((e: Any) => (
         <p key={e.id} className="dc-banner" style={{ background: '#dbeafe', color: NAVY, border: `1px solid ${BORDER}` }}>
@@ -855,7 +891,6 @@ export default function DistrictConquest() {
       {tab === 'rankings' && <RankingsTab state={state} />}
       {tab === 'warlog' && <WarLogTab warLog={state?.warLog || []} />}
       {tab === 'rules' && <RulesTab prizeNote={state?.prizeNote} />}
-      {tab === 'admin' && me.canManage && <AdminTab districts={districts} busy={busy} post={post} setConfirm={setConfirm} />}
     </div>
 
     {confirm && (
@@ -892,7 +927,7 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
         <span style={{ width: 18, height: 18, borderRadius: 5, background: ownerColor(d.ownerId), flex: '0 0 auto', marginTop: 4, border: `1px solid ${BORDER}` }} />
         <div style={{ flex: 1 }}>
           <h3 style={{ margin: 0, color: NAVY, fontSize: 20, overflowWrap: 'anywhere' }}>{d.tier === 1 ? '★ ' : ''}{d.name}{d.treasure ? ' ◆' : ''}</h3>
-          <div style={{ color: '#475569', fontSize: 14 }}>{d.division} Division · Tier {d.tier} · +{INCOME_HR[d.tier] || 3} pts/hr</div>
+          <div style={{ color: '#475569', fontSize: 14 }}>{d.division} Division · Tier {d.tier} · +{INCOME_HR[d.tier] || 3} pts/hr{d.boss ? ` · 👑 Boss +${d.bossBonus}` : ''}{d.gift ? ` · 🎁 Gift +${d.giftBonus}` : ''}{d.ownerIsAdmin ? ' · 👑 Admin district' : ''}</div>
         </div>
         <button className="dc-btn dc-btn-ghost" aria-label="Close district panel" onClick={onClose}>✕</button>
       </div>
@@ -1287,118 +1322,5 @@ function RulesTab({ prizeNote }: Any) {
       <p style={{ fontSize: 14, color: '#475569' }}>Exact prices are always shown on the action button before you pay, including event discounts. Jela Points are season-only and do not convert into RP, AP, Plusses, coins or Taka.</p>
       {prizeNote && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>🎁 {prizeNote}</p>}
     </section>
-  );
-}
-
-/* ---------------- Admin ---------------- */
-function AdminTab({ districts, busy, post, setConfirm }: Any) {
-  const [evType, setEvType] = useState('border-rush');
-  const [minutes, setMinutes] = useState(60);
-  const [evDistrict, setEvDistrict] = useState('');
-  const [qText, setQText] = useState('');
-  const [qOpts, setQOpts] = useState(['', '', '', '']);
-  const [qCorrect, setQCorrect] = useState(0);
-  const [qCat, setQCat] = useState('Bangladesh');
-  const [adjUser, setAdjUser] = useState('');
-  const [adjPoints, setAdjPoints] = useState(0);
-  const [adjReason, setAdjReason] = useState('');
-  const [flags, setFlags] = useState<Any[] | null>(null);
-  const [flagsErr, setFlagsErr] = useState('');
-
-  useEffect(() => {
-    let alive = true;
-    fetch(`${API_BASE}/district-conquest/admin/flags`, { headers: getAuthHeaders() })
-      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d?.error || `Flags unavailable (${r.status})`); return d; })
-      .then((d) => { if (alive) setFlags(d.flags || []); })
-      .catch((e) => { if (alive) { setFlags([]); setFlagsErr(e?.message || 'Flags unavailable.'); } });
-    return () => { alive = false; };
-  }, []);
-
-  const danger = (title: string, body: string, path: string, success: string) => setConfirm({
-    title, body, confirmLabel: 'Yes, do it',
-    onConfirm: async () => { setConfirm(null); await post(path, {}, { success }); },
-  });
-
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,330px),1fr))', gap: 12 }}>
-      <section className="dc-card">
-        <h3 style={{ marginTop: 0, color: NAVY }}>🛠 Start Event</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <select className="dc-input" value={evType} onChange={(e) => setEvType(e.target.value)} aria-label="Event type">
-            <option value="border-rush">Border Rush</option>
-            <option value="supply-drop">Supply Drop</option>
-            <option value="lock-sale">Lock Sale</option>
-            <option value="revenge-hour">Revenge Hour</option>
-            <option value="treasure">Treasure District</option>
-          </select>
-          <label style={{ fontWeight: 700 }}>Duration (minutes)
-            <input className="dc-input" type="number" min={1} max={10080} value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))} /></label>
-          {evType === 'treasure' && (
-            <select className="dc-input" value={evDistrict} onChange={(e) => setEvDistrict(e.target.value)} aria-label="Treasure district">
-              <option value="">Random district</option>
-              {districts.map((d: Any) => <option key={d.id} value={d.id}>{d.name} ({d.division})</option>)}
-            </select>
-          )}
-          <button className="dc-btn" disabled={!!busy || minutes < 1}
-            onClick={() => post('/admin/event', { type: evType, minutes, ...(evDistrict ? { districtId: evDistrict } : {}) }, { success: 'Event started!' })}>
-            Start Event</button>
-        </div>
-        <h3 style={{ color: NAVY }}>⚖ Adjust Points</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <input className="dc-input" placeholder="Username" value={adjUser} onChange={(e) => setAdjUser(e.target.value)} aria-label="Username" />
-          <input className="dc-input" type="number" placeholder="Points (+ or -)" value={adjPoints}
-            onChange={(e) => setAdjPoints(Number(e.target.value))} aria-label="Points" />
-          <input className="dc-input" placeholder="Reason (shown to player)" value={adjReason}
-            onChange={(e) => setAdjReason(e.target.value)} aria-label="Reason" />
-          <button className="dc-btn" disabled={!!busy || !adjUser.trim() || !adjPoints}
-            onClick={() => post('/admin/adjust', { username: adjUser.trim(), points: adjPoints, reason: adjReason.trim() }, { success: 'Points adjusted.' })}>
-            Adjust</button>
-        </div>
-        <h3 style={{ color: NAVY }}>Season Control</h3>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button className="dc-btn dc-btn-gold" style={{ flex: '1 1 150px' }} disabled={!!busy}
-            onClick={() => danger('Freeze the season?', 'Actions stop and final standings are locked for prizes and Hall of Fame.', '/admin/freeze', 'Season frozen.')}>
-            ❄ Freeze Season</button>
-          <button className="dc-btn dc-btn-red" style={{ flex: '1 1 150px' }} disabled={!!busy}
-            onClick={() => danger('Reset the season?', 'All districts, wallets, squads and scores reset for a new season. This cannot be undone.', '/admin/reset-season', 'New season started!')}>
-            ↻ Reset Season</button>
-        </div>
-      </section>
-
-      <section className="dc-card">
-        <h3 style={{ marginTop: 0, color: NAVY }}>❓ Add Quiz Question</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <input className="dc-input" placeholder="Question text" value={qText} onChange={(e) => setQText(e.target.value)} aria-label="Question text" />
-          {qOpts.map((o, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="radio" name="dc-correct" checked={qCorrect === i} onChange={() => setQCorrect(i)}
-                aria-label={`Option ${'ABCD'[i]} is correct`} style={{ width: 24, height: 24, flex: '0 0 auto' }} />
-              <input className="dc-input" placeholder={`Option ${'ABCD'[i]}`} value={o} aria-label={`Option ${'ABCD'[i]}`}
-                onChange={(e) => setQOpts(qOpts.map((x, j) => (j === i ? e.target.value : x)))} />
-            </div>
-          ))}
-          <input className="dc-input" placeholder="Category" value={qCat} onChange={(e) => setQCat(e.target.value)} aria-label="Category" />
-          <button className="dc-btn" disabled={!!busy || !qText.trim() || qOpts.some((o) => !o.trim())}
-            onClick={async () => {
-              const r = await post('/admin/quiz', { text: qText.trim(), options: qOpts.map((o) => o.trim()), correctIndex: qCorrect, category: qCat.trim() }, { success: 'Quiz question added!' });
-              if (r) { setQText(''); setQOpts(['', '', '', '']); setQCorrect(0); }
-            }}>Add Question</button>
-          <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Select the radio button next to the correct option.</p>
-        </div>
-        <h3 style={{ color: NAVY }}>🚩 Anti-Cheat Flags</h3>
-        {flags === null ? <p>Loading flags…</p>
-          : flagsErr ? <p style={{ color: '#b45309', overflowWrap: 'anywhere' }}>{flagsErr}</p>
-          : flags.length === 0 ? <p>✅ No flags. Clean game!</p>
-          : flags.map((f: Any, i: number) => (
-            <div key={f.userId || i} className="dc-row" style={{ alignItems: 'flex-start' }}>
-              <span>🚩</span>
-              <span style={{ flex: 1, overflowWrap: 'anywhere' }}><b>{f.name}</b> — {f.reason}
-                {(f.sharedWith || []).length > 0 && <span style={{ display: 'block', fontSize: 13, color: '#64748b' }}>Shared with: {(f.sharedWith || []).join(', ')}</span>}
-              </span>
-            </div>
-          ))}
-      </section>
-    </div>
   );
 }

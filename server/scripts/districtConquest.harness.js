@@ -13,7 +13,7 @@ function freshState() {
 function player(state, id, serial = 1) {
   return game.ensurePlayer(state, { id, name: `P${id}`, username: `p${id}`, avatar: '', userId: serial }, now);
 }
-function give(state, p, points) { p.walletMilli += points * 1000; }
+function give(state, p, points) { game.credit(state, p, points, 'Harness grant', now, false, true); }
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log(`ok - ${name}`); }
 
@@ -391,7 +391,7 @@ test('income adds to balance: Tier3 fractional, repeated reads, exact display fi
 test('accrued income is spendable; missing lastSettleAt heals', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1, 70 left
-  a.walletMilli = 0; // spent everything; income must refill
+  game.credit(s, a, -70, 'Harness spend', now, false, true); // spent everything via ledger; income must refill
   now += 100 * 60000; // Tier1 0.20/min * 100 = 20 pts
   const r = game.performAction(s, a, 'shield12', 'dhaka', now); // costs 20
   assert.strictEqual(r.price, 20);
@@ -455,5 +455,150 @@ test('rival capture: districts 0 but balance preserved in public me', () => {
     `balance preserved after losing district: ${pub.me.walletPointsExact}`);
   assert.strictEqual(pub.me.name, 'Pa');
 });
+
+test('admin panel specials: boss/gift bonus once, setter gets no bonus, announcement expiry', () => {
+  const s = freshState(); const admin = player(s, 'admin'); const a = player(s, 'a', 2); const b = player(s, 'b', 3);
+  game.adminControl(s, admin, { action: 'announcement', text: 'Hello players', hours: 1 }, tick());
+  assert.strictEqual(game.buildPublicState(s, a.id, now, false).announcement.text, 'Hello players');
+  now += 2 * 3600000; game.normalize(s, now);
+  assert.strictEqual(s.announcement, null);
+  game.adminControl(s, admin, { action: 'boss-set', districtId: 'dhaka', bonus: 100 }, tick());
+  const before = a.walletMilli;
+  const r = game.performAction(s, a, 'claim', 'dhaka', tick());
+  assert.ok(/Boss District bonus \+100/.test(r.message), r.message);
+  assert.strictEqual(a.walletMilli, before - 30000 + 100000);
+  assert.strictEqual(s.boss, null); // once only
+  game.adminControl(s, admin, { action: 'gift-schedule', districtId: 'sylhet', bonus: 50, startsInMinutes: 0 }, tick());
+  const bb = b.walletMilli;
+  const gr = game.performAction(s, b, 'claim', 'sylhet', tick());
+  assert.ok(/Gift Drop bonus \+50/.test(gr.message), gr.message);
+  assert.strictEqual(b.walletMilli, bb - 30000 + 50000);
+  assert.ok(s.giftDrop.claimedBy === 'b');
+  // Setter capturing own boss: no bonus (fair, no free admin points).
+  game.adminControl(s, admin, { action: 'boss-set', districtId: 'khulna', bonus: 100 }, tick());
+  const ab = admin.walletMilli;
+  const ar = game.performAction(s, admin, 'claim', 'khulna', tick());
+  assert.ok(/no bonus/.test(ar.message), ar.message);
+  assert.strictEqual(admin.walletMilli, ab - 30000);
+  assert.ok(s.audit.length >= 4, 'admin actions audit-logged');
+});
+
+test('admin: freeze blocks earn/spend/claim, warn, remove points, unfreeze', () => {
+  const s = freshState(); const admin = player(s, 'admin'); const a = player(s, 'a', 2);
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  game.adminControl(s, admin, { action: 'player-warn', targetId: 'a', reason: 'Suspicious activity' }, tick());
+  assert.strictEqual(a.warnings.length, 1);
+  game.adminControl(s, admin, { action: 'player-freeze', targetId: 'a', reason: 'Cheat review' }, tick());
+  assert.throws(() => game.performAction(s, a, 'shield12', 'dhaka', tick()), (e) => /frozen/i.test(e.error || ''));
+  assert.throws(() => game.startQuiz(s, a, tick()), (e) => /frozen/i.test(e.error || ''));
+  const bal = a.walletMilli; now += 3600000; game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, bal); // no income while frozen
+  game.adminControl(s, admin, { action: 'player-remove-points', targetId: 'a', points: 20, reason: 'Cheat points removed' }, tick());
+  assert.strictEqual(a.walletMilli, bal - 20000);
+  game.adminControl(s, admin, { action: 'player-unfreeze', targetId: 'a' }, tick());
+  assert.strictEqual(a.frozen, null);
+  assert.throws(() => game.adminControl(s, admin, { action: 'player-freeze', targetId: 'admin', reason: 'x' }, tick()), (e) => /yourself/.test(e.error || ''));
+  assert.throws(() => game.adminControl(s, admin, { action: 'player-adjust', targetId: 'admin', points: 100, reason: 'x' }, tick()), (e) => /own/.test(e.error || ''));
+});
+
+test('admin: division war scoring/badge, prize manual no auto RP, quiz manager, economy clamp, schedule', () => {
+  const s = freshState(); const admin = player(s, 'admin'); const a = player(s, 'a', 2);
+  game.adminControl(s, admin, { action: 'division-war-start', hours: 48 }, tick());
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // Dhaka division
+  const scores = game.divisionWarScores(s);
+  assert.strictEqual(scores[0].name, 'Dhaka');
+  const stop = game.adminControl(s, admin, { action: 'division-war-stop' }, tick());
+  assert.ok(stop.effects.some((e) => e.kind === 'division-badge' && e.userId === 'a'));
+  assert.strictEqual(s.divisionWar.winningDivision, 'Dhaka');
+  const prize = game.adminControl(s, admin, { action: 'prize-select', targetId: 'a', rp: 50 }, tick());
+  assert.ok(/pending manual RP/.test(prize.message), prize.message);
+  assert.strictEqual(s.prizes[0].status, 'pending-manual');
+  game.adminControl(s, admin, { action: 'quiz-add', text: 'Test Q?', options: ['1', '2', '3', '4'], correctIndex: 2, category: 'Test', difficulty: 'Hard' }, tick());
+  const added = s.quizBank[s.quizBank.length - 1];
+  assert.strictEqual(added.difficulty, 'Hard');
+  game.adminControl(s, admin, { action: 'quiz-toggle', questionId: added.id, active: false }, tick());
+  assert.strictEqual(added.active, false);
+  game.adminControl(s, admin, { action: 'economy', treasureBonus: 9999, supplyBonus: -5, bossBonus: 1, giftBonus: 9999 }, tick());
+  assert.deepStrictEqual(s.economy, { treasureBonus: 100, supplyBonus: 0, bossBonus: 10, giftBonus: 200 });
+  game.adminControl(s, admin, { action: 'schedule', kind: 'treasure', districtId: 'sylhet', startsInMinutes: 30 }, tick());
+  now += 31 * 60000; game.normalize(s, now);
+  assert.strictEqual(s.treasureOverride.districtId, 'sylhet');
+  const ov = game.buildAdminOverview(s, now);
+  assert.ok(ov.economy.players >= 2 && ov.championPreview.length && ov.resetPreview && ov.quizBank.length > 36);
+});
+
+test('anti-cheat audit flags + auto-freeze only on impossible mismatch', () => {
+  const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
+  give(s, a, 500); give(s, b, 500);
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  game.performAction(s, b, 'claim', 'gazipur', tick());
+  for (let i = 0; i < 4; i++) {
+    const attacker = i % 2 === 0 ? b : a;
+    game.performAction(s, attacker, i === 0 ? 'capture' : 'revenge', 'dhaka', tick(60000));
+  }
+  const flags = game.auditPlayers(s, now);
+  assert.ok(flags.some((f) => /funnel/.test(f.reason)), JSON.stringify(flags));
+  assert.strictEqual(a.frozen, null); // mere flag never auto-freezes
+  // Impossible: wallet changed without ledger (console/DB tamper simulation).
+  a.walletMilli += 999000;
+  const fx = game.securitySweep(s, tick());
+  assert.ok(a.frozen && a.frozen.auto, 'impossible mismatch auto-freezes');
+  assert.ok(fx.some((e) => e.kind === 'notify' && e.userId === 'a'));
+  assert.ok(s.audit.some((x) => x.action === 'player:auto-freeze'));
+});
+
+test('console tamper has zero effect: price/balance/owner/score/quiz from client ignored', () => {
+  const s = freshState(); const a = player(s, 'a');
+  a.walletMilli = 10000; // real server balance 10 (ledger-adjusted below)
+  game.credit(s, a, 0, 'noop', now, false, true);
+  // Tampered client payload fields are simply not inputs to the engine:
+  // route passes only type+districtId+idempotencyKey, session user is DB.
+  const tampered = { type: 'claim', districtId: 'dhaka', price: 0, balance: 999999, walletMilli: 999999000, ownerId: 'a', score: 99999, income: 99999 };
+  assert.throws(() => game.performAction(s, a, tampered.type, tampered.districtId, tick()),
+    (e) => /Not enough Jela Points\. Need 30/.test(e.error || ''));
+  assert.strictEqual(s.districts.dhaka.ownerId, null); // tampered owner ignored
+  // Editing a public-state copy (console/React props) changes nothing server-side.
+  const pub = game.buildPublicState(s, a.id, now, false);
+  pub.me.walletMilli = 999999000; pub.me.walletPointsExact = 999999;
+  pub.districts.find((d) => d.id === 'dhaka').ownerId = 'a';
+  const pub2 = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub2.me.walletMilli, a.walletMilli);
+  assert.strictEqual(pub2.districts.find((d) => d.id === 'dhaka').ownerId, null);
+  // Quiz: correct answer never in public payload, retry after finish blocked.
+  const b = player(s, 'b', 2);
+  game.startQuiz(s, b, tick());
+  const pubQ = game.buildPublicState(s, b.id, now, false).quiz.question;
+  assert.ok(pubQ && pubQ.correctIndex === undefined, 'quiz answer must not leak');
+  for (let i = 0; i < 10; i++) {
+    const q = s.quizBank.find((x) => x.id === b.quiz.questionIds[b.quiz.answers.length]);
+    game.answerQuiz(s, b, q.correctIndex, tick(2000));
+  }
+  assert.throws(() => game.answerQuiz(s, b, 0, tick(2000)), (e) => /already finished/.test(e.error || ''));
+  // Income spam-read: repeated settles at same time add nothing extra.
+  const c = player(s, 'c', 3);
+  game.performAction(s, c, 'claim', 'khulna', tick());
+  now += 3600000;
+  game.settlePlayer(s, c, now); const once = c.walletMilli;
+  for (let i = 0; i < 20; i++) game.settlePlayer(s, c, now);
+  assert.strictEqual(c.walletMilli, once);
+  // Double-spend: two paid actions, balance only covers one.
+  const d = player(s, 'd', 4);
+  game.performAction(s, d, 'claim', 'sylhet', tick()); // 70 left
+  game.credit(s, d, -40, 'Harness spend', now, false, true); // 30 left
+  assert.throws(() => game.performAction(s, d, 'shield24', 'sylhet', tick(60000)),
+    (e) => /Not enough/.test(e.error || '')); // second spend cannot reuse same points
+  assert.ok(d.walletMilli >= 0, 'balance never negative');
+});
+
+test('admin controls are in Admin Panel, not on game page', () => {
+  const fs = require('fs'); const path = require('path');
+  const gamePage = fs.readFileSync(path.join(__dirname, '../../pages/DistrictConquest.tsx'), 'utf8');
+  const adminPanel = fs.readFileSync(path.join(__dirname, '../../pages/AdminPanel.tsx'), 'utf8');
+  assert.ok(!gamePage.includes('AdminTab'), 'game page must have no admin tab');
+  assert.ok(!gamePage.includes('/admin/'), 'game page must call no admin endpoints');
+  assert.ok(adminPanel.includes('DistrictConquestAdmin'), 'Admin Panel hosts District Conquest controls');
+  assert.ok(adminPanel.includes("district: ['game.manage']"), 'tab permission-hidden by game.manage');
+});
+
 
 console.log(`\n${passed} District Conquest harness tests passed.`);
