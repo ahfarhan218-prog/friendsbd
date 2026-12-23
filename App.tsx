@@ -141,7 +141,6 @@ import Layout from './components/Layout';
 import NotificationToast from './components/NotificationToast';
 import { triggerToast } from './components/NotificationToast';
 import ProtectedRoute from './components/ProtectedRoute';
-import { apTransactionService } from './services/apTransactionService';
 import { mongoService } from './services/mongoService';
 import { disconnectSocket } from './services/socketService';
 import { registerServiceWorker } from './services/pushService';
@@ -351,85 +350,30 @@ const AppContent: React.FC = () => {
     return () => clearInterval(sessionIntervalId);
   }, [user?.id]); // eslint-disable-line
 
-  // ── Hourly cumulative online AP tracker & heartbeat engine ─────────────────
+  // ── Hourly online reward: server-paid from per-day online time ──────
+  // No localStorage timer and no document.hidden stop: a plain heartbeat
+  // every 60s (background tabs throttle timers, the server credits the
+  // capped elapsed gap). Grants arrive in the heartbeat response and
+  // mongoService dispatches them here for the toast.
   useEffect(() => {
     if (!user || !user.id) return;
-
-    const intervalId = setInterval(() => {
-      if (document.hidden) return;
-
-      const now = Date.now();
-      const lastPing = parseInt(localStorage.getItem(`ap_last_ping_${user.id}`) || '0', 10);
-
-      // 1. Send secure heartbeat ping to Firestore every 2 minutes
-      if (now - lastPing > 2 * 60 * 1000) {
-        localStorage.setItem(`ap_last_ping_${user.id}`, now.toString());
-        // FIX-11: via mongoService.heartbeat (POST /users/:id/heartbeat).
-        // The old updateUser PATCH of { lastActiveTime, isOnline } was
-        // silently dropped by the PATCH allow-list (C-3 / H-9).
-        mongoService.heartbeat(user.id);
-      }
-
-      // 2. Active duration tracking (10-second tick)
-      const currentSecs = parseInt(localStorage.getItem(`ap_session_seconds_${user.id}`) || '0', 10) || 0;
-      const nextSecs = currentSecs + 10;
-
-      if (nextSecs >= 3600) {
-        localStorage.setItem(`ap_session_seconds_${user.id}`, '0');
-
-        apTransactionService.adjustUserAP(user.id, 'ONLINE_TIME_PER_HOUR')
-          .then(({ newBalance, newPlusses, newPoints, apAwarded, plussesAwarded, xpAwarded }) => {
-            const saved = localStorage.getItem('user_session');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              // FIX-06: the server returns the canonical `ap` balance —
-              // sync BOTH fields. The old code only wrote balance_ap, so
-              // session.ap went stale and Wallet/Profile disagreed.
-              parsed.ap = newBalance;
-              parsed.balance_ap = newBalance;
-              // Hourly reward (2026-12-10): the server now grants Plusses
-              // atomically with the AP in the same update and returns the
-              // new balance — sync it the same way. This is a SYNC of the
-              // server's number, not a client-side grant.
-              if (typeof newPlusses === 'number') parsed.plusses = newPlusses;
-              // XP (2026-12-13): +5 XP granted server-side in the same
-              // hourly claim — sync the server's points balance.
-              if (typeof newPoints === 'number') parsed.points = newPoints;
-              localStorage.setItem('user_session', JSON.stringify(parsed));
-              setUser(parsed);
-              window.dispatchEvent(new Event('storage'));
-            }
-            triggerToast({
-              id: 'ap-online-' + Date.now(),
-              senderId: 'system',
-              senderName: 'System',
-              senderAvatar: 'https://i.pravatar.cc/100?img=12',
-              type: 'REWARD',
-              // WALLET AUDIT F2/F10 (2026-12-10): no hardcoded amount —
-              // the amounts below come from the SERVER's response
-              // (apAwarded/plussesAwarded), never a client-side guess.
-              message: (typeof apAwarded === 'number' && typeof plussesAwarded === 'number')
-                ? `You earned ${apAwarded} AP + ${plussesAwarded} Plusses${typeof xpAwarded === 'number' ? ` + ${xpAwarded} XP` : ''} for 60m online! ⚡`
-                : `You earned AP for 60m online! ⚡`,
-              timestamp: Date.now(),
-              isRead: false
-            } as any);
-          })
-          .catch(err => console.warn('Failed to reward online AP:', err));
-
-        // WALLET AUDIT F2 (2026-12-10): the hourly +5/+15 Plusses
-        // "grant" that used to live here is DELETED. It only wrote the
-        // local session (plusses is not in the server PATCH allow-list,
-        // so the server never credited it) and toasted a fake earn. The
-        // Plusses grant now lives SERVER-side in POST /api/ap/adjust
-        // (same atomic update as the AP); do not re-add one client-side.
-      } else {
-        localStorage.setItem(`ap_session_seconds_${user.id}`, nextSecs.toString());
-      }
-    }, 10000);
-
-    return () => clearInterval(intervalId);
-  }, [user]);
+    const beat = () => { mongoService.heartbeat(user.id); };
+    beat();
+    const intervalId = setInterval(beat, 60_000);
+    const onReward = (e: Event) => {
+      const r = (e as CustomEvent).detail || {};
+      const saved = localStorage.getItem('user_session');
+      if (saved) { try { setUser(JSON.parse(saved)); } catch { /* ignore */ } }
+      triggerToast({
+        id: 'ap-online-' + Date.now(), senderId: 'system', senderName: 'System',
+        senderAvatar: 'https://i.pravatar.cc/100?img=12', type: 'REWARD',
+        message: r.message || `You earned ${r.apAwarded} AP + ${r.plussesAwarded} Plusses + ${r.xpAwarded} XP for 60m online! ⚡ Balance: ${r.newBalance} AP, ${r.newPlusses} Plusses.`,
+        timestamp: Date.now(), isRead: false,
+      } as any);
+    };
+    window.addEventListener('hourly-online-reward', onReward);
+    return () => { clearInterval(intervalId); window.removeEventListener('hourly-online-reward', onReward); };
+  }, [user?.id]); // eslint-disable-line
 
   // ── Login handler (called from Auth page) ─────────────────────────────────
   const handleLogin = (u: User) => {

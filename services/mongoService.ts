@@ -239,6 +239,30 @@ async function getNextUserId(): Promise<number> {
 
 // ── Main Service Object ────────────────────────────────────────────────────────
 
+
+// Hourly online reward is server-paid from todayOnlineTime buckets.
+// Any heartbeat/online-time response may carry a grant: sync the local
+// session balances and let App toast it. No client timer claims reward.
+function syncHourlyReward(data: any): void {
+  if (!data || typeof data !== 'object') return;
+  try {
+    const saved = localStorage.getItem('user_session');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (typeof data.todayOnlineTime === 'number') parsed.todayOnlineTime = data.todayOnlineTime;
+      if (data.lastOnlineDate) parsed.lastOnlineDate = data.lastOnlineDate;
+      if (data.hourly) { parsed.onlineHourGrantsToday = data.hourly.grantsToday; parsed.onlineHourGrantDay = data.hourly.day; }
+      if (data.balances) {
+        parsed.ap = data.balances.ap; parsed.balance_ap = data.balances.ap;
+        parsed.plusses = data.balances.plusses; parsed.points = data.balances.points;
+      }
+      localStorage.setItem('user_session', JSON.stringify(parsed));
+      window.dispatchEvent(new Event('storage'));
+    }
+  } catch { /* sync is best-effort */ }
+  if (data.hourlyReward) window.dispatchEvent(new CustomEvent('hourly-online-reward', { detail: data.hourlyReward }));
+}
+
 export const mongoService = {
   // ── Sync Listeners (polling-based) ───────────────────────────────────────
 
@@ -292,7 +316,7 @@ export const mongoService = {
   // updateUser: a failed beat must never surface as an error.
   heartbeat: async (userId: string): Promise<void> => {
     try {
-      await post(`/users/${userId}/heartbeat`, {});
+      syncHourlyReward(await post(`/users/${userId}/heartbeat`, {}));
     } catch (err: any) {
       console.warn(`[heartbeat] Failed for user ${userId}:`, err?.message || err);
     }
@@ -469,7 +493,7 @@ export const mongoService = {
 
   incrementUserOnlineTime: async (userId: string, seconds: number, dateStr: string): Promise<void> => {
     try {
-      await patch(`/users/${userId}/online-time`, { seconds, dateStr });
+      syncHourlyReward(await patch(`/users/${userId}/online-time`, { seconds, dateStr }));
     } catch (err) {
       console.warn('Failed to increment user online time:', err);
     }

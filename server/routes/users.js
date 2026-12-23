@@ -30,6 +30,7 @@ const { recordApEarned, recordApDeducted } = require('../utils/apToday');
 // Magic Mystery Castle: heartbeat delta counts toward a revealed
 // online target (capped in the hook, best-effort).
 const { recordMmcOnlineHeartbeat } = require('../utils/magicMysteryCastle');
+const { recordOnlineHeartbeat } = require('../utils/hourlyOnlineReward');
 const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen');
 // Combined User Rank (2026-12-13): server-computed unique rank from
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
@@ -127,7 +128,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // mobile nav / home), not how their profile renders, so a visitor must
 // never receive them. profileTheme/coverPhoto/coverType/activeCosmetics
 // stay: they are what renders the visited profile's appearance.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'todayAp', 'todayApDate', 'dailyPoints', 'lastDailyReset', 'currentLocation'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'dailyPoints', 'lastDailyReset', 'currentLocation'];
 
 // Profile Design card = Only Me (2026-12-12): the card's data — owned
 // design ids (cosmetics) and the owner's site-template choices
@@ -1004,92 +1005,34 @@ router.patch('/:userId/session', authenticateToken, async (req, res) => {
   }
 });
 
-// PATCH increment online time
+// PATCH increment online time — server-authoritative: client-sent
+// seconds/dateStr are IGNORED (console tampering cannot mint online
+// time). The server credits the capped elapsed gap since the previous
+// heartbeat into todayOnlineTime and pays any full-hour reward buckets.
 router.patch('/:userId/online-time', authenticateToken, async (req, res) => {
   try {
-    if (req.params.userId !== req.user.id) {
-      return res.status(403).json({ error: 'Not authorized.' });
-    }
-    const { seconds, dateStr } = req.body;
-    // M-10: validate bounds — seconds is a small per-call increment, and
-    // dateStr must be a real YYYY-MM-DD date (no leaderboard inflation
-    // via huge seconds or a bogus date that resets the daily counter).
-    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > 3600) {
-      return res.status(400).json({ error: 'Invalid seconds: must be a number between 0 and 3600.' });
-    }
-    if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(Date.parse(dateStr + 'T00:00:00Z'))) {
-      return res.status(400).json({ error: 'Invalid dateStr: must be a valid YYYY-MM-DD date.' });
-    }
-    const user = await User.findOne({ id: req.params.userId }).lean();
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    // H-9: presence timestamps are server-stamped here, never client-set.
-    // This authenticated heartbeat is one of the only writers of
-    // lastActiveTime (with login and socket connect/disconnect), which
-    // keeps the shared 5-minute presence rule working now that PATCH
-    // can no longer set isOnline/lastActiveTime directly.
-    let update;
-    if (user.lastOnlineDate !== dateStr) {
-      update = {
-        todayOnlineTime: seconds,
-        $inc: { totalOnlineTime: seconds },
-        lastOnlineDate: dateStr,
-        lastActiveTime: Date.now()
-      };
-    } else {
-      update = {
-        $inc: { todayOnlineTime: seconds, totalOnlineTime: seconds },
-        lastOnlineDate: dateStr,
-        lastActiveTime: Date.now()
-      };
-    }
-    await User.findOneAndUpdate({ id: req.params.userId }, update);
+    if (req.params.userId !== req.user.id) return res.status(403).json({ error: 'Not authorized.' });
+    const result = await recordOnlineHeartbeat(req.params.userId);
+    if (!result) return res.status(404).json({ error: 'User not found' });
     await recordMmcOnlineHeartbeat(req.params.userId);
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    res.json({ success: true, ...result });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/users/:userId/heartbeat — FIX-11: the ONLY REST heartbeat.
-// The Home / Members / App heartbeats used to PATCH isOnline +
-// lastActiveTime via PATCH /:userId, but that route's allow-list
-// (C-3 / H-9) silently drops presence fields — so every heartbeat was
-// a no-op, lastActiveTime went stale, and the shared 5-minute presence
-// rule counted nobody online (not even the signed-in user). This
-// endpoint is the server-stamped replacement: the client sends NO
-// timestamp (H-9: presence timestamps are server-stamped, never
-// client-set), the server sets lastActiveTime = now and isOnline=true
-// (ghost presence is real; only the visited page is hidden). Self-only
-// themselves); { offline: true } marks a clean disconnect (beforeunload
-// / logout) instead of waiting for the 5-minute window to expire.
-// Socket connect/disconnect stamp the same fields server-side, so both
-// presence paths agree.
+// POST /api/users/:userId/heartbeat — presence + online-time accrual +
+// hourly reward buckets, all server-stamped. { offline: true } marks a
+// clean disconnect and credits nothing for the offline gap.
 router.post('/:userId/heartbeat', authenticateToken, async (req, res) => {
   try {
-    if (req.params.userId !== req.user.id) {
-      return res.status(403).json({ error: 'You can only heartbeat your own presence.' });
-    }
-    const user = await User.findOne({ id: req.params.userId }).lean();
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (req.params.userId !== req.user.id) return res.status(403).json({ error: 'You can only heartbeat your own presence.' });
+    const before = await User.findOne({ id: req.params.userId }).select('isOnline').lean();
+    if (!before) return res.status(404).json({ error: 'User not found' });
     const offline = req.body && req.body.offline === true;
-    const wasOnline = !!user.isOnline;
-    const update = offline
-      ? { isOnline: false, lastActiveTime: Date.now() }
-      : { isOnline: true, lastActiveTime: Date.now() };
-    await User.findOneAndUpdate({ id: req.params.userId }, { $set: update });
-    // Friend-online push on the offline → online transition only (the
-    // socket-connect path in server/socketHandler.js does the same for
-    // socket presence; this covers the REST heartbeat). Fire-and-forget;
-    // only followers who opted in to friend-online get it.
-    if (!offline && update.isOnline && !wasOnline) {
-      notifyFollowersOnline(req.params.userId).catch(() => {});
-    }
+    const result = await recordOnlineHeartbeat(req.params.userId, { offline });
+    if (!offline && !before.isOnline) notifyFollowersOnline(req.params.userId).catch(() => {});
     if (!offline) await recordMmcOnlineHeartbeat(req.params.userId);
-    res.json({ success: true, isOnline: update.isOnline, lastActiveTime: update.lastActiveTime });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    res.json({ success: true, isOnline: !offline, lastActiveTime: Date.now(), ...result });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/users/:userId/award-points - Increment points (daily/weekly/all-time)

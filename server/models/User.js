@@ -149,6 +149,8 @@ const userSchema = new mongoose.Schema({
   // authority for that, not the ApTransaction log (which is only the
   // friendly pre-check). Never set from the client.
   lastOnlineHourGrantAt: Number,
+  // Server heartbeat stamp for online-time accumulation (hourly reward).
+  lastOnlineHeartbeatAt: Number,
   onlineHourGrantDay: String,
   onlineHourGrantsToday: { type: Number, default: 0 },
   // ── Template Shop (2026-12-10) ──────────────────────────────────────
