@@ -5,6 +5,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { shoutNotifApi } from '../services/siteFeatures';
 import { countOnline, isUserOnline } from '../services/presence';
+import { NumberSkeleton } from '../components/LoadingSkeleton';
 
 const Apps: React.FC = () => {
   const navigate = useNavigate();
@@ -21,6 +22,9 @@ const Apps: React.FC = () => {
   const [lovedCount, setLovedCount] = useState<number>(0);
   const [onlineFriendsCount, setOnlineFriendsCount] = useState<number>(0);
   const [followingCount, setFollowingCount] = useState<number>(0);
+  // Zero-flash fix: header Online/Members are skeleton until the
+  // first counts fetch settles; a real 0 shows only after that.
+  const [countsLoaded, setCountsLoaded] = useState(false);
 
   // Define valid routes configured in App.tsx
   const currentUserId = useCallback(() => {
@@ -60,7 +64,7 @@ const Apps: React.FC = () => {
         setFollowingCount(followingIds.length);
         const followingSet = new Set(followingIds.map(String));
         setOnlineFriendsCount(list.filter((u: any) => followingSet.has(String(u.id)) && isUserOnline(u, now, socketSet)).length);
-      } catch {}
+      } catch {} finally { setCountsLoaded(true); }
       try {
         const tRes = await fetch(`${API_BASE}/forum/threads`);
         if (tRes.ok) { const t = await tRes.json(); setForumCount(Array.isArray(t) ? t.length : 0); }
@@ -278,11 +282,11 @@ const Apps: React.FC = () => {
               <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Categories</p>
             </div>
             <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-emerald-600 tabular-nums">{onlineUsers}</p>
+              <p className="text-lg sm:text-xl font-black text-emerald-600 tabular-nums">{countsLoaded ? onlineUsers : <NumberSkeleton className="h-5 w-10" label="Loading online count" />}</p>
               <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Online now</p>
             </div>
             <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{totalUsers}</p>
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{countsLoaded ? totalUsers : <NumberSkeleton className="h-5 w-12" label="Loading members count" />}</p>
               <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Members</p>
             </div>
           </div>

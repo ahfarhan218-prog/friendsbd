@@ -32,7 +32,7 @@ t('icons green/crown/shield/man/woman', ['🟢', '👑', '🛡️', '👨', '�
 t('no male/female symbol icons', !home.includes("icon: '♂") && !home.includes("icon: '♀"));
 t('real male/female counts from onlineUsers', home.includes('onlineUsers.filter(u => isMaleGender(u.gender))') && home.includes('onlineUsers.filter(u => isFemaleGender(u.gender))'));
 t('no visible text label span', !home.includes('{s.label} · online'));
-t('title+aria meaning English', home.includes('title={`${s.label}: ${s.value}`}') && home.includes('aria-label={`${s.label}: ${s.value}`}'));
+t('title+aria meaning English', home.includes('`${s.label}: ${s.value}`') && home.includes('`${s.label}: loading`'));
 t('click filters preserved incl male/female', ['online', 'premium', 'staff', 'male', 'female'].every(f => home.includes(`filter: '${f}'`)) && home.includes('navigate(`/members?filter=${s.filter}`)'));
 t('nowrap shrink big numbers', home.includes('flex-nowrap whitespace-nowrap overflow-hidden') && home.includes('min-w-0 overflow-hidden text-ellipsis'));
 t('compact phone sizing', home.includes('gap-1 sm:gap-2') && home.includes('text-[13px] sm:text-base'));

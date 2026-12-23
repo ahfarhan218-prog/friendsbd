@@ -90,7 +90,7 @@ const Profile: React.FC = () => {
 
   // ── 47 site features ──
   const [visitors, setVisitors] = useState<Visitor[]>([]);
-  const [visitorsLoading, setVisitorsLoading] = useState(false);
+  const [visitorsLoading, setVisitorsLoading] = useState(true); // zero-flash: unknown until settled
   const [receivedGifts, setReceivedGifts] = useState<ReceivedGift[]>([]);
   const [giftsLoading, setGiftsLoading] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
@@ -175,7 +175,10 @@ const Profile: React.FC = () => {
           .finally(() => setVisitorsLoading(false));
       } else {
         setVisitors([]);
+        setVisitorsLoading(false);
       }
+    } else {
+      setVisitorsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUid, isOwnProfile, profile?.isPremium, profile?.premiumExpiry]);

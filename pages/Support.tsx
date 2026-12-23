@@ -227,6 +227,17 @@ const Support: React.FC = () => {
           {listMsg && <p className="text-sm font-bold text-red-600">{listMsg}</p>}
           {!active && (
             <>
+              {!ticketsLoaded && (
+                <div className="space-y-3" role="status" aria-label="Loading tickets">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} data-loading-skeleton="true" className="bg-white border border-[#cfe0f5] rounded-2xl p-4 space-y-2.5">
+                      <span className="block h-3.5 w-1/3 animate-pulse rounded bg-slate-200" />
+                      <span className="block h-4 w-2/3 animate-pulse rounded bg-slate-200" />
+                      <span className="block h-3 w-1/2 animate-pulse rounded bg-slate-200" />
+                    </div>
+                  ))}
+                </div>
+              )}
               {ticketsLoaded && tickets.length === 0 && (
                 <div className="bg-white border border-[#cfe0f5] rounded-2xl py-12 text-center text-sm font-bold text-slate-500">No tickets yet.</div>
               )}
