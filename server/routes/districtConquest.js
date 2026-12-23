@@ -23,6 +23,11 @@ async function loadUser(req) {
 // Mutate the season state atomically. fn(state, me, now) returns a
 // result object (may carry effects[] for notifications/shouts/push,
 // fired only after the CAS save succeeds). Throws {status,error}.
+// Wrap a public result with internal fields under _-prefixed names so
+// they can never overwrite public fields of the same name (me/state).
+function wrapResult(result, state, me, user) {
+  return { ...result, _state: state, _me: me, _user: user };
+}
 async function mutate(req, fn, idempotencyKey) {
   const user = await loadUser(req);
   if (!user) throw { status: 401, error: 'Account not found.' };
@@ -41,7 +46,7 @@ async function mutate(req, fn, idempotencyKey) {
     if (state.championFrames && state.championFrames[me.id]) me.championFrame = true;
     if (idempotencyKey && state.idempotency[idempotencyKey]) {
       const saved = state.idempotency[idempotencyKey];
-      if (saved.userId === me.id) return { ...saved.result, effects: [], duplicate: true, state, me, user };
+      if (saved.userId === me.id) return wrapResult({ ...saved.result, effects: [], duplicate: true }, state, me, user);
     }
     const result = fn(state, me, now) || { ok: true };
     result.effects = [...(seasonFx.effects || []), ...(result.effects || [])];
@@ -55,7 +60,12 @@ async function mutate(req, fn, idempotencyKey) {
       { $set: { state, version: doc.version + 1, updatedAt: now } },
       { new: true }
     ).lean();
-    if (saved) return { ...result, state, me, user };
+    // Internal fields are _-prefixed: result.me is the PUBLIC player
+    // view (buildPublicState) the hero/empire renders. Returning the
+    // internal player as `me` here overwrote it, and handle() then
+    // stripped it — hero showed "? Player", 0 pts, 0 districts while
+    // ledger/ranking (top-level fields) kept updating. 2026-12-23.
+    if (saved) return wrapResult(result, state, me, user);
     // CAS conflict: someone else committed first — re-read and re-validate.
   }
   throw { status: 409, error: 'The map changed just now. Please try again.' };
@@ -97,11 +107,16 @@ async function runEffects(effects, actor) {
     }
   }
 }
+// Strip only internal fields; public result fields (me, districts,
+// players, ledger, ...) must reach the client untouched.
+function shapeResponse(r) {
+  const { effects, _state, _me, _user, ...body } = r;
+  return body;
+}
 function handle(res, promise) {
   promise.then(async (r) => {
-    await runEffects(r.effects, r.user);
-    const { effects, state, me, user, ...body } = r;
-    res.json(body);
+    await runEffects(r.effects, r._user);
+    res.json(shapeResponse(r));
   }).catch((err) => {
     if (err && err.status) return res.status(err.status).json({ error: err.error });
     console.error('[district-conquest]', err);
@@ -115,9 +130,12 @@ router.get('/state', authenticateToken, (req, res) => {
     return game.buildPublicState(state, me.id, now, hasPermission(req._dcUser || {}, 'game.manage'));
   }).then(async (r) => {
     // canManage needs the fresh DB user; recompute flag on the way out.
+    // r.me is the public player view — this is what shows the Admin tab.
     const user = await loadUser(req);
-    r.me.canManage = hasPermission(user || {}, 'game.manage');
-    r.me.isAdmin = !!(user && user.role === 'admin');
+    if (r.me) {
+      r.me.canManage = hasPermission(user || {}, 'game.manage');
+      r.me.isAdmin = !!(user && user.role === 'admin');
+    }
     return r;
   }));
 });
@@ -268,3 +286,5 @@ router.get('/admin/flags', ...adminGate, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.shapeResponse = shapeResponse; // harness regression hooks
+module.exports.wrapResult = wrapResult;
