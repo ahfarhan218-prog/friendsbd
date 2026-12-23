@@ -12,11 +12,10 @@
 // Rates (unchanged): normal 10 AP + 10 Plusses + 5 XP, Elite 15/15/5.
 // Cap: 12 buckets per Dhaka day. Ghosts earn (existing rule); bots do not.
 const User = require('../models/User');
-const Notification = require('../models/Notification');
 const { ApTransaction } = require('../models/ApTransaction');
 const { isPremiumActive } = require('./membership');
 const { recordApEarned } = require('./apToday');
-const { notifyLevelUpAfterGrant } = require('./xp');
+const { sendChatgirlInboxMessage } = require('./chatgirlMessage');
 
 const HOUR_SECONDS = 3600;
 const MAX_BUCKETS_PER_DAY = 12;
@@ -65,15 +64,35 @@ function stateOf(user, now = Date.now()) {
   return { day, todaySeconds, ...rewardProgress(todaySeconds, grantsToday) };
 }
 
-async function notifyReward(userId, message) {
-  try {
-    const id = `sys_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    await Notification.findOneAndUpdate({ id }, { $set: {
-      id, userId, senderId: 'system', senderName: 'System',
-      senderAvatar: 'https://picsum.photos/seed/admin/200', type: 'REWARD',
-      message, timestamp: Date.now(), isRead: false, link: '/wallet',
-    } }, { upsert: true, new: true, setDefaultsOnInsert: true });
-  } catch (_) { /* notification is best-effort; the grant already landed */ }
+// Chatgirl inbox message text — one combined message per grant event
+// (catch-up buckets are summed, never one message per bucket).
+// No balance shown. Chatgirl inbox message + inbox popup ONLY: no
+// notification entry/alerts/push and no reward toast (2026-12-23).
+function hourlyRewardMessage({ buckets, ap, plusses, xp }) {
+  const duration = buckets === 1 ? '60 minutes' : `${buckets} hours`;
+  return `⚡ Hourly online reward: You earned ${ap} AP + ${plusses} Plusses + ${xp} XP for ${duration} online today.`;
+}
+
+// Flush pending Chatgirl messages stored on the user doc. Each entry
+// carries a deterministic dedupe key, so a retry after a failed send
+// can never duplicate the inbox message or its unread count. Sent
+// entries are pulled; failures stay pending for the next heartbeat.
+async function flushChatgirlPending(userId, pending, now = Date.now()) {
+  const entries = Array.isArray(pending) ? pending.filter((e) => e && e.key && e.text) : [];
+  if (!entries.length) return;
+  const sentKeys = [];
+  for (const entry of entries) {
+    try {
+      await sendChatgirlInboxMessage(userId, entry.text, entry.key, entry.createdAt || now);
+      sentKeys.push(entry.key);
+    } catch (_) { /* stays pending; the credit already landed */ }
+  }
+  if (sentKeys.length) {
+    await User.updateOne(
+      { id: userId },
+      { $pull: { hourlyRewardChatgirlPending: { key: { $in: sentKeys } } } },
+    ).catch(() => {});
+  }
 }
 
 // Pay every unpaid full-hour bucket of today's online time, once.
@@ -86,11 +105,16 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
   const st = stateOf(user, now);
   const eligible = eligibleBuckets(st.todaySeconds);
   const delta = eligible - st.grantsToday;
-  if (delta <= 0) return { granted: 0, user, state: st };
+  if (delta <= 0) { await flushChatgirlPending(userId, user.hourlyRewardChatgirlPending, now); return { granted: 0, user, state: st }; }
   const rate = rateFor(user);
   const ap = rate.ap * delta, plusses = rate.plusses * delta, xp = rate.xp * delta;
   const weekKey = (() => { const d = new Date(now); const dow = d.getDay(); const diff = d.getDate() - dow + (dow === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
   const round2 = (f, amt) => ({ $round: [{ $add: [{ $ifNull: [`$${f}`, 0] }, amt] }, 2] });
+  const message = hourlyRewardMessage({ buckets: delta, ap, plusses, xp });
+  const pendingEntry = {
+    key: `hourly_${userId}_${st.day}_${st.grantsToday + 1}-${eligible}`,
+    text: message, createdAt: now,
+  };
   const filter = {
     id: userId,
     lastOnlineDate: st.day,
@@ -107,6 +131,7 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
     total_plusses: { $add: [{ $ifNull: ['$total_plusses', 0] }, plusses] },
     points: { $add: [{ $ifNull: ['$points', 0] }, xp] },
     onlineHourGrantDay: st.day, onlineHourGrantsToday: eligible, lastOnlineHourGrantAt: now,
+    hourlyRewardChatgirlPending: { $concatArrays: [{ $ifNull: ['$hourlyRewardChatgirlPending', []] }, [pendingEntry]] },
   } }], { new: true }).lean();
   if (!updated) {
     const fresh = await User.findOne({ id: userId }).lean();
@@ -118,9 +143,11 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
   }).catch(() => {});
   await recordApEarned(userId, ap, now);
   const state = stateOf(updated, now);
-  const message = `Hourly online reward: +${ap} AP + ${plusses} Plusses + ${xp} XP. Balance: ${updated.ap} AP, ${updated.plusses || 0} Plusses. ${state.capped ? 'Daily hourly reward limit reached (12/12).' : `Next reward at ${state.progressMinutes}/60m online.`}`;
-  await notifyReward(userId, message);
-  notifyLevelUpAfterGrant(userId, updated.points || 0, xp);
+  await flushChatgirlPending(userId, updated.hourlyRewardChatgirlPending, now);
+  // No level-up push from the hourly grant either: the reward lands
+  // in the Chatgirl inbox thread with the inbox popup, but no
+  // notification entry/alerts/push (user rule 2026-12-23: "Pop-up
+  // Jabe but notification Jabe na").
   return {
     granted: delta, user: updated, state,
     reward: { buckets: delta, apAwarded: ap, plussesAwarded: plusses, xpAwarded: xp, isElite: rate.isElite,
@@ -171,5 +198,5 @@ async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false
 module.exports = {
   HOUR_SECONDS, MAX_BUCKETS_PER_DAY, HEARTBEAT_CREDIT_CAP_SECONDS, RATES,
   dhakaDay, creditSeconds, eligibleBuckets, rewardProgress, rateFor, stateOf,
-  grantEligibleBuckets, recordOnlineHeartbeat,
+  grantEligibleBuckets, recordOnlineHeartbeat, hourlyRewardMessage, flushChatgirlPending,
 };
