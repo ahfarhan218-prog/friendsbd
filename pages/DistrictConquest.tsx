@@ -915,7 +915,7 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
   if (!d) return (
     <aside className="dc-card dc-panel dc-panel-empty">
       <h3 style={{ marginTop: 0, color: NAVY }}>Select a district</h3>
-      <p>Tap any district on the map to see its owner, income, defences and actions. Gold dashed borders are its neighbours — you can only capture districts next to your own.</p>
+      <p>Tap any district on the map to see its owner, income, defences and actions. Gold dashed borders are its neighbours — capture needs a border, and empty claims need a border unless the whole division is completely empty.</p>
       <p>★ Tier 1 pays 12 pts/hr · Tier 2 pays 6/hr · Tier 3 pays 3/hr.</p>
     </aside>
   );
@@ -1294,7 +1294,7 @@ function WarLogTab({ warLog }: Any) {
 /* ---------------- Rules ---------------- */
 function RulesTab({ prizeNote }: Any) {
   const prices: [string, string][] = [
-    ['Claim an empty district (always)', '30 pts'],
+    ['Claim an empty district (always; no border needed if its division is completely empty)', '30 pts'],
     ['Capture an occupied district (border, no shield/lock)', '60 pts'],
     ['Revenge reclaim (within 24 hours)', '30 pts'],
     ['Shield 12 hours (blocks capture & revenge)', '20 pts'],
@@ -1307,6 +1307,7 @@ function RulesTab({ prizeNote }: Any) {
       <h3 style={{ marginTop: 0, color: NAVY }}>📜 How to Play</h3>
       <ol style={{ paddingLeft: 22, lineHeight: 1.65, marginTop: 0 }}>
         <li>Claim an empty district for 30 points — always. Capturing a district someone else owns costs 60 points.</li>
+        <li>If a whole division is completely empty, you can claim a district there with no border needed. Once anyone owns a district in that division, empty claims there must border your own district.</li>
         <li>Districts earn income every minute, even while you are offline: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. During 2X windows income doubles.</li>
         <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
         <li>Lose a district? You get a 24-hour revenge window to reclaim it for 30 points, from anywhere.</li>

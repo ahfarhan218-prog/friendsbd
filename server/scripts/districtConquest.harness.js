@@ -31,15 +31,31 @@ test('64 districts, tiers 8/20/36, adjacency symmetric', () => {
   }
 });
 
-test('empty claim always 30 (even with districts), border-only expansion', () => {
+test('empty claim always 30; completely empty division needs no border', () => {
   const s = freshState(); const a = player(s, 'a');
   const r = game.performAction(s, a, 'claim', 'dhaka', tick());
   assert.strictEqual(r.price, 30);
   assert.strictEqual(a.walletMilli, 70000);
-  assert.throws(() => game.performAction(s, a, 'claim', 'sylhet', tick()), (e) => /border/.test(e.error || ''));
+  // Sylhet division is completely empty: non-border claim allowed at 30.
+  const rSyl = game.performAction(s, a, 'claim', 'sylhet', tick());
+  assert.strictEqual(rSyl.price, 30);
+  assert.strictEqual(s.districts.sylhet.ownerId, 'a');
   const r2 = game.performAction(s, a, 'claim', 'gazipur', tick());
   assert.strictEqual(r2.price, 30); // empty = 30 even after first pick
   assert.ok(/Paid 30 Jela Points/.test(r2.message), r2.message);
+});
+
+test('division with any owner: non-border empty claim and occupied capture blocked', () => {
+  const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
+  give(s, a, 500); give(s, b, 500);
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  game.performAction(s, b, 'claim', 'sylhet', tick()); // Sylhet division now has an owner
+  assert.throws(() => game.performAction(s, a, 'claim', 'sunamganj', tick()),
+    (e) => /border is required/.test(e.error || ''));
+  assert.throws(() => game.performAction(s, a, 'capture', 'sylhet', tick()),
+    (e) => /Must border/.test(e.error || ''));
+  const ok = game.performAction(s, a, 'claim', 'gazipur', tick()); // borders dhaka
+  assert.strictEqual(ok.price, 30);
 });
 
 test('claim price: 29 rejects empty, 59 rejects occupied, 30/60 exact pass', () => {
