@@ -51,6 +51,14 @@ const Apps: React.FC = () => {
   // Quiz pages read — the old hardcoded badges ('2K' Forums, '6' Quiz
   // Area) were invented numbers, not data.
   useEffect(() => {
+    // Instant paint from the safe site cache (sanitized public users),
+    // then the fresh fetch below replaces the counts.
+    const cachedUsers = mongoService.peekCachedUsers();
+    if (cachedUsers && cachedUsers.length) {
+      setTotalUsers(cachedUsers.length);
+      setOnlineUsers(countOnline(cachedUsers, Date.now(), new Set()));
+      setCountsLoaded(true);
+    }
     const fetchCounts = async () => {
       try {
         const [users, socketIds] = await Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()]);

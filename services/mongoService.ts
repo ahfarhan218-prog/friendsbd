@@ -8,6 +8,7 @@ import { User, ShoutEntry, HighlightPhoto } from '../types';
 import { isUserOnline } from './presence';
 import { formatShoutTime } from '../utils/formatTime';
 import { API_TIMEOUT_MS } from '../utils/loadTimeout';
+import { readSiteCache, writeSiteCache, clearSiteCache, dedupeInFlight } from './siteCache';
 
 // ── Configuration ──────────────────────────────────────────────────────────────
 // Priority order for API base URL:
@@ -106,7 +107,7 @@ async function checkTokenWithMe(): Promise<TokenVerdict> {
   return verdict;
 }
 
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+async function apiFetchOnce<T>(path: string, options?: RequestInit): Promise<T> {
   let res: Response;
   // FIX-21: GETs get a deadline (default 8s). A hung request (cold Render
   // backend) used to stall createPoller's run() forever, so the first
@@ -140,6 +141,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     const verdict = await checkTokenWithMe();
     console.warn(`[apiFetch] 401 on ${path} — /auth/me verdict: ${verdict} (${verdict === 'dead' ? 'logging out' : 'keeping session'}).`);
     if (verdict === 'dead') {
+      clearSiteCache();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_session');
       try { sessionStorage.removeItem('staff_pin_unlock'); } catch { /* ignore */ }
@@ -158,6 +160,19 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     return {} as T;
   }
   return JSON.parse(responseText) as T;
+}
+
+
+// Identical concurrent GETs share one network request (Home mount
+// fires the same /users + /shouts reads from several components).
+// Mutations are never deduped. The auth identity is part of the
+// in-memory key only — nothing here is persisted.
+async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const isGet = !options?.method || options.method === 'GET';
+  if (!isGet || options?.signal) return apiFetchOnce<T>(path, options);
+  let identity = 'anon';
+  try { identity = localStorage.getItem('auth_token') || 'anon'; } catch { /* ignore */ }
+  return dedupeInFlight(`GET ${path} ${identity}`, () => apiFetchOnce<T>(path, options));
 }
 
 const get = <T>(path: string) => apiFetch<T>(path, { method: 'GET' });
@@ -223,6 +238,55 @@ function createPoller<T>(
   return () => { active = false; };
 }
 
+
+// Stale-while-revalidate poller for allow-listed public payloads:
+// paint the sanitized cache instantly, then ALWAYS fetch fresh and
+// replace it. Sensitive routes (admin/wallet/inbox/notifications/
+// leaderboards) never paint from cache — balances and private data
+// are server-fresh only.
+const NO_CACHE_PAINT = ['/admin', '/wallet', '/converter', '/shop', '/inbox', '/notifications', 'leaderboard', '/manage'];
+function cachePaintAllowed(): boolean {
+  try {
+    const route = `${window.location.pathname}${window.location.hash}`.toLowerCase();
+    return !NO_CACHE_PAINT.some((r) => route.includes(r));
+  } catch { return false; }
+}
+
+function createCachedPoller<T>(
+  path: string,
+  ttlMs: number,
+  callback: (data: T) => void,
+  intervalMs: number,
+  transform: (data: any) => T = (d) => d as T,
+  allowPaint: () => boolean = cachePaintAllowed,
+): () => void {
+  if (allowPaint()) {
+    const cached = readSiteCache<any>(path, ttlMs);
+    if (cached != null) {
+      try { callback(transform(cached)); } catch { /* fresh fetch follows */ }
+    }
+  }
+  return createPoller(
+    async () => {
+      const fresh = await get<any>(path);
+      if (fresh != null) writeSiteCache(path, fresh);
+      return fresh;
+    },
+    (data) => callback(transform(data)),
+    intervalMs,
+  );
+}
+
+const CACHE_TTL = { users: 30 * 60_000, shouts: 30 * 60_000, photos: 60 * 60_000, activities: 30 * 60_000, profile: 30 * 60_000 };
+const normalizeUsers = (users: any): User[] => {
+  const now = Date.now();
+  return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) }));
+};
+const normalizeShouts = (shouts: any): ShoutEntry[] => {
+  const now = Date.now();
+  return (Array.isArray(shouts) ? shouts : []).map((sh: any) => ({ ...sh, time: formatShoutTime(sh?.timestamp, now) }));
+};
+
 // ── Seed / Init ───────────────────────────────────────────────────────────────
 
 export async function seedIfEmpty(): Promise<void> {
@@ -284,14 +348,15 @@ export const mongoService = {
   // Consumers (Home, Members, leaderboards, Inbox, Profile) all read
   // this normalised flag, so every filter/count in the app agrees.
   listenUsers: (callback: (users: User[]) => void): (() => void) => {
-    return createPoller(
-      () => get<User[]>('/users'),
-      (users) => {
-        const now = Date.now();
-        callback(users.map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) })));
-      },
-      5000
-    );
+    return createCachedPoller<User[]>('/users', CACHE_TTL.users, callback, 5000, normalizeUsers);
+  },
+
+  // Instant-paint snapshot for one-shot pages (Apps header counts).
+  // Sanitized public data only; the caller still fetches fresh.
+  peekCachedUsers: (): User[] | null => {
+    if (!cachePaintAllowed()) return null;
+    const cached = readSiteCache<any>('/users', CACHE_TTL.users);
+    return cached == null ? null : normalizeUsers(cached);
   },
 
   // Live Socket.io presence set from the server (GET /users/online):
@@ -340,6 +405,7 @@ export const mongoService = {
   getUsers: async (): Promise<User[]> => {
     try {
       const users = await get<User[]>('/users');
+      writeSiteCache('/users', users);
       const now = Date.now();
       return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) }));
     } catch {
@@ -382,12 +448,22 @@ export const mongoService = {
   },
 
   listenUser: (userId: string, callback: (user: User | null) => void): (() => void) => {
-    return createPoller(
-      () => get<User>(`/users/${userId}`).catch(() => null as any),
-      (user) => {
-        callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()) } : null);
-      },
-      5000
+    const path = `/users/${userId}`;
+    let isOwn = false;
+    try { isOwn = JSON.parse(localStorage.getItem('user_session') || '{}').id === userId; } catch { /* ignore */ }
+    if (isOwn) {
+      // Own profile/wallet/converter/shop: balances always server-fresh.
+      return createPoller(
+        () => get<User>(path).catch(() => null as any),
+        (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()) } : null),
+        5000
+      );
+    }
+    return createCachedPoller<User | null>(
+      path, CACHE_TTL.profile,
+      (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()) } : null),
+      5000,
+      (user) => user ?? null,
     );
   },
 
@@ -408,33 +484,17 @@ export const mongoService = {
   // after that), so the label stays correct as a shout ages and every
   // consumer (Home, Highlights, ShoutHistory, Admin) agrees.
   listenShouts: (callback: (shouts: ShoutEntry[]) => void): (() => void) => {
-    return createPoller(
-      () => get<ShoutEntry[]>('/shouts'),
-      (shouts) => {
-        const now = Date.now();
-        callback((Array.isArray(shouts) ? shouts : []).map((sh) => ({
-          ...sh,
-          time: formatShoutTime((sh as any).timestamp, now),
-        })));
-      },
-      3000
-    );
+    return createCachedPoller<ShoutEntry[]>('/shouts', CACHE_TTL.shouts, callback, 3000, normalizeShouts);
   },
 
   listenPhotos: (callback: (photos: HighlightPhoto[]) => void): (() => void) => {
-    return createPoller(
-      () => get<HighlightPhoto[]>('/photos'),
-      callback,
-      10000
-    );
+    return createCachedPoller<HighlightPhoto[]>('/photos', CACHE_TTL.photos, callback, 10000,
+      (photos) => (Array.isArray(photos) ? photos : []));
   },
 
   listenActivities: (callback: (activities: any[]) => void): (() => void) => {
-    return createPoller(
-      () => get<any[]>('/activities'),
-      callback,
-      5000
-    );
+    return createCachedPoller<any[]>('/activities', CACHE_TTL.activities, callback, 5000,
+      (acts) => (Array.isArray(acts) ? acts : []));
   },
 
   getUserActivities: async (username: string): Promise<any[]> => {
@@ -577,6 +637,18 @@ export const mongoService = {
     );
   },
 
+  // Full notification history: first page 50, following pages 10.
+  fetchNotificationsPage: async (
+    userId: string,
+    opts: { page?: number; filter?: string; q?: string } = {}
+  ): Promise<any> => {
+    const params = new URLSearchParams();
+    params.set('page', String(opts.page || 1));
+    if (opts.filter && opts.filter !== 'ALL') params.set('filter', opts.filter);
+    if (opts.q && opts.q.trim()) params.set('q', opts.q.trim());
+    return get<any>(`/notifications/${userId}?${params.toString()}`);
+  },
+
   addNotification: async (userId: string, notif: any): Promise<void> => {
     try {
       await post(`/notifications/${userId}`, notif);
@@ -593,9 +665,11 @@ export const mongoService = {
     }
   },
 
-  markAllNotificationsRead: async (userId: string, notifIds: string[]): Promise<void> => {
+  markAllNotificationsRead: async (userId: string, notifIds?: string[]): Promise<void> => {
     try {
-      await patch(`/notifications/${userId}/read-all`, { notifIds });
+      // No id list = mark the full history read (paged UI).
+      await patch(`/notifications/${userId}/read-all`,
+        notifIds ? { notifIds } : { all: true });
     } catch (err) {
       console.warn('markAllRead error:', err);
     }

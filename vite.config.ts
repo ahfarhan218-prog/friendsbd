@@ -9,7 +9,11 @@ export default defineConfig(({ mode }) => {
         host: '0.0.0.0'
       },
       plugins: [react()],
-      define: {},
+      define: {
+        // Site-cache namespace: a new deploy gets a new build id, so
+        // stale cached payloads from the previous deploy are dropped.
+        __FBD_BUILD_ID__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now())),
+      },
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),

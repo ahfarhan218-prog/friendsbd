@@ -3,6 +3,7 @@ const router = express.Router();
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const paging = require('../utils/notificationPaging');
 
 async function isAdminUser(userId) {
   const u = await User.findOne({ id: userId }).lean();
@@ -101,11 +102,52 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // GET notifications for a user — private, so self only.
+// Legacy no-params call (badges, inbox invites): latest-60 array,
+// unchanged. Paged call (?page=&limit=10&filter=&q=): FULL history,
+// server-side filter/search, total/totalPages, and counts computed
+// over the whole history (never just the page).
 router.get('/:userId', authenticateToken, requireSelf, async (req, res) => {
   try {
-    const notifs = await Notification.find({ userId: req.params.userId })
-      .sort({ timestamp: -1 }).limit(60).lean();
-    res.json(notifs);
+    const userId = req.params.userId;
+    if (!paging.isPagedRequest(req.query)) {
+      const notifs = await Notification.find({ userId })
+        .sort({ timestamp: -1, id: -1 }).limit(60).lean();
+      return res.json(notifs);
+    }
+    const filter = paging.FILTERS.includes(req.query.filter) ? req.query.filter : 'ALL';
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const match = paging.buildMatch(userId, filter, q);
+    const searchMatch = paging.buildSearchMatch(userId, q);
+
+    const [total, overallTotal, overallUnread, overallMentions] = await Promise.all([
+      Notification.countDocuments(match),
+      Notification.countDocuments({ userId }),
+      Notification.countDocuments({ userId, isRead: false }),
+      Notification.countDocuments({ userId, type: { $in: paging.CATEGORY_TYPES.MENTIONS } }),
+    ]);
+    const p = paging.resolvePaging(req.query, total);
+
+    const [notifications, searchTotal, searchUnread, ...categoryCounts] = await Promise.all([
+      Notification.find(match).sort({ timestamp: -1, id: -1 })
+        .skip(p.offset).limit(p.limit).lean(),
+      Notification.countDocuments(searchMatch),
+      Notification.countDocuments({ ...searchMatch, isRead: false }),
+      ...Object.values(paging.CATEGORY_TYPES).map(types =>
+        Notification.countDocuments({ ...searchMatch, type: { $in: types } })),
+    ]);
+    const counts = { ALL: searchTotal, UNREAD: searchUnread };
+    Object.keys(paging.CATEGORY_TYPES).forEach((key, i) => { counts[key] = categoryCounts[i]; });
+
+    res.json({
+      notifications,
+      total: p.total,
+      totalPages: p.totalPages,
+      page: p.page,
+      limit: p.limit,
+      hasMore: p.hasMore,
+      counts,
+      overall: { total: overallTotal, unread: overallUnread, mentions: overallMentions },
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -211,7 +253,16 @@ router.patch('/:userId/:notifId/read', authenticateToken, requireSelf, async (re
 // PATCH mark all notifications as read — self only.
 router.patch('/:userId/read-all', authenticateToken, requireSelf, async (req, res) => {
   try {
-    const { notifIds } = req.body;
+    const { notifIds, all } = req.body || {};
+    // { all: true } marks the FULL history read (paged UI only holds
+    // one page of ids); the legacy id-list shape still works.
+    if (all === true) {
+      await Notification.updateMany(
+        { userId: req.params.userId, isRead: false },
+        { $set: { isRead: true } }
+      );
+      return res.json({ success: true });
+    }
     if (!Array.isArray(notifIds)) return res.status(400).json({ error: 'notifIds must be an array' });
     await Notification.updateMany(
       { userId: req.params.userId, id: { $in: notifIds } },

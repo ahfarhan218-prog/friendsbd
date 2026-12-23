@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mongoService, API_BASE } from '../services/mongoService';
+import { clearSiteCache } from '../services/siteCache';
 import { isPremiumActive } from '../services/membership';
 import { usernameChangeApi, shoutNotifApi, NotifPrefs, sfErr } from '../services/siteFeatures';
 import {
@@ -415,6 +416,7 @@ const Settings: React.FC = () => {
   };
 
   const handleLogout = () => {
+    clearSiteCache();
     localStorage.removeItem('user_session');
     localStorage.removeItem('auth_token');
     navigate('/welcome');
@@ -426,6 +428,7 @@ const Settings: React.FC = () => {
   const logoutAllSessions = async () => {
     if (!currentUser) return;
     try { await invalidateSession(currentUser.id); } catch (e) {}
+    clearSiteCache();
     localStorage.removeItem('user_session');
     navigate('/welcome');
     showToast('Logged out from all devices');
