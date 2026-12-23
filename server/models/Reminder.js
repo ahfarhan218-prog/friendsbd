@@ -6,6 +6,7 @@ const reminderSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   dueTime: { type: Number, required: true },
   isNotified: { type: Boolean, default: false },
+  notifiedAt: Number, // when the server watcher fired (or retired it as stale)
   createdAt: { type: Number, default: () => Date.now() }
 });
 

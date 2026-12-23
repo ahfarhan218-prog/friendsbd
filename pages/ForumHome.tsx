@@ -519,6 +519,7 @@ const ForumHome: React.FC = () => {
             <h4 className="text-sm font-black text-slate-900 group-hover:text-[#2563eb] transition-colors">Create Topic</h4>
             <p className="text-sm text-slate-500 font-bold mt-1">Start a new discussion</p>
           </button>
+          {isStaff && (
           <div
             onClick={() => navigate('/staff')}
             className="forum-card-hover bg-gradient-to-br from-white to-amber-50 p-5 text-left group cursor-pointer"
@@ -527,6 +528,7 @@ const ForumHome: React.FC = () => {
             <h4 className="text-sm font-black text-slate-900 group-hover:text-amber-600 transition-colors">Staff Forum</h4>
             <p className="text-sm text-slate-500 font-bold mt-1">Moderator discussions</p>
           </div>
+          )}
         </section>
       </main>
 

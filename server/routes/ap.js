@@ -27,6 +27,7 @@ const { recordApEarned, recordApDeducted } = require('../utils/apToday');
 // hourly claim as the AP + Plusses (see server/utils/xp.js).
 const { ONLINE_XP_PER_HOUR, xpGrantSet, notifyLevelUpAfterGrant } = require('../utils/xp');
 const { grantEligibleBuckets } = require('../utils/hourlyOnlineReward');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 
 // Server-side AP rule table. MUST be kept in sync with utils/apEconomyRules.ts
 // (AP_RULES). The server never trusts a client-supplied amount: the delta is
@@ -325,7 +326,7 @@ router.post('/adjust', authenticateToken, async (req, res) => {
       // Dhaka day) — otherwise it accumulates forever. The pipeline
       // $cond derives the reset from the stored lastWeeklyReset at
       // write time, so concurrent grants cannot lose the reset.
-      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const weekKey = dhakaWeekKey();
       setStage.weeklyAp = { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp'), amountDelta] };
       setStage.lastWeeklyReset = weekKey;
     }
@@ -464,7 +465,7 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
       setStage.totalAp = round2('totalAp');
       // Wallet audit E14: weeklyAp resets on week rollover (same rule
       // as /adjust above).
-      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const weekKey = dhakaWeekKey();
       setStage.weeklyAp = { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, round2('weeklyAp'), amountDelta] };
       setStage.lastWeeklyReset = weekKey;
     }

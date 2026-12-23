@@ -199,7 +199,7 @@ async function seedStarterContent() {
           $setOnInsert: {
             id: 'evt_super_over_s1', title: 'Super Over League — Season 1',
             description: 'Official FriendsBD cricket tournament. Single-elimination knockout, 6-over super matches. Register your team from the Tournaments page — 16 teams max, first come first served.',
-            type: 'tournament', prize: '50,000 Coins', date: nextSaturday5pmBDT(),
+            type: 'tournament', date: nextSaturday5pmBDT(),
             maxParticipants: 16, participants: [], status: 'upcoming',
             createdBy: authorId, createdAt: now,
           },

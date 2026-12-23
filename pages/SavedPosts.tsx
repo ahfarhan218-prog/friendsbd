@@ -3,10 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { savedApi, sfErr, SavedItem } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
 
+// Only shouts can be saved (the only bookmark button that exists), so
+// the tabs are All / Shout. forum/photo stay in KIND_META only so any
+// legacy saved row still shows honestly under All and can be removed.
 const KIND_META: Record<string, { icon: string; label: string }> = {
   shout: { icon: '📣', label: 'Shout' },
-  forum: { icon: '🧵', label: 'Forum post' },
-  photo: { icon: '📸', label: 'Photo' },
+  forum: { icon: '🧵', label: 'Forum post (saved earlier)' },
+  photo: { icon: '📸', label: 'Photo (saved earlier)' },
 };
 
 const SavedPosts: React.FC = () => {
@@ -14,7 +17,7 @@ const SavedPosts: React.FC = () => {
   const [items, setItems] = useState<SavedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<'all' | 'shout' | 'forum' | 'photo'>('all');
+  const [filter, setFilter] = useState<'all' | 'shout'>('all');
   const [removing, setRemoving] = useState<string | null>(null);
 
   const load = async () => {
@@ -62,14 +65,14 @@ const SavedPosts: React.FC = () => {
           </button>
           <div>
             <h1 className="text-xl font-black tracking-tight">🔖 Saved Posts</h1>
-            <p className="text-xs text-blue-100 font-medium">Shouts, forum posts and photos you saved</p>
+            <p className="text-xs text-blue-100 font-medium">Shouts you saved with the bookmark button</p>
           </div>
         </div>
       </header>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-4">
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {(['all', 'shout', 'forum', 'photo'] as const).map(k => (
+          {(['all', 'shout'] as const).map(k => (
             <button key={k} onClick={() => setFilter(k)}
               className={`px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-black whitespace-nowrap transition-all ${filter === k ? 'bg-[#2563eb] text-white shadow-lg shadow-blue-900/30' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:border-blue-300'}`}>
               {k === 'all' ? `All (${items.length})` : `${KIND_META[k].icon} ${KIND_META[k].label} (${counts(k)})`}
@@ -91,7 +94,7 @@ const SavedPosts: React.FC = () => {
           <div className="bg-white rounded-2xl border border-[#cfe0f5] p-12 text-center">
             <p className="text-4xl mb-3">🔖</p>
             <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Nothing saved yet</p>
-            <p className="text-sm text-slate-500 mt-1">Tap the bookmark on any shout, forum post or photo to save it here.</p>
+            <p className="text-sm text-slate-500 mt-1">Tap the bookmark on any shout to save it here.</p>
           </div>
         ) : (
           <div className="space-y-3">

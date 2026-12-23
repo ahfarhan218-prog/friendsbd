@@ -13,6 +13,7 @@ const rp = require('../utils/rp');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 const { gradeWrittenAnswer, notifyQuizStart } = require('../utils/liveQuiz');
 const { isPremiumActive } = require('../utils/membership');
 const { goldDiscountedPrice } = require('../utils/verifiedTick');
@@ -233,7 +234,7 @@ async function grantPerfectAp(userId, quiz, submissionId) {
   // week's first grant when it lands before the reset tick stamps
   // lastWeeklyReset. Aggregation-pipeline update, same FIX-07
   // 2-decimal rounding as /api/ap/adjust.
-  const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+  const weekKey = dhakaWeekKey();
   const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
   const updated = await User.findOneAndUpdate(
     { id: userId },
@@ -972,6 +973,29 @@ router.post('/submissions', authenticateToken, async (req, res) => {
   }
 });
 
+// Lifeline question validation (Apps partial fix A3): 'fifty' only on
+// an MCQ question, 'time' ONLY on a written question (the only kind
+// with a countdown) — an MCQ time lifeline is rejected before any
+// charge. questionIndex is required and must be in range for both.
+function validateLifelineQuestion(quiz, type, questionIndex) {
+  const questions = (quiz && quiz.questions) || [];
+  if (!questions.length) return { ok: false, error: 'This quiz has no questions.' };
+  if (!Number.isInteger(questionIndex)) return { ok: false, error: 'questionIndex is required.' };
+  if (questionIndex < 0 || questionIndex >= questions.length) return { ok: false, error: 'questionIndex is out of range.' };
+  const q = questions[questionIndex];
+  const kind = q.kind === 'written' ? 'written' : 'mcq';
+  if (type === 'time') {
+    if (kind !== 'written') return { ok: false, error: 'The +30s lifeline is only for written questions.' };
+    return { ok: true, data: { questionIndex, extraSeconds: 30 } };
+  }
+  if (kind !== 'mcq') return { ok: false, error: 'The 50/50 lifeline is only for MCQ questions.' };
+  const options = q.options || [];
+  const wrong = options.map((_, i) => i).filter(i => i !== q.correct);
+  const removedOptions = wrong.slice(0, 2);
+  if (removedOptions.length < 2) return { ok: false, error: 'Not enough wrong options to remove.' };
+  return { ok: true, data: { questionIndex, removedOptions } };
+}
+
 // ── Quiz lifeline (site-features) ────────────────────────────────────
 // POST /api/quizzes/:id/lifeline {type: 'fifty'|'time', questionIndex?}
 // — 50 points, once per quiz per user per type (409 on repeat).
@@ -989,28 +1013,14 @@ router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
     const quiz = await Quiz.findOne({ id: req.params.quizId }).lean();
     if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
     if (!(await requireElitePlayer(req, res, quiz))) return;
+    // Validate the question BEFORE the used-check and any charge, so a
+    // time lifeline on an MCQ (or fifty on written) never costs points.
+    const validated = validateLifelineQuestion(quiz, type, questionIndex);
+    if (!validated.ok) return res.status(400).json({ error: validated.error });
+    const data = validated.data;
     const existing = await QuizLifeline.findOne({ userId: req.user.id, quizId: quiz.id, type }).lean();
     if (existing) {
       return res.status(409).json({ error: `You already used the ${type} lifeline on this quiz.` });
-    }
-    let data = {};
-    if (type === 'fifty') {
-      const questions = quiz.questions || [];
-      if (!questions.length) return res.status(400).json({ error: 'This quiz has no questions.' });
-      const qi = Number.isInteger(questionIndex) ? questionIndex : 0;
-      if (qi < 0 || qi >= questions.length) {
-        return res.status(400).json({ error: 'questionIndex is out of range.' });
-      }
-      const q = questions[qi];
-      const options = q.options || [];
-      const wrong = options.map((_, i) => i).filter(i => i !== q.correct);
-      const removedOptions = wrong.slice(0, 2);
-      if (removedOptions.length < 2) {
-        return res.status(400).json({ error: 'Not enough wrong options to remove.' });
-      }
-      data = { questionIndex: qi, removedOptions };
-    } else {
-      data = { extraSeconds: 30 };
     }
     const meLife = await User.findOne({ id: req.user.id }).lean();
     const lifelineCost = meLife ? goldDiscountedPrice(LIFELINE_COST, meLife) : LIFELINE_COST;
@@ -1025,7 +1035,7 @@ router.post('/:quizId/lifeline', authenticateToken, async (req, res) => {
     const lifelineId = `ll_${req.user.id}_${quiz.id}_${type}`;
     const record = await QuizLifeline.findOneAndUpdate(
       { userId: req.user.id, quizId: quiz.id, type },
-      { $setOnInsert: { id: lifelineId, userId: req.user.id, quizId: quiz.id, type, questionIndex: data.questionIndex, removedOptions: data.removedOptions || [], createdAt: Date.now() } },
+      { $setOnInsert: { id: lifelineId, userId: req.user.id, quizId: quiz.id, type, questionIndex: data.questionIndex, removedOptions: data.removedOptions || [], extraSeconds: data.extraSeconds || 0, createdAt: Date.now() } },
       { upsert: true, new: true, includeResultMetadata: true }
     );
     if (record.lastErrorObject && record.lastErrorObject.updatedExisting) {
@@ -1103,3 +1113,4 @@ router.post('/:quizId/rate', authenticateToken, async (req, res) => {
 module.exports = router;
 module.exports.ELITE_QUIZ_POOL = ELITE_QUIZ_POOL;
 module.exports.ELITE_QUIZ_PRIZES = ELITE_QUIZ_PRIZES;
+module.exports.validateLifelineQuestion = validateLifelineQuestion;

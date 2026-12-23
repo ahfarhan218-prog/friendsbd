@@ -11,6 +11,10 @@ const blogPostSchema = new mongoose.Schema({
   tags: [String],
   status: { type: String, enum: ['draft', 'published'], default: 'published' },
   likes: { type: Number, default: 0 },
+  // Who liked it (Group D like toggle). `likes` is kept in sync as
+  // likedBy.length; the raw list is stripped from API responses in
+  // routes/blog.js (clients only get likedByMe + the count).
+  likedBy: [String],
   views: { type: Number, default: 0 },
   createdAt: { type: Number, default: () => Date.now() },
   publishedAt: Number,

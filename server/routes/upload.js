@@ -5,6 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { authenticateToken } = require('../middleware/auth');
+const User = require('../models/User');
+const { isPremiumActive } = require('../utils/membership');
 
 // C-5: uploads were unauthenticated, used the attacker-controlled
 // multipart field name in the stored filename (path traversal), trusted
@@ -15,7 +17,9 @@ const { authenticateToken } = require('../middleware/auth');
 //  - the extension must be on the allow-list AND the file's magic bytes
 //    must match the claimed image/video type (the client-sent mimetype
 //    is ignored entirely);
-//  - 20 uploads per user per day, tracked in memory.
+//  - 20 uploads per user per day (50 for active Elite — Bigger
+//    Storage, Group D), tracked in memory; Elite is checked against
+//    the live DB record on every upload, never a client/JWT claim.
 
 // Ensure uploads directory exists.
 // On Vercel the filesystem is read-only except /tmp, and files written
@@ -52,17 +56,31 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 // ever makes the quota stricter or equal — never looser — across restarts
 // in practice, since the counter restarts at 0).
 const UPLOADS_PER_DAY = 20;
+const UPLOADS_PER_DAY_ELITE = 50;
 const uploadCounts = new Map(); // userId -> { date: 'YYYY-MM-DD', count: number }
 function dayKey() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
 }
-function checkUploadQuota(req, res, next) {
+async function checkUploadQuota(req, res, next) {
+  // Elite DB check per upload; any lookup failure falls back to the
+  // standard limit (never looser than the member is entitled to).
+  let limit = UPLOADS_PER_DAY;
+  try {
+    const caller = await User.findOne({ id: req.user.id }).lean();
+    if (isPremiumActive(caller)) limit = UPLOADS_PER_DAY_ELITE;
+  } catch (e) { /* standard limit applies */ }
+  req.uploadLimit = limit;
   const key = dayKey();
   const entry = uploadCounts.get(req.user.id);
   if (!entry || entry.date !== key) {
     uploadCounts.set(req.user.id, { date: key, count: 0 });
-  } else if (entry.count >= UPLOADS_PER_DAY) {
-    return res.status(429).json({ success: false, message: `Daily upload limit reached (${UPLOADS_PER_DAY}/day).` });
+  } else if (entry.count >= limit) {
+    return res.status(429).json({
+      success: false,
+      message: limit === UPLOADS_PER_DAY_ELITE
+        ? `Daily upload limit reached (${limit}/day, Elite limit).`
+        : `Daily upload limit reached (${limit}/day). Elite members get ${UPLOADS_PER_DAY_ELITE}/day.`,
+    });
   }
   next();
 }

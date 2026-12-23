@@ -8,6 +8,7 @@ const { authenticateToken } = require('../middleware/auth');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 const { recordRewardBundle } = require('../utils/rewardHistory');
 const { ARENA_DAILY_LIMIT, ARENA_COOLDOWN_MS, ARENA_WIN_AP, arenaState, claimArenaBattle } = require('../utils/economyCaps');
 
@@ -303,7 +304,7 @@ router.post('/claim', authenticateToken, async (req, res) => {
     // week's first grant when it lands before the reset tick stamps
     // lastWeeklyReset. Aggregation-pipeline update, same FIX-07
     // 2-decimal rounding as /api/ap/adjust.
-    const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+    const weekKey = dhakaWeekKey();
     const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
     await User.findOneAndUpdate({ id: userId }, [{ $set: {
       ap: round2('ap', apReward),
@@ -560,7 +561,7 @@ router.post('/arena/battle', authenticateToken, async (req, res) => {
       // week-rollover-safe pipeline, same as the hunt claim. Win pays
       // ARENA_WIN_AP (10), and the slot claim above already bounded
       // this to 5 battles/day with a 1h cooldown.
-      const bossWeekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const bossWeekKey = dhakaWeekKey();
       const bossRound2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
       const credited = await User.findOneAndUpdate({ id: userId }, [{ $set: {
         ap: bossRound2('ap', ARENA_WIN_AP),

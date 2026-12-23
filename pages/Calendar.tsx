@@ -6,11 +6,15 @@ const Calendar: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const session = JSON.parse(localStorage.getItem('user_session') || 'null');
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', type: 'other', prize: '', date: '', maxParticipants: '' });
+  const [form, setForm] = useState({ title: '', description: '', type: 'other', date: '', maxParticipants: '' });
   const [msg, setMsg] = useState('');
 
   const loadEvents = async () => {
-    try { const r = await fetch(`${API_BASE}/events`); if (r.ok) setEvents(await r.json()); } catch (e) { console.warn(e); }
+    try {
+      const r = await fetch(`${API_BASE}/events`);
+      if (r.ok) setEvents(await r.json());
+      else { const e = await r.json().catch(() => ({})); setMsg('❌ ' + (e.error || 'Could not load events.')); }
+    } catch (e: any) { setMsg('❌ ' + (e.message || 'Could not load events.')); }
     finally { setLoading(false); }
   };
 
@@ -21,10 +25,10 @@ const Calendar: React.FC = () => {
     setMsg('');
     try {
       const r = await fetch(`${API_BASE}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({
-        title: form.title, description: form.description, type: form.type, prize: form.prize,
+        title: form.title, description: form.description, type: form.type,
         date: new Date(form.date).getTime(), maxParticipants: form.maxParticipants ? Number(form.maxParticipants) : undefined, createdBy: session.id
       }) });
-      if (r.ok) { setMsg('✅ Event created!'); setShowCreate(false); setForm({ title: '', description: '', type: 'other', prize: '', date: '', maxParticipants: '' }); loadEvents(); }
+      if (r.ok) { setMsg('✅ Event created!'); setShowCreate(false); setForm({ title: '', description: '', type: 'other', date: '', maxParticipants: '' }); loadEvents(); }
       else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
     } catch (e: any) { setMsg('❌ ' + e.message); }
   };
@@ -64,11 +68,9 @@ const Calendar: React.FC = () => {
               <select className="pf-input flex-1" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
                 <option value="tournament">🏆 Tournament</option>
                 <option value="quiz">🧠 Quiz</option>
-                <option value="giveaway">🎁 Giveaway</option>
                 <option value="meetup">🤝 Meetup</option>
                 <option value="other">Other</option>
               </select>
-              <input className="pf-input flex-1" placeholder="Prize (optional)" value={form.prize} onChange={e => setForm({ ...form, prize: e.target.value })} />
             </div>
             <div className="flex flex-wrap gap-3">
               <input className="pf-input flex-1" type="datetime-local" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
@@ -89,25 +91,32 @@ const Calendar: React.FC = () => {
               <div key={date}>
                 <h2 className="text-sm font-bold text-blue-600 mb-3 uppercase tracking-wider">{date}</h2>
                 <div className="space-y-3">
-                  {dayEvents.map(e => (
-                    <div key={e.id} className="pf-card p-5">
+                  {dayEvents.map(e => {
+                    const isPast = e.status === 'completed' || (Number(e.endDate) || Number(e.date) || 0) < Date.now();
+                    const isRegistered = !!session && (e.participants || []).includes(session.id);
+                    return (
+                    <div key={e.id} className={`pf-card p-5 ${isPast ? 'opacity-70' : ''}`}>
                       <div className="flex items-center justify-between mb-2">
-                        <span className={`text-xs sm:text-sm font-bold px-2 py-1 rounded-full ${e.status === 'ongoing' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-blue-500/10 text-blue-600'}`}>
-                          {e.status === 'ongoing' ? '🔴 Live' : '📅 Upcoming'}
+                        <span className={`text-xs sm:text-sm font-bold px-2 py-1 rounded-full ${isPast ? 'bg-slate-500/10 text-slate-500' : e.status === 'ongoing' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-blue-500/10 text-blue-600'}`}>
+                          {isPast ? '🕘 Past' : e.status === 'ongoing' ? '🔴 Live' : '📅 Upcoming'}
                         </span>
                         <span className="text-xs sm:text-sm text-slate-600">{e.type}</span>
                       </div>
                       <h3 className="text-lg font-black text-[#1e3a8a]">{e.title}</h3>
                       <p className="text-sm text-slate-600 mt-1 line-clamp-3">{e.description}</p>
-                      {e.prize && <p className="text-sm text-amber-700 mt-2">🎁 Prize: {e.prize}</p>}
                       <div className="flex items-center justify-between mt-3">
                         <span className="text-sm text-slate-600">👥 {e.participants?.length || 0}{e.maxParticipants ? ` / ${e.maxParticipants}` : ''}</span>
-                        {e.status === 'upcoming' && session && (
-                          <button onClick={() => handleRegister(e.id)} className="pf-btn pf-btn-primary text-sm">Register</button>
+                        {isPast ? (
+                          <span className="text-sm font-bold text-slate-500">Registration closed</span>
+                        ) : isRegistered ? (
+                          <span className="text-sm font-bold text-emerald-700">✅ Registered</span>
+                        ) : session && (
+                          <button onClick={() => handleRegister(e.id)} className="pf-btn pf-btn-primary text-sm min-h-[44px]">Register (free)</button>
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}

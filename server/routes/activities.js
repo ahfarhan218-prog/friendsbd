@@ -3,6 +3,7 @@ const router = express.Router();
 const Activity = require('../models/Activity');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 const { maybeNotifyLevelUp } = require('../utils/pushSender');
 
 // GET activities (latest 25, ordered by timestamp desc)
@@ -86,7 +87,7 @@ router.post('/', authenticateToken, async (req, res) => {
     let pointsAwarded = false;
     if (isNew) {
       const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const weekKey = dhakaWeekKey();
       // M7 fix: when the reset date differs, the daily/weekly counters must
       // be ZEROED first — i.e. $set to the new increment — not $inc-ed on
       // top of last period's total (the old code $inc-ed in both branches).

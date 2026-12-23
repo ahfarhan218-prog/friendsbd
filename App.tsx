@@ -538,7 +538,7 @@ const AppContent: React.FC = () => {
           <Route path="/timeline"          element={protect(<Timeline />)} />
           <Route path="/requests"          element={protect(<Requests />)} />
           <Route path="/winners"           element={protect(<Winners />)} />
-          <Route path="/staff"             element={protect(<StaffForum />)} />
+          <Route path="/staff"             element={<ProtectedRoute allowedRoles={['admin', 'moderator']}><StaffForum /></ProtectedRoute>} />
           <Route path="/inbox"             element={protect(<Inbox />)} />
           <Route path="/farm"              element={protect(<GameHub game="Farm" icon="🚜" color="bg-emerald-600" />)} />
           <Route path="/ludo"              element={protect(<GameHub game="Ludo" icon="🎲" color="bg-orange-500" />)} />

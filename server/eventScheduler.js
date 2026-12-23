@@ -1,6 +1,6 @@
 const Event = require('./models/Event');
 
-const AUTO_EVENTS = []; // No auto-created events: prizes must be real and admin-created.
+const AUTO_EVENTS = []; // No auto-created events (and events carry no prize promise).
 
 const SCHEDULE_DAYS = [0, 1, 3, 5, 6]; // Sun, Mon, Wed, Fri, Sat
 
@@ -33,7 +33,6 @@ async function scheduleEvents() {
         title: ev.title,
         description: ev.description,
         type: ev.type,
-        prize: ev.prize,
         date: startDate,
         endDate: startDate + ev.duration,
         status: 'upcoming',

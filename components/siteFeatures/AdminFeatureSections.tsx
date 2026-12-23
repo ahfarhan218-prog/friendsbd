@@ -548,11 +548,20 @@ const ScheduledSection: React.FC = () => {
             <div key={item.id} className="border border-[#cfe0f5] rounded-xl p-3.5 flex flex-wrap items-start gap-3">
               <div className="flex-1 min-w-0">
                 <span className="text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">{item.kind}</span>
-                <span className={`text-xs font-bold ml-2 ${item.published ? 'text-emerald-600' : 'text-amber-600'}`}>{item.published ? 'Published' : 'Pending'}</span>
+                <span className={`text-xs font-bold ml-2 ${item.status === 'published' ? 'text-emerald-600' : 'text-amber-600'}`}>
+                  {item.status === 'published' ? 'Published' : item.publishAt <= Date.now() ? 'Overdue — publishing shortly' : 'Pending'}
+                </span>
                 <p className="text-sm text-slate-700 mt-1.5 break-words">{item.text}</p>
-                <p className="text-xs text-slate-400 mt-1">Publishes {new Date(item.publishAt).toLocaleString()}</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  {item.status === 'published'
+                    ? `Published ${new Date(item.publishedAt || item.publishAt).toLocaleString()}`
+                    : `Publishes ${new Date(item.publishAt).toLocaleString()}`}
+                </p>
               </div>
-              {!item.published && <button onClick={() => remove(item.id)} className={btnDanger}>Cancel</button>}
+              {item.status === 'published' && item.shoutId && (
+                <a href={`/shouts?id=${item.shoutId}`} className="px-4 py-2.5 min-h-[44px] inline-flex items-center bg-blue-50 text-blue-700 font-black text-sm rounded-xl border border-blue-200 shrink-0">View shout</a>
+              )}
+              {item.status !== 'published' && <button onClick={() => remove(item.id)} className={btnDanger}>Cancel</button>}
             </div>
           ))}
         </div>

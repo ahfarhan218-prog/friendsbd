@@ -28,15 +28,24 @@ router.get('/:userId', authenticateToken, async (req, res) => {
 // POST /api/reminders - Create a reminder (owner = token holder)
 router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { title, description, dueTime } = req.body;
-    if (!title || !dueTime) {
+    const { title, description, dueTime } = req.body || {};
+    if (!title || !String(title).trim() || !dueTime) {
       return res.status(400).json({ error: 'title and dueTime are required.' });
+    }
+    const due = Number(dueTime);
+    if (!Number.isFinite(due)) {
+      return res.status(400).json({ error: 'dueTime must be a valid time.' });
+    }
+    // Past validation: a reminder in the past can never fire usefully
+    // (the watcher would retire it as stale) — refuse it up front.
+    if (due <= Date.now()) {
+      return res.status(400).json({ error: 'Reminder time must be in the future.' });
     }
     const reminder = new Reminder({
       userId: req.user.id,
-      title: String(title).slice(0, 200),
+      title: String(title).trim().slice(0, 200),
       description: typeof description === 'string' ? description.slice(0, 2000) : '',
-      dueTime: Number(dueTime) || dueTime
+      dueTime: due
     });
     await reminder.save();
     res.json({ success: true, reminder });

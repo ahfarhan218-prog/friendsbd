@@ -1,4 +1,8 @@
 // Saved posts (site-features build, 2026-12-06).
+// Honest scope (Apps partial fixes, Group B): only shouts can be saved
+// (that is the only bookmark button that exists), so new saves accept
+// kind 'shout' only. Legacy forum/photo rows stay readable/removable
+// via /mine + DELETE; they just cannot be created any more.
 const express = require('express');
 const router = express.Router();
 const SavedItem = require('../models/SavedItem');
@@ -7,8 +11,8 @@ const { authenticateToken } = require('../middleware/auth');
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { kind, targetId } = req.body || {};
-    if (!['shout', 'forum', 'photo'].includes(kind)) {
-      return res.status(400).json({ error: "kind must be 'shout', 'forum' or 'photo'." });
+    if (kind !== 'shout') {
+      return res.status(400).json({ error: "Only shouts can be saved (kind must be 'shout')." });
     }
     if (!targetId || typeof targetId !== 'string') {
       return res.status(400).json({ error: 'targetId is required.' });

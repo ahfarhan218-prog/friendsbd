@@ -20,6 +20,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const { premiumQuery } = require('../utils/membership');
+const { dhakaDay, dhakaWeekKey, rankByPeriod } = require('../utils/periodKeys');
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────
 // GET /api/leaderboard/elite — the Elite-only leaderboard: ACTIVE
@@ -63,28 +64,20 @@ router.get('/elite', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const period = req.query.period || 'alltime';
-    let sortField = 'points';
-    if (period === 'daily') sortField = 'dailyPoints';
-    else if (period === 'weekly') sortField = 'weeklyPoints';
-
+    const period = ['daily', 'weekly'].includes(req.query.period) ? req.query.period : 'alltime';
+    const now = Date.now();
+    // Effective period values (Apps partial C): a daily/weekly counter
+    // counts only when its reset stamp is the CURRENT Dhaka day/week —
+    // a stale stamp reads as 0, never as last period's total. The whole
+    // set is sorted by the effective value BEFORE the top-100 limit, so
+    // stale high counters cannot crowd out current earners (the old
+    // route sorted+limited on the raw stored counter in Mongo).
     const users = await User.find({})
-      .sort({ [sortField]: -1, createdAt: 1, id: 1 })
-      .limit(100)
-      .select('id name username avatar level points dailyPoints weeklyPoints role isVerified isBot createdAt isPremium premiumExpiry activeCosmetics')
+      .select('id name username avatar level points dailyPoints weeklyPoints lastDailyReset lastWeeklyReset role isVerified isBot createdAt isPremium premiumExpiry activeCosmetics')
       .lean();
-
-    // Competition ranking: same points = same rank, next rank skipped.
-    let rank = 0;
-    let prevPoints = null;
-    const ranked = users.map((u, i) => {
-      const pts = typeof u[sortField] === 'number' ? u[sortField] : 0;
-      if (prevPoints === null || pts !== prevPoints) rank = i + 1;
-      prevPoints = pts;
-      return { ...u, rank };
-    });
-
-    res.json({ period, users: ranked });
+    const ranked = rankByPeriod(users, period, now, 100);
+    const periodKey = period === 'daily' ? dhakaDay(now) : period === 'weekly' ? dhakaWeekKey(now) : null;
+    res.json({ period, periodKey, users: ranked });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

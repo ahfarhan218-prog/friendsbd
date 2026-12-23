@@ -16,6 +16,7 @@ const { ApTransaction } = require('../models/ApTransaction');
 const { recordRewardBundle } = require('./rewardHistory');
 const { isPremiumActive } = require('./membership');
 const { recordApEarned } = require('./apToday');
+const { dhakaWeekKey } = require('./periodKeys');
 const { sendChatgirlInboxMessage } = require('./chatgirlMessage');
 
 const HOUR_SECONDS = 3600;
@@ -109,7 +110,7 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
   if (delta <= 0) { await flushChatgirlPending(userId, user.hourlyRewardChatgirlPending, now); return { granted: 0, user, state: st }; }
   const rate = rateFor(user);
   const ap = rate.ap * delta, plusses = rate.plusses * delta, xp = rate.xp * delta;
-  const weekKey = (() => { const d = new Date(now); const dow = d.getDay(); const diff = d.getDate() - dow + (dow === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+  const weekKey = dhakaWeekKey(now);
   const round2 = (f, amt) => ({ $round: [{ $add: [{ $ifNull: [`$${f}`, 0] }, amt] }, 2] });
   const message = hourlyRewardMessage({ buckets: delta, ap, plusses, xp });
   const pendingEntry = {

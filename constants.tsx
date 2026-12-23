@@ -193,7 +193,11 @@ export const APP_DRAWER_DATA = [
       // removed and Elite is a real verified offer, the page must not be
       // linked anywhere — a promise page with nothing trustworthy behind
       // it. Do not re-add this tile without that fix.
-      { id: AppRoute.SHOP, name: 'Gift Shop', icon: '🎁', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      // Profile Shop (/shop: frames/themes/styles) and Gift Shop
+      // (/gifts: send virtual gifts) are different pages — the old
+      // single tile labelled /shop as 'Gift Shop' (Apps partial C).
+      { id: AppRoute.SHOP, name: 'Profile Shop', icon: '🛍️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'gifts', name: 'Gift Shop', icon: '🎁', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'popularity', name: 'Popularity', icon: '👜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'verified', name: 'Verified', icon: '✔️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'convert', name: 'Convert', icon: '⛓️', color: 'bg-blue-50 text-blue-700 border-blue-200' },

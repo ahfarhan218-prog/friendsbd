@@ -60,6 +60,8 @@ async function publishScheduledItems(now = Date.now()) {
         status: 'live',
       };
       await Shout.findOneAndUpdate({ id: shout.id }, { $set: shout }, { upsert: true, new: true, setDefaultsOnInsert: true });
+      // Remember the published shout so the scheduled list can link to it.
+      await ScheduledItem.findOneAndUpdate({ id: item.id }, { $set: { shoutId: shout.id } });
       // Browser push for scheduled announcements only (fire-and-forget;
       // quiet hours still apply per user). Scheduled shouts are user
       // content, not announcements — no push for those.

@@ -52,20 +52,11 @@ function sanitizeUser(user) {
 
 // Dhaka calendar day / week (Monday start), same convention as the
 // award-points / claim-coin routes.
-function dhakaDay(now = Date.now()) {
-  return new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-}
+const { dhakaDay, dhakaWeekKey } = require('../utils/periodKeys');
 function dhakaDayStartMs(day) {
   return Date.parse(`${day}T00:00:00+06:00`);
 }
-function dhakaWeekStartDay(now = Date.now()) {
-  const day = dhakaDay(now);
-  const d = new Date(`${day}T00:00:00Z`);
-  const dow = d.getUTCDay(); // 0 Sun .. 6 Sat, for the Dhaka date
-  const sinceMonday = (dow + 6) % 7;
-  d.setUTCDate(d.getUTCDate() - sinceMonday);
-  return d.toISOString().slice(0, 10);
-}
+const dhakaWeekStartDay = dhakaWeekKey;
 
 async function dailyProgress(user, bd) {
   const dayStart = dhakaDayStartMs(bd);

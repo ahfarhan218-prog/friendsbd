@@ -252,7 +252,7 @@ async function runEventCountdownPush(now = Date.now()) {
     eventsPushed += 1;
     const r = await sendPushToUsers(audience, 'event-countdown', {
       title: `⏰ Starting in ${minutes} min: ${ev.title || 'Event'}`,
-      body: `${ev.title || 'An event'} starts soon${ev.prize ? ` — prize: ${ev.prize}` : ''}. Don't miss it!`,
+      body: `${ev.title || 'An event'} starts soon. Don't miss it!`,
       url: '/events',
       tag: `friendsbd:event:${ev.id}`,
     }).catch(() => ({ sent: 0, failed: 0 }));

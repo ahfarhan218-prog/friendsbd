@@ -19,10 +19,11 @@ import { formatSerialUserId } from '../utils/serialUserId';
 // +40 RP + 20 golden), the Elite-only shout style (gold border +
 // crown), the Elite smiley pack (10 codes), the Elite leaderboard +
 // Hall of Fame, priority mod queue, and early-access feature flags
-// (the Lounge itself ships behind the 'elite-lounge' flag). 30 tools
-// are live now; 1 stays coming soon (Bigger Inbox & Storage — no
-// per-user inbox limit exists on the server to raise, so there is
-// nothing honest to wire it to yet).
+// (the Lounge itself ships behind the 'elite-lounge' flag). All 31
+// tools are live now — Bigger Inbox & Storage included (Group D):
+// the server lists the latest 200 conversations for active Elite
+// (50 for everyone else) and allows 50 uploads/day for Elite
+// (20 for everyone else), both from the live DB Elite check.
 //
 // Server is the source of truth: this page only DISPLAYS server state.
 // It never grants Elite, never computes rewards, and never writes
@@ -69,16 +70,6 @@ interface ToolDef {
   kind: ToolKind;
 }
 
-const CATEGORIES: { id: string; label: string }[] = [
-  { id: 'all', label: 'All (31)' },
-  { id: 'existing', label: 'Live now (30)' },
-  { id: 'new', label: 'Coming soon (1)' },
-  { id: 'coin', label: '🪙 Coin & Games' },
-  { id: 'profile', label: '🎨 Profile & Style' },
-  { id: 'community', label: '💬 Community' },
-  { id: 'rewards', label: '🎁 Rewards' },
-  { id: 'privacy', label: '🛡️ Privacy & Support' },
-];
 
 const CAT_LABELS: Record<Category, string> = {
   coin: 'Coin & Games',
@@ -123,17 +114,28 @@ const EXISTING_TOOLS: ToolDef[] = [
   { id: 'elite-duels', icon: '⚔️', name: 'Elite Duel Arena', desc: 'Duels only for Elite members, with bigger prizes.', cat: 'coin', kind: 'existing' },
   { id: 'elite-smileys', icon: '😎', name: 'Elite Smiley Pack', desc: 'A special smiley set only for Elite members.', cat: 'community', kind: 'existing' },
   { id: 'priority-mod', icon: '🛡️', name: 'Priority Mod Queue', desc: 'Reports and appeals from Elite members are reviewed first.', cat: 'privacy', kind: 'existing' },
+  // Group D: real server limits — 200 conversations (vs 50) in the
+  // inbox list and 50 uploads/day (vs 20), Elite checked in the DB.
+  { id: 'bigger-inbox', icon: '📬', name: 'Bigger Inbox & Storage', desc: 'Inbox shows your latest 200 conversations (vs 50) and 50 uploads a day (vs 20).', cat: 'privacy', kind: 'existing' },
 ];
 
-// The 1 tool still to come — Bigger Inbox & Storage. There is no
-// per-user inbox limit on the server to raise (conversations list the
-// latest 50 for everyone; there is no quota), so this stays honestly
-// coming soon instead of a fake toggle.
-const NEW_TOOLS: ToolDef[] = [
-  { id: 'bigger-inbox', icon: '📬', name: 'Bigger Inbox & Storage', desc: 'Higher inbox limits and more photo uploads.', cat: 'privacy', kind: 'new' },
-];
+// Bigger Inbox & Storage is live (Group D) and sits in EXISTING_TOOLS
+// above; nothing is coming soon right now.
+const NEW_TOOLS: ToolDef[] = [];
 
 const ALL_TOOLS: ToolDef[] = [...EXISTING_TOOLS, ...NEW_TOOLS];
+
+// Filter chips — every count is derived from the lists above.
+const CATEGORIES: { id: string; label: string }[] = [
+  { id: 'all', label: `All (${ALL_TOOLS.length})` },
+  { id: 'existing', label: `Live now (${EXISTING_TOOLS.length})` },
+  { id: 'new', label: `Coming soon (${NEW_TOOLS.length})` },
+  { id: 'coin', label: '🪙 Coin & Games' },
+  { id: 'profile', label: '🎨 Profile & Style' },
+  { id: 'community', label: '💬 Community' },
+  { id: 'rewards', label: '🎁 Rewards' },
+  { id: 'privacy', label: '🛡️ Privacy & Support' },
+];
 
 // Real server values (claim-coin, server/routes/users.js): AP per grab.
 // Free members get the base award; active Elite get double (Phase 3).
@@ -1269,6 +1271,23 @@ const EliteTools: React.FC = () => {
             <button onClick={() => navigate('/profile')} className="pf-btn pf-btn-primary w-full">View full list on my profile</button>
           </>
         );
+      case 'bigger-inbox':
+        if (!isElite) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Your inbox lists your latest 50 conversations and you can upload 20 files a day. Elite raises both: 200 conversations and 50 uploads a day.</p>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+            </>
+          );
+        }
+        return (
+          <>
+            <p className="text-sm text-slate-600 leading-relaxed flex-1">
+              <span className="font-black text-amber-700">👑 LIVE for you:</span> your inbox lists your latest <b>200 conversations</b> (standard 50) and you can upload <b>50 files a day</b> (standard 20). The server checks your Elite status on every request.
+            </p>
+            <button onClick={() => navigate('/inbox')} className="pf-btn pf-btn-primary w-full">Open Inbox</button>
+          </>
+        );
       default:
         return null;
     }
@@ -1320,9 +1339,9 @@ const EliteTools: React.FC = () => {
         {/* Stats strip — real numbers only: the grab limit is the viewer's own (5/day free, 7/day Elite) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { value: '31', label: 'Total tools' },
-            { value: '30', label: 'Live now' },
-            { value: '1', label: 'Coming soon' },
+            { value: String(ALL_TOOLS.length), label: 'Total tools' },
+            { value: String(EXISTING_TOOLS.length), label: 'Live now' },
+            { value: String(NEW_TOOLS.length), label: 'Coming soon' },
             { value: `${dailyGrabLimit}/day`, label: 'Coin grabs today' },
           ].map((s) => (
             <div key={s.label} className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center shadow-sm">
@@ -1370,7 +1389,7 @@ const EliteTools: React.FC = () => {
         {/* Search + category filter (from the preview) */}
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a]">All Elite Tools <span className="text-slate-500 text-base font-bold">({filteredTools.length} showing)</span></h2>
-          <p className="text-sm text-slate-500 mt-1">Search or filter by category. <span className="font-black text-amber-700">COMING SOON</span> = the 1 tool still to come (Bigger Inbox &amp; Storage).</p>
+          <p className="text-sm text-slate-500 mt-1">Search or filter by category. Every tool listed here is live on the server.</p>
           <input
             type="search"
             value={search}

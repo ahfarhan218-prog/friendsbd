@@ -25,6 +25,7 @@ const { resolvePaging } = require('../utils/shoutPaging');
 // Magic Mystery Castle progress: live shout create/delete deltas count
 // toward a revealed shout target (best-effort hooks, never throw).
 const { recordMmcShoutCreated, recordMmcShoutDeleted } = require('../utils/magicMysteryCastle');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 
 // Shout boost price (contract): 50 golden OR 100 AP per 6h block
 // (AP spend, economy group C — ~1 day of active AP earning). Longer
@@ -410,7 +411,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
         const shoutsToday = await Shout.countDocuments({ userId: req.user.id, timestamp: { $gte: Date.now() - 24 * 60 * 60 * 1000 } });
         if (shoutsToday <= SHOUT_POINTS_PER_DAY) {
           const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-          const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+          const weekKey = dhakaWeekKey();
           const user = await User.findOne({ id: req.user.id }).lean();
           // M7 fix: when the reset date differs, the daily/weekly counters must
           // be ZEROED first — i.e. $set to the new increment — not $inc-ed on

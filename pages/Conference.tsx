@@ -32,7 +32,7 @@ const Conference: React.FC = () => {
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/users`)
+    fetch(`${API_BASE}/users`, { headers: getAuthHeaders() })
       .then(res => res.ok ? res.json() : [])
       .then(data => setAllUsers(Array.isArray(data) ? data : []))
       .catch(() => {});

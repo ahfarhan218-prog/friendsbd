@@ -27,6 +27,7 @@ const DistrictConquest = require('../models/DistrictConquest');
 const SpinRecord = require('../models/SpinRecord');
 const ReputationLog = require('../models/ReputationLog');
 const RewardApproval = require('../models/RewardApproval');
+const LottoWinner = require('../models/LottoWinner');
 const { ApTransaction } = require('../models/ApTransaction');
 const { buildRpHistory } = require('../utils/rpHistory');
 const { buildRewardHistory, filterRewardHistory, recordRewardHistory, CURRENCIES } = require('../utils/rewardHistory');
@@ -119,4 +120,85 @@ router.get('/history', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ── Global Winners (Apps partial C) ────────────────────────────────
+// GET /api/rewards/winners?source=quiz|forum|lotto — the Winners page
+// used to show lotto rows only, with a picsum placeholder avatar. This
+// serves all three winner kinds from real records:
+//  - quiz/forum: APPROVED placement rewards only (status Approved,
+//    bonusType null, position set) — pending/rejected/revoked and
+//    bonus grants never appear. Quiz rows carry a quiz_id and no forum
+//    thread; forum rows carry forum_thread_id (quiz_id is '' there).
+//  - lotto: LottoWinner rows.
+// Avatars come from the winner's real User record ('' when none — the
+// client renders initials, never a stock photo). No certificate data
+// is included: certificates stay owner-only on the per-quiz/per-topic
+// endpoints, so this public list carries none of those fields.
+function placementWinnerQuery(source) {
+  const base = { status: 'Approved', bonusType: null, position: { $ne: null } };
+  if (source === 'forum') return { ...base, forum_thread_id: { $type: 'string', $ne: '' } };
+  return { ...base, quiz_id: { $type: 'string', $ne: '' }, forum_thread_id: { $in: [null, ''] } };
+}
+
+function shapePlacementWinner(w, source, user) {
+  const u = user || {};
+  return {
+    id: w.id,
+    source,
+    position: w.position,
+    userId: w.target_user_id,
+    username: u.username || w.target_username || '',
+    name: u.name || w.target_username || '',
+    avatar: u.avatar || '',
+    title: source === 'forum' ? (w.forum_thread_title || '') : (w.quiz_title || ''),
+    reason: w.reason || '',
+    rp: w.rp_amount || 0,
+    plusses: w.plusses_amount || 0,
+    created_at: w.actioned_at ?? w.created_at ?? null,
+  };
+}
+
+function shapeLottoWinner(w, user) {
+  const u = user || {};
+  return {
+    id: w.id,
+    source: 'lotto',
+    position: null,
+    userId: w.uid || '',
+    username: u.username || w.username || '',
+    name: u.name || w.username || '',
+    avatar: u.avatar || '',
+    title: 'Lotto',
+    reason: w.prize_won || '',
+    prize: w.prize_won || '',
+    rp: 0,
+    plusses: 0,
+    created_at: w.created_at ?? null,
+  };
+}
+
+router.get('/winners', async (req, res) => {
+  try {
+    const source = String(req.query.source || 'quiz');
+    if (!['quiz', 'forum', 'lotto'].includes(source)) {
+      return res.status(400).json({ error: 'source must be quiz, forum or lotto.' });
+    }
+    if (source === 'lotto') {
+      const rows = await LottoWinner.find({}).sort({ created_at: -1 }).limit(50).lean();
+      const users = await User.find({ id: { $in: rows.map(r => r.uid).filter(Boolean) } })
+        .select('id username name avatar').lean();
+      const byId = new Map(users.map(u => [u.id, u]));
+      return res.json({ source, winners: rows.map(r => shapeLottoWinner(r, byId.get(r.uid))) });
+    }
+    const wins = await RewardApproval.find(placementWinnerQuery(source))
+      .sort({ actioned_at: -1, created_at: -1 }).limit(50).lean();
+    const users = await User.find({ id: { $in: wins.map(w => w.target_user_id) } })
+      .select('id username name avatar').lean();
+    const byId = new Map(users.map(u => [u.id, u]));
+    res.json({ source, winners: wins.map(w => shapePlacementWinner(w, source, byId.get(w.target_user_id))) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 module.exports = router;
+module.exports.placementWinnerQuery = placementWinnerQuery;
+module.exports.shapePlacementWinner = shapePlacementWinner;
+module.exports.shapeLottoWinner = shapeLottoWinner;

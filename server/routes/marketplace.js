@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const MarketplaceItem = require('../models/MarketplaceItem');
+const Inventory = require('../models/Inventory');
+const WalletTransaction = require('../models/WalletTransaction');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { deductBalance } = require('../utils/economy');
@@ -32,6 +34,26 @@ const MIRROR_FIELDS = { ap: 'balance_ap' };
 async function isAdmin(userId) {
   const u = await User.findOne({ id: userId }).lean();
   return !!u && u.role === 'admin';
+}
+
+// Inventory receipt type for a listing: Inventory's enum has no
+// 'service', so a service purchase is delivered as an 'item' receipt
+// (the listing title/description carry what was bought).
+function inventoryTypeFor(listingType) {
+  return ['badge', 'collectible', 'consumable'].includes(listingType) ? listingType : 'item';
+}
+
+// Deterministic receipt id per listing: a listing sells once, so the
+// receipt upsert is idempotent and compensation can delete exactly it.
+function inventoryReceiptId(itemId) { return `inv_mkt_${itemId}`; }
+
+async function relist(itemId, buyerId) {
+  // Only relist the claim THIS buyer holds — never resurrect a listing
+  // another flow has since sold/cancelled.
+  await MarketplaceItem.findOneAndUpdate(
+    { id: itemId, status: 'sold', buyerId },
+    { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } }
+  );
 }
 
 // GET /api/marketplace - List active listings (featured/boosted first
@@ -106,57 +128,142 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // POST /api/marketplace/:id/buy - Buy item (buyer = token holder)
+// Order matters (Apps partial fix A1): validate listing + seller BEFORE
+// any debit, claim atomically, debit conditionally, deliver the
+// Inventory receipt, then credit the seller. Any failure after the
+// debit compensates in reverse (remove receipt, refund buyer, relist)
+// so money never moves without delivery — and delivery never stands
+// without payment.
 router.post('/:id/buy', authenticateToken, async (req, res) => {
+  const buyerId = req.user.id;
+  let claimed = null;
+  let debited = false;
+  let delivered = false;
+  let credited = false;
+  let currencyField = null;
+  let mirrorField = null;
+  const incFor = (delta) => {
+    const inc = { [currencyField]: delta };
+    if (mirrorField) inc[mirrorField] = delta;
+    return inc;
+  };
+  // Reverse whatever already landed, newest first. Best-effort per step
+  // so one compensation failure does not skip the rest.
+  const compensate = async () => {
+    if (!claimed) return;
+    if (credited) {
+      try { await User.findOneAndUpdate({ id: claimed.sellerId }, { $inc: incFor(-claimed.price) }); } catch (e) { console.error('[marketplace] seller clawback failed', claimed.id, e.message); }
+      credited = false;
+    }
+    if (delivered) {
+      try { await Inventory.findOneAndDelete({ id: inventoryReceiptId(claimed.id), userId: buyerId }); } catch (e) { console.error('[marketplace] receipt removal failed', claimed.id, e.message); }
+      delivered = false;
+    }
+    if (debited) {
+      try { await User.findOneAndUpdate({ id: buyerId }, { $inc: incFor(claimed.price) }); } catch (e) { console.error('[marketplace] buyer refund failed', claimed.id, e.message); }
+      debited = false;
+    }
+    try { await relist(claimed.id, buyerId); } catch (e) { console.error('[marketplace] relist failed', claimed.id, e.message); }
+  };
   try {
-    const buyerId = req.user.id;
+    // 0. Pre-flight BEFORE claim/debit: listing exists+active, not own,
+    //    currency valid, and the SELLER still exists.
+    const listing = await MarketplaceItem.findOne({ id: req.params.id, status: 'active' }).lean();
+    if (!listing) return res.status(404).json({ error: 'Item not found or sold.' });
+    if (listing.sellerId === buyerId) return res.status(400).json({ error: 'Cannot buy your own item.' });
+    currencyField = CURRENCY_FIELDS[listing.currency];
+    if (!currencyField) return res.status(400).json({ error: 'Invalid listing currency.' });
+    mirrorField = MIRROR_FIELDS[listing.currency] || null;
+    const sellerBefore = await User.findOne({ id: listing.sellerId }).lean();
+    if (!sellerBefore) return res.status(404).json({ error: 'Seller not found.' });
+    const buyerBefore = await User.findOne({ id: buyerId }).lean();
+    if (!buyerBefore) return res.status(404).json({ error: 'User not found.' });
+
     // 1. Atomically claim the listing so it can only be sold once.
-    const item = await MarketplaceItem.findOneAndUpdate(
+    claimed = await MarketplaceItem.findOneAndUpdate(
       { id: req.params.id, status: 'active' },
       { $set: { status: 'sold', buyerId, soldAt: Date.now() } },
       { new: true }
-    );
-    if (!item) return res.status(404).json({ error: 'Item not found or sold.' });
-    if (item.sellerId === buyerId) {
-      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
-      return res.status(400).json({ error: 'Cannot buy your own item.' });
-    }
-    const currencyField = CURRENCY_FIELDS[item.currency];
-    if (!currencyField) {
-      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
-      return res.status(400).json({ error: 'Invalid listing currency.' });
-    }
-    // 2. Conditional atomic debit: only succeeds if the buyer still has
-    // enough balance at update time (no check-then-act race). For AP the
-    // canonical `ap` is debited and `balance_ap` mirrored in the SAME
-    // update (wallet audit E5).
-    const mirrorField = MIRROR_FIELDS[item.currency];
-    const debitInc = { [currencyField]: -item.price };
-    if (mirrorField) debitInc[mirrorField] = -item.price;
-    const debited = await User.findOneAndUpdate(
-      { id: buyerId, [currencyField]: { $gte: item.price } },
-      { $inc: debitInc }
-    );
-    if (!debited) {
-      // Refund the claim: put the listing back on sale.
-      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
-      return res.status(400).json({ error: 'Insufficient balance.' });
-    }
-    const seller = await User.findOne({ id: item.sellerId }).lean();
+    ).lean();
+    if (!claimed) return res.status(404).json({ error: 'Item not found or sold.' });
+    // Re-check seller after the claim, still BEFORE the debit (the
+    // seller could have been deleted between pre-flight and claim).
+    const seller = await User.findOne({ id: claimed.sellerId }).lean();
     if (!seller) {
-      // Seller vanished: refund the buyer and relist.
-      const refundInc = { [currencyField]: item.price };
-      if (mirrorField) refundInc[mirrorField] = item.price;
-      await User.findOneAndUpdate({ id: buyerId }, { $inc: refundInc });
-      await MarketplaceItem.findOneAndUpdate({ id: item.id }, { $set: { status: 'active' }, $unset: { buyerId: '', soldAt: '' } });
+      await relist(claimed.id, buyerId);
       return res.status(404).json({ error: 'Seller not found.' });
     }
-    // 3. Credit the seller only after the buyer debit succeeded.
-    const creditInc = { [currencyField]: item.price };
-    if (mirrorField) creditInc[mirrorField] = item.price;
-    await User.findOneAndUpdate({ id: item.sellerId }, { $inc: creditInc });
-    res.json({ success: true, message: 'Purchase successful!' });
+
+    // 2. Conditional atomic debit (AP mirrors balance_ap in same update).
+    const debitedUser = await User.findOneAndUpdate(
+      { id: buyerId, [currencyField]: { $gte: claimed.price } },
+      { $inc: incFor(-claimed.price) },
+      { new: true }
+    ).lean();
+    if (!debitedUser) {
+      await relist(claimed.id, buyerId);
+      return res.status(400).json({ error: 'Insufficient balance.' });
+    }
+    debited = true;
+
+    // 3. Deliver the Inventory receipt (deterministic id, $setOnInsert
+    //    so a retry can never stack a second copy).
+    const receiptId = inventoryReceiptId(claimed.id);
+    const receipt = await Inventory.findOneAndUpdate(
+      { id: receiptId },
+      { $setOnInsert: {
+        id: receiptId, userId: buyerId, itemId: claimed.id,
+        itemName: claimed.title || 'Marketplace item',
+        itemType: inventoryTypeFor(claimed.type),
+        quantity: 1, acquiredAt: Date.now(), equipped: false,
+      } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    if (!receipt || receipt.userId !== buyerId) throw new Error('Inventory delivery failed.');
+    delivered = true;
+
+    // 4. Credit the seller only after debit + delivery succeeded.
+    const creditedUser = await User.findOneAndUpdate(
+      { id: claimed.sellerId },
+      { $inc: incFor(claimed.price) },
+      { new: true }
+    ).lean();
+    if (!creditedUser) throw new Error('Seller credit failed.');
+    credited = true;
+
+    // 5. Wallet history for both sides (best-effort, deterministic ids
+    //    so retries never duplicate a row). Currency is the listing
+    //    currency key, which the WalletTransaction enum covers.
+    try {
+      const now = Date.now();
+      const note = `Marketplace: ${claimed.title || claimed.id}`;
+      await WalletTransaction.findOneAndUpdate(
+        { id: `mkt_${claimed.id}_buyer` },
+        { $setOnInsert: { id: `mkt_${claimed.id}_buyer`, userId: buyerId, type: 'purchase', method: 'system', amount: -claimed.price, currency: claimed.currency, status: 'completed', reference: `marketplace:${claimed.id}`, senderId: buyerId, receiverId: claimed.sellerId, receiverName: seller.name || seller.username || '', balanceAfter: debitedUser[currencyField], note, createdAt: now } },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+      await WalletTransaction.findOneAndUpdate(
+        { id: `mkt_${claimed.id}_seller` },
+        { $setOnInsert: { id: `mkt_${claimed.id}_seller`, userId: claimed.sellerId, type: 'transfer', method: 'system', amount: claimed.price, currency: claimed.currency, status: 'completed', reference: `marketplace:${claimed.id}`, senderId: buyerId, senderName: buyerBefore.name || buyerBefore.username || '', receiverId: claimed.sellerId, balanceAfter: creditedUser[currencyField], note, createdAt: now } },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    } catch (e) {
+      console.warn('[marketplace] wallet history log failed (non-fatal):', e.message);
+    }
+
+    res.json({
+      success: true,
+      message: `Purchase successful! "${claimed.title || 'Item'}" is now in your Inventory.`,
+      item: claimed,
+      inventoryItem: receipt,
+      inventoryUrl: '/inventory',
+      price: claimed.price,
+      currency: claimed.currency,
+      balanceAfter: debitedUser[currencyField],
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    await compensate();
+    res.status(500).json({ error: 'Purchase failed — you were not charged. Please try again.' });
   }
 });
 
@@ -213,3 +320,5 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.inventoryTypeFor = inventoryTypeFor;
+module.exports.inventoryReceiptId = inventoryReceiptId;

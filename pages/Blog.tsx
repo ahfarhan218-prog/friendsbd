@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 const Blog: React.FC = () => {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
   const session = JSON.parse(localStorage.getItem('user_session') || 'null');
 
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/blog`);
+        const res = await fetch(`${API_BASE}/blog`, { headers: getAuthHeaders() });
         if (res.ok) setPosts(await res.json());
-      } catch (e) { console.warn(e); }
+        else { const e = await res.json().catch(() => ({})); setError(e.error || 'Could not load blog posts.'); }
+      } catch (e: any) { setError(e.message || 'Could not load blog posts.'); }
       finally { setLoading(false); }
     })();
   }, []);
@@ -31,7 +33,9 @@ const Blog: React.FC = () => {
           <button onClick={() => navigate('/blog/new')} className="pf-btn pf-btn-primary">+ Write Post</button>
         </div>
 
-        {posts.length === 0 ? (
+        {error ? (
+          <div className="text-center py-20 text-red-600"><p className="font-bold">{error}</p></div>
+        ) : posts.length === 0 ? (
           <div className="text-center py-20 text-slate-600">
             <p className="text-5xl mb-4">📝</p>
             <p className="font-bold">No blog posts yet</p>
@@ -44,7 +48,7 @@ const Blog: React.FC = () => {
                   <img src={post.authorAvatar} className="w-10 h-10 rounded-full object-cover border-2 border-blue-500/30" alt="" />
                   <div>
                     <p className="text-sm font-bold text-slate-900">{post.authorName}</p>
-                    <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt).toLocaleDateString()} · {post.views || 0} views</p>
+                    <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt || post.createdAt).toLocaleDateString()} · {post.views || 0} views{post.status === 'draft' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Draft</span>}</p>
                   </div>
                 </div>
                 <h2 className="text-xl font-black text-[#1e3a8a] mb-2">{post.title}</h2>

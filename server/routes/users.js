@@ -27,6 +27,7 @@ const TemplatePurchase = require('../models/TemplatePurchase');
 const SiteConfig = require('../models/SiteConfig');
 const tpl = require('../utils/templates');
 const { recordApEarned, recordApDeducted } = require('../utils/apToday');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 // Magic Mystery Castle: heartbeat delta counts toward a revealed
 // online target (capped in the hook, best-effort).
 const { recordMmcOnlineHeartbeat } = require('../utils/magicMysteryCastle');
@@ -130,7 +131,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // mobile nav / home), not how their profile renders, so a visitor must
 // never receive them. profileTheme/coverPhoto/coverType/activeCosmetics
 // stay: they are what renders the visited profile's appearance.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'dailyPoints', 'lastDailyReset', 'currentLocation', 'lotto_active_until'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'dailyPoints', 'lastDailyReset', 'weeklyAp', 'lastWeeklyReset', 'weeklyPoints', 'currentLocation', 'lotto_active_until'];
 
 // Profile Design card = Only Me (2026-12-12): the card's data — owned
 // design ids (cosmetics) and the owner's site-template choices
@@ -1142,7 +1143,7 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'A reason is required for awarding points.' });
     }
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-    const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+    const weekKey = dhakaWeekKey();
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
     // Per-day cap, enforced atomically: the update only applies while the
@@ -1276,7 +1277,7 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
       : (isElite ? AP_SILVER_COLOR_ELITE : AP_SILVER_COLOR);
 
     const bd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-    const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+    const weekKey = dhakaWeekKey();
 
     // Server-side daily-limit pre-checks (the atomic filter on the update
     // below is the backstop against concurrent claims).
@@ -2045,7 +2046,7 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
       const target = await User.findOne({ id: req.params.userId }).lean();
       if (!target) return res.status(404).json({ error: 'User not found' });
       inc.totalAp = delta;
-      const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const weekKey = dhakaWeekKey();
       if (target.lastWeeklyReset !== weekKey) {
         weeklyResetSet = { lastWeeklyReset: weekKey, weeklyAp: delta };
       } else {

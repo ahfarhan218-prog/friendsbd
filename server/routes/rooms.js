@@ -27,6 +27,34 @@ const { flagVisibleTo, DEFAULT_FLAGS } = require('./featureFlags');
 
 const ELITE_LOUNGE_ID = 'elite_lounge';
 
+// Decorate a room for the client (Apps partial fix A5): memberCount
+// from memberIds, hostName resolved from the host's user doc ('system'
+// host = Elite Lounge). Pure given hostName, so it is unit-testable.
+function decorateRoom(room, hostName) {
+  if (!room) return room;
+  const memberIds = Array.isArray(room.memberIds) ? room.memberIds : [];
+  return {
+    ...room,
+    memberIds,
+    members: memberIds,
+    memberCount: memberIds.length,
+    hostName: hostName || room.hostName || (room.hostId === 'system' ? 'FriendsBD' : 'Unknown'),
+  };
+}
+async function decorateRooms(rooms) {
+  const hostIds = [...new Set((rooms || []).map(r => r.hostId).filter(id => id && id !== 'system'))];
+  const hosts = hostIds.length
+    ? await User.find({ id: { $in: hostIds } }).select('id name username').lean()
+    : [];
+  const byId = new Map(hosts.map(u => [u.id, u.name || u.username || 'Unknown']));
+  return (rooms || []).map(r => decorateRoom(r, byId.get(r.hostId)));
+}
+async function decorateOne(room) {
+  if (!room) return room;
+  const [decorated] = await decorateRooms([room]);
+  return decorated;
+}
+
 // Live Elite status of a user id (DB doc, never the JWT claim).
 async function callerIsElite(userId) {
   const u = await User.findOne({ id: userId }).lean();
@@ -83,7 +111,7 @@ router.get('/elite-lounge', authenticateToken, async (req, res) => {
     const room = await getOrCreateLounge();
     const messages = await RoomMessage.find({ roomId: room.id }).sort({ timestamp: -1 }).limit(50).lean();
     messages.reverse();
-    res.json({ ...room, messages });
+    res.json({ ...(await decorateOne(room)), messages });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -106,7 +134,7 @@ router.post('/', authenticateToken, async (req, res) => {
       { $set: { id, name: name.trim().slice(0, 100), topic: typeof topic === 'string' ? topic.trim().slice(0, 200) : '', description: typeof description === 'string' ? description.trim().slice(0, 1000) : '', hostId: req.user.id, memberIds: [req.user.id], eliteOnly: wantsElite, createdAt: Date.now() } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();
-    res.json({ success: true, room });
+    res.json({ success: true, room: await decorateOne(room) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -118,7 +146,7 @@ router.get('/', authenticateToken, async (req, res) => {
     const isElite = await callerIsElite(req.user.id);
     const filter = isElite ? {} : { eliteOnly: { $ne: true } };
     const rooms = await Room.find(filter).sort({ createdAt: -1 }).limit(100).lean();
-    res.json(rooms);
+    res.json(await decorateRooms(rooms));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -131,7 +159,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
     if (room.eliteOnly && !(await requireElite(req, res))) return;
     const messages = await RoomMessage.find({ roomId: room.id }).sort({ timestamp: -1 }).limit(50).lean();
     messages.reverse();
-    res.json({ ...room, messages });
+    res.json({ ...(await decorateOne(room)), messages });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -143,14 +171,14 @@ router.post('/:id/join', authenticateToken, async (req, res) => {
     if (!room) return res.status(404).json({ error: 'Room not found.' });
     if (room.eliteOnly && !(await requireElite(req, res))) return;
     if ((room.memberIds || []).includes(req.user.id)) {
-      return res.json({ success: true, room, alreadyMember: true });
+      return res.json({ success: true, room: await decorateOne(room), alreadyMember: true });
     }
     const updated = await Room.findOneAndUpdate(
       { id: room.id },
       { $addToSet: { memberIds: req.user.id } },
       { new: true }
     ).lean();
-    res.json({ success: true, room: updated });
+    res.json({ success: true, room: await decorateOne(updated) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -200,3 +228,4 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 
 module.exports = router;
 module.exports.ELITE_LOUNGE_ID = ELITE_LOUNGE_ID;
+module.exports.decorateRoom = decorateRoom;

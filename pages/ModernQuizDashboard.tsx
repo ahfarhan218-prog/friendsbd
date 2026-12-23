@@ -57,30 +57,39 @@ const ModernQuizDashboard: React.FC = () => {
   const [hostAnswersQuiz, setHostAnswersQuiz] = useState<Quiz | null>(null);
   const [roomBusy, setRoomBusy] = useState<string | null>(null);
 
-  // ── 47 site features: quiz lifelines (50 points each, once per quiz,
-  // server-enforced). fifty removes 2 wrong options; time banks +30s
-  // (this modal has no per-question countdown, so the time lifeline is
-  // recorded server-side and shown as banked). ──
+  // ── Quiz lifelines (50 points each, once per quiz PER TYPE,
+  // server-enforced): fifty removes 2 wrong options on an MCQ; time
+  // adds +30s to the CURRENT written question's countdown (written is
+  // the only kind with a deadline — the server rejects time on MCQ
+  // before charging). Using one type never blocks the other. ──
   const [hiddenOptions, setHiddenOptions] = useState<number[]>([]);
-  const [lifelineUsed, setLifelineUsed] = useState<'fifty' | 'time' | null>(null);
+  const [lifelineUsed, setLifelineUsed] = useState<{ fifty?: boolean; time?: boolean }>({});
+  const [extraSeconds, setExtraSeconds] = useState<{ questionIndex: number; seconds: number } | null>(null);
   const [lifelineBusy, setLifelineBusy] = useState(false);
   const [lifelineMsg, setLifelineMsg] = useState('');
+  const timeoutFiredRef = useRef(-1);
 
   const useLifeline = async (type: 'fifty' | 'time') => {
-    if (!activePlayingQuiz?.id || lifelineBusy || lifelineUsed) return;
+    if (!activePlayingQuiz?.id || lifelineBusy || lifelineUsed[type]) return;
+    const questionIndex = currentQuestionStep;
     setLifelineBusy(true);
     setLifelineMsg('');
     try {
-      const res = await quizApi.lifeline(String(activePlayingQuiz.id), type);
-      setLifelineUsed(type);
+      const res = await quizApi.lifeline(String(activePlayingQuiz.id), type, questionIndex);
+      setLifelineUsed(prev => ({ ...prev, [type]: true }));
       if (type === 'fifty') {
-        const removed: number[] = Array.isArray(res?.data) ? res.data
+        const removed: number[] = Array.isArray(res?.data?.removedOptions) ? res.data.removedOptions
+          : Array.isArray(res?.data) ? res.data
           : Array.isArray(res?.data?.removed) ? res.data.removed
           : Array.isArray(res?.removed) ? res.removed : [];
         setHiddenOptions(removed.map(Number).filter(n => !Number.isNaN(n)));
         setLifelineMsg('🪄 50/50 used — two wrong answers removed.');
       } else {
-        setLifelineMsg('⏱️ +30s lifeline used and recorded.');
+        const secs = Number(res?.data?.extraSeconds) || 30;
+        setExtraSeconds({ questionIndex, seconds: secs });
+        setTimedOut(false);
+        timeoutFiredRef.current = -1;
+        setLifelineMsg(`⏱️ +${secs}s added to this question.`);
       }
     } catch (e: any) {
       setLifelineMsg(sfErr(e));
@@ -497,7 +506,8 @@ const ModernQuizDashboard: React.FC = () => {
     setQuestionStartedAt(Date.now());
     timeoutFiredRef.current = -1;
     setHiddenOptions([]);
-    setLifelineUsed(null);
+    setLifelineUsed({});
+    setExtraSeconds(null);
     setLifelineMsg('');
   };
 
@@ -680,14 +690,14 @@ const ModernQuizDashboard: React.FC = () => {
   // Written-question countdown: when the time runs out, a standard quiz
   // records a blank (wrong) answer and moves on; a live room shows
   // "Time's up" until the host pushes the next question.
-  const timeoutFiredRef = useRef(-1);
   useEffect(() => {
     if (!activePlayingQuiz || quizFinished) return;
     const q = activePlayingQuiz.questions[currentQuestionStep];
     if (!q || (q.kind || 'mcq') !== 'written') return;
-    const deadline = liveQuestion && liveQuestion.questionIndex === currentQuestionStep && liveQuestion.deadlineMs
+    const extraMs = extraSeconds && extraSeconds.questionIndex === currentQuestionStep ? extraSeconds.seconds * 1000 : 0;
+    const deadline = (liveQuestion && liveQuestion.questionIndex === currentQuestionStep && liveQuestion.deadlineMs
       ? liveQuestion.deadlineMs
-      : questionStartedAt + (q.timeLimit || 30) * 1000;
+      : questionStartedAt + (q.timeLimit || 30) * 1000) + extraMs;
     if (nowMs < deadline || timeoutFiredRef.current === currentQuestionStep) return;
     timeoutFiredRef.current = currentQuestionStep;
     if (activePlayingQuiz.type === 'live') {
@@ -696,7 +706,7 @@ const ModernQuizDashboard: React.FC = () => {
       recordAnswer({ text: '' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nowMs, activePlayingQuiz, currentQuestionStep, quizFinished, liveQuestion]);
+  }, [nowMs, activePlayingQuiz, currentQuestionStep, quizFinished, liveQuestion, extraSeconds]);
 
   // ── Live room host controls ─────────────────────────────────────────────
   const canManageRoom = (quiz: Quiz) =>
@@ -796,10 +806,11 @@ const ModernQuizDashboard: React.FC = () => {
   // ── Live Quiz: current playing question (derived for the modal) ─────────
   const playingQ = activePlayingQuiz ? activePlayingQuiz.questions[currentQuestionStep] : null;
   const playingKind = (playingQ?.kind || 'mcq') as 'mcq' | 'written';
+  const playingExtraSeconds = extraSeconds && extraSeconds.questionIndex === currentQuestionStep ? extraSeconds.seconds : 0;
   const playingDeadline = activePlayingQuiz && playingKind === 'written'
     ? (liveQuestion && liveQuestion.questionIndex === currentQuestionStep && liveQuestion.deadlineMs
         ? liveQuestion.deadlineMs
-        : questionStartedAt + (playingQ?.timeLimit || 30) * 1000)
+        : questionStartedAt + (playingQ?.timeLimit || 30) * 1000) + playingExtraSeconds * 1000
     : null;
   const playingSecondsLeft = playingDeadline !== null ? Math.max(0, Math.ceil((playingDeadline - nowMs) / 1000)) : null;
   const liveWaiting = !!activePlayingQuiz && activePlayingQuiz.type === 'live' && (activePlayingQuiz.currentQuestion ?? -1) < 0 && !liveQuestion;
@@ -1176,7 +1187,7 @@ const ModernQuizDashboard: React.FC = () => {
                           <div className="flex-1 h-2 bg-[#f0f7ff] rounded-full overflow-hidden">
                             <div
                               className={`h-full transition-all ${playingSecondsLeft <= 10 ? 'bg-rose-500' : 'bg-[#2563eb]'}`}
-                              style={{ width: `${Math.min(100, (playingSecondsLeft / (playingQ?.timeLimit || 30)) * 100)}%` }}
+                              style={{ width: `${Math.min(100, (playingSecondsLeft / ((playingQ?.timeLimit || 30) + playingExtraSeconds)) * 100)}%` }}
                             />
                           </div>
                           <span className={`text-sm font-black font-mono shrink-0 ${playingSecondsLeft <= 10 ? 'text-rose-600' : 'text-slate-500'}`}>
@@ -1184,6 +1195,14 @@ const ModernQuizDashboard: React.FC = () => {
                           </span>
                         </div>
                       )}
+                      {/* Written lifeline row: +30s only (50/50 needs options). */}
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => useLifeline('time')} disabled={lifelineBusy || !!lifelineUsed.time}
+                          className="flex-1 min-h-[44px] px-3 rounded-2xl bg-teal-600 text-white text-xs font-black uppercase tracking-wider disabled:opacity-50">
+                          {lifelineUsed.time ? '⏱️ +30s Used' : '⏱️ +30s · 50 pts'}
+                        </button>
+                      </div>
+                      {lifelineMsg && <p className="text-xs font-bold text-blue-700">{lifelineMsg}</p>}
                       {timedOut ? (
                         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center">
                           <p className="text-sm font-black text-amber-700">⏰ Time&apos;s up!</p>
@@ -1226,15 +1245,11 @@ const ModernQuizDashboard: React.FC = () => {
                         </button>
                         )
                       ))}
-                      {/* Lifelines (47 site features) — 50 points each, once per quiz. */}
+                      {/* MCQ lifeline row: 50/50 only (+30s is written-only). */}
                       <div className="flex flex-wrap gap-2 pt-1">
-                        <button onClick={() => useLifeline('fifty')} disabled={lifelineBusy || !!lifelineUsed}
+                        <button onClick={() => useLifeline('fifty')} disabled={lifelineBusy || !!lifelineUsed.fifty}
                           className="flex-1 min-h-[44px] px-3 rounded-2xl bg-purple-600 text-white text-xs font-black uppercase tracking-wider disabled:opacity-50">
-                          {lifelineUsed === 'fifty' ? '🪄 50/50 Used' : '🪄 50/50 · 50 pts'}
-                        </button>
-                        <button onClick={() => useLifeline('time')} disabled={lifelineBusy || !!lifelineUsed}
-                          className="flex-1 min-h-[44px] px-3 rounded-2xl bg-teal-600 text-white text-xs font-black uppercase tracking-wider disabled:opacity-50">
-                          {lifelineUsed === 'time' ? '⏱️ +30s Used' : '⏱️ +30s · 50 pts'}
+                          {lifelineUsed.fifty ? '🪄 50/50 Used' : '🪄 50/50 · 50 pts'}
                         </button>
                       </div>
                       {lifelineMsg && <p className="text-xs font-bold text-blue-700">{lifelineMsg}</p>}

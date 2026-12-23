@@ -197,13 +197,22 @@ const Apps: React.FC = () => {
     }
   };
 
-  // Totals for the header stats (computed from the app list itself).
-  const totalApps = APP_DRAWER_DATA.reduce((n, s) => n + s.apps.length, 0);
+  // Staff Panel tile: staff only (admin/moderator). Hidden completely
+  // for everyone else — no tile, no count. (UX only; /staff route and
+  // the T-STAFF API enforce the DB role server-side.)
+  const isStaffUser = (() => {
+    try { const r = JSON.parse(localStorage.getItem('user_session') || '{}').role; return r === 'admin' || r === 'moderator'; } catch { return false; }
+  })();
+  const drawerData = isStaffUser ? APP_DRAWER_DATA
+    : APP_DRAWER_DATA.map(section => ({ ...section, apps: section.apps.filter(app => app.id !== 'staff') }));
+
+  // Totals for the header stats (computed from the visible app list).
+  const totalApps = drawerData.reduce((n, s) => n + s.apps.length, 0);
 
   // Category filter + real-time search. Both apply together: a section is
   // shown only when it is the active category (or All) and has at least one
   // app matching the search query (app name or section name).
-  const filteredSections = APP_DRAWER_DATA
+  const filteredSections = drawerData
     .filter((section) => activeCategory === 'all' || section.id === activeCategory)
     .map((section) => {
       const matchingApps = section.apps.filter(
@@ -270,7 +279,7 @@ const Apps: React.FC = () => {
               <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Apps</p>
             </div>
             <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{APP_DRAWER_DATA.length}</p>
+              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{drawerData.length}</p>
               <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Categories</p>
             </div>
             <div className="flex-1 text-center px-2">
@@ -318,7 +327,7 @@ const Apps: React.FC = () => {
               <span>✨</span> All
               <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${activeCategory === 'all' ? 'bg-white/20 text-white' : 'bg-blue-50 text-[#2563eb]'}`}>{totalApps}</span>
             </button>
-            {APP_DRAWER_DATA.map((section) => {
+            {drawerData.map((section) => {
               const isActive = activeCategory === section.id;
               return (
                 <button
@@ -345,7 +354,7 @@ const Apps: React.FC = () => {
             <h4 className="font-black text-sm text-[#1e3a8a]">No Apps Match Your Search</h4>
             <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed max-w-xs mx-auto">
               We couldn&apos;t find any tools matching &quot;{searchQuery}&quot;
-              {activeCategory !== 'all' ? ` in ${APP_DRAWER_DATA.find((s) => s.id === activeCategory)?.name || 'this category'}` : ''}.
+              {activeCategory !== 'all' ? ` in ${drawerData.find((s) => s.id === activeCategory)?.name || 'this category'}` : ''}.
               Try double-checking your spelling.
             </p>
             <button

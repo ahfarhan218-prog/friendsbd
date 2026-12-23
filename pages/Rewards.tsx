@@ -71,18 +71,27 @@ const Rewards: React.FC = () => {
     } catch { alert('Check-in failed. Please try again.'); }
   };
 
-  const earnTasks = [
-    { id: 'shout', label: 'Post a Shout', desc: 'Share your thoughts with the community', pts: 15, icon: '📢', color: 'bg-blue-500/10 text-blue-600' },
-    { id: 'quiz', label: 'Win a Quiz', desc: 'Get all answers correct in a quiz', pts: 50, icon: '🧠', color: 'bg-green-500/10 text-green-600' },
-    { id: 'friend', label: 'Add a Friend', desc: 'Connect with a new person', pts: 10, icon: '🤝', color: 'bg-blue-500/10 text-blue-600' },
-    { id: 'premium', label: 'Go Premium', desc: 'Unlock the ultimate social status', pts: 500, icon: '👑', color: 'bg-amber-500/10 text-amber-600' },
+  // Real earn rates only (Apps partial C) — the old task list promised
+  // +15 shout / +50 quiz win / +10 friend / +500 premium, none of which
+  // any server path pays. These match the server grants: shout +2 XP
+  // (server/routes/shouts.js, max 50 earning shouts/day), forum thread
+  // +15 AP / reply +2 AP plus +1 XP each (server/routes/forum.js),
+  // online +5 XP per hour, max 12/day (server/utils/xp.js), daily
+  // check-in +20 XP above. Quiz/forum-topic RP is granted manually by
+  // the host/admin per placement — there is no fixed rate to promise.
+  const earnRates = [
+    { id: 'shout', label: 'Post a Shout', desc: 'Up to 50 earning shouts a day', rate: '+2 XP', icon: '📢', color: 'bg-blue-500/10 text-blue-600', route: '/shouts' },
+    { id: 'forum-thread', label: 'Forum Thread', desc: 'Start a new topic', rate: '+15 AP · +1 XP', icon: '💬', color: 'bg-green-500/10 text-green-600', route: '/forum' },
+    { id: 'forum-reply', label: 'Forum Reply', desc: 'Reply to a topic', rate: '+2 AP · +1 XP', icon: '↩️', color: 'bg-teal-500/10 text-teal-600', route: '/forum' },
+    { id: 'online', label: 'Stay Online', desc: 'Per full hour, up to 12 hours a day', rate: '+5 XP/hr', icon: '🟢', color: 'bg-emerald-500/10 text-emerald-600', route: '/home' },
+    { id: 'quiz-rp', label: 'Quiz & Topic Winners', desc: 'RP is granted manually by the host/admin for each placement', rate: 'RP', icon: '🧠', color: 'bg-amber-500/10 text-amber-600', route: '/quiz' },
   ];
 
   // Wallet audit M7 (2026-12-10): the Redeem Shop is REMOVED. Its four
   // items (Golden Name 200, 2X XP Booster 500, Neon Bubble 350, Elite
   // Tag 1000) debited real points but did nothing — claimedRewards was
   // never consumed by any render or server rule. No points are taken
-  // for nothing anymore; the earn tasks, daily check-in and VIP pass
+  // for nothing anymore; the real earn rates, daily check-in and VIP pass
   // above are the working rewards on this page.
 
   if (!user) return null;
@@ -145,22 +154,22 @@ const Rewards: React.FC = () => {
           <button onClick={handleCheckIn} disabled={checkedIn}
             className={`w-full py-4 rounded-2xl font-black text-sm flex flex-wrap items-center justify-center gap-2 transition-all shadow-lg ${
               checkedIn ? 'bg-white text-slate-500 shadow-none cursor-not-allowed border border-[#cfe0f5]' : 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg shadow-blue-900/30 hover:opacity-90 active:scale-[0.98]'}`}>
-            {checkedIn ? 'CHECKED IN TODAY' : 'CLAIM DAILY +20 COINS'}
+            {checkedIn ? 'CHECKED IN TODAY' : 'CLAIM DAILY +20 XP'}
           </button>
         </div>
 
-        {/* Content — earn tasks only. The Redeem Shop tab is removed
+        {/* Content — real earn rates only. The Redeem Shop tab is removed
             (wallet audit M7): its items debited real points for zero
             effect, so there is nothing to redeem here anymore. */}
         <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-md">
             <div className="space-y-3 sm:space-y-6">
               <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">Available Tasks</h4>
-                <span className="text-xs sm:text-sm text-slate-500">Refreshes Daily</span>
+                <h4 className="text-sm font-black text-slate-600 uppercase tracking-widest">How to Earn</h4>
+                <button onClick={() => navigate('/missions')} className="text-xs sm:text-sm font-black text-[#2563eb] min-h-[44px] px-2">🎯 Daily & Weekly Missions →</button>
               </div>
               <div className="space-y-5">
-                {earnTasks.map((task) => (
-                  <div key={task.id} className="flex items-center justify-between group">
+                {earnRates.map((task) => (
+                  <button key={task.id} onClick={() => navigate(task.route)} className="w-full flex items-center justify-between group text-left min-h-[44px]">
                     <div className="flex flex-wrap items-center gap-4">
                       <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl ${task.color} shadow-sm group-hover:scale-110 transition-transform`}>
                         {task.icon}
@@ -170,10 +179,10 @@ const Rewards: React.FC = () => {
                         <p className="text-xs sm:text-sm text-slate-600 mt-0.5">{task.desc}</p>
                       </div>
                     </div>
-                    <div className="bg-white px-3 py-1 rounded-full border border-[#cfe0f5]">
-                      <span className="text-sm font-black text-blue-600">+{task.pts}</span>
+                    <div className="bg-white px-3 py-1 rounded-full border border-[#cfe0f5] shrink-0">
+                      <span className="text-sm font-black text-blue-600">{task.rate}</span>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>

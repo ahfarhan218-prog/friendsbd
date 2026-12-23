@@ -2,21 +2,92 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BBCodeParser } from '../components/BBCodeParser';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { triggerToast } from '../components/NotificationToast';
+
+// Real categories: the tag stored on the post (the BB editor's
+// category selector writes exactly these tags). Extra tags that exist
+// on real posts also become filter chips below.
+export const BB_CATEGORIES = [
+  { id: 'all', label: 'All Posts' },
+  { id: 'shout', label: 'Shouts' },
+  { id: 'announcement', label: 'Announcements' },
+  { id: 'forum', label: 'Forum' },
+];
 
 const BBCodeDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('All Posts');
+  const [loadError, setLoadError] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [likeBusy, setLikeBusy] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch(`${API_BASE}/blog`).then(r => r.json()).then(data => {
-      setPosts(data);
-    }).catch(() => {}).finally(() => setLoading(false));
-  }, []);
+  const load = async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const res = await fetch(`${API_BASE}/blog`, { headers: getAuthHeaders() });
+      if (!res.ok) throw new Error('load failed');
+      const data = await res.json();
+      // The dashboard feed is published posts; drafts live in Blog.
+      setPosts(Array.isArray(data) ? data.filter((p: any) => p.status !== 'draft') : []);
+    } catch (e) {
+      setLoadError('Could not load posts. Check your connection and retry.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const filtered = filter === 'All Posts' ? posts : posts.filter(p => (p.tags || []).includes(filter.toLowerCase()));
+  useEffect(() => { load(); }, []);
+
+  const extraTags = [...new Set(posts.flatMap(p => (p.tags || []) as string[]))]
+    .filter(t => !BB_CATEGORIES.some(c => c.id === t));
+  const categories = [
+    ...BB_CATEGORIES,
+    ...extraTags.map(t => ({ id: t, label: t.charAt(0).toUpperCase() + t.slice(1) })),
+  ];
+  const filtered = filter === 'all' ? posts : posts.filter(p => (p.tags || []).includes(filter));
+
+  const toggleLike = async (post: any) => {
+    if (likeBusy) return;
+    setLikeBusy(post.id);
+    try {
+      const res = await fetch(`${API_BASE}/blog/${post.id}/like`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: '{}',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Like failed');
+      setPosts(prev => prev.map(p => p.id === post.id ? { ...p, likes: data.likes, likedByMe: data.liked } : p));
+    } catch (e: any) {
+      triggerToast({
+        id: 'bb-like-fail-' + Date.now(), senderId: 'system', senderName: 'BB Dashboard',
+        senderAvatar: '', type: 'SYSTEM', message: e?.message || 'Could not save your like. Try again.',
+        timestamp: Date.now(), isRead: false,
+      } as any);
+    } finally {
+      setLikeBusy(null);
+    }
+  };
+
+  const sharePost = async (post: any) => {
+    const url = `${window.location.origin}/blog/view/${post.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedId(post.id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter overflow-x-hidden">
@@ -38,10 +109,10 @@ const BBCodeDashboard: React.FC = () => {
 
       <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10">
         <div className="flex flex-wrap gap-3 overflow-x-auto pb-2 no-scrollbar">
-          {['All Posts', 'Shouts', 'Announcements', 'Forum'].map((cat) => (
-            <button key={cat} onClick={() => setFilter(cat)}
-              className={`whitespace-nowrap px-3 sm:px-6 py-3 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${filter === cat ? 'bg-[#2563eb] text-white shadow-xl shadow-blue-900/30' : 'bg-white text-slate-500 border border-[#cfe0f5]'}`}>
-              {cat}
+          {categories.map((cat) => (
+            <button key={cat.id} onClick={() => setFilter(cat.id)}
+              className={`whitespace-nowrap px-3 sm:px-6 py-3 min-h-[44px] rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all ${filter === cat.id ? 'bg-[#2563eb] text-white shadow-xl shadow-blue-900/30' : 'bg-white text-slate-500 border border-[#cfe0f5]'}`}>
+              {cat.label}
             </button>
           ))}
         </div>
@@ -49,6 +120,11 @@ const BBCodeDashboard: React.FC = () => {
         <AnimatePresence>
           {loading ? (
             <div className="py-10 sm:py-20 text-center"><div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div></div>
+          ) : loadError ? (
+            <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 sm:p-12 text-center border border-red-200">
+              <p className="text-sm font-bold text-red-600">{loadError}</p>
+              <button onClick={load} className="mt-4 bg-[#2563eb] text-white font-black text-sm px-6 py-3 min-h-[44px] rounded-xl">Retry</button>
+            </div>
           ) : filtered.length === 0 ? (
             <div className="bg-white rounded-[2.5rem] p-4 sm:p-6 sm:p-12 text-center border border-[#cfe0f5]">
               <p className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest">No posts yet. Create one!</p>
@@ -79,17 +155,21 @@ const BBCodeDashboard: React.FC = () => {
                 </div>
 
                 <div className="flex justify-between items-center mt-6 pt-4 border-t border-[#cfe0f5]">
-                  <div className="flex flex-wrap gap-4">
-                    <button className="flex flex-wrap items-center gap-1.5 text-slate-500 hover:text-blue-600 transition-colors">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button onClick={() => toggleLike(post)} disabled={likeBusy === post.id}
+                      aria-pressed={!!post.likedByMe}
+                      className={`flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl transition-colors disabled:opacity-50 ${post.likedByMe ? 'text-blue-700 bg-blue-50' : 'text-slate-500 hover:text-blue-600'}`}>
                       <span className="text-lg">👍</span>
                       <span className="text-xs sm:text-sm font-black">{post.likes || 0}</span>
                     </button>
-                    <button className="flex flex-wrap items-center gap-1.5 text-slate-500 hover:text-blue-600 transition-colors">
-                      <span className="text-lg">💬</span>
+                    <span className="flex items-center gap-1.5 text-slate-500" title="Views">
+                      <span className="text-lg">👁️</span>
                       <span className="text-xs sm:text-sm font-black">{post.views || 0}</span>
-                    </button>
+                    </span>
                   </div>
-                  <button className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest hover:text-blue-700 transition-colors">Share 🔗</button>
+                  <button onClick={() => sharePost(post)} className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest hover:text-blue-700 transition-colors min-h-[44px] px-2">
+                    {copiedId === post.id ? 'Link copied ✓' : 'Share 🔗'}
+                  </button>
                 </div>
               </motion.div>
             ))
