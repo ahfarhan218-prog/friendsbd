@@ -104,7 +104,7 @@ const SORTS = [
   { key: 'newest', label: '🕒 Newest' },
   { key: 'price-low', label: '💰 Price: low to high' },
   { key: 'price-high', label: '💎 Price: high to low' },
-  { key: 'rating', label: '★ Top rated' },
+  { key: 'best-selling', label: '🛒 Best selling' },
   { key: 'ending-soon', label: '⏳ Ending soon' },
 ];
 
@@ -129,7 +129,7 @@ export interface MpItem {
   id: string; title: string; description: string; price: number; currency: string;
   category: string; icon: string; imageUrl: string;
   sellerId: string; sellerName: string; sellerAvatar: string; sellerTick: any;
-  official: boolean; rating: number | null; ratingCount: number | null;
+  official: boolean; rating: number | null; ratingCount: number | null; sellerSales: number | null;
   stock: number | null; expiresAt: number | null; featured: boolean;
   boostUntil: number | null; status: string; createdAt: number | null; soldCount: number | null;
   raw: any;
@@ -160,15 +160,18 @@ function normalizeItem(raw: any): MpItem {
     sellerAvatar: raw?.sellerAvatar || seller.avatar || '',
     sellerTick: raw?.sellerVerifiedTick || seller.verifiedTick || null,
     official,
-    rating: numOrNull(raw?.sellerRating ?? raw?.rating ?? seller.rating),
-    ratingCount: numOrNull(raw?.ratingCount ?? raw?.reviewsCount ?? seller.ratingCount),
+    // 0 means no real reviews yet, not a zero-star rating.
+    rating: (() => { const r = numOrNull(raw?.sellerRating ?? raw?.rating ?? seller.rating); return r !== null && r > 0 ? r : null; })(),
+    ratingCount: (() => { const c = numOrNull(raw?.ratingCount ?? raw?.reviewsCount ?? seller.ratingCount); return c !== null && c > 0 ? c : null; })(),
+    sellerSales: numOrNull(raw?.sellerSales),
     stock: numOrNull(raw?.stock ?? raw?.availableStock ?? raw?.quantity),
     expiresAt: toTime(raw?.expiresAt ?? raw?.expiryDate ?? raw?.expiry),
     featured: !!(raw?.featured || raw?.isFeatured),
     boostUntil: toTime(raw?.boostUntil ?? raw?.boostedUntil),
     status: raw?.status || 'active',
     createdAt: toTime(raw?.createdAt),
-    soldCount: numOrNull(raw?.soldCount ?? raw?.salesCount),
+    // Server derives this from completed purchases only; 0 stays hidden.
+    soldCount: numOrNull(raw?.soldCount),
     raw,
   };
 }
@@ -260,7 +263,9 @@ const SellerLine: React.FC<{ item: MpItem; mine?: boolean }> = ({ item, mine }) 
         {item.ratingCount !== null && <span className="text-slate-400 font-semibold"> ({item.ratingCount})</span>}
       </span>
     ) : (
-      !item.official && <span className="text-slate-400 whitespace-nowrap">· New seller</span>
+      !item.official && (item.sellerSales !== null && item.sellerSales > 0
+        ? <span className="text-slate-400 whitespace-nowrap">· {item.sellerSales} sold</span>
+        : <span className="text-slate-400 whitespace-nowrap">· New seller</span>)
     )}
   </p>
 );
@@ -511,7 +516,7 @@ const Marketplace: React.FC = () => {
       switch (sort) {
         case 'price-low': return a.price - b.price;
         case 'price-high': return b.price - a.price;
-        case 'rating': return (b.rating ?? -1) - (a.rating ?? -1);
+        case 'best-selling': return (b.soldCount ?? 0) - (a.soldCount ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0);
         case 'ending-soon': return (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity);
         case 'newest': return (b.createdAt ?? 0) - (a.createdAt ?? 0);
         default: return featuredScore(b) - featuredScore(a) || (b.createdAt ?? 0) - (a.createdAt ?? 0);

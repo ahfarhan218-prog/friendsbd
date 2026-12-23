@@ -166,15 +166,46 @@ async function setPriceLimit(value, byId) {
 let seedPromise = null;
 let lastSeedAt = 0;
 let lastSeedResult = null;
+function loadCatalogModule() {
+  try { return require('../utils/marketplaceCatalog'); }
+  catch (e) { return null; } // catalog not present yet
+}
 function loadCatalog() {
-  try {
-    const mod = require('../utils/marketplaceCatalog');
-    const arr = Array.isArray(mod) ? mod
-      : mod.MARKETPLACE_CATALOG || mod.marketplaceCatalog || mod.catalog || mod.items || mod.OFFICIAL_ITEMS || [];
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) {
-    return null; // catalog not present yet
-  }
+  const mod = loadCatalogModule();
+  if (!mod) return null;
+  const arr = Array.isArray(mod) ? mod
+    : mod.MARKETPLACE_CATALOG || mod.marketplaceCatalog || mod.catalog || mod.items || mod.OFFICIAL_ITEMS || [];
+  return Array.isArray(arr) ? arr : [];
+}
+
+// One-time repair for official rows seeded by the first marketplace
+// upgrade: that seed invented rating + salesCount. Subtract each row's
+// exact invented baseline (never below zero), so increments from real
+// completed purchases remain. salesCountVersion makes this idempotent;
+// rows created by the fixed seed already carry version 1 and 0 sales.
+async function repairLegacyOfficialSalesCounts() {
+  const mod = loadCatalogModule();
+  const baselines = mod && mod.LEGACY_FAKE_SALES_BY_ID;
+  if (!baselines || typeof baselines !== 'object') return { repaired: 0 };
+  const ops = Object.entries(baselines)
+    .filter(([id, baseline]) => /^fbd_mkt_\d{3}$/.test(id) && Number(baseline) > 0)
+    .map(([id, baseline]) => ({
+      updateOne: {
+        filter: { id, sellerId: OFFICIAL_SELLER_ID, salesCountVersion: { $ne: 1 } },
+        update: [{
+          $set: {
+            salesCount: {
+              $max: [0, { $subtract: [{ $ifNull: ['$salesCount', 0] }, Number(baseline)] }],
+            },
+            rating: 0,
+            salesCountVersion: 1,
+          },
+        }],
+      },
+    }));
+  if (!ops.length) return { repaired: 0 };
+  const result = await MarketplaceItem.bulkWrite(ops, { ordered: false });
+  return { repaired: result?.modifiedCount || 0 };
 }
 async function seedOfficialMarketplaceItems({ force = false } = {}) {
   if (!force && lastSeedResult && lastSeedResult.ok && Date.now() - lastSeedAt < 5 * 60 * 1000) {
@@ -218,8 +249,10 @@ async function seedOfficialMarketplaceItems({ force = false } = {}) {
         expiryDays,
         expiresAt: expiryDays ? now + expiryDays * 86400000 : null,
         featured: raw.featured === true,
-        rating: Math.min(5, Math.max(0, Number(raw.rating) || 0)),
-        salesCount: Math.max(0, Math.floor(Number(raw.salesCount) || 0)),
+        // Never seed social proof: no reviews/purchases have happened yet.
+        rating: 0,
+        salesCount: 0,
+        salesCountVersion: 1,
         reportCount: 0,
         status: 'active',
         // Stagger createdAt so "newest" keeps catalog order deterministically.
@@ -233,6 +266,7 @@ async function seedOfficialMarketplaceItems({ force = false } = {}) {
         })),
         { ordered: false }
       );
+      await repairLegacyOfficialSalesCounts();
       // Repair rows seeded before sellerOfficial existed.
       await MarketplaceItem.updateMany(
         { sellerId: OFFICIAL_SELLER_ID, sellerOfficial: { $ne: true } },
@@ -274,36 +308,100 @@ async function sweepExpired() {
   } catch (e) { console.warn('[marketplace] expiry sweep failed (non-fatal):', e.message); }
 }
 
-// Seller rating: there is no review system, so a member seller's rating
-// is derived from completed marketplace sales (wallet-history seller
-// rows); no sales yet -> null ("New seller"). Official items carry the
-// catalog rating. sellerSales is the raw completed-sale count.
-function sellerRatingFor(item, sales) {
-  if (isOfficialItem(item)) return Number(item.rating) > 0 ? Number(item.rating) : 5;
-  if (!sales) return null;
-  return Math.round(Math.min(5, 4 + Math.min(1, sales / 20)) * 10) / 10;
+// There is no marketplace review system, so there is no honest seller
+// rating to display. Do not derive stars from sales or seed a catalog
+// rating; return null until real buyer reviews exist.
+function sellerRatingFor() {
+  return null;
 }
+
+function marketplaceSaleQuantity(tx) {
+  const explicit = Math.floor(Number(tx?.quantity));
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  const match = / x(\d+)(?: \(offer\))?$/.exec(tx?.note || '');
+  const parsed = match ? Math.floor(Number(match[1])) : 1;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+// Completed seller-side wallet rows are the source of truth for both an
+// item's sold units and a seller's total sold units. Stored salesCount is
+// only a purchase-time cache; deriving here means a legacy/fake stored
+// value can never reach the UI, even before the one-time repair runs.
+async function realMarketplaceSales(sellerIds) {
+  const byItem = new Map();
+  const bySeller = new Map();
+  const ids = [...new Set((sellerIds || []).filter(Boolean))];
+  if (!ids.length) return { byItem, bySeller };
+  const rows = await WalletTransaction.aggregate([
+    {
+      $match: {
+        userId: { $in: ids },
+        status: 'completed',
+        amount: { $gt: 0 },
+        reference: /^marketplace:/,
+      },
+    },
+    {
+      $addFields: {
+        _itemId: { $arrayElemAt: [{ $split: ['$reference', ':'] }, 1] },
+        _noteQty: {
+          $regexFind: { input: { $ifNull: ['$note', ''] }, regex: ' x([0-9]+)( \\(offer\\))?$' },
+        },
+      },
+    },
+    {
+      $addFields: {
+        _units: {
+          $cond: [
+            { $gt: [{ $ifNull: ['$quantity', 0] }, 0] },
+            '$quantity',
+            {
+              $cond: [
+                { $ne: ['$_noteQty', null] },
+                { $toInt: { $arrayElemAt: ['$_noteQty.captures', 0] } },
+                1,
+              ],
+            },
+          ],
+        },
+      },
+    },
+    {
+      $group: {
+        _id: { sellerId: '$userId', itemId: '$_itemId' },
+        units: { $sum: '$_units' },
+        transactions: { $sum: 1 },
+      },
+    },
+  ]);
+  for (const row of rows || []) {
+    const sellerId = row?._id?.sellerId;
+    const itemId = row?._id?.itemId;
+    const units = Math.max(0, Math.floor(Number(row?.units) || 0));
+    if (!sellerId || !units) continue;
+    bySeller.set(sellerId, (bySeller.get(sellerId) || 0) + units);
+    if (itemId) byItem.set(itemId, (byItem.get(itemId) || 0) + units);
+  }
+  return { byItem, bySeller };
+}
+
 async function decorateItems(items, viewerId) {
   const now = Date.now();
-  const sellerIds = [...new Set(items.map((i) => i.sellerId).filter((id) => id && id !== OFFICIAL_SELLER_ID))];
-  const [sellers, salesAgg] = await Promise.all([
-    sellerIds.length
-      ? User.find({ id: { $in: sellerIds } }).select('id name username avatar verifiedBlueApplied verifiedBought').lean()
+  const sellerIds = [...new Set(items.map((i) => i.sellerId).filter(Boolean))];
+  const memberSellerIds = sellerIds.filter((id) => id !== OFFICIAL_SELLER_ID);
+  const [sellers, realSales] = await Promise.all([
+    memberSellerIds.length
+      ? User.find({ id: { $in: memberSellerIds } }).select('id name username avatar verifiedBlueApplied verifiedBought').lean()
       : [],
-    sellerIds.length
-      ? WalletTransaction.aggregate([
-          { $match: { userId: { $in: sellerIds }, reference: /^marketplace:/, amount: { $gt: 0 } } },
-          { $group: { _id: '$userId', sales: { $sum: 1 } } },
-        ])
-      : [],
+    realMarketplaceSales(sellerIds),
   ]);
   const sellerById = new Map(sellers.map((u) => [u.id, u]));
-  const salesById = new Map(salesAgg.map((r) => [r._id, r.sales]));
   return items.map((item) => {
     const official = isOfficialItem(item);
     const seller = sellerById.get(item.sellerId);
-    const sales = official ? (item.salesCount || 0) : (salesById.get(item.sellerId) || 0);
-    const sellerRating = sellerRatingFor(item, sales);
+    const sellerSales = realSales.bySeller.get(item.sellerId) || 0;
+    const soldCount = realSales.byItem.get(item.id) || 0;
+    const sellerRating = sellerRatingFor(item, sellerSales);
     const boosted = !!(item.featuredUntil && item.featuredUntil > now);
     const out = {
       ...item,
@@ -311,14 +409,14 @@ async function decorateItems(items, viewerId) {
       sellerName: official ? OFFICIAL_SELLER_NAME : (item.sellerName || seller?.name || seller?.username || 'Member'),
       sellerAvatar: official ? '' : (seller?.avatar || ''),
       sellerVerifiedTick: official ? null : (seller ? effectiveTick(seller, now) : null),
-      sellerRating, sellerSales: sales,
-      rating: Number(item.rating) > 0 ? Number(item.rating) : sellerRating,
+      sellerRating, rating: sellerRating, ratingCount: null, sellerSales,
       stock: itemStock(item), quantity: itemStock(item),
       expiresAt: itemExpiry(item), expiry: itemExpiry(item),
       featured: item.featured === true || boosted,
       isFeatured: item.featured === true || boosted,
       boostUntil: item.featuredUntil || null,
-      soldCount: item.salesCount || 0,
+      salesCount: soldCount,
+      soldCount,
       expired: isExpiredItem(item, now),
     };
     // Privacy: who bought a listing is only for its seller/buyer.
@@ -331,18 +429,19 @@ const SORT_ALIASES = {
   featured: 'featured', newest: 'newest', new: 'newest',
   'price-low': 'price_asc', price_asc: 'price_asc', priceAsc: 'price_asc', 'price-asc': 'price_asc',
   'price-high': 'price_desc', price_desc: 'price_desc', priceDesc: 'price_desc', 'price-desc': 'price_desc',
-  rating: 'rating', 'top-rated': 'rating',
+  rating: 'best_selling', 'top-rated': 'best_selling',
+  best_selling: 'best_selling', 'best-selling': 'best_selling', sold: 'best_selling',
   ending: 'ending', 'ending-soon': 'ending', endingSoon: 'ending', expiry: 'ending',
 };
 function sortItems(items, sort) {
   const now = Date.now();
   const featuredScore = (i) => ((i.featured === true || (i.featuredUntil && i.featuredUntil > now)) ? 1 : 0);
   const byNewest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
-  const ratingOf = (i) => (Number(i.rating) > 0 ? Number(i.rating) : (isOfficialItem(i) ? 5 : -1));
+  const soldOf = (i) => Math.max(0, Number(i.soldCount) || 0);
   switch (sort) {
     case 'price_asc': return items.sort((a, b) => (a.price - b.price) || byNewest(a, b));
     case 'price_desc': return items.sort((a, b) => (b.price - a.price) || byNewest(a, b));
-    case 'rating': return items.sort((a, b) => (ratingOf(b) - ratingOf(a)) || byNewest(a, b));
+    case 'best_selling': return items.sort((a, b) => (soldOf(b) - soldOf(a)) || byNewest(a, b));
     case 'ending': return items.sort((a, b) => ((itemExpiry(a) ?? Infinity) - (itemExpiry(b) ?? Infinity)) || byNewest(a, b));
     case 'newest': return items.sort(byNewest);
     case 'featured':
@@ -416,12 +515,18 @@ router.get('/', optionalAuth, async (req, res) => {
     const all = await MarketplaceItem.find(filter).limit(2000).lean();
     const inStock = all.filter((i) => itemStock(i) > 0 && !isExpiredItem(i, now));
     const sort = SORT_ALIASES[req.query.sort] || 'featured';
-    sortItems(inStock, sort);
     const limit = Math.min(300, Math.max(1, Math.floor(Number(req.query.limit)) || 300));
     const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
     const total = inStock.length;
-    const pageItems = inStock.slice((page - 1) * limit, page * limit);
-    const items = await decorateItems(pageItems, req.user?.id);
+    let items;
+    if (sort === 'best_selling') {
+      const decorated = await decorateItems(inStock, req.user?.id);
+      sortItems(decorated, sort);
+      items = decorated.slice((page - 1) * limit, page * limit);
+    } else {
+      sortItems(inStock, sort);
+      items = await decorateItems(inStock.slice((page - 1) * limit, page * limit), req.user?.id);
+    }
     res.set('X-Total-Count', String(total));
     res.json({
       success: true, items, total, page, limit,
@@ -496,7 +601,7 @@ router.post('/', authenticateToken, async (req, res) => {
       icon, emoji: icon, imageUrl: imageUrl.slice(0, 2000),
       price, currency, stock, quantity: stock,
       expiryDays, expiresAt,
-      featured: false, rating: 0, salesCount: 0, reportCount: 0,
+      featured: false, rating: 0, salesCount: 0, salesCountVersion: 1, reportCount: 0,
       status: 'active', createdAt: Date.now(),
     };
     const item = await MarketplaceItem.findOneAndUpdate(
@@ -589,6 +694,11 @@ async function executePurchase({ itemId, buyerId, quantity, unitPriceOverride, v
       catch (e) { console.error('[marketplace] buyer refund failed', reserved.id, e.message); }
       debited = false;
     }
+    // A compensated purchase must not leave a completed sale row behind:
+    // sold counts are derived from those rows.
+    try {
+      await WalletTransaction.deleteMany({ id: { $in: [`${purchaseId}_buyer`, `${purchaseId}_seller`] } });
+    } catch (e) { console.error('[marketplace] sale-history cleanup failed', reserved.id, e.message); }
     // Restock; reactivate only if this sale had flipped it to 'sold'
     // (never resurrect a listing an admin cancelled meanwhile).
     try {
@@ -714,22 +824,24 @@ async function executePurchase({ itemId, buyerId, quantity, unitPriceOverride, v
       credited = true;
     }
 
-    // 5. Wallet history for both sides (best-effort, unique per purchase).
+    // 5. Wallet history for both sides (unique per purchase). This is
+    // mandatory, not best-effort: it is the completed-sale record that
+    // real sold counts are derived from, so failure compensates above.
     try {
       const note = `Marketplace: ${reserved.title || reserved.id} x${qty}${viaOfferId ? ' (offer)' : ''}`;
       const reference = `marketplace:${reserved.id}:${purchaseId}`;
       await WalletTransaction.findOneAndUpdate(
         { id: `${purchaseId}_buyer` },
-        { $setOnInsert: { id: `${purchaseId}_buyer`, userId: buyerId, type: 'purchase', method: 'system', amount: -total, currency, status: 'completed', reference, senderId: buyerId, receiverId: reserved.sellerId, receiverName: official ? OFFICIAL_SELLER_NAME : (sellerBefore?.name || sellerBefore?.username || ''), balanceAfter: debitedUser[currencyField], note, createdAt: now } },
+        { $setOnInsert: { id: `${purchaseId}_buyer`, userId: buyerId, type: 'purchase', method: 'system', amount: -total, currency, status: 'completed', reference, quantity: qty, senderId: buyerId, receiverId: reserved.sellerId, receiverName: official ? OFFICIAL_SELLER_NAME : (sellerBefore?.name || sellerBefore?.username || ''), balanceAfter: debitedUser[currencyField], note, createdAt: now } },
         { upsert: true, setDefaultsOnInsert: true }
       );
       await WalletTransaction.findOneAndUpdate(
         { id: `${purchaseId}_seller` },
-        { $setOnInsert: { id: `${purchaseId}_seller`, userId: reserved.sellerId, type: 'transfer', method: 'system', amount: total, currency, status: 'completed', reference, senderId: buyerId, senderName: buyerBefore.name || buyerBefore.username || '', receiverId: reserved.sellerId, receiverName: official ? OFFICIAL_SELLER_NAME : undefined, balanceAfter: creditedUser ? creditedUser[currencyField] : undefined, note, createdAt: now } },
+        { $setOnInsert: { id: `${purchaseId}_seller`, userId: reserved.sellerId, type: 'transfer', method: 'system', amount: total, currency, status: 'completed', reference, quantity: qty, senderId: buyerId, senderName: buyerBefore.name || buyerBefore.username || '', receiverId: reserved.sellerId, receiverName: official ? OFFICIAL_SELLER_NAME : undefined, balanceAfter: creditedUser ? creditedUser[currencyField] : undefined, note, createdAt: now } },
         { upsert: true, setDefaultsOnInsert: true }
       );
     } catch (e) {
-      console.warn('[marketplace] wallet history log failed (non-fatal):', e.message);
+      throw new Error(`Sale history failed: ${e.message}`);
     }
     if (!official) {
       notify(reserved.sellerId, `🛒 Marketplace sale: "${reserved.title}" x${qty} sold for ${total} ${currency}.`);
@@ -1160,10 +1272,10 @@ async function myShopData(userId) {
   await expireStaleOffers({ sellerId: userId });
   const [listingsRaw, salesTx, earningsAgg, receivedOffers] = await Promise.all([
     MarketplaceItem.find({ sellerId: userId }).sort({ createdAt: -1 }).limit(300).lean(),
-    WalletTransaction.find({ userId, reference: /^marketplace:/, amount: { $gt: 0 } })
+    WalletTransaction.find({ userId, status: 'completed', reference: /^marketplace:/, amount: { $gt: 0 } })
       .sort({ createdAt: -1 }).limit(100).lean(),
     WalletTransaction.aggregate([
-      { $match: { userId, reference: /^marketplace:/, amount: { $gt: 0 } } },
+      { $match: { userId, status: 'completed', reference: /^marketplace:/, amount: { $gt: 0 } } },
       { $group: { _id: '$currency', total: { $sum: '$amount' }, sales: { $sum: 1 } } },
     ]),
     MarketplaceOffer.find({ sellerId: userId }).sort({ createdAt: -1 }).limit(200).lean(),
@@ -1175,19 +1287,18 @@ async function myShopData(userId) {
   const saleItemById = new Map(saleItems.map((i) => [i.id, i]));
   const sales = salesTx.map((t) => {
     const itemId = String(t.reference || '').split(':')[1] || '';
-    const qtyMatch = / x(\d+)(?: \(offer\))?$/.exec(t.note || '');
     return {
       id: t.id, itemId, itemTitle: saleItemById.get(itemId)?.title || (t.note || '').replace(/^Marketplace: /, ''),
       item: saleItemById.get(itemId) || null,
       buyerId: t.senderId, buyerName: t.senderName || '',
-      quantity: qtyMatch ? Number(qtyMatch[1]) : 1,
+      quantity: marketplaceSaleQuantity(t),
       amount: t.amount, total: t.amount, earned: t.amount,
       currency: t.currency, balanceAfter: t.balanceAfter, createdAt: t.createdAt,
     };
   });
   const earnings = {};
-  let totalSales = 0;
-  for (const row of earningsAgg) { earnings[row._id] = row.total; totalSales += row.sales; }
+  for (const row of earningsAgg) { earnings[row._id] = row.total; }
+  const totalSales = (await realMarketplaceSales([userId])).bySeller.get(userId) || 0;
   return {
     listings, sales, earnings, totalSales,
     offers: receivedOffers.map((o) => decorateOffer(o, userId)),
@@ -1245,6 +1356,10 @@ module.exports.mapCategory = mapCategory;
 module.exports.mapType = mapType;
 module.exports.sortItems = sortItems;
 module.exports.sellerRatingFor = sellerRatingFor;
+module.exports.marketplaceSaleQuantity = marketplaceSaleQuantity;
+module.exports.realMarketplaceSales = realMarketplaceSales;
+module.exports.repairLegacyOfficialSalesCounts = repairLegacyOfficialSalesCounts;
+module.exports.decorateItems = decorateItems;
 module.exports.isOfficialItem = isOfficialItem;
 module.exports.seedOfficialMarketplaceItems = seedOfficialMarketplaceItems;
 module.exports.getPriceLimit = getPriceLimit;

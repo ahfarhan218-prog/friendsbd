@@ -18,6 +18,7 @@ const walletTransactionSchema = new mongoose.Schema({
   receiverId: String,
   receiverName: String,
   balanceAfter: Number,
+  quantity: Number, // marketplace units in this completed purchase/sale
   lottoExpiry: Number,
   note: String,
   createdAt: { type: Number, default: () => Date.now() }
