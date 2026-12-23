@@ -84,7 +84,7 @@ router.get('/history', authenticateToken, async (req, res) => {
         return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
       }
     }
-    const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 20)));
+    const limit = 10; // fixed page size: exactly 10 history entries per page
     const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
     const [user, canonical, apTransactions, walletTransactions, gameClaims, templatePurchases, rpLogs, approvals, districtDoc, spinRecords] = await Promise.all([
       User.findOne({ id: userId }).select('id name username ap points plusses goldenCoins silverPoints colorBalls goldenBalls balance_taka reputation_points').lean(),
@@ -112,7 +112,7 @@ router.get('/history', authenticateToken, async (req, res) => {
       balances: { ap: user.ap || 0, xp: user.points || 0, plusses: user.plusses || 0, gold: user.goldenCoins || 0,
         silver: user.silverPoints || 0, colorBall: user.colorBalls || 0, goldenBall: user.goldenBalls || 0, taka: user.balance_taka || 0 } });
     const filtered = filterRewardHistory(all, { currency: req.query.currency, source: req.query.source, q: req.query.q });
-    res.json({ targetUserId: userId, viewerAccess: isOtherUser ? 'admin' : 'owner', total: filtered.length, limit, offset, hasMore: offset + limit < filtered.length,
+    res.json({ targetUserId: userId, viewerAccess: isOtherUser ? 'admin' : 'owner', total: filtered.length, totalPages: Math.max(1, Math.ceil(filtered.length / limit)), page: Math.floor(offset / limit) + 1, limit, offset, hasMore: offset + limit < filtered.length,
       currencies: Object.entries(CURRENCIES).map(([key, v]) => ({ key, ...v })),
       sources: [...new Set(all.map(e => e.sourceType))].sort(),
       history: filtered.slice(offset, offset + limit) });
