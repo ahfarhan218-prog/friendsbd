@@ -300,6 +300,8 @@ function priceFor(currency, score, seed) {
   return Math.min(max, Math.max(min, rounded));
 }
 
+const LEGACY_FAKE_SALES_BY_ID = {};
+
 function buildCatalog() {
   const catalog = [];
   let number = 0;
@@ -328,8 +330,16 @@ function buildCatalog() {
         const expiryDays =
           definition.expiryCycle[(baseIndex + editionIndex) % definition.expiryCycle.length];
 
+        const id = `fbd_mkt_${String(number).padStart(3, '0')}`;
+        // The first official seed incorrectly invented a salesCount from
+        // this formula. Keep the exact baseline solely so the server can
+        // subtract it once from already-seeded rows, preserving increments
+        // from real completed purchases. It is never catalog/display data.
+        LEGACY_FAKE_SALES_BY_ID[id] =
+          Math.round((1 - score) * 800 + ((number * 13) % 120));
+
         catalog.push({
-          id: `fbd_mkt_${String(number).padStart(3, '0')}`,
+          id,
           sellerId: 'friendsbd_official',
           sellerName: 'FriendsBD',
           sellerOfficial: true,
@@ -348,8 +358,10 @@ function buildCatalog() {
           quantity: stock,
           expiryDays,
           featured: number % 10 === 0,
-          rating: Math.min(5, 4.2 + ((number * 7) % 9) / 10),
-          salesCount: Math.round((1 - score) * 800 + ((number * 13) % 120)),
+          // No reviews or completed purchases exist at seed time.
+          rating: 0,
+          salesCount: 0,
+          salesCountVersion: 1,
           reportCount: 0,
           status: 'active',
         });
@@ -429,6 +441,9 @@ function validateMarketplaceCatalog(catalog = MARKETPLACE_CATALOG) {
     ) {
       errors.push(`${where}: expiryDays must be null or a positive integer.`);
     }
+    if (item.rating !== 0 || item.salesCount !== 0 || item.salesCountVersion !== 1) {
+      errors.push(`${where}: seeded rating/salesCount must start at 0 (real counters only).`);
+    }
     if (typeof item.featured !== 'boolean') {
       errors.push(`${where}: featured must be a boolean.`);
     } else if (item.featured) {
@@ -464,6 +479,7 @@ module.exports = {
   PRICE_RANGES,
   CURRENCIES,
   TOTAL_ITEMS,
+  LEGACY_FAKE_SALES_BY_ID,
   validateMarketplaceCatalog,
   validateCatalog: validateMarketplaceCatalog,
   validate: validateMarketplaceCatalog,

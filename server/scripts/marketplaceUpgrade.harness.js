@@ -21,14 +21,25 @@ const idx = (s, sub) => s.indexOf(sub);
   const catalog = catalogMod.MARKETPLACE_CATALOG || catalogMod.catalog || [];
   ok('catalog exactly 300', catalog.length === 300);
   ok('catalog ids unique', new Set(catalog.map((i) => i.id)).size === 300);
+  ok('catalog starts with no fake rating/sold count',
+    catalog.every((i) => i.rating === 0 && i.salesCount === 0 && i.salesCountVersion === 1) &&
+    catalogMod.validateMarketplaceCatalog().valid);
+  ok('legacy fake baseline retained only for migration (235-sold item)',
+    catalogMod.LEGACY_FAKE_SALES_BY_ID.fbd_mkt_024 === 235 &&
+    Object.keys(catalogMod.LEGACY_FAKE_SALES_BY_ID).length === 300);
 
   let capturedOps = null;
+  const bulkCalls = [];
   const orig = {
     bulkWrite: MarketplaceItem.bulkWrite,
     updateMany: MarketplaceItem.updateMany,
     countDocuments: MarketplaceItem.countDocuments,
   };
-  MarketplaceItem.bulkWrite = async (ops) => { capturedOps = ops; return { ok: 1 }; };
+  MarketplaceItem.bulkWrite = async (ops) => {
+    bulkCalls.push(ops);
+    if (!capturedOps) capturedOps = ops;
+    return { ok: 1, modifiedCount: ops.length };
+  };
   MarketplaceItem.updateMany = async () => ({ modifiedCount: 0 });
   MarketplaceItem.countDocuments = async () => 300;
   try {
@@ -47,6 +58,16 @@ const idx = (s, sub) => s.indexOf(sub);
       docs.every((d) => d.stock === d.quantity && ['plusses', 'goldenCoins', 'silverPoints', 'ap', 'taka'].includes(d.currency)));
     ok('seed expiry: expiresAt set iff expiryDays set',
       docs.every((d) => (d.expiryDays ? d.expiresAt > Date.now() : d.expiresAt === null)));
+    ok('seed rating/salesCount are real-only zeroes',
+      docs.every((d) => d.rating === 0 && d.salesCount === 0 && d.salesCountVersion === 1));
+    const repairOps = bulkCalls[1] || [];
+    const repair235 = repairOps.find((o) => o.updateOne.filter.id === 'fbd_mkt_024');
+    ok('legacy repair subtracts fake baseline once, preserves real increments',
+      repairOps.length === 300 &&
+      repairOps.every((o) => o.updateOne.filter.sellerId === 'friendsbd_official' &&
+        o.updateOne.filter.salesCountVersion.$ne === 1 && Array.isArray(o.updateOne.update)) &&
+      JSON.stringify(repair235.updateOne.update).includes('235') &&
+      JSON.stringify(repair235.updateOne.update).includes('salesCountVersion'));
     const r2 = await mkt.seedOfficialMarketplaceItems();
     ok('seed throttled in-process after success', r2 === r1 || r2.seeded === 300);
   } finally {
@@ -67,25 +88,62 @@ const idx = (s, sub) => s.indexOf(sub);
   ok('inventory type + receipt ids', mkt.inventoryTypeFor('badge') === 'badge' &&
     mkt.inventoryTypeFor('ball') === 'item' && mkt.inventoryReceiptId('mkt_1') === 'inv_mkt_mkt_1' &&
     mkt.inventoryReceiptId('mkt_1', 'u1') === 'inv_mkt_mkt_1_u1');
-  ok('seller rating: official catalog, new seller null, sales-derived',
-    mkt.sellerRatingFor({ sellerId: 'friendsbd_official', rating: 4.7 }, 0) === 4.7 &&
+  ok('seller rating: no reviews means no invented stars for anyone',
+    mkt.sellerRatingFor({ sellerId: 'friendsbd_official', rating: 4.7 }, 0) === null &&
     mkt.sellerRatingFor({ sellerId: 'u1' }, 0) === null &&
-    mkt.sellerRatingFor({ sellerId: 'u1' }, 20) === 5 &&
-    mkt.sellerRatingFor({ sellerId: 'u1' }, 1) === 4.1);
+    mkt.sellerRatingFor({ sellerId: 'u1' }, 20) === null);
+  ok('sale quantity: explicit field, legacy note, offer note, default 1',
+    mkt.marketplaceSaleQuantity({ quantity: 3, note: 'Marketplace: X x9' }) === 3 &&
+    mkt.marketplaceSaleQuantity({ note: 'Marketplace: X x4' }) === 4 &&
+    mkt.marketplaceSaleQuantity({ note: 'Marketplace: X x2 (offer)' }) === 2 &&
+    mkt.marketplaceSaleQuantity({ note: 'Marketplace: X' }) === 1);
   const now = Date.now();
   const sample = () => ([
-    { id: 'a', price: 30, rating: 4.0, createdAt: now - 3000, expiresAt: now + 9000 },
-    { id: 'b', price: 10, rating: 4.9, createdAt: now - 1000, expiresAt: null },
-    { id: 'c', price: 20, rating: 0, createdAt: now - 2000, expiresAt: now + 1000, featured: true },
+    { id: 'a', price: 30, soldCount: 2, createdAt: now - 3000, expiresAt: now + 9000 },
+    { id: 'b', price: 10, soldCount: 9, createdAt: now - 1000, expiresAt: null },
+    { id: 'c', price: 20, soldCount: 0, createdAt: now - 2000, expiresAt: now + 1000, featured: true },
   ]);
   ok('sort price asc/desc', mkt.sortItems(sample(), 'price_asc').map((i) => i.id).join() === 'b,c,a' &&
     mkt.sortItems(sample(), 'price_desc').map((i) => i.id).join() === 'a,c,b');
-  ok('sort rating/ending/newest/featured',
-    mkt.sortItems(sample(), 'rating')[0].id === 'b' &&
+  ok('sort best-selling/ending/newest/featured',
+    mkt.sortItems(sample(), 'best_selling')[0].id === 'b' &&
     mkt.sortItems(sample(), 'ending').map((i) => i.id).join() === 'c,a,b' &&
     mkt.sortItems(sample(), 'newest')[0].id === 'b' &&
     mkt.sortItems(sample(), 'featured')[0].id === 'c');
   ok('boost cost 50 plusses, catalog size 300', mkt.BOOST_COST_PLUSSES === 50 && mkt.OFFICIAL_CATALOG_SIZE === 300);
+
+  // Decorate must ignore stored fake counts and use completed-sale rows.
+  const WalletTransaction = require('../models/WalletTransaction');
+  const User = require('../models/User');
+  const origAggregate = WalletTransaction.aggregate;
+  const origUserFind = User.find;
+  let aggregatePipeline = null;
+  WalletTransaction.aggregate = async (pipeline) => {
+    aggregatePipeline = pipeline;
+    return [
+      { _id: { sellerId: 'friendsbd_official', itemId: 'fbd_mkt_024' }, units: 3, transactions: 2 },
+      { _id: { sellerId: 'friendsbd_official', itemId: 'fbd_mkt_025' }, units: 2, transactions: 1 },
+      { _id: { sellerId: 'u1', itemId: 'mkt_member' }, units: 4, transactions: 1 },
+    ];
+  };
+  User.find = () => ({ select: () => ({ lean: async () => [{ id: 'u1', name: 'Member' }] }) });
+  try {
+    const decorated = await mkt.decorateItems([
+      { id: 'fbd_mkt_024', sellerId: 'friendsbd_official', sellerOfficial: true, rating: 4.9, salesCount: 235, stock: 10 },
+      { id: 'fbd_mkt_026', sellerId: 'friendsbd_official', sellerOfficial: true, rating: 4.8, salesCount: 400, stock: 10 },
+      { id: 'mkt_member', sellerId: 'u1', rating: 5, salesCount: 99, stock: 10 },
+    ]);
+    ok('decorate sold/sellerSales from completed purchases only, fake stored ignored',
+      decorated[0].soldCount === 3 && decorated[0].salesCount === 3 && decorated[0].sellerSales === 5 &&
+      decorated[1].soldCount === 0 && decorated[1].sellerSales === 5 &&
+      decorated[2].soldCount === 4 && decorated[2].sellerSales === 4);
+    ok('decorate rating null (no review system), aggregate completed-only',
+      decorated.every((i) => i.rating === null && i.sellerRating === null && i.ratingCount === null) &&
+      JSON.stringify(aggregatePipeline).includes('completed'));
+  } finally {
+    WalletTransaction.aggregate = origAggregate;
+    User.find = origUserFind;
+  }
 
   // ── Static wiring ─────────────────────────────────────────────────
   ok('list: seed+sweep, search/category/type/sort, limit default+max 300',
@@ -114,6 +172,9 @@ const idx = (s, sub) => s.indexOf(sub);
     buy.includes('if (!official) {') && buy.includes('official items are a sink') &&
     buy.includes('${purchaseId}_buyer') && buy.includes('${purchaseId}_seller') &&
     buy.includes('balanceAfter: debitedUser[currencyField]'));
+  ok('sale history mandatory + compensated purchase deletes sale rows',
+    buy.includes('Sale history failed') && buy.includes('WalletTransaction.deleteMany') &&
+    !buy.includes('wallet history log failed (non-fatal)'));
   ok('inventory stacking by buyer+item', buy.includes('{ userId: buyerId, itemId: reserved.id }') &&
     buy.includes('$inc: { quantity: qty }'));
   ok('buy confirm preview + paid/balanceAfter response',
@@ -139,7 +200,8 @@ const idx = (s, sub) => s.indexOf(sub);
   ok('price-limit config endpoint admin-only write',
     src.includes("router.get('/config'") && src.includes("router.put('/admin/config', authenticateToken, requireAdmin"));
   ok('my-shop sales/earnings/listings', src.includes("router.get('/my-shop', authenticateToken") &&
-    src.includes('earnings') && src.includes('reference: /^marketplace:/'));
+    src.includes('earnings') && src.includes("status: 'completed', reference: /^marketplace:/") &&
+    src.includes('quantity: qty'));
   ok('privacy: buyerId stripped for non-participants, offer detail participant-only',
     src.includes('delete out.buyerId') && src.includes('offer.buyerId !== req.user.id && offer.sellerId !== req.user.id'));
   const offerModel = read('server/models/MarketplaceOffer.js');
@@ -148,6 +210,11 @@ const idx = (s, sub) => s.indexOf(sub);
   const index = read('server/index.js');
   ok('index seed hook + export', index.includes('seedOfficialMarketplaceItems()') &&
     index.includes('seedMarketplaceOfficial'));
+  const page = read('pages/Marketplace.tsx');
+  ok('page hides zero sold/rating and sorts best-selling, not top-rated',
+    page.includes('item.soldCount !== null && item.soldCount > 0') &&
+    page.includes("key: 'best-selling'") && !page.includes('Top rated') &&
+    page.includes('r !== null && r > 0'));
 
   console.log(`marketplaceUpgrade harness: ${pass}/${pass + fail} pass`);
   process.exit(fail ? 1 : 0);
