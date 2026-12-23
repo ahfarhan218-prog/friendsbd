@@ -33,7 +33,7 @@ const app = read('App.tsx');
 ok('no localStorage hourly timer', !app.includes('ap_session_seconds') && !app.includes("adjustUserAP(user.id, 'ONLINE_TIME_PER_HOUR')"));
 ok('no document.hidden stop', !app.includes('if (document.hidden) return;'));
 const card = read('components/HomeProfileCard.tsx');
-ok('home progress x/60m', card.includes('Hourly reward: {hourlyProgressMin}/60m'));
+ok('home hourly line removed', !card.includes('Hourly reward:'));
 
 console.log(`\n${pass}/${pass + fail} pass`);
 process.exit(fail ? 1 : 0);

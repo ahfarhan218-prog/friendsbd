@@ -84,9 +84,22 @@ test('capture border 60, revenge 30 within 24h, expiry blocks', () => {
   const rev = game.performAction(s, a, 'revenge', 'dhaka', tick());
   assert.strictEqual(rev.price, 30);
   assert.strictEqual(s.districts.dhaka.ownerId, 'a');
-  // b now holds revenge; jump past 24h
+  // 12h revenge protection: nobody else claim/capture/revenge/siege, owner shield/lock ok
+  assert.ok(s.districts.dhaka.revengeProtectedUntil > now + 11 * 3600000);
+  assert.throws(() => game.performAction(s, b, 'capture', 'dhaka', tick()), (e) => /Revenge protection/.test(e.error || ''));
+  assert.throws(() => game.performAction(s, b, 'revenge', 'dhaka', tick()), (e) => /Revenge protection/.test(e.error || ''));
+  game.performAction(s, a, 'lock', 'dhaka', tick());
+  assert.throws(() => game.performAction(s, b, 'siege', 'dhaka', tick()), (e) => /Revenge protection/.test(e.error || ''));
+  game.performAction(s, a, 'shield12', 'dhaka', tick());
+  now += 12 * 3600000 + 60000; // protection + shield expired, b revenge right still in 24h
+  game.normalize(s, now);
+  assert.strictEqual(game.performAction(s, b, 'siege', 'dhaka', tick()).price, 75); // L1 siege after protection
+  const rev2 = game.performAction(s, b, 'revenge', 'dhaka', tick());
+  assert.strictEqual(rev2.price, 30);
+  assert.strictEqual(s.districts.dhaka.ownerId, 'b');
+  // a now holds revenge; jump past 24h
   now += 25 * 3600000;
-  assert.throws(() => game.performAction(s, b, 'revenge', 'dhaka', tick()), (e) => /revenge/.test(e.error || ''));
+  assert.throws(() => game.performAction(s, a, 'revenge', 'dhaka', tick()), (e) => /revenge|Revenge protection/.test(e.error || ''));
 });
 
 test('shield 12h partial (siege +25), 24h absolute, cooldown', () => {
@@ -98,7 +111,7 @@ test('shield 12h partial (siege +25), 24h absolute, cooldown', () => {
   game.performAction(s, a, 'shield12', 'dhaka', tick());
   assert.throws(() => game.performAction(s, b, 'capture', 'dhaka', tick()), (e) => /Shield/.test(e.error || ''));
   const siege = game.performAction(s, b, 'siege', 'dhaka', tick());
-  assert.strictEqual(siege.price, 75); // 50 + 25 surcharge
+  assert.strictEqual(siege.price, 100); // L1 75 + 25 shield surcharge
   const cap = game.performAction(s, b, 'capture', 'dhaka', tick());
   assert.strictEqual(cap.price, 60);
   // 24h absolute
@@ -121,7 +134,7 @@ test('lock upgrade difference 40/20/20, siege window exclusive 30m', () => {
   assert.strictEqual(game.performAction(s, a, 'lock', 'dhaka', tick()).price, 20);
   assert.strictEqual(game.performAction(s, a, 'lock', 'dhaka', tick()).price, 20);
   assert.strictEqual(s.districts.dhaka.lockLevel, 3);
-  assert.strictEqual(game.performAction(s, b, 'siege', 'dhaka', tick()).price, 100);
+  assert.strictEqual(game.performAction(s, b, 'siege', 'dhaka', tick()).price, 125); // L3 siege
   assert.throws(() => game.performAction(s, c, 'capture', 'dhaka', tick()), (e) => /siege capture window/.test(e.error || ''));
   assert.throws(() => game.performAction(s, a, 'lock', 'dhaka', tick()), (e) => /siege window/.test(e.error || ''));
   now += 31 * 60000; // window expires
@@ -255,7 +268,7 @@ test('insufficient balance and double-spend guard (price revalidated)', () => {
   game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
   game.performAction(s, a, 'claim', 'gazipur', tick()); // 40 left (empty always 30)
   game.performAction(s, a, 'claim', 'narayanganj', tick()); // +15 border trio
-  a.walletMilli = 10000; // exactly 10 pts, shield24 needs 40
+  a.walletMilli = 10000; // exactly 10 pts, shield24 needs 100
   assert.throws(() => game.performAction(s, a, 'shield24', 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
   assert.ok(a.walletMilli >= 10000 && a.walletMilli < 11000, `wallet ${a.walletMilli} (10 pts + seconds of income)`);
 });
@@ -332,15 +345,15 @@ test('shield without points: zero/low balance shield12+24 rejected, nothing set'
     const act = dhaka.actions.find((x) => x.type === type);
     assert.strictEqual(act.enabled, false, type);
     assert.strictEqual(act.affordable, false, type);
-    assert.ok(act.price === 20 || act.price === 40, `${type} price ${act.price}`);
+    assert.strictEqual(act.price, type === 'shield12' ? 50 : 100, `${type} price ${act.price}`);
     assert.throws(() => game.performAction(s, a, type, 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
   }
-  a.walletMilli = 19000; // enough for neither 20 nor 40
+  a.walletMilli = 49000; // enough for neither 50 nor 100
   assert.throws(() => game.performAction(s, a, 'shield12', 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
   assert.strictEqual(s.districts.dhaka.shieldType, null);
   assert.strictEqual(s.districts.dhaka.shieldExpiresAt, null);
   assert.strictEqual(s.districts.dhaka.pendingShield, null);
-  assert.ok(a.walletMilli >= 19000 && a.walletMilli < 20000, `wallet ${a.walletMilli}`);
+  assert.ok(a.walletMilli >= 49000 && a.walletMilli < 50000, `wallet ${a.walletMilli}`);
   // Unknown shield duration/type never prices at 0 / never activates.
   a.walletMilli = 100000;
   assert.throws(() => game.performAction(s, a, 'shield', 'dhaka', tick()), (e) => /Unknown action/.test(e.error || ''));
@@ -353,12 +366,37 @@ test('shield charges exact price and message shows paid + balance', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
   const r = game.performAction(s, a, 'shield12', 'dhaka', tick());
-  assert.strictEqual(r.price, 20);
-  assert.ok(a.walletMilli >= 50000 && a.walletMilli < 51000, `wallet ${a.walletMilli} (50 + 1s income)`);
-  assert.ok(/Paid 20 Jela Points/.test(r.message), r.message);
-  assert.ok(/Balance: 50 pts/.test(r.message), r.message);
+  assert.strictEqual(r.price, 50);
+  assert.ok(a.walletMilli >= 20000 && a.walletMilli < 21000, `wallet ${a.walletMilli} (20 + 1s income)`);
+  assert.ok(/Paid 50 Jela Points/.test(r.message), r.message);
+  assert.ok(/Balance: 20 pts/.test(r.message), r.message);
   assert.strictEqual(s.districts.dhaka.shieldType, '12h');
   assert.ok(s.districts.dhaka.shieldExpiresAt > now);
+});
+
+test('shield price increase: existing shield unchanged, renewal charges new price', () => {
+  const s = freshState(); const a = player(s, 'a');
+  give(s, a, 1000);
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  // Simulate a shield bought before the price increase.
+  s.districts.dhaka.shieldType = '12h';
+  s.districts.dhaka.shieldExpiresAt = now + 90 * 60000;
+  const expiry = s.districts.dhaka.shieldExpiresAt;
+  const pub = game.buildPublicState(s, a.id, now, false);
+  const actions = pub.districts.find((d) => d.id === 'dhaka').actions;
+  assert.strictEqual(actions.find((x) => x.type === 'shield12').price, 50);
+  assert.strictEqual(actions.find((x) => x.type === 'shield24').price, 100);
+  assert.strictEqual(s.districts.dhaka.shieldExpiresAt, expiry, 'existing shield expiry unchanged');
+  a.walletMilli = 99000;
+  assert.throws(() => game.performAction(s, a, 'shield24', 'dhaka', tick()),
+    (e) => /Need 100, you have 99/.test(e.error || ''));
+  assert.strictEqual(s.districts.dhaka.pendingShield, null);
+  a.walletMilli = 100000;
+  const renewal = game.performAction(s, a, 'shield24', 'dhaka', tick());
+  assert.strictEqual(renewal.price, 100);
+  assert.ok(/Paid 100 Jela Points/.test(renewal.message), renewal.message);
+  assert.deepStrictEqual(s.districts.dhaka.pendingShield, { type: '24h', startsAt: expiry });
+  assert.strictEqual(s.districts.dhaka.shieldExpiresAt, expiry);
 });
 
 test('invalid/expired shield never shows in public state', () => {
@@ -408,9 +446,9 @@ test('accrued income is spendable; missing lastSettleAt heals', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1, 70 left
   game.credit(s, a, -70, 'Harness spend', now, false, true); // spent everything via ledger; income must refill
-  now += 100 * 60000; // Tier1 0.20/min * 100 = 20 pts
-  const r = game.performAction(s, a, 'shield12', 'dhaka', now); // costs 20
-  assert.strictEqual(r.price, 20);
+  now += 250 * 60000; // Tier1 0.20/min * 250 = 50 pts
+  const r = game.performAction(s, a, 'shield12', 'dhaka', now); // costs 50
+  assert.strictEqual(r.price, 50);
   assert.strictEqual(a.walletMilli, 0);
   // Corrupt/missing settle timestamp must not silently kill income.
   delete a.lastSettleAt; delete a.incomeMilli;
@@ -550,6 +588,7 @@ test('anti-cheat audit flags + auto-freeze only on impossible mismatch', () => {
   game.performAction(s, b, 'claim', 'gazipur', tick());
   for (let i = 0; i < 4; i++) {
     const attacker = i % 2 === 0 ? b : a;
+    if (i > 0) now += 12 * 3600000 + 60000; // revenge protection expiry
     game.performAction(s, attacker, i === 0 ? 'capture' : 'revenge', 'dhaka', tick(60000));
   }
   const flags = game.auditPlayers(s, now);
@@ -613,7 +652,8 @@ test('admin controls are in Admin Panel, not on game page', () => {
   assert.ok(!gamePage.includes('AdminTab'), 'game page must have no admin tab');
   assert.ok(!gamePage.includes('/admin/'), 'game page must call no admin endpoints');
   assert.ok(adminPanel.includes('DistrictConquestAdmin'), 'Admin Panel hosts District Conquest controls');
-  assert.ok(adminPanel.includes("district: ['game.manage']"), 'tab permission-hidden by game.manage');
+  const permissions = fs.readFileSync(path.join(__dirname, '../../services/permissions.ts'), 'utf8');
+  assert.ok(permissions.includes("district: ['game.manage']"), 'tab permission-hidden by game.manage');
   // Tab findability (2026-12-23: user could not find it on phone — 9th
   // of 23 tabs, off-screen in the scrolling strip): header shortcut +
   // dashboard card, both gated by the same tabVisibleFor check, admin

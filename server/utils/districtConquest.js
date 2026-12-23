@@ -14,7 +14,8 @@ const DHAKA_MS = 6 * 60 * 60 * 1000; // Asia/Dhaka, no DST
 const DAY = 24 * 60 * 60 * 1000;
 const RATE_MILLI_PER_MIN = { 1: 200, 2: 100, 3: 50 };
 const LOCK_TOTAL = { 1: 40, 2: 60, 3: 80 };
-const SIEGE_PRICE = { 1: 50, 2: 75, 3: 100 };
+const SIEGE_PRICE = { 1: 75, 2: 100, 3: 125 }; // user rule 2026-12-23
+const REVENGE_PROTECTION_MS = 12 * 60 * 60 * 1000;
 const DISTRICT_VALUE = { 1: 100, 2: 60, 3: 40 };
 
 const LEGACY_QUIZ_SEED = [
@@ -118,7 +119,7 @@ function hashStr(s) {
 function uid(prefix) { return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
 
 function emptyDistrictState() {
-  return { ownerId: null, lockLevel: 0, shieldType: null, shieldExpiresAt: null, pendingShield: null, shieldCooldownUntil: 0, siegeBy: null, siegeUntil: 0, heldSince: null };
+  return { ownerId: null, lockLevel: 0, shieldType: null, shieldExpiresAt: null, pendingShield: null, shieldCooldownUntil: 0, siegeBy: null, siegeUntil: 0, heldSince: null, revengeProtectedUntil: 0 };
 }
 function newPlayer(user, now) {
   return {
@@ -168,6 +169,7 @@ function ensureStateShape(state, now) {
     if (s.shieldType && !s.shieldExpiresAt) s.shieldType = null;
     if (!s.shieldType && s.shieldExpiresAt && s.shieldExpiresAt > (now || Date.now())) s.shieldExpiresAt = null;
     if (s.pendingShield && (!['12h', '24h'].includes(s.pendingShield.type) || !s.pendingShield.startsAt)) s.pendingShield = null;
+    if (!Number.isFinite(s.revengeProtectedUntil) || s.revengeProtectedUntil < 0) s.revengeProtectedUntil = 0;
   }
   for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit', 'prizes', 'schedules', 'adminIds']) {
     if (!Array.isArray(state[k])) state[k] = [];
@@ -424,8 +426,8 @@ function priceFor(state, player, type, district, s, now) {
   if (type === 'claim') price = 30; // empty district always 30, occupied capture 60 (user rule 2026-12-23)
   else if (type === 'capture') price = activeEvent(state, 'border-rush', now) ? 40 : 60;
   else if (type === 'revenge') price = activeEvent(state, 'revenge-hour', now) ? 15 : 30;
-  else if (type === 'shield12') price = 20;
-  else if (type === 'shield24') price = 40;
+  else if (type === 'shield12') price = 50; // user price increase 2026-12-23 (was 20)
+  else if (type === 'shield24') price = 100; // user price increase 2026-12-23 (was 40)
   else if (type === 'lock') {
     price = (LOCK_TOTAL[s.lockLevel + 1] || 80) - (LOCK_TOTAL[s.lockLevel] || 0);
     if (activeEvent(state, 'lock-sale', now)) price = Math.ceil(price * 0.75);
@@ -456,7 +458,10 @@ function validate(state, player, type, district, now) {
   const shieldActive = s.shieldExpiresAt && s.shieldExpiresAt > now;
   const siegeMine = s.siegeBy === player.id && s.siegeUntil > now;
   const siegeOther = s.siegeBy && s.siegeBy !== player.id && s.siegeUntil > now;
+  const revengeProtected = s.revengeProtectedUntil && s.revengeProtectedUntil > now && s.ownerId !== player.id;
+  const protectionReason = () => `Revenge protection: nobody can claim or capture this district for 12 hours after revenge. ${Math.max(1, Math.ceil((s.revengeProtectedUntil - now) / 60000))} minutes left.`;
   if (type === 'claim') {
+    if (revengeProtected) return fail(protectionReason());
     if (s.ownerId) return fail('This district already has an owner.');
     if (player.firstPickUsed && ownedIds(state, player.id).length > 0 && !bordersMine(state, player.id, district) && !divisionEmpty(state, district)) {
       return fail(`Must border your district. ${district.division} division already has an owner, so border is required here. (A completely empty division needs no border.)`);
@@ -466,6 +471,7 @@ function validate(state, player, type, district, now) {
   if (type === 'capture' || type === 'revenge') {
     if (!s.ownerId) return fail('This district is empty. Claim it instead.');
     if (s.ownerId === player.id) return fail('You already own this district.');
+    if (revengeProtected) return fail(protectionReason());
     if (sameSquad(state, player.id, s.ownerId)) return fail('Squad members cannot attack each other.');
     if (type === 'revenge' && !myRevenge(state, player.id, district.id, now)) return fail('No active revenge right on this district.');
     if (siegeOther) return fail('Another player holds the siege capture window.');
@@ -493,6 +499,7 @@ function validate(state, player, type, district, now) {
   if (type === 'siege') {
     if (!s.ownerId || s.ownerId === player.id) return fail('Siege needs an enemy district.');
     if (sameSquad(state, player.id, s.ownerId)) return fail('Squad members cannot attack each other.');
+    if (revengeProtected) return fail(protectionReason());
     if (s.lockLevel === 0) return fail('No Lock to break. Capture directly.');
     if (siegeOther || siegeMine) return fail('A siege window is already open.');
     if (shieldActive && s.shieldType === '24h') return fail('Blocked by 24-hour Shield.');
@@ -613,7 +620,7 @@ function performAction(state, player, type, districtId, now) {
     if (type === 'claim') player.firstPickUsed = true;
     if (defender) {
       state.revengeRights.push({ id: uid('rev'), districtId, holderId: defender.id, expiresAt: now + DAY, used: false });
-      effects.push({ kind: 'notify', userId: defender.id, message: `${player.name} took ${district.name} from you. Revenge is open for 24 hours (30 points).` });
+      effects.push({ kind: 'notify', userId: defender.id, message: `${player.name} took ${district.name} from you. Revenge is open for 24 hours (30 points)${type === 'revenge' ? ', after the 12-hour revenge protection ends' : ''}.` });
       effects.push({ kind: 'push', userId: defender.id, title: 'District lost', message: `${district.name} was captured. Revenge window is open for 24 hours.` });
     }
     if (type === 'revenge') {
@@ -623,8 +630,9 @@ function performAction(state, player, type, districtId, now) {
     }
     s.ownerId = player.id; s.lockLevel = 0; s.shieldType = null; s.shieldExpiresAt = null; s.pendingShield = null;
     s.siegeBy = null; s.siegeUntil = 0; s.heldSince = now;
+    s.revengeProtectedUntil = type === 'revenge' ? now + REVENGE_PROTECTION_MS : 0;
     if (type !== 'claim') { player.captureCount += 1; missionCounter(state, player, 'captures', now); if (squad) squad.rosterLocked = true; }
-    message = type === 'claim' ? `${district.name} claimed.` : type === 'revenge' ? `Revenge complete. ${district.name} is yours again.` : `${district.name} captured.`;
+    message = type === 'claim' ? `${district.name} claimed.` : type === 'revenge' ? `Revenge complete. ${district.name} is yours again and protected from claim/capture for 12 hours.` : `${district.name} captured.`;
     war(state, type, player, defender, district, price,
       type === 'claim' ? `${player.name} claimed ${district.name}${wasFirst ? ' (first pick)' : ''}.`
         : type === 'revenge' ? `${player.name} took revenge and reclaimed ${district.name}.`
@@ -965,12 +973,12 @@ function auditPlayers(state, now) {
   // Capture/revenge funnel between same pair.
   const pairCounts = {};
   for (const w of state.warLog) {
-    if (!['capture', 'revenge'].includes(w.type) || !w.actorId || !w.targetId || w.at < now - DAY) continue;
+    if (!['capture', 'revenge'].includes(w.type) || !w.actorId || !w.targetId || w.at < now - 7 * DAY) continue; // 12h revenge protection makes 24h funnel impossible
     const key = [w.actorId, w.targetId].sort().join('|');
     pairCounts[key] = (pairCounts[key] || 0) + 1;
   }
   for (const [key, count] of Object.entries(pairCounts)) {
-    if (count >= 4) for (const id of key.split('|')) if (state.players[id]) push(state.players[id], `Capture/revenge funnel: ${count} transfers with same player in 24h`);
+    if (count >= 4) for (const id of key.split('|')) if (state.players[id]) push(state.players[id], `Capture/revenge funnel: ${count} transfers with same player in 7 days`);
   }
   return flags;
 }
@@ -1282,7 +1290,7 @@ function buildPublicState(state, meId, now, canManage = false) {
         pendingShield: s.pendingShield || null,
         shieldCooldownUntil: s.shieldCooldownUntil || 0,
         siege: s.siegeUntil > now ? { byId: s.siegeBy, byName: state.players[s.siegeBy] ? state.players[s.siegeBy].name : '', until: s.siegeUntil } : null,
-        heldSince: s.heldSince, treasure: d.id === treasureId,
+        heldSince: s.heldSince, revengeProtectedUntil: s.revengeProtectedUntil && s.revengeProtectedUntil > now ? s.revengeProtectedUntil : null, treasure: d.id === treasureId,
         boss: !!(state.boss && state.boss.districtId === d.id),
         bossBonus: state.boss && state.boss.districtId === d.id ? state.boss.bonus : 0,
         gift: !!(state.giftDrop && state.giftDrop.districtId === d.id && !state.giftDrop.claimedBy),
