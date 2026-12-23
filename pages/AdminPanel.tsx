@@ -1321,6 +1321,12 @@ const AdminPanel: React.FC = () => {
   // the tabs their ticked powers open — see TAB_POWER).
   const visibleTabs = TABS.filter(t => tabVisibleFor(me, t.id));
 
+  // Keep the active tab visible in the horizontally scrolling mobile
+  // strip (District Conquest is 9th of 23 tabs — off-screen on phones).
+  useEffect(() => {
+    document.querySelector(`[data-admin-tab="${activeTab}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, [activeTab, adminVerified]);
+
   // H-8: do not render any admin UI until /auth/me has confirmed the
   // staff role (see the mount effect above).
   if (!adminVerified) {
@@ -1353,6 +1359,7 @@ const AdminPanel: React.FC = () => {
                 <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" /></span>
                 Live
               </span>
+              {tabVisibleFor(me, 'district') && <button onClick={() => setActiveTab('district')} className={btnPrimary}>🗺 District Conquest</button>}
               {can('reward.approve') && <button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Reward Approvals</button>}
               {can('analytics.view') && <button onClick={() => navigate('/admin/stats')} className={btnGhost}>Member Stats</button>}
               <button onClick={() => navigate('/home')} className={btnGhost}>← Home</button>
@@ -1377,10 +1384,11 @@ const AdminPanel: React.FC = () => {
             NOT given overflow-x-hidden (that would break position:sticky),
             and every tab section below already wraps its own rows. */}
         <div className="sticky top-0 z-40 bg-[#f0f7ff]/95 backdrop-blur py-2 -mx-4 px-4 sm:mx-0 sm:px-0">
+          <p className="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1 sm:hidden">Admin tabs — swipe sideways →</p>
           <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin]">
             {visibleTabs.map(tab => (
-              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                className={`shrink-0 whitespace-nowrap px-3 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-[#2563eb] text-white shadow' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
+              <button key={tab.id} data-admin-tab={tab.id} onClick={() => setActiveTab(tab.id)}
+                className={`shrink-0 whitespace-nowrap px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-[#2563eb] text-white shadow' : tab.id === 'district' ? 'bg-amber-100 text-[#1e3a8a] border-2 border-amber-400 hover:bg-amber-200' : 'bg-white text-slate-600 border border-[#cfe0f5] hover:bg-blue-50'}`}>
                 {tab.icon} {tab.label}
                 {tab.id === 'users' && usersList.length > 0 && <span className="ml-1 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">{usersList.length}</span>}
                 {tab.id === 'moderation' && reports.filter(r => (r.status || 'pending') === 'pending').length > 0 && <span className="ml-1 text-[10px] bg-rose-500 text-white px-1.5 py-0.5 rounded-full">{reports.filter(r => (r.status || 'pending') === 'pending').length}</span>}
@@ -1396,6 +1404,12 @@ const AdminPanel: React.FC = () => {
             {/* ── DASHBOARD ── */}
             {activeTab === 'dashboard' && (
               <motion.div key="dashboard" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-4">
+                {tabVisibleFor(me, 'district') && (
+                  <button onClick={() => setActiveTab('district')} className="w-full text-left rounded-2xl p-4 text-white shadow bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] active:scale-[0.99] transition-all min-h-[64px]">
+                    <span className="block text-base font-black">🗺 District Conquest — Admin Control</span>
+                    <span className="block text-xs font-medium opacity-90 mt-0.5">Boss District, announcement, events, anti-cheat audit, player freeze — tap to open</span>
+                  </button>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {stats.map(s => <StatCard key={s.label} {...s} />)}
                 </div>

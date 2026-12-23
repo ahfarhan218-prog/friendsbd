@@ -598,6 +598,14 @@ test('admin controls are in Admin Panel, not on game page', () => {
   assert.ok(!gamePage.includes('/admin/'), 'game page must call no admin endpoints');
   assert.ok(adminPanel.includes('DistrictConquestAdmin'), 'Admin Panel hosts District Conquest controls');
   assert.ok(adminPanel.includes("district: ['game.manage']"), 'tab permission-hidden by game.manage');
+  // Tab findability (2026-12-23: user could not find it on phone — 9th
+  // of 23 tabs, off-screen in the scrolling strip): header shortcut +
+  // dashboard card, both gated by the same tabVisibleFor check, admin
+  // role always passes tabVisibleFor, swipe hint on mobile.
+  assert.ok(adminPanel.includes("tabVisibleFor(me, 'district')"), 'district shortcut gated by tab visibility');
+  assert.ok(adminPanel.includes('District Conquest — Admin Control'), 'dashboard quick card present');
+  assert.ok(adminPanel.includes('swipe sideways'), 'mobile swipe hint present');
+  assert.ok(adminPanel.includes("if (user.role === 'admin') return true;"), 'admin always sees every tab');
 });
 
 
