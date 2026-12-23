@@ -11,6 +11,7 @@ const quizLifelineSchema = new mongoose.Schema({
   type: { type: String, enum: ['fifty', 'time'], required: true },
   questionIndex: Number,
   removedOptions: [Number],
+  extraSeconds: { type: Number, default: 0 },
   createdAt: { type: Number, default: () => Date.now() },
 }, { _id: false });
 

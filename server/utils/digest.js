@@ -11,16 +11,9 @@ const Report = require('../models/Report');
 const Shout = require('../models/Shout');
 
 // Monday 00:00 Asia/Dhaka for the week containing `now` (epoch ms).
+const { dhakaWeekStartMs } = require('./periodKeys');
 function weekStartDhaka(now = Date.now()) {
-  const dhaka = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }));
-  const day = dhaka.getDay(); // 0 Sun … 6 Sat
-  const diff = dhaka.getDate() - day + (day === 0 ? -6 : 1);
-  const monday = new Date(dhaka);
-  monday.setDate(diff);
-  monday.setHours(0, 0, 0, 0);
-  // Re-derive the epoch ms for that Dhaka wall-clock Monday 00:00.
-  const asDate = monday.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-  return Date.parse(`${asDate}T00:00:00+06:00`);
+  return dhakaWeekStartMs(now);
 }
 
 async function computeDigest(now = Date.now()) {

@@ -3,27 +3,50 @@ const router = express.Router();
 const Event = require('../models/Event');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { deductBalance } = require('../utils/economy');
 
-// Tournament entry fee and ticket price default to 50 golden each
-// (contract defaults); per-event overrides live on the Event doc.
-const DEFAULT_ENTRY_FEE_GOLDEN = 50;
-const DEFAULT_TICKET_PRICE_GOLDEN = 50;
-
-// Security (C-2): event creation and registration are authenticated; the
+// Events honest (Apps partial fixes, Group B): there is no prize payout
+// and no paid entry/ticket product, so nothing here promises a prize or
+// charges coins any more.
+//   • A client-sent `prize` is never accepted/stored, and legacy prize /
+//     fee / ticket fields on old documents are stripped from responses.
+//   • POST /:id/enter and POST /:id/ticket answer 410 Gone and charge
+//     nothing (the old Tournament page is dead/unrouted and untouched;
+//     this only stops the charging behind it).
+//   • Free registration stays, but a past event cannot be registered for.
+// Security (C-2): creation/registration are authenticated; the
 // creator/registrant is always the token holder.
+
+const EVENT_TYPES = ['tournament', 'quiz', 'giveaway', 'meetup', 'other'];
+
+// Strip every legacy money/prize field before an event leaves the server.
+function publicEvent(event) {
+  if (!event) return event;
+  const { prize, prizePool, entryFeeGolden, ticketPriceGolden, tickets, ...rest } =
+    typeof event.toObject === 'function' ? event.toObject() : event;
+  return rest;
+}
+
+function isPast(event, now = Date.now()) {
+  if (!event) return false;
+  if (event.status === 'completed') return true;
+  const end = Number(event.endDate) || Number(event.date) || 0;
+  return end > 0 && end < now;
+}
+
 router.get('/', async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) filter.status = req.query.status;
     const events = await Event.find(filter).sort({ date: 1 }).lean();
-    res.json(events);
+    res.json(events.map(publicEvent));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { title, description, type, prize, date, endDate, maxParticipants } = req.body;
+    // NOTE: `prize` (and any fee/ticket price) is deliberately not read
+    // from the body — it is not accepted or stored.
+    const { title, description, type, date, endDate, maxParticipants } = req.body || {};
     if (!title || !date) return res.status(400).json({ error: 'title and date required.' });
     const dateMs = Number(date);
     if (!Number.isFinite(dateMs)) return res.status(400).json({ error: 'Invalid date.' });
@@ -35,8 +58,7 @@ router.post('/', authenticateToken, async (req, res) => {
       id: `evt_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       title: String(title).slice(0, 200),
       description: typeof description === 'string' ? description.slice(0, 5000) : '',
-      type: typeof type === 'string' ? type.slice(0, 50) : '',
-      prize: typeof prize === 'string' ? prize.slice(0, 200) : prize,
+      type: EVENT_TYPES.includes(type) ? type : 'other',
       date: dateMs,
       endDate: endDate ? Number(endDate) || undefined : undefined,
       maxParticipants: maxP,
@@ -44,7 +66,7 @@ router.post('/', authenticateToken, async (req, res) => {
       createdBy: req.user.id, createdAt: Date.now()
     });
     await event.save();
-    res.json({ success: true, event });
+    res.json({ success: true, event: publicEvent(event) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -53,57 +75,33 @@ router.post('/:id/register', authenticateToken, async (req, res) => {
     const userId = req.user.id;
     const event = await Event.findOne({ id: req.params.id });
     if (!event) return res.status(404).json({ error: 'Event not found.' });
+    if (isPast(event)) {
+      return res.status(400).json({ error: 'This event has already passed. Registration is closed.' });
+    }
     if (event.participants.includes(userId)) return res.status(409).json({ error: 'Already registered.' });
     if (event.maxParticipants && event.participants.length >= event.maxParticipants) {
       return res.status(400).json({ error: 'Event full.' });
     }
     event.participants.push(userId);
     await event.save();
-    res.json({ success: true, event });
+    res.json({ success: true, event: publicEvent(event) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// ── Site features: paid tournament entry + tickets ───────────────────
+// ── Paid entry / tickets: DISABLED (410, no charge) ──────────────────
+// These used to deduct golden coins for an entry/ticket with no payout
+// or product behind them. They now refuse honestly and never touch a
+// balance. Free registration above is the way to join an event.
+function paidEntryDisabled(req, res) {
+  return res.status(410).json({
+    error: 'Paid entry and tickets are no longer available. No coins were charged — use free registration instead.',
+    code: 'EVENT_PAID_ENTRY_DISABLED',
+  });
+}
+router.post('/:id/enter', authenticateToken, paidEntryDisabled);
+router.post('/:id/ticket', authenticateToken, paidEntryDisabled);
 
-// POST /api/events/:id/enter — pay the entry fee (default 50 golden)
-// and join the entrants. (Wallet audit E23: no prize-pool accumulation
-// any more — there is no winner payout, so no pool is promised.)
-router.post('/:id/enter', authenticateToken, async (req, res) => {
-  try {
-    const event = await Event.findOne({ id: req.params.id }).lean();
-    if (!event) return res.status(404).json({ error: 'Event not found.' });
-    if ((event.participants || []).includes(req.user.id)) {
-      return res.status(409).json({ error: 'Already entered.' });
-    }
-    if (event.maxParticipants && (event.participants || []).length >= event.maxParticipants) {
-      return res.status(400).json({ error: 'Event full.' });
-    }
-    const fee = Number(event.entryFeeGolden ?? DEFAULT_ENTRY_FEE_GOLDEN);
-    const paid = await deductBalance(req.user.id, 'goldenCoins', fee, `Tournament entry: ${event.title}`);
-    if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins to enter (entry fee ${fee} golden).` });
-    }
-    const updated = await Event.findOneAndUpdate(
-      { id: event.id, participants: { $ne: req.user.id } },
-      // Wallet audit E23: the prize pool is GONE — entry fees used to
-      // accumulate in Event.prizePool with no winner payout anywhere,
-      // so the pool promised money that was never distributed. Fees are
-      // still charged (entry), but nothing accumulates or displays as a
-      // payable prize. (The Event.prizePool field stays on the model for
-      // old documents; nothing writes it any more.)
-      { $addToSet: { participants: req.user.id } },
-      { new: true }
-    ).lean();
-    if (!updated) {
-      // Entered concurrently — refund.
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: fee } });
-      return res.status(409).json({ error: 'Already entered.' });
-    }
-    res.json({ success: true, event: updated, goldenCoins: paid.goldenCoins });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// GET /api/events/:id/entrants — participant user cards.
+// GET /api/events/:id/entrants — participant user cards (read-only).
 router.get('/:id/entrants', authenticateToken, async (req, res) => {
   try {
     const event = await Event.findOne({ id: req.params.id }).lean();
@@ -114,35 +112,8 @@ router.get('/:id/entrants', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/events/:id/ticket — buy a ticket (default 50 golden).
-// 409 when the user already has one.
-router.post('/:id/ticket', authenticateToken, async (req, res) => {
-  try {
-    const event = await Event.findOne({ id: req.params.id }).lean();
-    if (!event) return res.status(404).json({ error: 'Event not found.' });
-    if ((event.tickets || []).some(t => t.userId === req.user.id)) {
-      return res.status(409).json({ error: 'You already have a ticket for this event.' });
-    }
-    const price = Number(event.ticketPriceGolden ?? DEFAULT_TICKET_PRICE_GOLDEN);
-    const paid = await deductBalance(req.user.id, 'goldenCoins', price, `Event ticket: ${event.title}`);
-    if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins for a ticket (${price} golden).` });
-    }
-    const ticket = { userId: req.user.id, at: Date.now() };
-    const updated = await Event.findOneAndUpdate(
-      { id: event.id, 'tickets.userId': { $ne: req.user.id } },
-      { $push: { tickets: ticket } },
-      { new: true }
-    ).lean();
-    if (!updated) {
-      await User.findOneAndUpdate({ id: req.user.id }, { $inc: { goldenCoins: price } });
-      return res.status(409).json({ error: 'You already have a ticket for this event.' });
-    }
-    res.json({ success: true, ticket, goldenCoins: paid.goldenCoins });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// GET /api/events/:id/tickets/mine — the caller's ticket, if any.
+// GET /api/events/:id/tickets/mine — legacy read-only: reports a ticket
+// bought before paid tickets were disabled; never sells a new one.
 router.get('/:id/tickets/mine', authenticateToken, async (req, res) => {
   try {
     const event = await Event.findOne({ id: req.params.id }).lean();

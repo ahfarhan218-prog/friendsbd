@@ -126,11 +126,11 @@ const Leaderboard: React.FC = () => {
   const podium = users.slice(0, 3);
   const others = users.slice(3);
 
-  const getPointsKey = () => {
-    if (period === 'daily') return 'dailyPoints';
-    if (period === 'weekly') return 'weeklyPoints';
-    return 'points';
-  };
+  // Server ranks by the EFFECTIVE period value (stale daily/weekly
+  // counters read as 0 for the current Dhaka day/week) and returns it
+  // as periodPoints; the raw period field is overwritten with the same
+  // effective value, so either reads correctly.
+  const periodPts = (u: any) => (typeof u?.periodPoints === 'number' ? u.periodPoints : (u?.[period === 'daily' ? 'dailyPoints' : period === 'weekly' ? 'weeklyPoints' : 'points'] || 0));
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#f0f7ff] via-[#f0f7ff] to-[#f0f7ff] pb-4 sm:pb-20 overflow-x-hidden">
@@ -463,7 +463,7 @@ const Leaderboard: React.FC = () => {
                       {/* FIX-08: rank comes from the server (competition ranking — ties share a rank), never from the podium position. */}
                       <p className="text-xs font-black uppercase text-blue-700">#{podium[1].rank ?? 2}</p>
                       <p className="text-xs font-bold text-slate-900 truncate w-full px-1"><EliteName user={podium[1]} name={podium[1].name?.split(' ')[0] || ''} showBadge className="text-xs font-bold" />{podium[1].isBot ? ' 🤖' : ''}</p>
-                      <p className="text-xs font-medium text-blue-700">{podium[1][getPointsKey()] || 0} pts</p>
+                      <p className="text-xs font-medium text-blue-700">{periodPts(podium[1])} pts</p>
                     </div>
                   </motion.div>
                 )}
@@ -478,7 +478,7 @@ const Leaderboard: React.FC = () => {
                       {/* FIX-08: server rank, not the podium slot — a tie at the top shows two #1s. */}
                       <p className="text-xs font-black uppercase text-amber-700">#{podium[0].rank ?? 1}</p>
                       <p className="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1"><EliteName user={podium[0]} name={podium[0].name?.split(' ')[0] || ''} showBadge className="text-xs sm:text-sm font-black" />{podium[0].isBot ? ' 🤖' : ''}</p>
-                      <p className="text-xs sm:text-sm font-bold text-amber-700">{podium[0][getPointsKey()] || 0} pts</p>
+                      <p className="text-xs sm:text-sm font-bold text-amber-700">{periodPts(podium[0])} pts</p>
                     </div>
                   </motion.div>
                 )}
@@ -493,7 +493,7 @@ const Leaderboard: React.FC = () => {
                       {/* FIX-08: server rank, not the podium slot. */}
                       <p className="text-xs font-black uppercase text-blue-600">#{podium[2].rank ?? 3}</p>
                       <p className="text-xs font-bold text-slate-900 truncate w-full px-1"><EliteName user={podium[2]} name={podium[2].name?.split(' ')[0] || ''} showBadge className="text-xs font-bold" />{podium[2].isBot ? ' 🤖' : ''}</p>
-                      <p className="text-xs font-medium text-blue-700">{podium[2][getPointsKey()] || 0} pts</p>
+                      <p className="text-xs font-medium text-blue-700">{periodPts(podium[2])} pts</p>
                     </div>
                   </motion.div>
                 )}
@@ -517,7 +517,7 @@ const Leaderboard: React.FC = () => {
                   // FIX-08: the rank is the server-computed competition rank — never index+4.
                   const displayRank = typeof rank.rank === 'number' ? rank.rank : index + 4;
                   const isSelf = rank.id === currentUserId;
-                  const pts = rank[getPointsKey()] || 0;
+                  const pts = periodPts(rank);
                   return (
                     <motion.div
                       initial={{ opacity: 0, x: -10 }}

@@ -275,11 +275,20 @@ export function AnnouncementTool() {
       {!scheduled.loading && !scheduled.denied && !scheduled.error ? scheduled.items.map((it: any) => (
         <div key={it.id} className={cardCls}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">{it.status}</span>
-            <span className="text-xs text-slate-400 font-medium ml-auto">publishes {fmtTime(it.publishAt)}</span>
+            <span className="text-[11px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
+              {it.status === 'pending' && it.publishAt <= Date.now() ? 'overdue — publishing shortly' : it.status}
+            </span>
+            <span className="text-xs text-slate-400 font-medium ml-auto">
+              {it.status === 'published' ? `published ${fmtTime(it.publishedAt || it.publishAt)}` : `publishes ${fmtTime(it.publishAt)}`}
+            </span>
           </div>
           <p className="text-sm font-bold text-slate-800 mt-2 break-words">{it.text}</p>
-          {it.status === 'pending' ? <button type="button" disabled={busy} onClick={() => cancel(it.id)} className={`${btnDanger} mt-3`}>Cancel</button> : null}
+          <div className="flex flex-wrap gap-2 mt-3">
+            {it.status === 'pending' ? <button type="button" disabled={busy} onClick={() => cancel(it.id)} className={btnDanger}>Cancel</button> : null}
+            {it.status === 'published' && it.shoutId ? (
+              <a href={`/shouts?id=${it.shoutId}`} className="px-4 py-2.5 min-h-[44px] inline-flex items-center bg-blue-50 text-blue-700 font-black text-sm rounded-xl border border-blue-200">View shout</a>
+            ) : null}
+          </div>
         </div>
       )) : null}
     </ToolShell>

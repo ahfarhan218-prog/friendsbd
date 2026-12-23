@@ -8,15 +8,9 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 
+const { dhakaWeekStartMs } = require('../utils/periodKeys');
 function weekStartDhaka(now = Date.now()) {
-  const dhaka = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }));
-  const day = dhaka.getDay();
-  const diff = dhaka.getDate() - day + (day === 0 ? -6 : 1);
-  const monday = new Date(dhaka);
-  monday.setDate(diff);
-  monday.setHours(0, 0, 0, 0);
-  const asDate = monday.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-  return Date.parse(`${asDate}T00:00:00+06:00`);
+  return dhakaWeekStartMs(now);
 }
 
 router.post('/', authenticateToken, requireAdmin, async (req, res) => {

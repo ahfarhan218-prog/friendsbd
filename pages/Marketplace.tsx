@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { marketplaceApi, sfErr } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
@@ -12,6 +13,8 @@ const Marketplace: React.FC = () => {
   const session = JSON.parse(localStorage.getItem('user_session') || 'null');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', price: '', currency: 'goldenCoins', type: 'item' });
+  const [purchased, setPurchased] = useState<{ title: string } | null>(null);
+  const [buyingId, setBuyingId] = useState<string | null>(null);
 
   // AUDIT-E (2026-12-05): listings have no image anywhere — the
   // MarketplaceItem model has no image field and the server create route
@@ -42,12 +45,25 @@ const Marketplace: React.FC = () => {
     } catch (e) { console.warn(e); }
   };
 
-  const handleBuy = async (itemId: string) => {
-    if (!session) return;
+  const handleBuy = async (item: any) => {
+    if (!session || buyingId) return;
+    setBuyingId(item.id);
     try {
-      const res = await fetch(`${API_BASE}/marketplace/${itemId}/buy`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ buyerId: session.id }) });
-      if (res.ok) loadItems();
-    } catch (e) { console.warn(e); }
+      const res = await fetch(`${API_BASE}/marketplace/${item.id}/buy`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({}) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toastMsg(data?.error || 'Purchase failed. Please try again.');
+        return;
+      }
+      const title = data?.inventoryItem?.itemName || data?.item?.title || item.title || 'Item';
+      setPurchased({ title });
+      toastMsg(`✅ Purchased "${title}" — added to your Inventory.`);
+      loadItems();
+    } catch (e) {
+      toastMsg('Purchase failed. Please try again.');
+    } finally {
+      setBuyingId(null);
+    }
   };
 
   const handleCancel = async (itemId: string) => {
@@ -89,6 +105,13 @@ const Marketplace: React.FC = () => {
           </div>
           <button onClick={() => setShowForm(!showForm)} className="pf-btn pf-btn-primary">{showForm ? 'Cancel' : '+ Sell Item'}</button>
         </div>
+
+        {purchased && (
+          <div className="pf-card p-4 mb-6 flex flex-wrap items-center justify-between gap-3 border-emerald-300 bg-emerald-50">
+            <p className="text-sm font-bold text-emerald-800">✅ &quot;{purchased.title}&quot; purchased and added to your Inventory.</p>
+            <Link to="/inventory" className="pf-btn pf-btn-primary text-sm">🎒 Open Inventory</Link>
+          </div>
+        )}
 
         {showForm && (
           <div className="pf-card p-5 mb-6 space-y-3">
@@ -164,7 +187,7 @@ const Marketplace: React.FC = () => {
                         <button onClick={() => handleCancel(item.id)} className="pf-btn pf-btn-ghost text-sm">Remove Listing</button>
                       </>
                     ) : (
-                      <button onClick={() => handleBuy(item.id)} className="pf-btn pf-btn-primary text-sm">Buy</button>
+                      <button onClick={() => handleBuy(item)} disabled={buyingId === item.id} className="pf-btn pf-btn-primary text-sm disabled:opacity-50">{buyingId === item.id ? 'Buying…' : 'Buy'}</button>
                     )}
                   </div>
                 </div>

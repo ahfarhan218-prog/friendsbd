@@ -12,6 +12,7 @@ const { checkStaffPinUnlock } = require('../utils/staffPin');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
+const { dhakaWeekKey } = require('../utils/periodKeys');
 // AP delete-reversal (2026-12-11): deducts a recorded grant from ap +
 // totalAp + todayAp when the earning content is deleted.
 const { reverseAp } = require('../utils/apReversal');
@@ -75,6 +76,26 @@ const MODERATOR_ROLES = ['admin', 'moderator', 'senior_moderator', 'head_moderat
 async function isModerator(userId) {
   const u = await User.findOne({ id: userId }).lean();
   return !!u && MODERATOR_ROLES.includes(u.role);
+}
+// Staff Panel (Apps partial fix A2): the T-STAFF thread is staff-only.
+// ONLY DB role 'admin' or 'moderator' (exact — never the JWT claim, never
+// user_role, never the wider moderator tiers) may read/post/delete/react
+// there. The thread is also excluded from every public thread list.
+const STAFF_THREAD_ID = 'T-STAFF';
+const STAFF_ROLES = ['admin', 'moderator'];
+function isStaffRole(role) { return STAFF_ROLES.includes(role); }
+async function isStaffDb(userId) {
+  if (!userId) return false;
+  const u = await User.findOne({ id: userId }).lean();
+  return !!u && isStaffRole(u.role);
+}
+// Sends 403 and returns false when threadId is T-STAFF and the caller is
+// not DB staff. Returns true when the caller may proceed.
+async function requireStaffForThread(req, res, threadId) {
+  if (threadId !== STAFF_THREAD_ID) return true;
+  if (await isStaffDb(req.user?.id)) return true;
+  res.status(403).json({ error: 'Staff only.' });
+  return false;
 }
 // Power Checklist: does this user hold one moderator power? Admins hold
 // every power; a moderator needs the exact tick in their DB record.
@@ -157,7 +178,7 @@ async function safeAwardAp(userId, amount, claimId) {
   // award when it lands before the reset tick stamps lastWeeklyReset.
   // Aggregation-pipeline update, same FIX-07 2-decimal rounding as
   // /api/ap/adjust (ap.js) and the monster/quiz grants.
-  const weekKey = (() => { const d = new Date(); const day = d.getDay(); const diff = d.getDate() - day + (day === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+  const weekKey = dhakaWeekKey();
   const round2 = (field, delta) => ({ $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, delta] }, 2] });
   const awardPipeline = [{ $set: {
     ...xpGrantSet(FORUM_POST_XP),
@@ -310,7 +331,7 @@ router.delete('/categories/:catId', authenticateToken, requireAdmin, async (req,
 // unless the requester is the author or an admin.
 router.get('/threads', optionalAuth, async (req, res) => {
   try {
-    const filter = { status: { $ne: 'pending' } };
+    const filter = { status: { $ne: 'pending' }, id: { $ne: STAFF_THREAD_ID } };
     if (req.query.categoryId) filter.categoryId = req.query.categoryId;
     if (req.query.type) filter.type = req.query.type;
     const threads = await ForumThread.find(filter).lean();
@@ -322,6 +343,7 @@ router.get('/threads', optionalAuth, async (req, res) => {
 
 router.get('/threads/:threadId', optionalAuth, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
     if (thread.status === 'pending') {
@@ -336,13 +358,14 @@ router.get('/threads/:threadId', optionalAuth, async (req, res) => {
   }
 });
 
-router.get('/threads/:threadId/related', async (req, res) => {
+router.get('/threads/:threadId/related', optionalAuth, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.json([]);
     const related = await ForumThread.find({
       categoryId: thread.categoryId,
-      id: { $ne: thread.id }
+      id: { $nin: [thread.id, STAFF_THREAD_ID] }
     }).sort({ lastActivity: -1 }).limit(4).lean();
     res.json(related);
   } catch (err) {
@@ -356,6 +379,7 @@ router.get('/threads/:threadId/related', async (req, res) => {
 // topic). givenByRole is null on legacy rows (granted_by_role unset).
 router.get('/threads/:threadId/winners', optionalAuth, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
     const wins = await RewardApproval.find({
@@ -546,6 +570,7 @@ router.post('/threads', authenticateToken, blockWhenClosed, async (req, res) => 
 
 router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
     // Views carve-out: the thread page bumps `views` by 1 on every view
@@ -588,6 +613,7 @@ router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
 
 router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     // H-1: only the thread author, an admin, or a moderator with the
     // Power Checklist `forum.thread.delete` tick may delete a thread.
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
@@ -677,6 +703,7 @@ router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
 
 router.patch('/threads/:threadId/cricket-match', authenticateToken, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     // H-1: only the thread author or a moderator may change match state
     // (including declaring the winner).
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
@@ -708,6 +735,7 @@ router.patch('/threads/:threadId/cricket-match', authenticateToken, async (req, 
 
 router.post('/threads/:threadId/reveal-all', authenticateToken, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     // H-1: only the thread author or a moderator may unmask hidden posts.
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
@@ -728,6 +756,7 @@ router.post('/threads/:threadId/reveal-all', authenticateToken, async (req, res)
 
 router.post('/threads/:threadId/reveal-over', authenticateToken, async (req, res) => {
   try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
     // H-1: only the thread author or a moderator may unmask hidden posts.
     const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
     if (!thread) return res.status(404).json({ error: 'Thread not found' });
@@ -754,7 +783,9 @@ router.post('/threads/:threadId/reveal-over', authenticateToken, async (req, res
 // the public posts, with hidden ones masked.
 router.get('/posts', optionalAuth, async (req, res) => {
   try {
-    const filter = req.query.threadId ? { threadId: req.query.threadId } : {};
+    if (!(await requireStaffForThread(req, res, req.query.threadId))) return;
+    // Bulk read (no threadId) never carries staff posts.
+    const filter = req.query.threadId ? { threadId: req.query.threadId } : { threadId: { $ne: STAFF_THREAD_ID } };
     const requesterId = req.user ? req.user.id : null;
     let isAdmin = false;
     if (req.user) {
@@ -817,6 +848,7 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
     const { threadId, author = {}, content, postType, isHidden, overNum } = req.body;
     if (!threadId) return res.status(400).json({ error: 'threadId is required' });
     if (!content || !String(content).trim()) return res.status(400).json({ error: 'Post content is required' });
+    if (!(await requireStaffForThread(req, res, threadId))) return;
 
     const postAuthor = await User.findOne({ id: req.user.id }).lean();
     // Restricted mode: a restricted user cannot post forum content.
@@ -922,6 +954,7 @@ router.patch('/posts/:postId', authenticateToken, async (req, res) => {
     // H-1: only the post author or a moderator may rewrite a post.
     const existingPost = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (!existingPost) return res.status(404).json({ error: 'Post not found' });
+    if (!(await requireStaffForThread(req, res, existingPost.threadId))) return;
     if (existingPost.authorId !== req.user.id && !(await isModerator(req.user.id))) {
       return res.status(403).json({ error: 'Only the post author or a moderator can edit this post.' });
     }
@@ -1023,6 +1056,7 @@ router.delete('/posts/:postId', authenticateToken, async (req, res) => {
     // Checklist `forum.post.delete` tick may delete a post.
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!(await requireStaffForThread(req, res, post.threadId))) return;
     if (post.authorId !== req.user.id && !(await hasModPermission(req.user.id, 'forum.post.delete'))) {
       return res.status(403).json({ error: 'Only the post author, an admin, or a moderator with reply-delete power can delete this post.' });
     }
@@ -1085,6 +1119,7 @@ router.post('/posts/:postId/reactions', authenticateToken, async (req, res) => {
     if (!emoji) return res.status(400).json({ error: 'emoji is required' });
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!(await requireStaffForThread(req, res, post.threadId))) return;
 
     const userReactions = post.userReactions instanceof Map
       ? Object.fromEntries(post.userReactions)
@@ -1126,8 +1161,8 @@ router.post('/posts/:postId/reactions', authenticateToken, async (req, res) => {
 
 router.get('/stats', async (req, res) => {
   try {
-    const threads = await ForumThread.find({}).lean();
-    const posts = await ForumPost.find({ is_deleted: { $ne: true } }).lean();
+    const threads = await ForumThread.find({ id: { $ne: STAFF_THREAD_ID } }).lean();
+    const posts = await ForumPost.find({ is_deleted: { $ne: true }, threadId: { $ne: STAFF_THREAD_ID } }).lean();
     const userCount = await User.countDocuments();
 
     const oneWeekAgo = Date.now() - (7 * 24 * 60 * 60 * 1000);
@@ -1164,3 +1199,6 @@ router.get('/stats', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.STAFF_THREAD_ID = STAFF_THREAD_ID;
+module.exports.STAFF_ROLES = STAFF_ROLES;
+module.exports.isStaffRole = isStaffRole;

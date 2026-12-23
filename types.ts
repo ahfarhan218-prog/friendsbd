@@ -74,6 +74,9 @@ export interface User {
   magicPoints?: number;
   ap?: number;
   weeklyAp?: number;
+  lastWeeklyReset?: string; // Dhaka Monday YYYY-MM-DD weeklyAp/weeklyPoints belong to
+  weeklyPoints?: number;
+  lastDailyReset?: string;
   totalAp?: number;
   lastApReset?: number; // Active Points
   balance_ap?: number;

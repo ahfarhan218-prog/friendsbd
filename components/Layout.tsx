@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, SiteNotification, UserReminder } from '../types';
+import { User, SiteNotification } from '../types';
 import { PageWrapper } from './PageWrapper';
 import { VerifiedTick } from './VerifiedTick';
 import { gameService } from '../services/gameService';
@@ -361,26 +361,11 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     return () => unsub();
   }, [user.id]);
 
-  useEffect(() => {
-    const checkReminders = () => {
-      const saved = localStorage.getItem('friends_bd_reminders');
-      if (!saved) return;
-      const reminders: UserReminder[] = JSON.parse(saved);
-      const now = Date.now();
-      let changed = false;
-      const updated = reminders.map(r => {
-        if (!r.isNotified && r.dueTime <= now) {
-          triggerToast({ id: 'reminder-notif-' + r.id, senderId: 'system', senderName: 'Reminder', senderAvatar: 'https://picsum.photos/seed/time/100', type: 'SYSTEM', message: `URGENT: ${r.title}`, timestamp: Date.now(), isRead: false });
-          changed = true;
-          return { ...r, isNotified: true };
-        }
-        return r;
-      });
-      if (changed) localStorage.setItem('friends_bd_reminders', JSON.stringify(updated));
-    };
-    const interval = setInterval(checkReminders, 10000);
-    return () => clearInterval(interval);
-  }, []);
+  // Reminders fire server-side (server/utils/reminderWatcher.js): the
+  // watcher writes a SYSTEM notification and emits 'notification:new',
+  // which the socket listener above already turns into a toast. The
+  // old device-local localStorage checker is gone — it only ever saw
+  // reminders stored on this exact browser.
 
   useEffect(() => {
     gameService.initSpawner();

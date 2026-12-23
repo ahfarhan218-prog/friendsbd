@@ -15,9 +15,7 @@
 
 const User = require('../models/User');
 
-function dhakaDay(now = Date.now()) {
-  return new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-}
+const { dhakaDay } = require('./periodKeys');
 
 async function recordApEarned(userId, amount, now = Date.now()) {
   if (!userId || !Number.isFinite(amount) || amount <= 0) return;

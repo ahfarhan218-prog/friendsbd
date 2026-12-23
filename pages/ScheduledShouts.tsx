@@ -61,8 +61,11 @@ const ScheduledShouts: React.FC = () => {
     }
   };
 
-  const pending = items.filter(i => !i.published);
-  const published = items.filter(i => i.published);
+  // The server field is `status` ('pending' | 'published'), not a
+  // `published` boolean — reading the wrong field showed every published
+  // shout as still pending.
+  const pending = items.filter(i => i.status !== 'published');
+  const published = items.filter(i => i.status === 'published');
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-24 overflow-x-hidden">
@@ -117,7 +120,11 @@ const ScheduledShouts: React.FC = () => {
                 <span className="text-2xl shrink-0">⏰</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-slate-800 break-words">{item.text}</p>
-                  <p className="text-xs text-slate-500 mt-1">Publishes {new Date(item.publishAt).toLocaleString()}</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {item.publishAt <= Date.now()
+                      ? <span className="font-bold text-amber-700">⏳ Overdue — publishing shortly (was due {new Date(item.publishAt).toLocaleString()})</span>
+                      : <>Publishes {new Date(item.publishAt).toLocaleString()}</>}
+                  </p>
                 </div>
                 <button onClick={() => handleDelete(item)} disabled={deleting === item.id}
                   className="px-4 py-2.5 min-h-[44px] bg-white text-rose-600 font-black text-sm rounded-xl border border-rose-200 shrink-0 disabled:opacity-50">
@@ -129,9 +136,17 @@ const ScheduledShouts: React.FC = () => {
               <>
                 <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest px-1 pt-2">Published ({published.length})</h2>
                 {published.map(item => (
-                  <div key={item.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 opacity-70">
-                    <p className="text-sm text-slate-800 break-words">{item.text}</p>
-                    <p className="text-xs text-slate-500 mt-1">Published {new Date(item.publishAt).toLocaleString()}</p>
+                  <div key={item.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-slate-800 break-words">{item.text}</p>
+                      <p className="text-xs text-slate-500 mt-1">✅ Published {new Date(item.publishedAt || item.publishAt).toLocaleString()}</p>
+                    </div>
+                    {item.shoutId && (
+                      <button onClick={() => navigate(`/shouts?id=${item.shoutId}`)}
+                        className="px-4 py-2.5 min-h-[44px] bg-blue-50 text-blue-700 font-black text-sm rounded-xl border border-blue-200 shrink-0">
+                        View shout
+                      </button>
+                    )}
                   </div>
                 ))}
               </>

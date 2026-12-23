@@ -618,7 +618,7 @@ const resetLeaderboardPoints = async () => {
       // matched a real Monday. Counters are zeroed with $set (not $inc) and
       // lastWeeklyReset is stamped with the Monday key, so the reset fires
       // once per week.
-      const weekKey = (() => { const d = new Date(dhakaNow); const wd = d.getDay(); const diff = d.getDate() - wd + (wd === 0 ? -6 : 1); const m = new Date(d.setDate(diff)); return m.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); })();
+      const weekKey = require('./utils/periodKeys').dhakaWeekKey();
       await User.updateMany({ lastWeeklyReset: { $ne: weekKey } }, {
         $set: {
           weeklyPoints: 0,
@@ -679,6 +679,14 @@ if (require.main === module) {
     try { require('./utils/quizWatcher').startQuizWatcher(60000); }
     catch (e) { console.warn('Quiz watcher failed to start (non-fatal):', e.message); }
   }, 15000);
+
+  // ── Reminder watcher (30s, Group D): due reminders notify their
+  // owner server-side (atomic claim + notification row + socket
+  // toast); >24h stale ones retire silently. Best-effort.
+  setTimeout(() => {
+    try { require('./utils/reminderWatcher').startReminderWatcher(30000); }
+    catch (e) { console.warn('Reminder watcher failed to start (non-fatal):', e.message); }
+  }, 16000);
 
   // ── Site features: shared 60s due-runner ─────────────────────
   // ONE interval publishes due scheduled announcements (as Announcement

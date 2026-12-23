@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BBCodeParser } from '../components/BBCodeParser';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { BB_CATEGORIES } from './BBCodeDashboard';
 
 const BBCodeEditor: React.FC = () => {
   const navigate = useNavigate();
@@ -10,6 +11,8 @@ const BBCodeEditor: React.FC = () => {
   const [content, setContent] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [category, setCategory] = useState('shout');
+  const [publishError, setPublishError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const insertTag = (tag: string, placeholder: string = '', isClosed: boolean = true) => {
@@ -29,25 +32,33 @@ const BBCodeEditor: React.FC = () => {
   };
 
   const handlePublish = async () => {
-    if (!content.trim()) return;
+    if (!content.trim() || publishing) return;
     setPublishing(true);
-    const raw = localStorage.getItem('user_session');
-    const session = raw ? JSON.parse(raw) : {};
+    setPublishError('');
     try {
-      await fetch(`${API_BASE}/blog`, {
+      // Author comes from the login token on the server; the chosen
+      // category is stored as the post tag the dashboard filters by.
+      const res = await fetch(`${API_BASE}/blog`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
-          authorId: session.id || 'anonymous',
-          authorName: session.name || 'Anonymous',
-          authorAvatar: session.avatar || '',
-          title: title || 'Untitled BBCode Post',
+          title: title.trim() || 'Untitled BBCode Post',
           content,
-          tags: ['shout']
+          tags: [category]
         })
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Publishing failed. Please try again.');
+      }
       navigate('/bb-dashboard');
-    } catch { setPublishing(false); }
+    } catch (e: any) {
+      // Stay in the editor with the text intact and say what failed —
+      // never navigate away as if the post had published.
+      setPublishError(e?.message || 'Publishing failed. Please try again.');
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const toolbarButtons = [
@@ -81,9 +92,21 @@ const BBCodeEditor: React.FC = () => {
       <div className="px-5 -mt-6 flex-1 space-y-3 sm:space-y-6">
         <div className="bg-white rounded-[2.5rem] border border-[#cfe0f5] shadow-lg flex flex-col">
           {/* Title input */}
-          <div className="px-3 sm:px-6 pt-6 pb-2">
+          <div className="px-3 sm:px-6 pt-6 pb-2 space-y-3">
             <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Post title (optional)"
               className="w-full bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500/40 transition-colors placeholder-slate-400" />
+            <div className="flex items-center gap-3">
+              <label htmlFor="bb-category" className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-500 shrink-0">Category</label>
+              <select id="bb-category" value={category} onChange={e => setCategory(e.target.value)}
+                className="flex-1 bg-white border border-[#cfe0f5] rounded-xl px-4 py-3 min-h-[44px] text-sm font-bold text-slate-900 outline-none focus:border-blue-500/40">
+                {BB_CATEGORIES.filter(c => c.id !== 'all').map(c => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+            {publishError && (
+              <p className="text-sm font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">{publishError}</p>
+            )}
           </div>
 
           {/* Tab selector */}

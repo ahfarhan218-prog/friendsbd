@@ -6,6 +6,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { firePush } = require('../utils/pushSender');
+const { isPremiumActive } = require('../utils/membership');
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -211,8 +212,13 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied.' });
     }
+    // Bigger Inbox (Elite, Group D): the conversation list shows the
+    // latest 50 for everyone, 200 for active Elite — decided from the
+    // caller's live DB record, never a client/JWT claim.
+    const caller = await User.findOne({ id: req.user.id }).lean();
+    const limit = isPremiumActive(caller) ? 200 : 50;
     const convs = await Conversation.find({ participantIds: req.params.userId })
-      .sort({ lastTimestamp: -1 }).limit(50).lean();
+      .sort({ lastTimestamp: -1 }).limit(limit).lean();
     res.json(convs);
   } catch (err) {
     res.status(500).json({ error: err.message });

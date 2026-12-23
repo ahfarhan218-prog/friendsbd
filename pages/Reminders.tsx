@@ -11,6 +11,7 @@ const Reminders: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [reminders, setReminders] = useState<UserReminder[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState('');
   
   // Form State
   const [title, setTitle] = useState(searchParams.get('title') || '');
@@ -31,7 +32,15 @@ const Reminders: React.FC = () => {
   }, [userId]);
 
   const handleAddReminder = async () => {
-    if (!title.trim() || !time || !userId) return;
+    setFormError('');
+    if (!title.trim()) { setFormError('Give the reminder a title.'); return; }
+    if (!time) { setFormError('Pick a date and time.'); return; }
+    if (!userId) { setFormError('Please log in again.'); return; }
+    const dueTime = new Date(time).getTime();
+    if (!Number.isFinite(dueTime) || dueTime <= Date.now()) {
+      setFormError('Reminder time must be in the future.');
+      return;
+    }
 
     try {
       const res = await fetch(`${API_BASE}/reminders`, {
@@ -39,12 +48,15 @@ const Reminders: React.FC = () => {
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           userId,
-          title,
+          title: title.trim(),
           description,
-          dueTime: new Date(time).getTime()
+          dueTime
         })
       });
-      if (!res.ok) throw new Error('Failed to create reminder');
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to create reminder');
+      }
       const data = await res.json();
       setReminders(prev => [...prev, data.reminder]);
       setShowForm(false);
@@ -54,20 +66,28 @@ const Reminders: React.FC = () => {
       triggerToast({
         id: 'rem-success-' + Date.now(), senderId: 'system', senderName: 'Reminder System',
         senderAvatar: 'https://picsum.photos/seed/clock/100', type: 'SYSTEM',
-        message: 'Reminder established. System will notify at scheduled interval.',
+        message: 'Reminder saved. The server will notify you when it is due.',
         timestamp: Date.now(), isRead: false
       });
-    } catch (err) {
-      console.error('Failed to create reminder:', err);
+    } catch (err: any) {
+      setFormError(err?.message || 'Failed to create reminder. Try again.');
     }
   };
 
   const deleteReminder = async (id: string) => {
     try {
-      await fetch(`${API_BASE}/reminders/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
-      setReminders(prev => prev.filter(r => r._id !== id));
+      const res = await fetch(`${API_BASE}/reminders/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      if (!res.ok) throw new Error('delete failed');
+      // The list is keyed by `id` (the model's toJSON virtual) — filter
+      // on the same id the button passed, not `_id`.
+      setReminders(prev => prev.filter(r => r.id !== id));
     } catch (err) {
-      console.error('Failed to delete reminder:', err);
+      triggerToast({
+        id: 'rem-delete-fail-' + Date.now(), senderId: 'system', senderName: 'Reminder System',
+        senderAvatar: '', type: 'SYSTEM',
+        message: 'Could not delete that reminder. Try again.',
+        timestamp: Date.now(), isRead: false
+      });
     }
   };
 
@@ -102,7 +122,7 @@ const Reminders: React.FC = () => {
               exit={{ height: 0, opacity: 0 }}
               className="bg-white p-4 sm:p-6 rounded-[2.5rem] shadow-xl border-2 border-[#cfe0f5] overflow-hidden"
             >
-               <h4 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6 px-1">New Temporal Alert</h4>
+               <h4 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6 px-1">New Reminder</h4>
                <div className="space-y-4">
                   <input 
                     value={title} 
@@ -125,6 +145,9 @@ const Reminders: React.FC = () => {
                       className="w-full bg-slate-50 border-none rounded-2xl p-4 text-sm font-bold outline-none focus:ring-2 ring-blue-200"
                     />
                   </div>
+                  {formError && (
+                    <p className="text-sm font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3">{formError}</p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <button onClick={handleAddReminder} className="flex-1 bg-[#2563eb] text-white font-black py-4 rounded-2xl uppercase text-xs sm:text-sm tracking-widest shadow-xl shadow-blue-200">Establish</button>
                     <button onClick={() => setShowForm(false)} className="px-3 sm:px-6 bg-slate-100 text-slate-500 font-black py-4 rounded-2xl uppercase text-xs sm:text-sm tracking-widest">Abort</button>
@@ -165,7 +188,7 @@ const Reminders: React.FC = () => {
            }) : (
              <div className="py-10 sm:py-20 text-center bg-white rounded-[3rem] border border-dashed border-[#cfe0f5]">
                 <div className="text-5xl mb-4 grayscale opacity-20">⏰</div>
-                <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No temporal protocols active</p>
+                <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No reminders yet</p>
                 <button onClick={() => setShowForm(true)} className="mt-4 text-[#2563eb] font-black text-xs sm:text-sm uppercase tracking-widest underline underline-offset-4">Establish Alert</button>
              </div>
            )}
@@ -174,9 +197,12 @@ const Reminders: React.FC = () => {
         <div className="bg-white rounded-[3rem] p-4 sm:p-8 text-slate-900 relative overflow-hidden shadow-2xl border border-[#cfe0f5]">
            <div className="absolute -top-10 -right-10 w-48 h-48 bg-[#2563eb]/10 rounded-full blur-3xl" />
            <div className="relative z-10">
-              <h3 className="text-sm font-black uppercase tracking-[0.3em] text-[#2563eb] mb-4">Neural Link Note</h3>
+              <h3 className="text-sm font-black uppercase tracking-[0.3em] text-[#2563eb] mb-4">How Reminders Work</h3>
               <p className="text-xs sm:text-sm text-slate-500 leading-relaxed font-medium">
-                Establish session timers for your community duties. The system will broadcast a neural toast as soon as the scheduled interval is reached. Ephemeral storage only.
+                Reminders are saved on the server for your account. When the time arrives, the server sends you a
+                notification — even if this page is closed — and a pop-up if you are online. A reminder missed by
+                more than 24 hours (for example while the server was asleep) is retired quietly instead of
+                notifying you a day late.
               </p>
            </div>
         </div>

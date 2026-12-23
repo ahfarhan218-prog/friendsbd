@@ -74,15 +74,23 @@ export interface FollowEntry { kind: 'category' | 'hashtag'; value: string; }
 export interface MemoryItem { kind: 'shout' | 'photo'; id: string; text?: string; image?: string; createdAt: number; yearsAgo: number; }
 export interface Room { id: string; name: string; topic?: string; description?: string; hostId?: string; hostName?: string; memberCount?: number; createdAt?: number; messages?: RoomMessage[]; members?: string[]; memberIds?: string[]; eliteOnly?: boolean; }
 export interface RoomMessage { id: string; userId: string; username?: string; userName?: string; avatar?: string; text: string; timestamp: number; }
-export interface ScheduledShout { id: string; text: string; publishAt: number; createdAt?: number; published?: boolean; }
+export interface ScheduledShout { id: string; text: string; publishAt: number; createdAt?: number; status?: 'pending' | 'published' | 'cancelled'; shoutId?: string; publishedAt?: number; }
 export interface PhotoTag { userId: string; username: string; name: string; avatar: string; taggedBy?: string; at?: number; }
 export interface TaggedPhoto { id: string; image?: string; url?: string; caption?: string; taggedAt?: number; ownerId?: string; ownerName?: string; }
-export interface Duel { id: string; challengerId: string; challengerName?: string; opponentId: string; opponentName?: string; game: 'ludo' | 'cricket' | 'colorball'; status: 'pending' | 'accepted' | 'declined' | 'completed' | 'disputed'; winnerId?: string; createdAt?: number; eliteOnly?: boolean; }
+export interface DuelRound { round: number; challengerMove: number; opponentMove: number; winnerId?: string | null; at?: number; }
+export interface DuelGameState {
+  enabled: boolean; round: number; winsNeeded: number;
+  challengerWins: number; opponentWins: number;
+  // Pending moves are stripped server-side — only these flags arrive.
+  myMoveSubmitted: boolean; opponentMoveSubmitted: boolean;
+  rounds: DuelRound[]; startedAt?: number | null; finishedAt?: number | null;
+}
+export interface Duel { id: string; challengerId: string; challengerName?: string; opponentId: string; opponentName?: string; game: 'ludo' | 'cricket' | 'colorball'; status: 'pending' | 'accepted' | 'declined' | 'completed' | 'disputed' | 'cancelled' | 'expired'; winnerId?: string; createdAt?: number; expiresAt?: number; eliteOnly?: boolean; gameState?: DuelGameState | null; }
 export interface ModQueueItem { id: string; kind: 'report' | 'appeal' | 'reward-approval' | 'anon-shout' | 'spam-flag' | 'verification' | 'dispute'; refId: string; summary: string; createdAt: number; status: string; priority?: boolean; }
 export interface StaffStat { userId: string; username: string; role: string; actionsThisMonth: number; reportsResolved: number; approvals: number; rejects: number; warns: number; bans: number; }
 export interface Digest { weekStart: number; newMembers: number; reportsOpened: number; reportsResolved: number; topPosts: any[]; mostActiveUsers: any[]; totalShouts: number; }
 export interface VerificationRequest { id: string; userId: string; username?: string; name?: string; avatar?: string; reason: string; createdAt: number; status?: string; }
-export interface ScheduledAnnouncement { id: string; text: string; publishAt: number; kind: 'announcement' | 'shout'; published?: boolean; createdAt?: number; }
+export interface ScheduledAnnouncement { id: string; text: string; publishAt: number; kind: 'announcement' | 'shout'; status?: 'pending' | 'published' | 'cancelled'; shoutId?: string; publishedAt?: number; createdAt?: number; }
 export interface KeywordAlert { id: string; keyword: string; createdAt?: number; }
 export interface ShopItem { id: string; kind: 'frame' | 'badgeColor' | 'nameColor' | 'theme' | 'shoutStyle'; name: string; cost: number; costCurrency: 'points' | 'reputation_points'; apCost?: number; preview?: string; eliteOnly?: boolean; discountedCost?: number; discountedApCost?: number; goldDiscount?: boolean; }
 export interface GiftItem { id: string; name: string; emoji: string; costGolden: number; }
@@ -100,7 +108,8 @@ export interface SiteBanner { text: string; enabled: boolean; }
 
 // ── Saved posts ──────────────────────────────────────────────────────────────
 export const savedApi = {
-  save: (kind: 'shout' | 'forum' | 'photo', targetId: string) => post<{ saved: SavedItem }>('/saved', { kind, targetId }),
+  // Only shouts can be saved; the server rejects any other kind.
+  save: (kind: 'shout', targetId: string) => post<{ saved: SavedItem }>('/saved', { kind, targetId }),
   unsave: (id: string) => del<{ success: boolean }>(`/saved/${id}`),
   mine: () => get<SavedItem[]>('/saved/mine'),
 };
@@ -156,17 +165,48 @@ export interface EliteHallOfFame { champions: EliteLeaderboardEntry[]; veterans:
 export interface EliteLeaderboard { users: EliteLeaderboardEntry[]; hallOfFame: EliteHallOfFame; }
 
 // ── Group chat rooms ─────────────────────────────────────────────────────────
+// Server shapes (Apps partial fix A5): create/join answer
+// {success, room}, sendMessage answers {success, message}, messages
+// carry senderId/senderName. Unwrap + map here so pages always see a
+// Room / RoomMessage with memberCount, hostName, userId, userName.
+const mapRoomMessage = (m: any): RoomMessage => ({
+  ...m,
+  userId: m?.userId || m?.senderId || '',
+  userName: m?.userName || m?.senderName || m?.username || 'Member',
+  username: m?.username || m?.senderName || '',
+});
+const mapRoom = (raw: any): Room => {
+  const room = raw?.room || raw || {};
+  const memberIds: string[] = Array.isArray(room.memberIds) ? room.memberIds
+    : Array.isArray(room.members) ? room.members : [];
+  return {
+    ...room,
+    memberIds,
+    members: memberIds,
+    memberCount: typeof room.memberCount === 'number' ? room.memberCount : memberIds.length,
+    hostName: room.hostName || (room.hostId === 'system' ? 'FriendsBD' : 'Unknown'),
+    messages: Array.isArray(room.messages) ? room.messages.map(mapRoomMessage) : room.messages,
+  };
+};
 export const roomsApi = {
-  create: (name: string, topic: string, description?: string, eliteOnly?: boolean) => post<Room>('/rooms', { name, topic, description, eliteOnly: eliteOnly === true }),
-  list: () => get<Room[]>('/rooms'),
-  get: (id: string) => get<Room>(`/rooms/${id}`),
-  join: (id: string) => post<any>(`/rooms/${id}/join`, {}),
-  sendMessage: (id: string, text: string) => post<RoomMessage>(`/rooms/${id}/messages`, { text }),
+  create: async (name: string, topic: string, description?: string, eliteOnly?: boolean): Promise<Room> =>
+    mapRoom(await post<any>('/rooms', { name, topic, description, eliteOnly: eliteOnly === true })),
+  list: async (): Promise<Room[]> => {
+    const data: any = await get<any>('/rooms');
+    const list = Array.isArray(data) ? data : (data?.rooms || []);
+    return list.map(mapRoom);
+  },
+  get: async (id: string): Promise<Room> => mapRoom(await get<any>(`/rooms/${id}`)),
+  join: async (id: string): Promise<Room> => mapRoom(await post<any>(`/rooms/${id}/join`, {})),
+  sendMessage: async (id: string, text: string): Promise<RoomMessage> => {
+    const data: any = await post<any>(`/rooms/${id}/messages`, { text });
+    return mapRoomMessage(data?.message || data);
+  },
   remove: (id: string) => del<any>(`/rooms/${id}`),
   // ── Phase 4: the Elite Lounge (find-or-create, Elite-only, behind
   // the 'elite-lounge' early-access flag). The server 403s non-Elite
   // callers and a closed flag — this only ever reads the answer.
-  eliteLounge: () => get<Room>('/rooms/elite-lounge'),
+  eliteLounge: async (): Promise<Room> => mapRoom(await get<any>('/rooms/elite-lounge')),
 };
 
 // ── Post schedule (user shouts) ──────────────────────────────────────────────
@@ -260,6 +300,10 @@ export const duelsApi = {
   challenge: (opponentId: string, game: 'ludo' | 'cricket' | 'colorball', eliteOnly?: boolean) => post<Duel>('/duels', { opponentId, game, eliteOnly: eliteOnly === true }),
   accept: (id: string) => post<Duel>(`/duels/${id}/accept`, {}),
   decline: (id: string) => post<Duel>(`/duels/${id}/decline`, {}),
+  cancel: (id: string) => post<Duel>(`/duels/${id}/cancel`, {}),
+  // Real server game: secret number 1-6, best of 5 (first to 3 rounds).
+  move: (id: string, move: number) => post<Duel>(`/duels/${id}/move`, { move }),
+  // Legacy self-report — server only accepts this for no-game duels.
   result: (id: string, winnerId: string) => post<Duel>(`/duels/${id}/result`, { winnerId }),
   mine: () => get<Duel[]>('/duels/mine'),
 };
@@ -457,7 +501,7 @@ export const eventsApi = {
 
 // ── Quiz lifeline ────────────────────────────────────────────────────────────
 export const quizApi = {
-  lifeline: (id: string, type: 'fifty' | 'time') => post<{ type: string; data: any; removed?: any }>(`/quizzes/${id}/lifeline`, { type }),
+  lifeline: (id: string, type: 'fifty' | 'time', questionIndex: number) => post<{ type: string; data: any; removed?: any }>(`/quizzes/${id}/lifeline`, { type, questionIndex }),
 };
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ──────────────────────────

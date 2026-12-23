@@ -31,6 +31,14 @@ export function dhakaDateKey(now: number = Date.now()): string {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+/** 'YYYY-MM-DD' of the Monday starting the current Asia/Dhaka week —
+ * matches the server lastWeeklyReset stamp (utils/periodKeys). */
+export function dhakaWeekKey(now: number = Date.now()): string {
+  const d = new Date(`${dhakaDateKey(now)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
 /** Epoch ms of 00:00:00 Asia/Dhaka today (Dhaka is UTC+6, no DST). */
 export function dhakaDayStart(now: number = Date.now()): number {
   const { y, m, d } = dhakaParts(now);

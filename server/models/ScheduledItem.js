@@ -13,6 +13,7 @@ const scheduledItemSchema = new mongoose.Schema({
   publishAt: { type: Number, required: true, index: true },
   status: { type: String, enum: ['pending', 'published', 'cancelled'], default: 'pending', index: true },
   createdBy: String,
+  shoutId: String, // id of the Shout created on publish (view-shout link)
   publishedAt: Number,
   createdAt: { type: Number, default: () => Date.now() },
 }, { _id: false });

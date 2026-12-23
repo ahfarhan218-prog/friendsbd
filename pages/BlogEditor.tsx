@@ -12,32 +12,37 @@ const BlogEditor: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(!!id);
   const [msg, setMsg] = useState('');
+  const [status, setStatus] = useState<'published' | 'draft'>('published');
 
   useEffect(() => {
     if (!id) return;
     (async () => {
       try {
-        const r = await fetch(`${API_BASE}/blog/${id}`);
+        const r = await fetch(`${API_BASE}/blog/${id}`, { headers: getAuthHeaders() });
         if (r.ok) {
           const p = await r.json();
-          setTitle(p.title);
-          setContent(p.content);
+          setTitle(p.title || '');
+          setContent(p.content || '');
           setTags((p.tags || []).join(', '));
+          setStatus(p.status === 'draft' ? 'draft' : 'published');
+        } else {
+          const e = await r.json().catch(() => ({}));
+          setMsg('❌ ' + (e.error || 'Post not found, or it is not yours to edit.'));
         }
-      } catch (e) { console.warn(e); }
+      } catch (e: any) { setMsg('❌ ' + (e.message || 'Could not load this post.')); }
       finally { setLoading(false); }
     })();
   }, [id]);
 
-  const handleSave = async () => {
+  const handleSave = async (saveStatus: 'published' | 'draft') => {
     if (!title || !content || !session) return;
     setSaving(true);
     setMsg('');
     try {
-      const body = { authorId: session.id, authorName: session.name, authorAvatar: session.avatar, title, content, tags: tags.split(',').map(t => t.trim()).filter(Boolean) };
+      const body = { title, content, status: saveStatus, tags: tags.split(',').map(t => t.trim()).filter(Boolean) };
       if (id) {
         const r = await fetch(`${API_BASE}/blog/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
-        if (r.ok) { setMsg('✅ Updated!'); setTimeout(() => navigate('/blog'), 1000); }
+        if (r.ok) { setStatus(saveStatus); setMsg(saveStatus === 'draft' ? '✅ Draft saved!' : '✅ Updated!'); setTimeout(() => navigate('/blog'), 1000); }
         else { const e = await r.json(); setMsg('❌ ' + (e.error || 'Failed')); }
       } else {
         const r = await fetch(`${API_BASE}/blog`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
@@ -62,7 +67,11 @@ const BlogEditor: React.FC = () => {
           <input className="pf-input w-full text-lg" placeholder="Post title..." value={title} onChange={e => setTitle(e.target.value)} />
           <textarea className="pf-input w-full min-h-[180px] sm:min-h-[300px] resize-y" placeholder="Write your content here (BBCode supported)..." value={content} onChange={e => setContent(e.target.value)} />
           <input className="pf-input w-full" placeholder="Tags (comma separated: tech, gaming, news)" value={tags} onChange={e => setTags(e.target.value)} />
-          <button onClick={handleSave} disabled={saving} className="pf-btn pf-btn-primary w-full">{saving ? 'Saving...' : id ? 'Update Post' : 'Publish'}</button>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => handleSave('draft')} disabled={saving || !title || !content} className="pf-btn pf-btn-ghost flex-1 min-h-[44px]">{saving ? 'Saving...' : 'Save Draft'}</button>
+            <button onClick={() => handleSave('published')} disabled={saving || !title || !content} className="pf-btn pf-btn-primary flex-1 min-h-[44px]">{saving ? 'Saving...' : id && status === 'published' ? 'Update Post' : 'Publish'}</button>
+          </div>
+          <p className="text-xs text-slate-500">Drafts are visible only to you and admins until you publish.</p>
         </div>
       </div>
       <style>{pfStyles}</style>
