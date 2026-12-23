@@ -7,6 +7,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline } from '../services/presence';
 import { selectTodayActive } from '../utils/todayActive';
+import { isRewardSpotlightVisible } from '../utils/rewardSpotlightWindow';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
@@ -144,10 +145,24 @@ const Home: React.FC = () => {
 
   useEffect(() => {
     rpService.getHallOfFame().then(setHallOfFame).catch(() => {});
-    rpService.getMonthlyChampion().then(setMonthlyChampion).catch(() => {});
-    rpService.getRpFeed(5).then(setRpFeed).catch(() => {});
     rpService.getCurrentSeason().then(setRpSeason).catch(() => {});
+    // Winner Spotlight + Recent Rewards show only for 30 minutes after
+    // a reward event (user rule 2026-12-23), so the feed + champion are
+    // re-polled every 60s: a reward granted while Home is open appears
+    // without a refresh, and the 1s currentTime tick hides the cards
+    // the moment the window ends.
+    const loadRewardCards = () => {
+      rpService.getMonthlyChampion().then(setMonthlyChampion).catch(() => {});
+      rpService.getRpFeed(5).then(setRpFeed).catch(() => {});
+    };
+    loadRewardCards();
+    const rewardTimer = setInterval(loadRewardCards, 60000);
+    return () => clearInterval(rewardTimer);
   }, []);
+
+  // 30-minute window from the newest approved reward's server
+  // timestamp; hidden otherwise (see utils/rewardSpotlightWindow).
+  const rewardCardsVisible = isRewardSpotlightVisible(rpFeed, currentTime.getTime());
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -880,8 +895,12 @@ const Home: React.FC = () => {
           ))}
         </div>
 
-        {/* ── RP: Hall of Fame + Monthly Champion + Reward Feed ──────── */}
-        {(hallOfFame.length > 0 || monthlyChampion || rpFeed.length > 0) && (
+        {/* ── RP: Hall of Fame + Monthly Champion + Reward Feed ────────
+            Winner Spotlight + Recent Rewards are NOT permanent Home
+            cards: they show only inside the 30-minute window after a
+            reward event, then hide again (user rule 2026-12-23).
+            Hall of Fame is unchanged. */}
+        {(hallOfFame.length > 0 || (rewardCardsVisible && (monthlyChampion || rpFeed.length > 0))) && (
           <div className="w-full space-y-3">
             {hallOfFame.length > 0 && (
               <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-sm shadow-blue-200/40">
@@ -908,7 +927,7 @@ const Home: React.FC = () => {
               </div>
             )}
 
-            {monthlyChampion && (
+            {rewardCardsVisible && monthlyChampion && (
               <div className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] rounded-2xl p-4 text-white flex flex-wrap items-center gap-3 shadow-sm">
                 <span className="text-3xl">🌟</span>
                 <div className="flex-1 min-w-0">
@@ -927,7 +946,7 @@ const Home: React.FC = () => {
               </div>
             )}
 
-            {rpFeed.length > 0 && (
+            {rewardCardsVisible && rpFeed.length > 0 && (
               <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-sm shadow-blue-200/40">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🎉 Recent Rewards</h3>
