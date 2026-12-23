@@ -29,7 +29,6 @@ export interface ProfileFeatureCounts {
   posts?: number;
   shouts?: number;
   visitors?: number;
-  tagged?: number;
   friends?: number;
   badges?: number;
   guestbook?: number;
@@ -42,7 +41,7 @@ interface Props {
   shouts?: any[];
   posts?: any[];
   onOpenShout?: (shoutId: string) => void;
-  onOpenActivityTab?: (tab: 'topics' | 'posts' | 'shouts' | 'visitors' | 'tagged') => void;
+  onOpenActivityTab?: (tab: 'topics' | 'posts' | 'shouts' | 'visitors') => void;
   onOpenGuestbook?: () => void;
   onShareProfile?: () => void;
 }

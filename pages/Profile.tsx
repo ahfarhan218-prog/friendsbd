@@ -11,7 +11,7 @@ import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
 import { formatAp, formatBalance, formatReputation } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
-import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeGift, normalizeVisitor, normalizeTaggedPhoto } from '../utils/safeProfile';
+import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeGift, normalizeVisitor } from '../utils/safeProfile';
 import { isSystemAdminAccount } from '../utils/systemAdmin';
 import { formatSerialUserId } from '../utils/serialUserId';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
@@ -29,8 +29,8 @@ import ProfileCompleteMeter from '../components/ProfileCompleteMeter';
 import { ProfileAboutExtras, BirthdayCountdownTag } from '../components/ProfileAboutExtras';
 import { membershipYears } from '../utils/profileComplete';
 import {
-  profileApi, visitorsApi, photoTagsApi, giftsApi,
-  achievementsApi, eliteApi, sfErr, Visitor, TaggedPhoto, ReceivedGift,
+  profileApi, visitorsApi, giftsApi,
+  achievementsApi, eliteApi, sfErr, Visitor, ReceivedGift,
 } from '../services/siteFeatures';
 // Elite Tools (Phase 2: IDENTITY): animated nickname + badge, profile
 // theme treatment, animated-cover detection.
@@ -41,6 +41,8 @@ import LinkedAccountsSection from '../components/LinkedAccountsSection';
 import NewBadge from '../components/NewBadge';
 import { xpBadgeForPoints } from '../utils/xpBadge';
 import ProfileAchievementsSection from '../components/ProfileAchievements';
+import ProfileActivity from '../components/ProfileActivity';
+import type { ActivityItem, ActivityTab } from '../utils/profileActivity';
 import { unlockedAchievements } from '../utils/profileAchievements';
 
 function timeAgo(ts: number) {
@@ -84,13 +86,11 @@ const Profile: React.FC = () => {
   const [userThreads, setUserThreads] = useState<any[]>([]);
   const [allForumThreads, setAllForumThreads] = useState<any[]>([]);
   const [userPosts, setUserPosts] = useState<any[]>([]);
-  const [activitySubTab, setActivitySubTab] = useState<'topics' | 'posts' | 'shouts' | 'visitors' | 'tagged'>('topics');
+  const [activitySubTab, setActivitySubTab] = useState<ActivityTab>('topics');
 
   // ── 47 site features ──
   const [visitors, setVisitors] = useState<Visitor[]>([]);
   const [visitorsLoading, setVisitorsLoading] = useState(false);
-  const [taggedPhotos, setTaggedPhotos] = useState<TaggedPhoto[]>([]);
-  const [taggedLoading, setTaggedLoading] = useState(false);
   const [receivedGifts, setReceivedGifts] = useState<ReceivedGift[]>([]);
   const [giftsLoading, setGiftsLoading] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
@@ -156,7 +156,7 @@ const Profile: React.FC = () => {
     }
   }, [profile]);
 
-  // ── 47 site features: visitors (own profile), tagged photos, gifts ──
+  // ── 47 site features: visitors (own profile), gifts ──
   useEffect(() => {
     if (!targetUid) return;
     setGiftsLoading(true);
@@ -164,11 +164,6 @@ const Profile: React.FC = () => {
       .then(g => { setReceivedGifts(safeList(g, normalizeGift)); })
       .catch(() => setReceivedGifts([]))
       .finally(() => setGiftsLoading(false));
-    setTaggedLoading(true);
-    photoTagsApi.taggedForUser(targetUid)
-      .then(p => { setTaggedPhotos(safeList(p, normalizeTaggedPhoto)); })
-      .catch(() => setTaggedPhotos([]))
-      .finally(() => setTaggedLoading(false));
     if (isOwnProfile) {
       // Elite Tools (Phase 2): visitor insights are Elite-only — the
       // server 403s the list for non-Elite owners, so do not even ask.
@@ -498,11 +493,18 @@ const Profile: React.FC = () => {
   // cards via onOpenActivityTab — Guestbook / Profile Views rows.)
   // (activityRef / achievementsRef are declared with the other refs at the
   // top of the component — Rules of Hooks, see above.)
-  const openActivityTab = (tab: 'topics' | 'posts' | 'shouts' | 'visitors' | 'tagged') => {
+  const openActivityTab = (tab: ActivityTab) => {
     setActivitySubTab(tab);
     activityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const clean=(x:any)=>String(x||'').replace(/\[.*?\]/g,'').trim();
+  const activityItems: Record<ActivityTab, ActivityItem[]> = {
+    topics:[...userThreads].map((t:any)=>({id:String(t.id),tab:'topics',title:t.title||'Topic',timestamp:t.createdAt||0,href:`/forum/thread/${t.id}`,icon:'🧵',replies:t.replyCount||0,views:t.viewCount||0,pinned:!!t.isPinned})),
+    posts:[...userPosts].map((x:any)=>{const th=allForumThreads.find((t:any)=>t.id===x.threadId);return{id:String(x.id),tab:'posts',title:th?th.title:`Thread #${x.threadId}`,subtitle:clean(x.content),timestamp:x.timestamp||0,href:`/forum/thread/${x.threadId}`,icon:'💬',likes:Object.keys(x.userReactions||{}).length}}),
+    shouts:[...shouts].map((x:any)=>({id:String(x.id),tab:'shouts',title:clean(x.content)||'Shout',timestamp:x.timestamp||0,icon:'📣',likes:Object.keys(x.userReactions||{}).length,replies:(x.replies||[]).length,pinned:!!x.isPinned})),
+    visitors:isOwnProfile?visitors.map((v:any,i:number)=>({id:`${v.userId}-${i}`,tab:'visitors',title:v.hidden?'🕵️ Hidden visitor':(v.name||v.username||'Visitor'),subtitle:v.hidden?'Ghost-mode visit':`@${v.username||''}`,timestamp:v.visitedAt||0,href:v.hidden?undefined:`/profile/${v.username||v.userId}`,icon:'👀',avatar:v.avatar,username:v.username,hidden:!!v.hidden})):[],
+  };
   const walletItems = [
     // 2026-12-09 cleanup (AP check): ACTIVE POINTS (`ap`) and TOTAL AP
     // (`totalAp`) are genuinely DIFFERENT fields, so both rows stay.
@@ -1028,7 +1030,6 @@ const Profile: React.FC = () => {
                 posts: userPosts.length,
                 shouts: shouts.length,
                 visitors: visitors.length,
-                tagged: taggedPhotos.length,
                 friends: profile.following?.length || 0,
                 badges: earned.length,
                 guestbook: visitors.length,
@@ -1040,152 +1041,7 @@ const Profile: React.FC = () => {
               onShareProfile={shareProfile}
             />
 
-            {/* Activity Section */}
-            <div className="pf-card p-5" ref={activityRef}>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-black text-slate-900">📋 Activity</h2>
-                {/* 2026-12-09 cleanup: the 🧵/💬/📣 summary count chips
-                    lived here, above the tabs — same numbers as the
-                    Activity Overview tiles above and the tabs below.
-                    Removed; the tabs still switch the lists. */}
-              </div>
-
-              <div className="flex flex-wrap gap-1.5 mb-4 overflow-x-auto pb-1">
-                {(['topics', 'posts', 'shouts', ...(isOwnProfile ? ['visitors'] as const : []), 'tagged'] as const).map(tab => (
-                  <button key={tab} onClick={() => setActivitySubTab(tab)}
-                    className={`px-4 py-2 rounded-xl text-sm font-black transition-all tracking-wider ${activitySubTab === tab
-                      ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105'
-                      : 'bg-[#eff6ff] text-slate-500 border border-[#cfe0f5] hover:border-blue-500/40 hover:text-slate-700'}`}>
-                    {tab === 'topics' ? '📝 Topics' : tab === 'posts' ? '💬 Posts' : tab === 'shouts' ? '📢 Shouts' : tab === 'visitors' ? '👀 Visitors' : '🏷️ Tagged'}
-                  </button>
-                ))}
-              </div>
-
-
-
-              {activitySubTab === 'topics' && (
-                userThreads.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No topics created yet.</p>
-                  : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-                    {[...userThreads].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(t => (
-                      <Link key={t.id} to={`/forum/thread/${t.id}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
-                        <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-lg shrink-0">🧵</div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-slate-700 truncate group-hover:text-blue-600 transition-colors">{t.title}</p>
-                          <p className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
-                            <span>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : '—'}</span>
-                            <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                            <span>{t.replyCount || 0} replies</span>
-                            {t.viewCount ? <><span className="w-1 h-1 rounded-full bg-slate-300"></span><span>{t.viewCount} views</span></> : null}
-                            {t.lastActivity ? <><span className="w-1 h-1 rounded-full bg-slate-300"></span><span>Last: {new Date(t.lastActivity).toLocaleDateString()}</span></> : null}
-                          </p>
-                        </div>
-                        {t.isPinned && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold">📌</span>}
-                        <svg width="16" height="16" className="w-4 h-4 text-slate-500 shrink-0 group-hover:text-blue-600/40 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                      </Link>
-                    ))}
-                  </div>
-              )}
-
-              {activitySubTab === 'posts' && (
-                userPosts.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No posts yet.</p>
-                  : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-                    {[...userPosts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(p => {
-                      const thread = allForumThreads.find((t: any) => t.id === p.threadId);
-                      const preview = (p.content || '').replace(/\[.*?\]/g, '').trim();
-                      const reactions = Object.keys(p.userReactions || {}).length;
-                      const isLiked = reactions > 0;
-                      return (
-                        <Link key={p.id} to={`/forum/thread/${p.threadId}`} className="flex flex-wrap items-start gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
-                          <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-lg shrink-0">💬</div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-blue-700 truncate group-hover:text-blue-600 transition-colors">{thread ? thread.title : `Thread #${p.threadId}`}</p>
-                            <p className="text-sm text-slate-600 truncate mt-0.5">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
-                            <div className="flex flex-wrap items-center gap-2 mt-1">
-                              <span className="text-xs sm:text-sm text-slate-500">{p.timestamp ? new Date(p.timestamp).toLocaleDateString() : '—'}</span>
-                              {isLiked && <span className="text-xs sm:text-sm text-rose-600/60">❤️ {reactions}</span>}
-                              {p.replyTo && <span className="text-xs sm:text-sm text-slate-500">↪️ reply</span>}
-                            </div>
-                          </div>
-                          {isLiked && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 border border-rose-500/20 font-bold">{reactions}</span>}
-                        </Link>
-                      );
-                    })}
-                  </div>
-              )}
-
-              {activitySubTab === 'shouts' && (
-                shouts.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No shouts yet.</p>
-                  : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-                    {[...shouts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(s => {
-                      const preview = (s.content || '').replace(/\[.*?\]/g, '').trim();
-                      const reactions = Object.keys(s.userReactions || {}).length;
-                      const replies = (s.replies || []).length;
-                      return (
-                        <div key={s.id} className={`flex flex-wrap items-start gap-3 p-3 rounded-xl border transition-all ${s.isPinned
-                          ? 'bg-amber-500/5 border-amber-500/20'
-                          : 'bg-[#eff6ff]/40 border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30'}`}>
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${s.isPinned ? 'bg-amber-500/10' : 'bg-emerald-500/10'}`}>📣</div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {s.isPinned && <span className="text-xs sm:text-sm px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold leading-none">📌 Pinned</span>}
-                            </div>
-                            <p className="text-sm text-slate-600 truncate mt-1">{preview.substring(0, 100)}{preview.length > 100 ? '…' : ''}</p>
-                            <div className="flex flex-wrap items-center gap-3 mt-1">
-                              <span className="text-xs sm:text-sm text-slate-500">{s.timestamp ? new Date(s.timestamp).toLocaleDateString() : '—'}</span>
-                              {reactions > 0 && <span className="text-xs sm:text-sm text-rose-600/60">❤️ {reactions}</span>}
-                              {replies > 0 && <span className="text-xs sm:text-sm text-blue-700">💬 {replies}</span>}
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap gap-1 shrink-0">
-                            {reactions > 0 && <span className="text-xs sm:text-sm px-2 py-1 rounded-lg bg-rose-500/10 text-rose-600 font-bold">❤️{reactions}</span>}
-                            {replies > 0 && <span className="text-xs sm:text-sm px-2 py-1 rounded-lg bg-blue-500/10 text-blue-600 font-bold">💬{replies}</span>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-              )}
-
-              {activitySubTab === 'visitors' && isOwnProfile && (
-                !premiumActive ? (
-                  <div className="text-center py-8">
-                    <p className="text-slate-500 text-sm">👀 Profile Visitor Insights is an Elite benefit.</p>
-                    <p className="text-slate-400 text-xs mt-1">Subscribe to Elite to see who visited your profile. Ghost-mode visits are never recorded.</p>
-                    <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary mt-3">Subscribe to unlock</button>
-                  </div>
-                ) : visitorsLoading ? <p className="text-slate-500 text-sm text-center py-8">Loading visitors…</p>
-                  : visitors.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No one has visited your profile yet.</p>
-                  : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-                    {visitors.map((v, i) => (
-                      <div key={`${v.userId}-${i}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50">
-                        <Avatar src={v.avatar} name={v.name || v.username} className="w-10 h-10 rounded-xl object-cover border border-blue-100 shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-slate-700 truncate">{v.hidden ? '🕵️ Hidden visitor' : (v.name || v.username)}</p>
-                          <p className="text-xs text-slate-500">{v.hidden ? 'Ghost-mode visit' : `@${v.username}`} · {v.visitedAt ? new Date(v.visitedAt).toLocaleString() : ''}</p>
-                        </div>
-                        {!v.hidden && (
-                          <button onClick={() => navigate(`/profile/${v.username || v.userId}`)} className="pf-btn pf-btn-ghost">View</button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-              )}
-
-              {activitySubTab === 'tagged' && (
-                taggedLoading ? <p className="text-slate-500 text-sm text-center py-8">Loading tagged photos…</p>
-                  : taggedPhotos.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">No photos tagged with this member yet.</p>
-                  : <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-                    {taggedPhotos.map(p => (
-                      <div key={p.id} className="rounded-xl overflow-hidden border border-[#cfe0f5] bg-[#eff6ff]/40">
-                        {(p.image || p.url) && <img src={p.image || p.url} alt={p.caption || 'Tagged photo'} className="w-full h-32 object-cover" loading="lazy" />}
-                        <p className="text-xs text-slate-600 font-medium p-2 truncate">{p.caption || 'Tagged photo'}</p>
-                      </div>
-                    ))}
-                  </div>
-              )}
-            </div>
-
-
+            <div ref={activityRef}><ProfileActivity itemsByTab={activityItems} tab={activitySubTab} setTab={setActivitySubTab} isOwn={!!isOwnProfile} premiumActive={premiumActive} visitorsLoading={visitorsLoading} /></div>
 
             {/* Received gifts (47 site features) */}
             <div className="pf-card p-5">
