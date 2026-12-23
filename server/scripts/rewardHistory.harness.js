@@ -43,7 +43,14 @@ ok(route.includes('checkStaffPinUnlock(req, adminViewer)'), 'other-user history 
 ok(route.includes('View Reward History') && route.includes('logAdminAction'), 'admin view audit logged');
 ok(!route.includes("role !== 'admin' &&") && !route.includes('requireAdminOrMod'), 'moderator cannot view other history');
 const comp = fs.readFileSync(path.join(__dirname, '../../components/AllRewardHistory.tsx'), 'utf8');
-ok(comp.includes('All Reward History') && comp.includes('Asia/Dhaka') && comp.includes('Load more'), 'UI Dhaka time + load more');
+ok(comp.includes('All Reward History') && comp.includes('Asia/Dhaka'), 'UI Dhaka time');
+ok(comp.includes('useState(false)') && comp.includes('aria-expanded={expanded}') && comp.includes('setExpanded(v => !v)'), 'collapsed tab default, click toggles');
+ok(comp.includes('const PAGE_SIZE = 10') && comp.includes("offset: String((page - 1) * PAGE_SIZE)"), 'exactly 10 per page');
+ok(comp.includes('‹ Prev') && comp.includes('Next ›') && comp.includes('Page {page} of {totalPages}'), 'Prev/Next + page numbers/total');
+ok(!comp.includes('Load more'), 'load-more removed');
+ok((comp.match(/setPage\(1\)/g) || []).length >= 3, 'filters/search reset page 1');
+ok(comp.includes('if (!expanded) return;'), 'no fetch while collapsed');
+ok(route.includes('const limit = 10;') && route.includes('totalPages'), 'server fixed limit 10 + totalPages');
 ok(comp.includes('All currencies') && comp.includes('All sources') && comp.includes('Search'), 'UI filters');
 ok(comp.includes('adminView') && comp.includes('Staff PIN Required') && comp.includes('verifyStaffPin'), 'admin PIN unlock UI');
 const userProfile = fs.readFileSync(path.join(__dirname, '../../pages/UserProfile.tsx'), 'utf8');
