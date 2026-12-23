@@ -153,6 +153,11 @@ const userSchema = new mongoose.Schema({
   lastOnlineHeartbeatAt: Number,
   onlineHourGrantDay: String,
   onlineHourGrantsToday: { type: Number, default: 0 },
+  // Pending Chatgirl inbox messages for hourly grants whose send has
+  // not landed yet ({ key, text, createdAt }). Written atomically with
+  // the grant, flushed on the next heartbeat/grant call, removed once
+  // sent — a failed send never blocks or duplicates the credit.
+  hourlyRewardChatgirlPending: [{ key: String, text: String, createdAt: Number, _id: false }],
   // ── Template Shop (2026-12-10) ──────────────────────────────────────
   // uiTemplates: the user's ACTIVE template choices, one design id per
   // slot (server/utils/templates.js DESIGNS). A choice only renders when

@@ -354,23 +354,18 @@ const AppContent: React.FC = () => {
   // ── Hourly online reward: server-paid from per-day online time ──────
   // No localStorage timer and no document.hidden stop: a plain heartbeat
   // every 60s (background tabs throttle timers, the server credits the
-  // capped elapsed gap). Grants arrive in the heartbeat response and
-  // mongoService dispatches them here for the toast.
+  // capped elapsed gap). Grants arrive in the heartbeat response;
+  // mongoService syncs balances and dispatches here only to refresh
+  // the session — NO toast popup and NO notification for the hourly
+  // reward, Chatgirl inbox message only (user rule 2026-12-23).
   useEffect(() => {
     if (!user || !user.id) return;
     const beat = () => { mongoService.heartbeat(user.id); };
     beat();
     const intervalId = setInterval(beat, 60_000);
     const onReward = (e: Event) => {
-      const r = (e as CustomEvent).detail || {};
       const saved = localStorage.getItem('user_session');
       if (saved) { try { setUser(JSON.parse(saved)); } catch { /* ignore */ } }
-      triggerToast({
-        id: 'ap-online-' + Date.now(), senderId: 'system', senderName: 'System',
-        senderAvatar: 'https://i.pravatar.cc/100?img=12', type: 'REWARD',
-        message: r.message || `You earned ${r.apAwarded} AP + ${r.plussesAwarded} Plusses + ${r.xpAwarded} XP for 60m online! ⚡ Balance: ${r.newBalance} AP, ${r.newPlusses} Plusses.`,
-        timestamp: Date.now(), isRead: false,
-      } as any);
     };
     window.addEventListener('hourly-online-reward', onReward);
     return () => { clearInterval(intervalId); window.removeEventListener('hourly-online-reward', onReward); };

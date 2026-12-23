@@ -127,6 +127,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [goldActive, setGoldActive] = useState(false);
   const [silverActive, setSilverActive] = useState(false);
+  const [colorActive, setColorActive] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number>(0);
   // Moderator Tools entry (Option A): admins always have tools; a
@@ -385,21 +386,26 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     gameService.initSpawner();
     setGoldActive(gameService.checkActiveCoin('gold'));
     setSilverActive(gameService.checkActiveCoin('silver'));
-    const onDrop = (e: any) => { if (e.detail.type === 'gold') setGoldActive(true); if (e.detail.type === 'silver') setSilverActive(true); };
+    setColorActive(gameService.checkActiveCoin('color'));
+    const onDrop = (e: any) => { if (e.detail.type === 'gold') setGoldActive(true); if (e.detail.type === 'silver') setSilverActive(true); if (e.detail.type === 'color') setColorActive(true); };
     const onClaimGold = () => setGoldActive(false);
     const onClaimSilver = () => setSilverActive(false);
+    const onClaimColor = () => setColorActive(false);
     const onStateUpdated = (e: any) => {
       if (e.detail?.type === 'gold') setGoldActive(e.detail.active);
       if (e.detail?.type === 'silver') setSilverActive(e.detail.active);
+      if (e.detail?.type === 'color') setColorActive(e.detail.active);
     };
     window.addEventListener('coin-dropped', onDrop);
     window.addEventListener('coin-claimed', onClaimGold);
     window.addEventListener('silver-claimed', onClaimSilver);
+    window.addEventListener('color-claimed', onClaimColor);
     window.addEventListener('coin-state-updated', onStateUpdated);
     return () => {
       window.removeEventListener('coin-dropped', onDrop);
       window.removeEventListener('coin-claimed', onClaimGold);
       window.removeEventListener('silver-claimed', onClaimSilver);
+      window.removeEventListener('color-claimed', onClaimColor);
       window.removeEventListener('coin-state-updated', onStateUpdated);
     };
   }, []);
@@ -644,6 +650,11 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                   <Link to="/silver-game" className="coin-alert-btn coin-silver">🔘</Link>
                 </motion.div>
               )}
+              {colorActive && location.pathname !== '/colorball' && (
+                <motion.div key="color-anim" initial={{ scale: 0, x: 50 }} animate={{ scale: 1, x: 0 }} exit={{ scale: 0, x: 50 }}>
+                  <Link to="/colorball" className="coin-alert-btn coin-color" aria-label="Color Ball is live — grab it" title="Color Ball is live — grab it">🎨</Link>
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
         </main>
@@ -859,6 +870,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         .coin-alert-btn { pointer-events: auto; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; border: 3px solid #fff; box-shadow: 0 8px 25px rgba(0,0,0,0.25); text-decoration: none; animation: coinPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
         .coin-gold { background: linear-gradient(135deg, #f59e0b, #f97316); box-shadow: 0 8px 25px rgba(245,158,11,0.5); }
         .coin-silver { background: linear-gradient(135deg, #94a3b8, #64748b); box-shadow: 0 8px 25px rgba(100,116,139,0.5); }
+        .coin-color { background: conic-gradient(from 210deg, #f43f5e, #f59e0b, #22c55e, #2563eb, #a855f7, #f43f5e); box-shadow: 0 8px 25px rgba(168,85,247,0.5); }
         @keyframes coinPop { from { transform: scale(0) rotate(-20deg); } to { transform: scale(1) rotate(0); } }
 
         /* ── MOBILE BOTTOM NAV ── */

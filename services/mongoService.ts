@@ -242,7 +242,8 @@ async function getNextUserId(): Promise<number> {
 
 // Hourly online reward is server-paid from todayOnlineTime buckets.
 // Any heartbeat/online-time response may carry a grant: sync the local
-// session balances and let App toast it. No client timer claims reward.
+// session balances (App refreshes the session; no toast/notification —
+// Chatgirl inbox message only). No client timer claims reward.
 function syncHourlyReward(data: any): void {
   if (!data || typeof data !== 'object') return;
   try {
