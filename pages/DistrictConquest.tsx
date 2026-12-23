@@ -728,6 +728,15 @@ export default function DistrictConquest() {
             onClick={() => { setTab('map'); setSelectedId(state.treasure.districtId); setTimeout(() => (window as Any).__dcZoomTo?.(state.treasure.districtId), 80); }}>View</button>
         </p>
       )}
+      {(me.districts || []).length === 0 && wallet < 30 && (
+        <div className="dc-banner" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #6ee7b7' }}>
+          💰 You need 30 Jela Points to claim a district — you have {walletExact}. Earn spendable points now:
+          <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <button className="dc-btn" onClick={() => setTab('quiz')}>❓ Daily Quiz</button>
+            <button className="dc-btn dc-btn-ghost" onClick={() => setTab('missions')}>🎯 Missions</button>
+          </span>
+        </div>
+      )}
       {me.underdog?.eligible && !me.underdog?.choice && (
         <div className="dc-banner" style={{ background: '#ede9fe', color: '#5b21b6', border: '1px solid #c4b5fd' }}>
           🐺 Underdog bonus — pick one:

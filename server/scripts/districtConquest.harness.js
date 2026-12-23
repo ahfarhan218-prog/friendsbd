@@ -388,4 +388,56 @@ test('accrued income is spendable; missing lastSettleAt heals', () => {
   assert.strictEqual(a.walletMilli, 12000); // Tier1 1h = 12
 });
 
+test('route response keeps public me: hero = ledger = ranking player', () => {
+  // Regression 2026-12-23: mutate() returned the internal player as
+  // `me`, overwriting buildPublicState's public me, then handle()
+  // stripped it. Hero showed "? Player / 0 pts / 0 districts" while
+  // ledger + ranking (top-level) kept crediting points.
+  process.env.JWT_SECRET = process.env.JWT_SECRET || 'harness-dummy';
+  const route = require('../routes/districtConquest');
+  const s = freshState(); const a = player(s, 'a');
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left, Tier1
+  // Quiz credit is spendable wallet, not score-only.
+  game.startQuiz(s, a, now);
+  const q = s.quizBank.find((x) => x.id === a.quiz.questionIds[0]);
+  const qr = game.answerQuiz(s, a, q.correctIndex, tick(2000));
+  assert.strictEqual(qr.earned, 10); // Saturday, no 2X
+  now += 60 * 60000; // Tier1 income 1h = +12 spendable
+  const pub = game.buildPublicState(s, a.id, now, false);
+  const body = route.shapeResponse(route.wrapResult(pub, s, a, { id: 'a' }));
+  assert.ok(body.me, 'public me must reach the client');
+  assert.strictEqual(body.me.name, 'Pa');
+  assert.strictEqual(body.me.walletMilli, a.walletMilli);
+  assert.ok(body.me.walletPointsExact >= 92 && body.me.walletPointsExact < 92.1,
+    `hero balance ${body.me.walletPointsExact} (70 + quiz 10 + income 12)`);
+  assert.strictEqual(body.me.districts.length, 1);
+  assert.ok(body.me.incomePerMinute > 0);
+  // Ledger latest balance == hero wallet; ranking row is same player.
+  assert.strictEqual(body.ledger[0].balanceMilli, body.me.walletMilli);
+  assert.ok(body.ledger.some((l) => l.reason === 'Daily quiz' && l.changeMilli === 10000));
+  assert.ok(body.ledger.some((l) => l.reason === 'District income' && l.changeMilli > 0));
+  const row = body.players.find((p) => p.id === 'a');
+  assert.strictEqual(row.name, body.me.name);
+  assert.strictEqual(row.districts, 1);
+  assert.strictEqual(row.score, body.me.score);
+  // Internal fields never leak to the client.
+  assert.strictEqual(body._state, undefined);
+  assert.strictEqual(body._me, undefined);
+  assert.strictEqual(body._user, undefined);
+  assert.strictEqual(body.effects, undefined);
+});
+
+test('rival capture: districts 0 but balance preserved in public me', () => {
+  const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
+  give(s, b, 500);
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // a: 70 left
+  game.performAction(s, b, 'claim', 'gazipur', tick());
+  game.performAction(s, b, 'capture', 'dhaka', tick());
+  const pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.me.districts.length, 0);
+  assert.ok(pub.me.walletPointsExact >= 70 && pub.me.walletPointsExact < 71,
+    `balance preserved after losing district: ${pub.me.walletPointsExact}`);
+  assert.strictEqual(pub.me.name, 'Pa');
+});
+
 console.log(`\n${passed} District Conquest harness tests passed.`);
