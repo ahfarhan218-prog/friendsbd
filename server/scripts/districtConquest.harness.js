@@ -622,6 +622,16 @@ test('admin controls are in Admin Panel, not on game page', () => {
   assert.ok(adminPanel.includes('District Conquest — Admin Control'), 'dashboard quick card present');
   assert.ok(adminPanel.includes('swipe sideways'), 'mobile swipe hint present');
   assert.ok(adminPanel.includes("if (user.role === 'admin') return true;"), 'admin always sees every tab');
+  // PC visibility (2026-12-23: "Pc te admin tools dekhay na" — desktop
+  // sidebar had no staff entry; only Home gear/tile existed). Sidebar
+  // bottom now carries Admin Tools (admin) + Moderator Tools (staff),
+  // labels expanded, icon+title collapsed/tablet; district header
+  // button never shrinks/clips at any width.
+  const layout = fs.readFileSync(path.join(__dirname, '../../components/Layout.tsx'), 'utf8');
+  assert.ok(layout.includes("user.role === 'admin'") && layout.includes('Admin Tools'), 'PC sidebar Admin Tools entry for admin');
+  assert.ok(layout.includes("navigate('/admin')") && layout.includes("navigate('/mod-tools')"), 'sidebar staff entries route correctly');
+  assert.ok(layout.includes('Moderator Tools'), 'PC sidebar Moderator Tools entry for staff');
+  assert.ok(adminPanel.includes('shrink-0 whitespace-nowrap min-h-[44px]'), 'district header button not squeezed on PC/mobile');
 });
 
 
