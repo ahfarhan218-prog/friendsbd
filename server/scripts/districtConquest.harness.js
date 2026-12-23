@@ -31,14 +31,28 @@ test('64 districts, tiers 8/20/36, adjacency symmetric', () => {
   }
 });
 
-test('first claim 30 anywhere, later claim 60 border-only, re-entry', () => {
+test('empty claim always 30 (even with districts), border-only expansion', () => {
   const s = freshState(); const a = player(s, 'a');
   const r = game.performAction(s, a, 'claim', 'dhaka', tick());
   assert.strictEqual(r.price, 30);
   assert.strictEqual(a.walletMilli, 70000);
   assert.throws(() => game.performAction(s, a, 'claim', 'sylhet', tick()), (e) => /border/.test(e.error || ''));
   const r2 = game.performAction(s, a, 'claim', 'gazipur', tick());
-  assert.strictEqual(r2.price, 60);
+  assert.strictEqual(r2.price, 30); // empty = 30 even after first pick
+  assert.ok(/Paid 30 Jela Points/.test(r2.message), r2.message);
+});
+
+test('claim price: 29 rejects empty, 59 rejects occupied, 30/60 exact pass', () => {
+  const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
+  game.performAction(s, b, 'claim', 'gazipur', tick()); // b owns gazipur
+  a.walletMilli = 29000;
+  assert.throws(() => game.performAction(s, a, 'claim', 'dhaka', tick()), (e) => /Need 30, you have 29/.test(e.error || ''));
+  a.walletMilli = 30000;
+  assert.strictEqual(game.performAction(s, a, 'claim', 'dhaka', tick()).price, 30);
+  a.walletMilli = 59000; // dhaka borders gazipur (occupied)
+  assert.throws(() => game.performAction(s, a, 'capture', 'gazipur', tick()), (e) => /Need 60, you have 59/.test(e.error || ''));
+  a.walletMilli = 60000;
+  assert.strictEqual(game.performAction(s, a, 'capture', 'gazipur', tick()).price, 60);
 });
 
 test('capture border 60, revenge 30 within 24h, expiry blocks', () => {
@@ -223,7 +237,9 @@ test('season reset Saturday, hall of fame, champion frame, wallets reset', () =>
 test('insufficient balance and double-spend guard (price revalidated)', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // 70 left
-  game.performAction(s, a, 'claim', 'gazipur', tick()); // 10 left
+  game.performAction(s, a, 'claim', 'gazipur', tick()); // 40 left (empty always 30)
+  game.performAction(s, a, 'claim', 'narayanganj', tick()); // +15 border trio
+  a.walletMilli = 10000; // exactly 10 pts, shield24 needs 40
   assert.throws(() => game.performAction(s, a, 'shield24', 'dhaka', tick()), (e) => /Not enough/.test(e.error || ''));
   assert.ok(a.walletMilli >= 10000 && a.walletMilli < 11000, `wallet ${a.walletMilli} (10 pts + seconds of income)`);
 });
