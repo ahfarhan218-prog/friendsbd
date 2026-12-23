@@ -7,34 +7,68 @@ const Requests: React.FC = () => {
   const navigate = useNavigate();
   const [reqs, setReqs] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [actionMessage, setActionMessage] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = async (session: any) => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      // The notifications endpoint is private (self only), so the auth
+      // header is required — without it the server answers 401 and this
+      // page used to show "No pending requests" even when requests
+      // were waiting.
+      const res = await fetch(`${API_BASE}/notifications/${session.id}`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data)) {
+        throw new Error((data && data.error) || 'Could not load your requests. Please try again.');
+      }
+      setReqs(data.filter((n: any) =>
+        ['FRIEND_REQ', 'SYSTEM'].includes(n.type) && !n.isRead
+      ));
+    } catch (e: any) {
+      setLoadError(e?.message || 'Could not load your requests. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     const raw = localStorage.getItem('user_session');
-    if (!raw) return;
-    const session = JSON.parse(raw);
+    if (!raw) { setLoading(false); setLoadError('Please log in to see your requests.'); return; }
+    let session: any;
+    try { session = JSON.parse(raw); } catch { setLoading(false); setLoadError('Please log in to see your requests.'); return; }
     setCurrentUser(session);
-    fetch(`${API_BASE}/notifications/${session.id}`).then(r => r.json()).then(notifs => {
-      const actionable = notifs.filter((n: any) =>
-        ['FRIEND_REQ', 'SYSTEM'].includes(n.type) && !n.isRead
-      );
-      setReqs(actionable);
-    }).catch(() => {});
+    load(session);
   }, []);
 
-  // FIX-16: accepting used to only mark the notification read — the two
-  // members still were not following each other. Accepting a friend
-  // request now follows the sender back; declining just marks it read.
+  // Accept/reject run server-side in one ownership-checked call:
+  // accepting a friend request follows the sender back, rejecting
+  // dismisses it. The row is removed only after the server confirms;
+  // on failure it stays and the error is shown.
   const handleAction = async (req: any, approved: boolean) => {
-    if (!currentUser) return;
+    if (!currentUser || busyId) return;
+    setBusyId(req.id);
+    setActionError('');
+    setActionMessage('');
     try {
-      if (approved && req.senderId && req.senderId !== currentUser.id) {
-        await fetch(`${API_BASE}/users/${req.senderId}/follow`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}',
-        });
-      }
-      await fetch(`${API_BASE}/notifications/${currentUser.id}/${req.id}/read`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: '{}' });
-    } catch (e) { console.warn(e); }
-    setReqs(prev => prev.filter(r => r.id !== req.id));
+      const res = await fetch(`${API_BASE}/notifications/${currentUser.id}/${req.id}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ action: approved ? 'accept' : 'reject' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save your answer. Please try again.');
+      setReqs(prev => prev.filter(r => r.id !== req.id));
+      setActionMessage(data.message || (approved ? 'Request accepted.' : 'Request rejected.'));
+    } catch (e: any) {
+      setActionError(e?.message || 'Could not save your answer. Please try again.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -55,19 +89,31 @@ const Requests: React.FC = () => {
       </header>
 
       <div className="px-5 -mt-6 space-y-4 pb-12 sm:pb-24">
+        {actionMessage && <p className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-2xl px-4 py-3">{actionMessage}</p>}
+        {actionError && <p className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold rounded-2xl px-4 py-3">{actionError}</p>}
         <AnimatePresence mode="popLayout">
-          {reqs.length > 0 ? reqs.map((r) => (
+          {loading ? (
+            <div className="bg-white rounded-[3rem] p-6 sm:p-16 text-center border border-[#cfe0f5] shadow-md">
+              <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="mt-4 text-sm font-black text-slate-500 uppercase tracking-widest">Loading requests...</p>
+            </div>
+          ) : loadError ? (
+            <div className="bg-white rounded-[3rem] p-6 sm:p-16 text-center border border-red-200 shadow-md">
+              <p className="text-sm font-bold text-red-600">{loadError}</p>
+              <button onClick={() => currentUser && load(currentUser)} className="mt-4 bg-[#2563eb] text-white font-black text-sm px-6 py-3 min-h-[44px] rounded-xl">Retry</button>
+            </div>
+          ) : reqs.length > 0 ? reqs.map((r) => (
             <motion.div key={r.id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, x: 50 }}
               className="bg-white p-5 rounded-[2.5rem] border border-[#cfe0f5] flex flex-wrap items-center gap-4 shadow-md hover:border-blue-500/30 transition-all">
-              <img src={r.senderAvatar || `https://i.pravatar.cc/100?img=${Math.floor(Math.random() * 70)}`} className="w-14 h-14 rounded-2xl border-2 border-blue-500/30 object-cover" alt="" />
+              <img src={r.senderAvatar || `https://picsum.photos/seed/${r.senderId || 'system'}/100`} className="w-14 h-14 rounded-2xl border-2 border-blue-500/30 object-cover" alt="" />
               <div className="flex-1 min-w-0">
-                <p className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest mb-1">{r.type === 'FRIEND_REQ' ? 'Friend Request' : r.type}</p>
+                <p className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest mb-1">{r.type === 'FRIEND_REQ' ? 'Friend Request' : 'System Request'}</p>
                 <h3 className="text-sm font-black text-slate-900 truncate">{r.senderName}</h3>
                 <p className="text-sm text-slate-500 font-bold uppercase truncate">{r.message}</p>
               </div>
               <div className="flex flex-col gap-2">
-                <button onClick={() => handleAction(r, true)} className="w-9 h-9 bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-900/30 flex items-center justify-center hover:bg-emerald-500 transition-all active:scale-90">✓</button>
-                <button onClick={() => handleAction(r, false)} className="w-9 h-9 bg-white text-slate-500 rounded-xl border border-[#cfe0f5] flex items-center justify-center hover:bg-red-50 hover:text-red-600 transition-all active:scale-90">✕</button>
+                <button onClick={() => handleAction(r, true)} disabled={busyId === r.id} aria-label="Accept request" title="Accept" className="w-9 h-9 disabled:opacity-50 bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-900/30 flex items-center justify-center hover:bg-emerald-500 transition-all active:scale-90">✓</button>
+                <button onClick={() => handleAction(r, false)} disabled={busyId === r.id} aria-label="Reject request" title="Reject" className="w-9 h-9 disabled:opacity-50 bg-white text-slate-500 rounded-xl border border-[#cfe0f5] flex items-center justify-center hover:bg-red-50 hover:text-red-600 transition-all active:scale-90">✕</button>
               </div>
             </motion.div>
           )) : (

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BBCodeParser } from '../components/BBCodeParser';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
@@ -17,7 +17,15 @@ export const BB_CATEGORIES = [
 
 const BBCodeDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const session = (() => { try { return JSON.parse(localStorage.getItem('user_session') || 'null'); } catch { return null; } })();
+  const isAdmin = session?.role === 'admin';
   const [posts, setPosts] = useState<any[]>([]);
+  const [myUnpublished, setMyUnpublished] = useState<any[]>([]);
+  const [pendingQueue, setPendingQueue] = useState<any[]>([]);
+  const [reviewBusy, setReviewBusy] = useState<string | null>(null);
+  const [reviewMessage, setReviewMessage] = useState('');
+  const [reviewError, setReviewError] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState('all');
@@ -31,8 +39,14 @@ const BBCodeDashboard: React.FC = () => {
       const res = await fetch(`${API_BASE}/blog`, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('load failed');
       const data = await res.json();
-      // The dashboard feed is published posts; drafts live in Blog.
-      setPosts(Array.isArray(data) ? data.filter((p: any) => p.status !== 'draft') : []);
+      const all = Array.isArray(data) ? data : [];
+      // The feed is published posts only. Pending/rejected posts are
+      // never shown as public: the author sees their own status below,
+      // and admins get the approval queue (the server only returns
+      // other members' unpublished posts to admins).
+      setPosts(all.filter((p: any) => !p.status || p.status === 'published'));
+      setMyUnpublished(all.filter((p: any) => ['pending', 'rejected'].includes(p.status) && p.authorId === session?.id));
+      setPendingQueue(isAdmin ? all.filter((p: any) => p.status === 'pending' && p.authorId !== session?.id) : []);
     } catch (e) {
       setLoadError('Could not load posts. Check your connection and retry.');
     } finally {
@@ -41,6 +55,28 @@ const BBCodeDashboard: React.FC = () => {
   };
 
   useEffect(() => { load(); }, []);
+
+  const reviewPost = async (post: any, action: 'approve' | 'reject') => {
+    if (reviewBusy) return;
+    setReviewBusy(post.id);
+    setReviewMessage('');
+    setReviewError('');
+    try {
+      const res = await fetch(`${API_BASE}/blog/${post.id}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save the review. Please try again.');
+      setReviewMessage(data.message || (action === 'approve' ? 'Approved. The post is now published.' : 'Rejected.'));
+      await load();
+    } catch (e: any) {
+      setReviewError(e?.message || 'Could not save the review. Please try again.');
+    } finally {
+      setReviewBusy(null);
+    }
+  };
 
   const extraTags = [...new Set(posts.flatMap(p => (p.tags || []) as string[]))]
     .filter(t => !BB_CATEGORIES.some(c => c.id === t));
@@ -108,6 +144,42 @@ const BBCodeDashboard: React.FC = () => {
       </header>
 
       <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10">
+        {(location.state as any)?.bbMessage && (
+          <p className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-2xl px-4 py-3">{(location.state as any).bbMessage}</p>
+        )}
+        {reviewMessage && <p className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-2xl px-4 py-3">{reviewMessage}</p>}
+        {reviewError && <p className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold rounded-2xl px-4 py-3">{reviewError}</p>}
+        {myUnpublished.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-4 sm:p-6 space-y-3">
+            <h2 className="text-sm font-black uppercase tracking-widest text-amber-800">Your posts awaiting approval</h2>
+            {myUnpublished.map((post) => (
+              <div key={post.id} className="bg-white rounded-2xl border border-amber-200 p-4">
+                <p className="text-sm font-black text-slate-900">{post.title}</p>
+                <p className="text-sm font-bold text-amber-700 mt-1">
+                  {post.status === 'pending'
+                    ? 'Pending approval — saved, but not public yet. An admin will approve or reject it.'
+                    : 'Rejected by an admin — not public. You can edit and resubmit it from the Blog page.'}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {isAdmin && pendingQueue.length > 0 && (
+          <div className="bg-white border border-amber-300 rounded-[2rem] p-4 sm:p-6 space-y-3 shadow-md">
+            <h2 className="text-sm font-black uppercase tracking-widest text-amber-800">Pending approval ({pendingQueue.length})</h2>
+            <p className="text-xs font-bold text-slate-500">Member announcements waiting for review. Approving publishes the post; rejecting keeps it saved for the author as rejected.</p>
+            {pendingQueue.map((post) => (
+              <div key={post.id} className="bg-amber-50 rounded-2xl border border-amber-200 p-4 space-y-2">
+                <p className="text-sm font-black text-slate-900">{post.title} <span className="text-slate-500 font-bold">by {post.authorName || post.authorId}</span></p>
+                <div className="bg-white p-3 rounded-xl border border-[#cfe0f5] text-[13px] text-slate-700 overflow-hidden"><BBCodeParser rawText={post.content} /></div>
+                <div className="flex gap-2">
+                  <button onClick={() => reviewPost(post, 'approve')} disabled={reviewBusy === post.id} className="bg-emerald-600 text-white font-black text-sm px-5 py-2.5 min-h-[44px] rounded-xl disabled:opacity-50">Approve</button>
+                  <button onClick={() => reviewPost(post, 'reject')} disabled={reviewBusy === post.id} className="bg-white text-red-600 border border-red-200 font-black text-sm px-5 py-2.5 min-h-[44px] rounded-xl disabled:opacity-50">Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-3 overflow-x-auto pb-2 no-scrollbar">
           {categories.map((cat) => (
             <button key={cat.id} onClick={() => setFilter(cat.id)}

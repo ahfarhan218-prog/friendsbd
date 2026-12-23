@@ -1784,12 +1784,12 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
     // stamina, AP) that the SELF-update allow-list must never contain
     // (C-3) - the ExecutiveApprovalDashboard RP credit and the AdminPanel
     // stat edits go through here (H-8 final sweep: reputation_points,
-    // goldenBalls, colorBalls, magicPoints, totalAp and stamina were
+    // goldenBalls, colorBalls, totalAp and stamina were
     // missing, so those credits were silently dropped server-side).
     // Phase 1 adds premiumExpiry (Premium extend: set isPremium +
     // premiumExpiry together) and badges (ManageUser badge toggles were
     // silently dropped by this list).
-    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'magicPoints', 'totalAp', 'stamina', 'badges', 'permissions', 'trialModeratorUntil', 'restrictedUntil', 'restrictedReason'];
+    const ALLOWED_ADMIN_UPDATES = ['role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isBanned', 'isShadowBanned', 'pmBan', 'shoutBan', 'chatBan', 'strikes', 'isVerified', 'level', 'points', 'silverPoints', 'goldenCoins', 'ap', 'plusses', 'balance_ap', 'balance_taka', 'reputation_points', 'goldenBalls', 'colorBalls', 'totalAp', 'stamina', 'badges', 'permissions', 'trialModeratorUntil', 'restrictedUntil', 'restrictedReason'];
     const safeUpdates = {};
     for (const key of ALLOWED_ADMIN_UPDATES) {
       if (updates[key] !== undefined) safeUpdates[key] = updates[key];

@@ -9,7 +9,7 @@ const blogPostSchema = new mongoose.Schema({
   content: String,
   excerpt: String,
   tags: [String],
-  status: { type: String, enum: ['draft', 'published'], default: 'published' },
+  status: { type: String, enum: ['draft', 'published', 'pending', 'rejected'], default: 'published' },
   likes: { type: Number, default: 0 },
   // Who liked it (Group D like toggle). `likes` is kept in sync as
   // likedBy.length; the raw list is stripped from API responses in
@@ -18,7 +18,10 @@ const blogPostSchema = new mongoose.Schema({
   views: { type: Number, default: 0 },
   createdAt: { type: Number, default: () => Date.now() },
   publishedAt: Number,
-  updatedAt: Number
+  updatedAt: Number,
+  // Admin review of a pending (non-admin announcement) post.
+  reviewedBy: String,
+  reviewedAt: Number
 }, { _id: false });
 
 module.exports = mongoose.model('BlogPost', blogPostSchema);

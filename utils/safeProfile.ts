@@ -21,7 +21,7 @@ const TEXT_FIELDS = [
 
 const NUMBER_FIELDS = [
   'level', 'points', 'ap', 'totalAp', 'balance_ap', 'balance_taka',
-  'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'magicPoints', 'plusses',
+  'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses',
   'total_plusses', 'reputation_points', 'total_rp', 'totalOnlineTime',
   'todayOnlineTime', 'todayAp', 'dailyStreakCount', 'userId',
   'followersCount', 'followingCount',

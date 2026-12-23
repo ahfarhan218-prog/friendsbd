@@ -14,7 +14,6 @@ const userSchema = new mongoose.Schema({
   silverPoints: { type: Number, default: 0 },
   goldenCoins: { type: Number, default: 0 },
   colorBalls: { type: Number, default: 0 },
-  magicPoints: { type: Number, default: 0 },
   plusses: { type: Number, default: 0 },
   ap: { type: Number, default: 0 },
   weeklyAp: { type: Number, default: 0 },
@@ -331,6 +330,8 @@ const userSchema = new mongoose.Schema({
   duelRewardDate: String, // Dhaka YYYY-MM-DD the duel reward counters belong to
   duelRewardedWins: { type: Number, default: 0 }, // rewarded duel wins today (max 3)
   duelRewardedPairs: { type: [String], default: [] }, // pair keys rewarded today (same pair once/day)
+  tournamentDate: String, // Dhaka YYYY-MM-DD the tournament counter belongs to
+  tournamentMatchesToday: { type: Number, default: 0 }, // paid Cricket Tournament matches today (max 5, utils/tournamentMatch.js)
   spinsToday: { type: Number, default: 0 },
   anonShoutDay: String, // Asia/Dhaka YYYY-MM-DD of the last anonymous shout (1/day)
   lastAnonShoutAt: Number,

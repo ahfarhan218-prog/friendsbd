@@ -128,7 +128,7 @@ ok('duelsApi move/cancel', siteFeatures.includes('/move`') && siteFeatures.inclu
   ok('bb filters real categories', bbDash.includes('BB_CATEGORIES') && bbDash.includes("id: 'shout'") &&
     bbDash.includes('extraTags') && !bbDash.includes("filter.toLowerCase()"));
   ok('bb editor category selector', bbEditor.includes('BB_CATEGORIES.filter') && bbEditor.includes('tags: [category]'));
-  ok('bb editor res.ok error', bbEditor.includes('if (!res.ok)') && bbEditor.includes('setPublishError'));
+  ok('bb editor res.ok error', bbEditor.includes('if (!res.ok || !data.post') && bbEditor.includes('setPublishError'));
   ok('bb fetch retry', bbDash.includes('loadError') && bbDash.includes('onClick={load}') && bbDash.includes('Retry'));
 
   console.log(`appsPartialD harness: ${pass}/${pass + fail} pass`);

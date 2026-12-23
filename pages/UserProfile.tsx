@@ -495,9 +495,7 @@ const UserProfile: React.FC = () => {
     // Wallet audit E8: "AP Balance" (same `ap` as Active Points) and
     // "Total RP" (same `reputation_points` as Reputation) were
     // duplicate tiles — removed. E6: "Total Plusses" was a dead counter
-    // (total_plusses is never written server-side) — removed. #4:
-    // "Magic Points" is a dead field (no server earn, no spend) —
-    // removed.
+    // (total_plusses is never written server-side) — removed.
     // AUDIT-B: nothing awards reputation — a stored 0 means "none yet",
     // so render an em-dash instead of a misleading 0 (formatReputation).
     { label: 'Reputation', value: formatReputation(profile.reputation_points), icon: '💎', color: '#3b82f6' },

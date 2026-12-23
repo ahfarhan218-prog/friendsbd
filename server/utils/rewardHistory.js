@@ -46,7 +46,8 @@ function entry(id,currency,amount,sourceType,reason,createdAt,extra={}){
 function buildRewardHistory(input={}){
  const out=[];const seen=new Set();
  const push=(e)=>{if(!e)return;const k=e.referenceId?`${e.currency}:${e.sourceType}:${e.referenceId}:${e.amount}`:e.id;if(seen.has(k))return;seen.add(k);out.push(e);};
- for(const r of input.canonical||[])push(entry(`canonical:${r.idempotencyKey||r._id}`,r.currency,r.amount,r.sourceType,r.reason,r.createdAt,{sourceLabel:r.sourceLabel,actorName:r.actorName,balanceAfter:r.balanceAfter,referenceId:r.referenceId||r.idempotencyKey}));
+ const canonicalKeys=new Set();
+ for(const r of input.canonical||[]){if(r.referenceId)canonicalKeys.add(`${r.currency}:${r.referenceId}:${Number(r.amount)}`);push(entry(`canonical:${r.idempotencyKey||r._id}`,r.currency,r.amount,r.sourceType,r.reason,r.createdAt,{sourceLabel:r.sourceLabel,actorName:r.actorName,balanceAfter:r.balanceAfter,referenceId:r.referenceId||r.idempotencyKey}));}
  // RP already canonicalised/deduped by buildRpHistory incl legacy remainder.
  for(const r of input.rpHistory||[])push(entry(`rp:${r.id}`,'rp',r.amount,r.sourceType,r.reason,r.createdAt,{sourceLabel:r.sourceLabel,actorName:r.actorName,balanceAfter:r.balanceAfter,referenceId:r.referenceId}));
  for(const t of input.apTransactions||[])push(entry(`ap:${t._id||t.sourceId||t.timestamp}`,'ap',t.amount_delta,t.action_type,String(t.action_type||'AP').replace(/_/g,' '),t.timestamp,{referenceId:t.sourceId?`ap:${t.action_type}:${t.sourceId}`:null}));
@@ -61,6 +62,10 @@ function buildRewardHistory(input={}){
    if(to&&to!=='rp')push(entry(`wallet:${t.id}:in`,to,Math.abs(Number(t.toAmount)),'converter',t.note||'Currency Converter',t.createdAt,{referenceId:`exchange:${t.id}:in`}));
   }else{
    const raw=Number(t.amount);const amt=t.type==='purchase'||t.type==='withdrawal'?-Math.abs(raw):raw;
+   // A wallet row whose reference+amount already has a canonical
+   // RewardHistory row (e.g. Cricket Tournament entry/payout writes
+   // both ledgers) is the same money movement — show it once.
+   if(t.reference&&canonicalKeys.has(`${cur}:${t.reference}:${amt}`))continue;
    push(entry(`wallet:${t.id}`,cur,amt,t.type==='deposit'?'deposit':(t.note?'wallet_reward':'wallet'),t.note||(t.type==='deposit'?`Deposit via ${t.method||'payment'}`:'Wallet transaction'),t.createdAt,{actorName:t.senderName||null,balanceAfter:t.balanceAfter,referenceId:`wallet:${t.id}`}));
   }
  }

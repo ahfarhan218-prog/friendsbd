@@ -111,7 +111,7 @@ async function sendWelcomeAutomation(newUser) {
     );
     const adminId = 'admin_user';
     const convId = `pm_${[adminId, newUser.id].sort().join('_')}`;
-    const guideText = `Welcome to FriendsBD, ${newUser.name}! 🎉\n\nHere's how to get started:\n• Shouts — post short updates on the Home feed.\n• Forum — join discussions and follow topics you like.\n• Games — play Ludo, Cricket and Color Ball to earn coins.\n• Rewards — spend points in the Rewards shop and spin the lucky wheel.\n\nHave fun, and be kind to each other! — System Admin`;
+    const guideText = `Welcome to FriendsBD, ${newUser.name}! 🎉\n\nHere's how to get started:\n• Shouts — post short updates on the Home feed.\n• Forum — join discussions and follow topics you like.\n• Games — play Color Ball, Monster Catcher and District Conquest BD to earn coins.\n• Rewards — spend points in the Rewards shop and spin the lucky wheel.\n\nHave fun, and be kind to each other! — System Admin`;
     await Conversation.findOneAndUpdate(
       { id: convId },
       { $setOnInsert: { id: convId, participantIds: [adminId, newUser.id], isGroup: false }, $set: { lastMessage: guideText.slice(0, 200), lastTimestamp: now, lastSenderId: adminId } },

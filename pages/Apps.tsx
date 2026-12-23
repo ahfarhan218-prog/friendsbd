@@ -84,11 +84,6 @@ const Apps: React.FC = () => {
     'coin-game',
     'silver-game',
     'lotto',
-    'genie-cave',
-    'farm',
-    'ludo',
-    'cricket',
-    'football',
     'colorball',
     'monster-catcher',
     'district-conquest',
@@ -421,12 +416,11 @@ const Apps: React.FC = () => {
                             // '0' hides the badge when nobody reacted yet.
                             'most-loved': `${lovedCount}`,
                             // AUDIT-B: no real source exists for these
-                            // badges ('18' Winners, '10' Staff, '2' Win
-                            // Gift were hardcoded in constants.tsx), so
-                            // '0' hides them instead of inventing a number.
+                            // badges ('18' Winners, '10' Staff were
+                            // hardcoded in constants.tsx), so '0' hides
+                            // them instead of inventing a number.
                             'winners': '0',
                             'staff': '0',
-                            'win_gift': '0',
                           };
                           const realBadge = badgeMap[app.id];
                           const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!(app as any).badge;

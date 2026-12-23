@@ -27,7 +27,6 @@ import Leaderboard from './pages/Leaderboard';
 import TopMembers from './pages/TopMembers';
 import Achievements from './pages/Achievements';
 import Rewards from './pages/Rewards';
-import CricketMatch from './pages/CricketMatch';
 import Tournament from './pages/Tournament';
 import Quiz from './pages/Quiz';
 import AddNewQuizForm from './pages/AddNewQuizForm';
@@ -73,7 +72,6 @@ import ModernQuizDashboard from './pages/ModernQuizDashboard';
 import RpHostDashboard from './pages/RpHostDashboard';
 import RpChampions from './pages/RpChampions';
 import RpCosmetics from './pages/RpCosmetics';
-import GenieCave from './pages/GenieCave';
 import MonsterCatcher from './pages/MonsterCatcher';
 
 // New Missing Pages
@@ -98,7 +96,6 @@ import ForumCreateThread from './pages/ForumCreateThread';
 import Timeline from './pages/Timeline';
 import Requests from './pages/Requests';
 import Winners from './pages/Winners';
-import GameHub from './pages/GameHub';
 // District Conquest BD: lazy so the 64-district map data stays out of the main bundle.
 const DistrictConquest = React.lazy(() => import('./pages/DistrictConquest'));
 // Magic Mystery Castle: lazy like District Conquest (daily game page).
@@ -453,10 +450,9 @@ const AppContent: React.FC = () => {
               profiles show unlocked only + View All to here. */}
           <Route path="/achievements"      element={protect(<Achievements />)} />
           <Route path="/rewards"           element={protect(<Rewards />)} />
-          {/* FIX-02: Cricket PvP (and the other cricket pages) render inside
-              an ErrorBoundary — a crash now shows a message + Back button,
-              never a blank white page. */}
-          <Route path="/cricket"           element={protect(<ErrorBoundary><CricketMatch /></ErrorBoundary>)} />
+          {/* FIX-02: the cricket pages render inside an ErrorBoundary — a
+              crash now shows a message + Back button, never a blank
+              white page. */}
           <Route path="/cricket-2"         element={protect(<ErrorBoundary><Cricket2 /></ErrorBoundary>)} />
           <Route path="/cricket-multiplayer" element={protect(<ErrorBoundary><CricketMultiplayer /></ErrorBoundary>)} />
           <Route path="/cricket-system-testing" element={protect(<ErrorBoundary><CricketSystemTesting /></ErrorBoundary>)} />
@@ -502,7 +498,6 @@ const AppContent: React.FC = () => {
           <Route path="/lotto"             element={protect(<LottoService />)} />
           {/* Old Mystery Castle removed (2026-12-23): /castle now redirects to Magic Mystery Castle. */}
           <Route path="/castle"            element={<Navigate to="/magic-mystery-castle" replace />} />
-          <Route path="/genie-cave"        element={protect(<GenieCave />)} />
           <Route path="/reminders"         element={protect(<Reminders />)} />
           <Route path="/missions"          element={protect(<DailyMissions />)} />
           <Route path="/ap-leaderboard"    element={protect(<APLeaderboard />)} />
@@ -540,9 +535,6 @@ const AppContent: React.FC = () => {
           <Route path="/winners"           element={protect(<Winners />)} />
           <Route path="/staff"             element={<ProtectedRoute allowedRoles={['admin', 'moderator']}><StaffForum /></ProtectedRoute>} />
           <Route path="/inbox"             element={protect(<Inbox />)} />
-          <Route path="/farm"              element={protect(<GameHub game="Farm" icon="🚜" color="bg-emerald-600" />)} />
-          <Route path="/ludo"              element={protect(<GameHub game="Ludo" icon="🎲" color="bg-orange-500" />)} />
-          <Route path="/football"          element={protect(<GameHub game="Football" icon="⚽" color="bg-emerald-800" />)} />
           <Route path="/colorball"         element={protect(<ColorBallGame />)} />
           <Route path="/color-ball-leaderboard" element={protect(<ColorBallLeaderboard />)} />
           <Route path="/monster-catcher"   element={protect(<MonsterCatcher />)} />

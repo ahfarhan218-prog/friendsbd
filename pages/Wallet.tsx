@@ -108,10 +108,8 @@ const WalletInner: React.FC = () => {
               <p className="text-xl font-black text-slate-600">{formatBalance(bal?.silverPoints || 0)}</p>
             </div>
             {/* WALLET AUDIT M1 (2026-12-10): /wallet showed only 4 of
-                the 13 balances. The missing spendable ones are shown
-                here from the same live server record. Magic Points is
-                deliberately NOT shown — it is a dead field with no earn
-                and no spend path, and is being removed, not displayed. */}
+                the balances. The missing spendable ones are shown here
+                from the same live server record. */}
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">RP</p>
               <p className="text-xl font-black text-violet-600">{formatBalance(bal?.reputation_points || 0)}</p>

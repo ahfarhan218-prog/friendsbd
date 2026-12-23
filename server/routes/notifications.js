@@ -144,6 +144,57 @@ router.post('/:userId', authenticateToken, async (req, res) => {
   }
 });
 
+// POST respond to a pending request — self only (ownership: the
+// :userId must be the token holder, admins included — nobody may
+// accept/reject another member's request). Pending requests are the
+// unread FRIEND_REQ / SYSTEM notifications the Requests page lists.
+// Accepting a friend request follows the sender back (mutual follow,
+// $addToSet so repeats/races cannot duplicate); rejecting just
+// dismisses it without creating the follow-back. The notification is
+// marked read only after the follow succeeds, and an already-handled
+// request answers 409 instead of silently succeeding again.
+router.post('/:userId/:notifId/respond', authenticateToken, requireSelf, async (req, res) => {
+  try {
+    const action = req.body && req.body.action;
+    if (!['accept', 'reject'].includes(action)) {
+      return res.status(400).json({ error: "action must be 'accept' or 'reject'." });
+    }
+    const notif = await Notification.findOne({ userId: req.params.userId, id: req.params.notifId }).lean();
+    if (!notif) return res.status(404).json({ error: 'Request not found.' });
+    if (!['FRIEND_REQ', 'SYSTEM'].includes(notif.type)) {
+      return res.status(400).json({ error: 'This notification is not a request you can accept or reject.' });
+    }
+    if (notif.isRead) return res.status(409).json({ error: 'This request has already been handled.' });
+
+    if (action === 'accept' && notif.type === 'FRIEND_REQ') {
+      const senderId = notif.senderId;
+      if (!senderId || senderId === req.user.id || senderId === 'system') {
+        return res.status(400).json({ error: 'This request has no member to accept.' });
+      }
+      const sender = await User.findOne({ id: senderId }).lean();
+      if (!sender) return res.status(404).json({ error: 'The member who sent this request no longer exists. You can reject the request to dismiss it.' });
+      await User.findOneAndUpdate({ id: req.user.id }, { $addToSet: { following: senderId } });
+      await User.findOneAndUpdate({ id: senderId }, { $addToSet: { followers: req.user.id } });
+    }
+
+    const handled = await Notification.findOneAndUpdate(
+      { userId: req.params.userId, id: req.params.notifId, isRead: false },
+      { $set: { isRead: true } },
+      { new: true }
+    ).lean();
+    if (!handled) return res.status(409).json({ error: 'This request has already been handled.' });
+    res.json({
+      success: true,
+      action,
+      message: action === 'accept'
+        ? (notif.type === 'FRIEND_REQ' ? 'Request accepted. You are now following each other.' : 'Request accepted.')
+        : 'Request rejected.',
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // PATCH mark single notification as read — self only.
 router.patch('/:userId/:notifId/read', authenticateToken, requireSelf, async (req, res) => {
   try {

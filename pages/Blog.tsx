@@ -48,7 +48,7 @@ const Blog: React.FC = () => {
                   <img src={post.authorAvatar} className="w-10 h-10 rounded-full object-cover border-2 border-blue-500/30" alt="" />
                   <div>
                     <p className="text-sm font-bold text-slate-900">{post.authorName}</p>
-                    <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt || post.createdAt).toLocaleDateString()} · {post.views || 0} views{post.status === 'draft' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Draft</span>}</p>
+                    <p className="text-xs sm:text-sm text-slate-600">{new Date(post.publishedAt || post.createdAt).toLocaleDateString()} · {post.views || 0} views{post.status === 'draft' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Draft</span>}{post.status === 'pending' && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 font-bold">Pending approval — not public yet</span>}{post.status === 'rejected' && <span className="ml-2 px-2 py-0.5 rounded-full bg-red-500/10 text-red-700 font-bold">Rejected — not public</span>}</p>
                   </div>
                 </div>
                 <h2 className="text-xl font-black text-[#1e3a8a] mb-2">{post.title}</h2>
