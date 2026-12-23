@@ -11,7 +11,7 @@ const Conversation = require('../models/Conversation');
 
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
-const CHATGIRL_AVATAR = 'https://picsum.photos/seed/chatgirl/200';
+const { CHATGIRL_AVATAR } = require('./chatgirlAvatar');
 
 async function sendChatgirlInboxMessage(userId, text, dedupeKey, now = Date.now()) {
   if (!userId || userId === CHATGIRL_ID || !text || !dedupeKey) return null;

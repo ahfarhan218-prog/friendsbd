@@ -10,7 +10,7 @@ const User = require('../models/User');
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
 const CHATGIRL_USERNAME = 'chatgirl';
-const CHATGIRL_AVATAR = 'https://picsum.photos/seed/chatgirl/200';
+const { CHATGIRL_AVATAR } = require('./chatgirlAvatar');
 
 // Legacy rows posted before isSystem existed: District shouts have the
 // dcshout_ id prefix; quiz celebration shouts were authored by 'system'.
@@ -37,7 +37,7 @@ async function postSystemShout({ content, source, dedupeKey, subjectId, timestam
   let avatar = CHATGIRL_AVATAR;
   try {
     const bot = await User.findOne({ id: CHATGIRL_ID }).select('avatar').lean();
-    if (bot && bot.avatar) avatar = bot.avatar;
+    if (bot && bot.avatar && !String(bot.avatar).includes('picsum.photos')) avatar = bot.avatar;
   } catch (_) { /* fallback avatar */ }
   const doc = {
     id, user: CHATGIRL_NAME, username: CHATGIRL_USERNAME, userId: CHATGIRL_ID,
@@ -67,6 +67,15 @@ async function migrateLegacySystemShouts() {
     user: CHATGIRL_NAME, username: CHATGIRL_USERNAME, userId: CHATGIRL_ID,
     avatar: CHATGIRL_AVATAR, isSystem: true, isOfficial: true,
   };
+  // Fix the seeded random photo avatar wherever it already landed.
+  await User.updateOne(
+    { id: CHATGIRL_ID, avatar: /picsum\.photos/ },
+    { $set: { avatar: CHATGIRL_AVATAR } }
+  ).catch(() => null);
+  await Shout.updateMany(
+    { userId: CHATGIRL_ID, avatar: /picsum\.photos/ },
+    { $set: { avatar: CHATGIRL_AVATAR } }
+  ).catch(() => null);
   const dc = await Shout.updateMany(
     { id: /^dcshout_/, isSystem: { $ne: true } },
     { $set: { ...set, systemSource: 'district-conquest' } }

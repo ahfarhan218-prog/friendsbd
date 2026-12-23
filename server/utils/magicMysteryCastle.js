@@ -35,7 +35,7 @@ const ONLINE_DELTA_CAP_MIN = 2; // max minutes one heartbeat can credit
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000; // Asia/Dhaka = UTC+6, no DST
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
-const CHATGIRL_AVATAR = 'https://picsum.photos/seed/chatgirl/200';
+const { CHATGIRL_AVATAR } = require('./chatgirlAvatar');
 
 const STATUSES = ['WAITING_FOR_TICKET', 'TICKET_WAITING_15M', 'TARGET_ACTIVE', 'ON_BUS_15M', 'WAITING_FOR_KEY', 'COMPLETED', 'EXPIRED'];
 const INCOMPLETE_STATUSES = ['WAITING_FOR_TICKET', 'TICKET_WAITING_15M', 'TARGET_ACTIVE', 'ON_BUS_15M', 'WAITING_FOR_KEY'];

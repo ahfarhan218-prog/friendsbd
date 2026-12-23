@@ -26,6 +26,8 @@ const { resolvePaging } = require('../utils/shoutPaging');
 // toward a revealed shout target (best-effort hooks, never throw).
 const { recordMmcShoutCreated, recordMmcShoutDeleted } = require('../utils/magicMysteryCastle');
 const { dhakaWeekKey } = require('../utils/periodKeys');
+// Chatgirl system shouts never enter Top Shout / Most Loved lists.
+function isSystemShout(s) { return !!s && (s.isSystem === true || s.userId === 'bot_chatgirl' || /^(dcshout_|sysshout_)/.test(String(s.id || ''))); }
 
 // Shout boost price (contract): 50 golden OR 100 AP per 6h block
 // (AP spend, economy group C — ~1 day of active AP earning). Longer
@@ -960,7 +962,7 @@ router.get('/top-reacted', optionalAuth, async (req, res) => {
     let best = null;
     let bestCount = -1;
     for (const s of shouts) {
-      if (hidden.has(s.userId)) continue;
+      if (hidden.has(s.userId) || isSystemShout(s)) continue;
       const normalized = normalizeUserReactions(s.userReactions, s.timestamp);
       const entries = Object.values(normalized);
       if (!entries.length) continue;
@@ -988,7 +990,7 @@ router.get('/leaderboard/reactions', optionalAuth, async (req, res) => {
     const shouts = await Shout.find({ status: { $ne: 'pending' } }).sort({ timestamp: -1 }).limit(500).lean();
     const totals = new Map(); // userId -> count
     for (const s of shouts) {
-      if (hidden.has(s.userId)) continue;
+      if (hidden.has(s.userId) || isSystemShout(s)) continue;
       const normalized = normalizeUserReactions(s.userReactions, s.timestamp);
       const n = Object.values(normalized).filter(e => (e.at || 0) >= cutoff).length;
       if (n) totals.set(s.userId, (totals.get(s.userId) || 0) + n);
