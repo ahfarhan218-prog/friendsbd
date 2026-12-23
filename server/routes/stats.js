@@ -135,6 +135,7 @@ router.get('/list', async (req, res) => {
 
     if (type === 'top-shouters') {
       const shouters = await Shout.aggregate([
+        { $match: { isSystem: { $ne: true }, id: { $not: /^(dcshout_|sysshout_)/ } } },
         { $group: { _id: "$userId", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $skip: s },

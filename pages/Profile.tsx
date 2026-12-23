@@ -318,7 +318,7 @@ const Profile: React.FC = () => {
 
         // Listen to shouts
         unsubShouts = mongoService.listenShouts((shoutsData) => {
-          if (active) { setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === targetUid || s.username === targetUid)); }
+          if (active) { setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => !s.isSystem && (s.userId === targetUid || s.username === targetUid))); }
         });
 
         // One-off fetch for forum data (no listeners in mongoService)

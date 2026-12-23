@@ -375,6 +375,8 @@ export interface ShoutEntry {
   // Special Day auto-wish (2026-12-16): server-set only on the official
   // auto shout (OFFICIAL badge); specialDayId is the catalog day id.
   isOfficial?: boolean;
+  isSystem?: boolean;
+  systemSource?: string;
   specialDayId?: string;
 }
 

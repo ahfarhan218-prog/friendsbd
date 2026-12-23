@@ -18,12 +18,12 @@ const RewardApproval = require('../models/RewardApproval');
 const User = require('../models/User');
 const Quiz = require('../models/Quiz');
 const QuizSubmission = require('../models/QuizSubmission');
-const Shout = require('../models/Shout');
 const Activity = require('../models/Activity');
 const { logAdminAction, notifyUser } = require('../middleware/admin');
 const rp = require('./rp');
 const { recordRpHistory } = require('./rpHistory');
 const { firePush } = require('./pushSender');
+const { postSystemShout } = require('./systemShout');
 
 function newApprovalId() {
   return `apr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -126,20 +126,16 @@ async function createBonusApproval({ target, quiz, groupId, bonusType, rpAmount,
   return upsertApproval(doc);
 }
 
-async function postCelebrationShout({ username, position, quizTitle, rpAmount }) {
+// Winner-list message as a system shout (Chatgirl author, isSystem —
+// excluded from Top Shouter/Highlights counts). Deterministic dedupe
+// key per approval so a retry never double-posts.
+async function postCelebrationShout({ username, position, quizTitle, rpAmount, approvalId, subjectId }) {
   try {
-    const id = `shout_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-    await Shout.findOneAndUpdate(
-      { id },
-      { $set: {
-        id, user: 'System Admin', username: 'System Admin', userId: 'system',
-        avatar: 'https://picsum.photos/seed/admin/200',
-        content: `🎉 ${username} finished ${rp.ordinal(position)} in ${quizTitle} — ${rpAmount} RP!`,
-        time: '', timestamp: Date.now(),
-        userReactions: {}, replies: [], isPremium: false, isPinned: false, isClosed: false,
-      } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    await postSystemShout({
+      content: `🏆 Winner: ${username} won ${rp.ordinal(position)} place in ${quizTitle}!`,
+      source: 'winner', subjectId,
+      dedupeKey: approvalId ? `winner:${approvalId}` : undefined,
+    });
   } catch (err) {
     console.warn('RP celebration shout failed (non-fatal):', err.message);
   }
@@ -285,10 +281,11 @@ async function approveApproval(approval, approver) {
     await postCelebrationShout({
       username: approval.target_username, position: approval.position,
       quizTitle: approval.quiz_title || 'quiz', rpAmount: approval.rp_amount,
+      approvalId: approval.id, subjectId: approval.target_user_id,
     });
   } else if (topicPlacement && isAdd) {
-    // Forum topic grant: notify + push like a quiz result, but NO
-    // celebration shout and no rpWins/rpStreak change. The link is
+    // Forum topic grant: notify + push + winner system shout, but no
+    // rpWins/rpStreak change. The link is
     // built from forum_thread_id — quiz_link stays empty on topic
     // grants so nothing quiz-shaped leaks into the topic path.
     const topicTitle = approval.forum_thread_title || 'forum topic';
@@ -304,6 +301,11 @@ async function approveApproval(approval, approver) {
       body: `${topicTitle}: your reward was approved.`,
       url: topicLink,
       tag: `friendsbd:quiz-result:${approval.id}`,
+    });
+    await postCelebrationShout({
+      username: approval.target_username, position: approval.position,
+      quizTitle: topicTitle, rpAmount: approval.rp_amount,
+      approvalId: approval.id, subjectId: approval.target_user_id,
     });
   } else if (isAdd) {
     await notifyUser(

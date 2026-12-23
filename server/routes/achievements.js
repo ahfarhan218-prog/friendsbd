@@ -36,15 +36,15 @@ const ACHIEVEMENT_DEFS = {
 // Each trigger returns {earned, current, target} from REAL server data.
 const TRIGGERS = {
   first_shout: async (userId) => {
-    const n = await Shout.countDocuments({ userId });
+    const n = await Shout.countDocuments({ userId, isSystem: { $ne: true }, id: { $not: /^(dcshout_|sysshout_)/ } });
     return { earned: n >= 1, current: Math.min(n, 1), target: 1 };
   },
   shout_10: async (userId) => {
-    const n = await Shout.countDocuments({ userId });
+    const n = await Shout.countDocuments({ userId, isSystem: { $ne: true }, id: { $not: /^(dcshout_|sysshout_)/ } });
     return { earned: n >= 10, current: Math.min(n, 10), target: 10 };
   },
   shout_50: async (userId) => {
-    const n = await Shout.countDocuments({ userId });
+    const n = await Shout.countDocuments({ userId, isSystem: { $ne: true }, id: { $not: /^(dcshout_|sysshout_)/ } });
     return { earned: n >= 50, current: Math.min(n, 50), target: 50 };
   },
   forum_veteran: async (userId) => {

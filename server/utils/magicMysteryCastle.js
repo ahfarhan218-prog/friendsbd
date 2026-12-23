@@ -525,6 +525,9 @@ function helperNotificationText({ helperBonus, player }) {
 }
 // Recent Activity feed renders "<username> <msg>", so msg carries the
 // rest of the sentence: "X helped Y with the Castle Key …".
+function winnerShoutText({ player, helper }) {
+  return `🏆 Winner: ${displayName(player)} won the Magic Mystery Castle reward! ${displayName(helper, 'The key holder')} helped with the Castle Key.`;
+}
 function activityMessageText({ player }) {
   return `helped ${displayName(player)} with the Castle Key in Magic Mystery Castle 🏰🔑`;
 }
@@ -686,6 +689,16 @@ async function ensureRewardCredits(session, now = Date.now()) {
           link: '/magic-mystery-castle',
           timestamp: now,
         };
+        // Winner-list system shout (Chatgirl author, excluded from
+        // Top Shouter counts), deterministic id — retry-safe.
+        try {
+          const { postSystemShout } = require('./systemShout');
+          await postSystemShout({
+            content: winnerShoutText({ player, helper }),
+            source: 'winner', subjectId: session.userId,
+            dedupeKey: `winner:mmc:${sessionId}`,
+          });
+        } catch (e) { console.warn('[mmc] winner shout failed (non-fatal):', e.message); }
         const existed = await Activity.exists({ id: actId });
         if (!existed) {
           await Activity.findOneAndUpdate(
@@ -725,5 +738,5 @@ module.exports = {
   expireSession, expireMmcSessions, expireIfClosed,
   recordMmcApDelta, recordMmcShoutCreated, recordMmcShoutDeleted, recordMmcOnlineHeartbeat,
   sendChatgirlMessage, notifyKeyHolder, creditBundle, ensureRewardCredits,
-  displayName, winnerNotificationText, helperNotificationText, activityMessageText,
+  displayName, winnerNotificationText, helperNotificationText, activityMessageText, winnerShoutText,
 };

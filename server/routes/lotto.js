@@ -7,6 +7,7 @@ const WalletTransaction = require('../models/WalletTransaction');
 const Notification = require('../models/Notification');
 const { authenticateToken } = require('../middleware/auth');
 const { recordRpHistory } = require('../utils/rpHistory');
+const { postSystemShout } = require('../utils/systemShout');
 
 // Security (C-2/H-5): both writes require auth and charge the TOKEN
 // holder's goldenCoins. The 15-coin cost is fixed server-side and debited
@@ -113,6 +114,11 @@ router.post('/subscribe', authenticateToken, async (req, res) => {
       { $set: { id: winnerId, uid: userId, username: user.username || user.name || 'anonymous', prize_won: prizeWon, created_at: Date.now() } },
       { upsert: true }
     ).catch(() => {});
+    // Winner-list system shout (Chatgirl author, no Top Shouter count).
+    await postSystemShout({
+      content: `🏆 Winner: ${user.name || user.username || 'A member'} won the Lotto prize: ${prizeWon}!`,
+      source: 'winner', subjectId: userId, dedupeKey: `winner:lotto:${winnerId}`,
+    }).catch(() => {});
     await logWalletTx({
       id: `lotto_sub_${winnerId}`, userId, type: 'purchase', method: 'system',
       amount: -LOTTO_COST, currency: 'goldenCoins', status: 'completed',

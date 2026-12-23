@@ -528,6 +528,7 @@ function checkDivisionBonus(state, player, district, now, effects) {
     credit(state, player, 50, `Full Division Bonus: ${district.division}`, now);
     war(state, 'division-bonus', player, null, district, 50, `${player.name} completed ${district.division} Division solo (+50).`, now);
     effects.push({ kind: 'notify', userId: player.id, message: `You completed ${district.division} Division (+50 Jela Points).` });
+    effects.push({ kind: 'shout', userId: player.id, message: `🏆 District Conquest: ${player.name} completed ${district.division} Division!` });
     return;
   }
   const squad = squadOf(state, player.id);
@@ -603,6 +604,7 @@ function performAction(state, player, type, districtId, now) {
     }
     missionCounter(state, player, 'defense', now);
     war(state, 'shield', player, null, district, price, `${player.name} shielded ${district.name} (${shieldType}).`, now);
+    effects.push({ kind: 'shout', userId: player.id, message: `🛡️ District Conquest: ${player.name} protected ${district.name} with a ${shieldType} shield.` });
   } else if (type === 'lock') {
     s.lockLevel += 1;
     missionCounter(state, player, 'defense', now);
@@ -637,7 +639,11 @@ function performAction(state, player, type, districtId, now) {
       type === 'claim' ? `${player.name} claimed ${district.name}${wasFirst ? ' (first pick)' : ''}.`
         : type === 'revenge' ? `${player.name} took revenge and reclaimed ${district.name}.`
           : `${player.name} captured ${district.name}${defender ? ` from ${defender.name}` : ''}.`, now);
-    effects.push({ kind: 'shout', userId: player.id, message: `District Conquest BD: ${player.name} ${type === 'claim' ? 'claimed' : type === 'revenge' ? 'reclaimed' : 'captured'} ${district.name} (${district.division})!` });
+    effects.push({ kind: 'shout', userId: player.id, message: type === 'claim'
+      ? `🗺️ District Conquest: ${player.name} claimed ${district.name}! ${price} pts paid.`
+      : type === 'revenge'
+        ? `🔥 District Conquest: ${player.name} took revenge and recaptured ${district.name}${defender ? ` from ${defender.name}` : ''}! ${price} pts paid.`
+        : `🗺️ District Conquest: ${player.name} captured ${district.name}${defender ? ` from ${defender.name}` : ''}! ${price} pts paid.` });
     // Treasure district daily bonus
     if (treasureDistrictId(state, now) === districtId && state.treasureClaimedDate !== dhakaDateStr(now)) {
       state.treasureClaimedDate = dhakaDateStr(now);
@@ -653,7 +659,7 @@ function performAction(state, player, type, districtId, now) {
         credit(state, player, boss.bonus, `Boss District bonus: ${district.name}`, now);
         message += ` Boss District bonus +${boss.bonus}!`;
         war(state, 'boss', player, null, district, boss.bonus, `${player.name} defeated the Boss District ${district.name} (+${boss.bonus}).`, now);
-        effects.push({ kind: 'shout', userId: player.id, message: `District Conquest BD: ${player.name} defeated the Boss District ${district.name} and won +${boss.bonus} Jela Points!` });
+        effects.push({ kind: 'shout', userId: player.id, message: `🏆 District Conquest: ${player.name} defeated the Boss District ${district.name} and won +${boss.bonus} Jela Points!` });
         if (boss.setBy) effects.push({ kind: 'notify', userId: boss.setBy, message: `${player.name} captured your Boss District ${district.name}.` });
       } else {
         message += ' Boss District cleared (no bonus for the admin who set it).';
@@ -667,7 +673,7 @@ function performAction(state, player, type, districtId, now) {
         credit(state, player, gift.bonus, `Gift Drop: ${district.name}`, now);
         message += ` Gift Drop bonus +${gift.bonus}!`;
         war(state, 'gift-drop', player, null, district, gift.bonus, `${player.name} won the Gift Drop in ${district.name} (+${gift.bonus}).`, now);
-        effects.push({ kind: 'shout', userId: player.id, message: `District Conquest BD: ${player.name} won the Gift Drop in ${district.name} (+${gift.bonus} Jela Points)!` });
+        effects.push({ kind: 'shout', userId: player.id, message: `🏆 District Conquest: ${player.name} won the Gift Drop in ${district.name} (+${gift.bonus} Jela Points)!` });
       } else { state.giftDrop = null; message += ' Gift Drop cleared (no bonus for the admin who set it).'; }
     }
     checkBorderTrio(state, player, now);
@@ -876,7 +882,7 @@ function finalizeSeason(state, now) {
     if (!state.prizes.some((p) => p.seasonId === state.season.id && p.userId === champion.player.id)) {
       state.prizes.unshift({ id: uid('prize'), seasonId: state.season.id, seasonName: state.season.name, userId: champion.player.id, name: champion.player.name, rp: 0, note: 'Champion prize — Admin sets and gives RP manually.', status: 'pending-manual', at: now, by: 'system' });
     }
-    effects.push({ kind: 'shout', userId: champion.player.id, message: `District Conquest BD: ${champion.player.name} is the champion of ${state.season.name}! Hall of Fame updated. RP prize will be given manually by Admin.` });
+    effects.push({ kind: 'shout', userId: champion.player.id, message: `🏆 District Conquest Champion: ${champion.player.name} won ${state.season.name}! RP prize will be given manually by Admin.` });
     state.announcement = { text: `${champion.player.name} won ${state.season.name}! RP prize is manual by Admin.`, expiresAt: now + 3 * DAY, by: 'system', at: now };
   }
   if (champion) {
@@ -1079,7 +1085,7 @@ function adminControl(state, admin, payload, now) {
     state.boss = { districtId: district.id, bonus, setBy: admin.id, setAt: now, claimedBy: null };
     state.announcement = { text: `Boss District: ${district.name} — capture it for +${bonus} Jela Points!`, expiresAt: now + DAY, by: admin.id, at: now };
     war(state, 'boss', admin, null, district, bonus, `Boss District set on ${district.name} (+${bonus} to whoever captures it).`, now);
-    effects.push({ kind: 'shout', userId: admin.id, message: `District Conquest BD: Boss District ${district.name} is live — capture it for +${bonus} Jela Points!` });
+    effects.push({ kind: 'shout', userId: admin.id, message: `🗺️ District Conquest: Boss District ${district.name} is live — capture it for +${bonus} Jela Points!` });
     message = `Boss District set: ${district.name} (+${bonus}).`;
   } else if (action === 'boss-clear') { state.boss = null; message = 'Boss District cleared.'; }
   else if (action === 'gift-schedule') {
@@ -1088,7 +1094,7 @@ function adminControl(state, admin, payload, now) {
     const startsAt = now + clampInt(payload.startsInMinutes, 0, 10080, 0) * 60000;
     state.giftDrop = { districtId: district.id, bonus, startsAt, setBy: admin.id, claimedBy: null };
     war(state, 'gift-drop', admin, null, district, bonus, `Gift Drop scheduled in ${district.name} (+${bonus}, first capture wins).`, now);
-    effects.push({ kind: 'shout', userId: admin.id, message: `District Conquest BD: Gift Drop in ${district.name} (+${bonus}) — first capture wins!` });
+    effects.push({ kind: 'shout', userId: admin.id, message: `🗺️ District Conquest: Gift Drop in ${district.name} (+${bonus}) — first capture wins!` });
     message = `Gift Drop scheduled: ${district.name} (+${bonus}).`;
   } else if (action === 'gift-clear') { state.giftDrop = null; message = 'Gift Drop cleared.'; }
   else if (action === 'division-war-start') {

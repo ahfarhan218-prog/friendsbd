@@ -104,9 +104,21 @@ export interface ShouterStat {
   shouts: ShoutEntry[];
 }
 
+/** System shouts (District/winner, Chatgirl author) never count. */
+export function isSystemShout(s: any): boolean {
+  if (!s) return false;
+  if (s.isSystem === true) return true;
+  const id = String(s.id || '');
+  if (id.startsWith('dcshout_') || id.startsWith('sysshout_')) return true;
+  return s.userId === 'system' && /^🎉 .* finished .* — .* RP!$/.test(String(s.content || ''));
+}
+export function memberShouts<T extends object>(list: T[]): T[] {
+  return (Array.isArray(list) ? list : []).filter((s) => !isSystemShout(s));
+}
+
 export function shouterStats(todayShouts: ShoutEntry[]): ShouterStat[] {
   const byUser = new Map<string, ShouterStat>();
-  const list = Array.isArray(todayShouts) ? todayShouts : [];
+  const list = memberShouts(Array.isArray(todayShouts) ? todayShouts : []);
   for (const s of list) {
     const key = s.userId || s.user || 'unknown';
     let stat = byUser.get(key);
@@ -155,7 +167,7 @@ export function topMembersToday(
 ): TopMemberToday[] {
   const key = dhakaDateKey(now);
   const shoutCount = new Map<string, number>();
-  for (const s of todayShouts) shoutCount.set(s.userId, (shoutCount.get(s.userId) || 0) + 1);
+  for (const s of memberShouts(todayShouts || [])) shoutCount.set(s.userId, (shoutCount.get(s.userId) || 0) + 1);
   const photoCount = new Map<string, number>();
   for (const p of todayPhotos) photoCount.set(p.uploadedBy, (photoCount.get(p.uploadedBy) || 0) + 1);
 
