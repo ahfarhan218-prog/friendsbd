@@ -19,6 +19,17 @@ const router = express.Router();
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { maybeNotifyLevelUp } = require('../utils/pushSender');
+const RewardHistory = require('../models/RewardHistory');
+const WalletTransaction = require('../models/WalletTransaction');
+const TemplatePurchase = require('../models/TemplatePurchase');
+const GameClaim = require('../models/GameClaim');
+const DistrictConquest = require('../models/DistrictConquest');
+const SpinRecord = require('../models/SpinRecord');
+const ReputationLog = require('../models/ReputationLog');
+const RewardApproval = require('../models/RewardApproval');
+const { ApTransaction } = require('../models/ApTransaction');
+const { buildRpHistory } = require('../utils/rpHistory');
+const { buildRewardHistory, filterRewardHistory, recordRewardHistory, CURRENCIES } = require('../utils/rewardHistory');
 
 // Server-side catalog — must match the Redeem Shop in pages/Rewards.tsx.
 //
@@ -45,7 +56,45 @@ router.post('/check-in', authenticateToken, async (req, res) => {
     if (!updated) return res.status(409).json({ error: 'Daily bonus already claimed today.' });
     // Level-up browser push (fire-and-forget; only on a real increase).
     maybeNotifyLevelUp(req.user.id, (updated.points || 0) - 20, updated.points || 0).catch(() => {});
+    await recordRewardHistory({ userId: req.user.id, currency: 'xp', amount: 20, sourceType: 'daily_check_in', sourceLabel: 'Daily Check-in', reason: 'Daily check-in reward', balanceAfter: updated.points, idempotencyKey: `check-in:${req.user.id}:${todayDhaka}`, createdAt: now });
     res.json({ success: true, points: updated.points, bonus: 20 });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/rewards/history — All Reward History, OWNER ONLY.
+// Unified canonical + legacy logs (AP/RP/wallet/coin claims/template/
+// District ledger), deduped, newest first. Other profiles keep only
+// the existing public RP history; this full ledger is private.
+router.get('/history', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 20)));
+    const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+    const [user, canonical, apTransactions, walletTransactions, gameClaims, templatePurchases, rpLogs, approvals, districtDoc, spinRecords] = await Promise.all([
+      User.findOne({ id: userId }).select('id ap points plusses goldenCoins silverPoints colorBalls goldenBalls balance_taka reputation_points').lean(),
+      RewardHistory.find({ userId }).sort({ createdAt: -1 }).limit(5000).lean(),
+      ApTransaction.find({ user_id: userId }).sort({ timestamp: -1 }).limit(5000).lean(),
+      WalletTransaction.find({ userId, status: 'completed' }).sort({ createdAt: -1 }).limit(5000).lean(),
+      GameClaim.find({ userId }).sort({ createdAt: -1 }).limit(2000).lean(),
+      TemplatePurchase.find({ userId }).sort({ purchasedAt: -1 }).limit(2000).lean(),
+      ReputationLog.find({ userId }).sort({ createdAt: -1 }).limit(2000).lean(),
+      RewardApproval.find({ target_user_id: userId, status: { $in: ['Approved', 'Revoked'] } }).sort({ created_at: -1 }).limit(2000).lean(),
+      DistrictConquest.findById('district-conquest-bd').select('state.ledger').lean().catch(() => null),
+      SpinRecord.find({ userId }).sort({ createdAt: -1 }).limit(2000).lean(),
+    ]);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    const rpHistory = buildRpHistory({ userId, balance: user.reputation_points || 0, logs: rpLogs, approvals,
+      walletTransactions: walletTransactions.filter(t => t.currency === 'reputation_points'),
+      templatePurchases: templatePurchases.filter(t => t.currency === 'RP') });
+    const districtLedger = ((districtDoc && districtDoc.state && districtDoc.state.ledger) || []).filter(l => l.userId === userId);
+    const all = buildRewardHistory({ canonical, apTransactions, walletTransactions, gameClaims, templatePurchases, rpHistory, districtLedger, spinRecords,
+      balances: { ap: user.ap || 0, xp: user.points || 0, plusses: user.plusses || 0, gold: user.goldenCoins || 0,
+        silver: user.silverPoints || 0, colorBall: user.colorBalls || 0, goldenBall: user.goldenBalls || 0, taka: user.balance_taka || 0 } });
+    const filtered = filterRewardHistory(all, { currency: req.query.currency, source: req.query.source, q: req.query.q });
+    res.json({ total: filtered.length, limit, offset, hasMore: offset + limit < filtered.length,
+      currencies: Object.entries(CURRENCIES).map(([key, v]) => ({ key, ...v })),
+      sources: [...new Set(all.map(e => e.sourceType))].sort(),
+      history: filtered.slice(offset, offset + limit) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

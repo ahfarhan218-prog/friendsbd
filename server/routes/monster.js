@@ -8,6 +8,7 @@ const { authenticateToken } = require('../middleware/auth');
 // Template Shop (2026-12-10): "Today Active Point" tracking — AP earned
 // today (Dhaka day), reused from the existing grant paths.
 const { recordApEarned } = require('../utils/apToday');
+const { recordRewardBundle } = require('../utils/rewardHistory');
 const { ARENA_DAILY_LIMIT, ARENA_COOLDOWN_MS, ARENA_WIN_AP, arenaState, claimArenaBattle } = require('../utils/economyCaps');
 
 // Security (C-2): every monster write is authenticated and the acting user
@@ -315,6 +316,7 @@ router.post('/claim', authenticateToken, async (req, res) => {
     await addMonsterToCollection(userId, { monsterName, rarity, element });
     // Track AP earned today (Dhaka day) — best-effort, never breaks the claim.
     await recordApEarned(userId, apReward);
+    await recordRewardBundle(userId, { plusses: plussesReward }, { sourceType: 'monster_hunt', sourceLabel: 'Monster Hunt', reason: `Caught ${monsterName} (${rarity})`, idempotencyKey: `monster-hunt:${session._id}` });
 
     // findOneAndUpdate upsert — Notification.create()/save() on a NEW
     // document does not work with this model's {_id: false} schema
@@ -375,6 +377,7 @@ router.post('/shop/convert', authenticateToken, async (req, res) => {
       return res.status(404).json({ error: 'User not found; Plusses refunded.' });
     }
 
+    await recordRewardBundle(userId, { plusses: -cost, [isGolden ? 'goldenBall' : 'colorBall']: count }, { sourceType: 'monster_shop', sourceLabel: 'Monster Shop', reason: `Bought ${count} ${isGolden ? 'Golden Ball' : 'Color Ball'}${count===1?'':'s'}` });
     res.json({ success: true, colorBalls: user.colorBalls, goldenBalls: user.goldenBalls, plusses: user.plusses });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -424,6 +427,7 @@ router.post('/daily', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Daily already claimed' });
     }
 
+    await recordRewardBundle(userId, { goldenBall: incFields.goldenBalls || 0, colorBall: incFields.colorBalls || 0 }, { sourceType: 'monster_daily', sourceLabel: 'Monster Daily Streak', reason: rewardMsg, idempotencyKey: `monster-daily:${userId}:${now}` });
     res.json({ success: true, colorBalls: updated.colorBalls, goldenBalls: updated.goldenBalls, streak: updated.dailyStreakCount, rewardMsg });
   } catch (err) {
     res.status(500).json({ error: err.message });

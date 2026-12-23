@@ -5,6 +5,7 @@ import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 import { isPremiumActive } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
+import AllRewardHistory from '../components/AllRewardHistory';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
@@ -1265,7 +1266,8 @@ const Profile: React.FC = () => {
                 (2026-12-22) — Admin Tools stay available elsewhere
                 (sidebar / Admin Panel page / 🛡️ Manage link). */}
 
-            {/* Reward History */}
+            {/* All Reward History (owner-only) + public RP history */}
+            <AllRewardHistory />
             <div className="pf-card p-5">
               <PublicRewardHistoryTab profileUserId={profile.id} />
             </div>
