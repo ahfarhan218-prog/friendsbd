@@ -805,7 +805,7 @@ export default function DistrictConquest() {
               {(me.districts || []).length === 0
                 ? <p>{wallet < 30
                     ? <>Not enough Jela Points to claim yet — need 30, you have {fmt(wallet)}. Earn from the <b>Daily Quiz</b> and <b>Missions</b> tabs first.</>
-                    : me.firstPickUsed ? 'You hold no district. Claim an empty one or take revenge to re-enter!' : 'First pick: claim any empty district for only 30 points!'}</p>
+                    : me.firstPickUsed ? 'You hold no district. Claim an empty one or take revenge to re-enter!' : 'Claim any empty district for 30 points!'}</p>
                 : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {(me.districts || []).map((id: string) => {
                       const d = districts.find((x) => x.id === id);
@@ -1259,9 +1259,8 @@ function WarLogTab({ warLog }: Any) {
 /* ---------------- Rules ---------------- */
 function RulesTab({ prizeNote }: Any) {
   const prices: [string, string][] = [
-    ['First claim of an empty district', '30 pts'],
-    ['Claim an empty district (after first pick)', '60 pts'],
-    ['Border capture (enemy, no shield/lock)', '60 pts'],
+    ['Claim an empty district (always)', '30 pts'],
+    ['Capture an occupied district (border, no shield/lock)', '60 pts'],
     ['Revenge reclaim (within 24 hours)', '30 pts'],
     ['Shield 12 hours (blocks capture & revenge)', '20 pts'],
     ['Shield 24 hours (absolute protection)', '40 pts'],
@@ -1272,7 +1271,7 @@ function RulesTab({ prizeNote }: Any) {
     <section className="dc-card" style={{ maxWidth: 760, margin: '0 auto' }}>
       <h3 style={{ marginTop: 0, color: NAVY }}>📜 How to Play</h3>
       <ol style={{ paddingLeft: 22, lineHeight: 1.65, marginTop: 0 }}>
-        <li>Claim an empty district — your first pick costs only 30 points.</li>
+        <li>Claim an empty district for 30 points — always. Capturing a district someone else owns costs 60 points.</li>
         <li>Districts earn income every minute, even while you are offline: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. During 2X windows income doubles.</li>
         <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
         <li>Lose a district? You get a 24-hour revenge window to reclaim it for 30 points, from anywhere.</li>

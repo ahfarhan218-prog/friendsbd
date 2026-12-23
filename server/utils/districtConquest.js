@@ -326,7 +326,7 @@ function myRevenge(state, userId, districtId, now) {
 }
 function priceFor(state, player, type, district, s, now) {
   let price = 0;
-  if (type === 'claim') price = player.firstPickUsed ? 60 : 30;
+  if (type === 'claim') price = 30; // empty district always 30, occupied capture 60 (user rule 2026-12-23)
   else if (type === 'capture') price = activeEvent(state, 'border-rush', now) ? 40 : 60;
   else if (type === 'revenge') price = activeEvent(state, 'revenge-hour', now) ? 15 : 30;
   else if (type === 'shield12') price = 20;
@@ -755,7 +755,7 @@ function resetSeason(state, now, immediate = false) {
   fresh.quizBank = state.quizBank;
   fresh.championFrames = championFrames;
   Object.assign(state, fresh);
-  war(state, 'season', null, null, null, 0, `${state.season.name} has started. First pick is 30 points.`, now);
+  war(state, 'season', null, null, null, 0, `${state.season.name} has started. Empty districts claim for 30 points, occupied capture is 60.`, now);
   return { effects };
 }
 // Auto-rollover when the freeze time passes; safe to call on every load.
