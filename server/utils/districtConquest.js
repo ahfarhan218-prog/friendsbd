@@ -119,7 +119,7 @@ function hashStr(s) {
 function uid(prefix) { return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
 
 function emptyDistrictState() {
-  return { ownerId: null, lockLevel: 0, shieldType: null, shieldExpiresAt: null, pendingShield: null, shieldCooldownUntil: 0, siegeBy: null, siegeUntil: 0, heldSince: null, revengeProtectedUntil: 0 };
+  return { ownerId: null, firstOwnerId: null, firstOwnerAt: null, revengeUsed: false, revengeUsedAt: null, revengeUsedBy: null, lockLevel: 0, shieldType: null, shieldExpiresAt: null, pendingShield: null, shieldCooldownUntil: 0, siegeBy: null, siegeUntil: 0, heldSince: null, revengeProtectedUntil: 0 };
 }
 function newPlayer(user, now) {
   return {
@@ -174,6 +174,23 @@ function ensureStateShape(state, now) {
   for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit', 'prizes', 'schedules', 'adminIds']) {
     if (!Array.isArray(state[k])) state[k] = [];
   }
+  // Revenge-once migration (user rule 2026-12-23): only the season's
+  // first occupier may revenge, and only once. Infer both from war log
+  // for districts occupied before these fields existed.
+  for (const d of DISTRICTS) {
+    const ds = state.districts[d.id];
+    const history = state.warLog.filter((w) => w.districtId === d.id && ['claim', 'capture', 'revenge'].includes(w.type) && w.actorId)
+      .sort((x, y) => (x.at || 0) - (y.at || 0));
+    if (!ds.firstOwnerId) ds.firstOwnerId = history.length ? history[0].actorId : (ds.ownerId || null);
+    if (!ds.firstOwnerAt && history.length) ds.firstOwnerAt = history[0].at || null;
+    const priorRevenge = history.find((w) => w.type === 'revenge');
+    if (priorRevenge) { ds.revengeUsed = true; ds.revengeUsedAt = ds.revengeUsedAt || priorRevenge.at || null; ds.revengeUsedBy = ds.revengeUsedBy || priorRevenge.actorId; }
+    ds.revengeUsed = !!ds.revengeUsed;
+  }
+  state.revengeRights = state.revengeRights.filter((r) => {
+    const ds = state.districts[r.districtId];
+    return ds && !ds.revengeUsed && ds.firstOwnerId === r.holderId;
+  });
   mergeQuizSeed(state);
   if (!state.season) state.season = createState(now || Date.now()).season;
   if (!state.economy) state.economy = { treasureBonus: 30, supplyBonus: 25, bossBonus: 100, giftBonus: 50 };
@@ -324,7 +341,10 @@ function normalize(state, now) {
       s.siegeBy = null; s.siegeUntil = 0;
     }
   }
-  state.revengeRights = state.revengeRights.filter((r) => !r.used && r.expiresAt > now);
+  state.revengeRights = state.revengeRights.filter((r) => {
+    const ds = state.districts[r.districtId];
+    return !r.used && r.expiresAt > now && ds && !ds.revengeUsed && ds.firstOwnerId === r.holderId;
+  });
   return effects;
 }
 function incomeMilliExact(tier, from, to, state = null) {
@@ -419,6 +439,8 @@ function divisionEmpty(state, district) {
     .every((d) => !state.districts[d.id].ownerId);
 }
 function myRevenge(state, userId, districtId, now) {
+  const ds = state.districts[districtId];
+  if (!ds || ds.revengeUsed || ds.firstOwnerId !== userId) return null;
   return state.revengeRights.find((r) => r.holderId === userId && r.districtId === districtId && !r.used && r.expiresAt > now) || null;
 }
 function priceFor(state, player, type, district, s, now) {
@@ -473,7 +495,11 @@ function validate(state, player, type, district, now) {
     if (s.ownerId === player.id) return fail('You already own this district.');
     if (revengeProtected) return fail(protectionReason());
     if (sameSquad(state, player.id, s.ownerId)) return fail('Squad members cannot attack each other.');
-    if (type === 'revenge' && !myRevenge(state, player.id, district.id, now)) return fail('No active revenge right on this district.');
+    if (type === 'revenge' && !myRevenge(state, player.id, district.id, now)) {
+      if (s.revengeUsed) return fail('Revenge already used on this district this season. No revenge back is allowed.');
+      const first = s.firstOwnerId ? state.players[s.firstOwnerId] : null;
+      return fail(first ? `Only the first occupier (${first.name}) can take revenge on this district, once per season.` : 'No active revenge right on this district.');
+    }
     if (siegeOther) return fail('Another player holds the siege capture window.');
     // A paid siege through a 12h Shield opens the capture window: the
     // 12h Shield no longer blocks that attacker's capture/revenge.
@@ -620,15 +646,31 @@ function performAction(state, player, type, districtId, now) {
   } else { // claim / capture / revenge — ownership transfer
     const wasFirst = type === 'claim' && !player.firstPickUsed;
     if (type === 'claim') player.firstPickUsed = true;
+    if (!s.firstOwnerId) { s.firstOwnerId = player.id; s.firstOwnerAt = now; }
     if (defender) {
-      state.revengeRights.push({ id: uid('rev'), districtId, holderId: defender.id, expiresAt: now + DAY, used: false });
-      effects.push({ kind: 'notify', userId: defender.id, message: `${player.name} took ${district.name} from you. Revenge is open for 24 hours (30 points)${type === 'revenge' ? ', after the 12-hour revenge protection ends' : ''}.` });
-      effects.push({ kind: 'push', userId: defender.id, title: 'District lost', message: `${district.name} was captured. Revenge window is open for 24 hours.` });
+      const canRevenge = type !== 'revenge' && !s.revengeUsed && defender.id === s.firstOwnerId;
+      if (canRevenge) {
+        state.revengeRights = state.revengeRights.filter((r) => r.districtId !== districtId);
+        state.revengeRights.push({ id: uid('rev'), districtId, holderId: defender.id, expiresAt: now + DAY, used: false });
+        effects.push({ kind: 'notify', userId: defender.id, message: `${player.name} took ${district.name} from you. As its first occupier, your one revenge is open for 24 hours (30 points).` });
+        effects.push({ kind: 'push', userId: defender.id, title: 'District lost', message: `${district.name} was captured. Your one first-occupier revenge window is open for 24 hours.` });
+      } else {
+        effects.push({ kind: 'notify', userId: defender.id, message: type === 'revenge'
+          ? `${player.name} took revenge and recaptured ${district.name} from you. It is protected for 12 hours, and no revenge back is allowed.`
+          : `${player.name} took ${district.name} from you. Only its first occupier can take revenge, once per season.` });
+        effects.push({ kind: 'push', userId: defender.id, title: 'District lost', message: `${district.name} was captured.` });
+      }
     }
     if (type === 'revenge') {
       const right = myRevenge(state, player.id, districtId, now);
       if (right) right.used = true;
+      s.revengeUsed = true; s.revengeUsedAt = now; s.revengeUsedBy = player.id;
+      state.revengeRights = state.revengeRights.filter((r) => r.districtId !== districtId);
       player.revengeCount += 1;
+    } else if (player.id === s.firstOwnerId) {
+      // First occupier regained it normally; stale right is not needed
+      // while they own it. Their one revenge remains unused.
+      state.revengeRights = state.revengeRights.filter((r) => !(r.districtId === districtId && r.holderId === player.id));
     }
     s.ownerId = player.id; s.lockLevel = 0; s.shieldType = null; s.shieldExpiresAt = null; s.pendingShield = null;
     s.siegeBy = null; s.siegeUntil = 0; s.heldSince = now;
@@ -642,7 +684,7 @@ function performAction(state, player, type, districtId, now) {
     effects.push({ kind: 'shout', userId: player.id, message: type === 'claim'
       ? `🗺️ District Conquest: ${player.name} claimed ${district.name}! ${price} pts paid.`
       : type === 'revenge'
-        ? `🔥 District Conquest: ${player.name} took revenge and recaptured ${district.name}${defender ? ` from ${defender.name}` : ''}! ${price} pts paid.`
+        ? `🔥 District Conquest: ${player.name} took revenge and recaptured ${district.name}${defender ? ` from ${defender.name}` : ''}! ${price} pts paid. 12-hour protection active — nobody can capture it.`
         : `🗺️ District Conquest: ${player.name} captured ${district.name}${defender ? ` from ${defender.name}` : ''}! ${price} pts paid.` });
     // Treasure district daily bonus
     if (treasureDistrictId(state, now) === districtId && state.treasureClaimedDate !== dhakaDateStr(now)) {
@@ -1291,6 +1333,9 @@ function buildPublicState(state, meId, now, canManage = false) {
       return {
         id: d.id, name: d.name, division: d.division, tier: d.tier, neighbors: d.neighbors, centroid: d.centroid,
         ownerId: s.ownerId, ownerName: owner ? owner.name : null, ownerAvatar: owner ? owner.avatar : null,
+        firstOwnerId: s.firstOwnerId || null, firstOwnerName: s.firstOwnerId && state.players[s.firstOwnerId] ? state.players[s.firstOwnerId].name : null,
+        firstOwnerAvatar: s.firstOwnerId && state.players[s.firstOwnerId] ? state.players[s.firstOwnerId].avatar : null,
+        revengeUsed: !!s.revengeUsed, revengeUsedAt: s.revengeUsedAt || null,
         lockLevel: s.lockLevel,
         shield: s.shieldExpiresAt && s.shieldExpiresAt > now && ['12h', '24h'].includes(s.shieldType) ? { type: s.shieldType, expiresAt: s.shieldExpiresAt } : null,
         pendingShield: s.pendingShield || null,

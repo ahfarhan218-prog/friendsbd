@@ -942,11 +942,12 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
       {d.shield && new Date(d.shield.expiresAt).getTime() > now && <p style={{ margin: '8px 0' }}>🛡 Shield ({d.shield.type}) — <b>{timeLeft(d.shield.expiresAt, now)}</b> left</p>}
       {!d.shield && d.shieldCooldownUntil && new Date(d.shieldCooldownUntil).getTime() > now &&
         <p style={{ margin: '8px 0' }}>🛡 Shield cooldown — <b>{timeLeft(d.shieldCooldownUntil, now)}</b> left</p>}
-      {d.revengeProtectedUntil && new Date(d.revengeProtectedUntil).getTime() > now && <p style={{ margin: '8px 0', color: '#7c2d12', fontWeight: 700 }}>🔥 Revenge protection — nobody can claim/capture for <b>{timeLeft(d.revengeProtectedUntil, now)}</b></p>}
+      {d.firstOwnerName && <p style={{ margin: '8px 0', color: '#475569' }}>🏰 First occupier: <b>{d.firstOwnerName}</b>{String(d.firstOwnerId) === String(me.id) ? ' (you)' : ''} · {d.revengeUsed ? 'Revenge already used this season — no revenge back.' : 'Only the first occupier can take revenge, once this season.'}</p>}
+      {d.revengeProtectedUntil && new Date(d.revengeProtectedUntil).getTime() > now && <p style={{ margin: '8px 0', color: '#7c2d12', fontWeight: 700 }}>🔥 Revenge protection — nobody can claim/capture/siege for <b>{timeLeft(d.revengeProtectedUntil, now)}</b></p>}
       {d.lockLevel > 0 && <p style={{ margin: '8px 0' }}>🔒 Lock Level {d.lockLevel}</p>}
       {d.siege && <p style={{ margin: '8px 0' }}>⚔ Under siege by <b>{d.siege.byName}</b> — capture window <b>{timeLeft(d.siege.until, now)}</b></p>}
       {d.myRevengeExpiresAt && new Date(d.myRevengeExpiresAt).getTime() > now &&
-        <p style={{ margin: '8px 0', color: '#b91c1c', fontWeight: 700 }}>! Your revenge window: {timeLeft(d.myRevengeExpiresAt, now)} left</p>}
+        <p style={{ margin: '8px 0', color: '#b91c1c', fontWeight: 700 }}>! Your one first-occupier revenge window: {timeLeft(d.myRevengeExpiresAt, now)} left (30 pts)</p>}
       {d.treasure && <p style={{ margin: '8px 0', color: '#854d0e', fontWeight: 700 }}>◆ Treasure district — bonus for capturing it!</p>}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
@@ -1298,7 +1299,7 @@ function RulesTab({ prizeNote }: Any) {
   const prices: [string, string][] = [
     ['Claim an empty district (always; no border needed if its division is completely empty)', '30 pts'],
     ['Capture an occupied district (border, no shield/lock)', '60 pts'],
-    ['Revenge reclaim (within 24 hours)', '30 pts'],
+    ['Revenge reclaim — first occupier only, once per season, within 24 hours', '30 pts'],
     ['Shield 12 hours (blocks capture & revenge)', '50 pts'],
     ['Shield 24 hours (absolute protection)', '100 pts'],
     ['Lock Level 1 / 2 / 3 (total invested)', '40 / 60 / 80 pts'],
@@ -1312,7 +1313,7 @@ function RulesTab({ prizeNote }: Any) {
         <li>If a whole division is completely empty, you can claim a district there with no border needed. Once anyone owns a district in that division, empty claims there must border your own district.</li>
         <li>Districts earn income every minute, even while you are offline: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. During 2X windows income doubles.</li>
         <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
-        <li>Lose a district? You get a 24-hour revenge window to reclaim it for 30 points, from anywhere. After a revenge reclaim, nobody can claim or capture that district for 12 hours.</li>
+        <li>Only the player who first occupied a district this season can take revenge on it, and only once. If it is captured from them, they get a 24-hour window to reclaim it for 30 points from anywhere. After that revenge, the district has 12-hour protection — nobody can claim, capture, siege or revenge it back.</li>
         <li>Defend with Shields and Locks. A 24-hour Shield blocks everything; after it expires there is a short shield cooldown.</li>
         <li>Earn more from the Daily Quiz, Daily Missions, treasure districts and events like Border Rush and Supply Drop.</li>
         <li>Form a 3-player squad, chat, and make alliances. Score comes from districts held over time — hold more, hold longer.</li>

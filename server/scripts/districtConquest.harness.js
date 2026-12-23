@@ -71,7 +71,7 @@ test('claim price: 29 rejects empty, 59 rejects occupied, 30/60 exact pass', () 
   assert.strictEqual(game.performAction(s, a, 'capture', 'gazipur', tick()).price, 60);
 });
 
-test('capture border 60, revenge 30 within 24h, expiry blocks', () => {
+test('first occupier revenge once 30, 12h protection, no revenge back', () => {
   const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
   give(s, a, 500); give(s, b, 500);
   game.performAction(s, a, 'claim', 'dhaka', tick());
@@ -91,15 +91,38 @@ test('capture border 60, revenge 30 within 24h, expiry blocks', () => {
   game.performAction(s, a, 'lock', 'dhaka', tick());
   assert.throws(() => game.performAction(s, b, 'siege', 'dhaka', tick()), (e) => /Revenge protection/.test(e.error || ''));
   game.performAction(s, a, 'shield12', 'dhaka', tick());
-  now += 12 * 3600000 + 60000; // protection + shield expired, b revenge right still in 24h
+  assert.strictEqual(s.districts.dhaka.firstOwnerId, 'a');
+  assert.strictEqual(s.districts.dhaka.revengeUsed, true);
+  assert.ok(!s.revengeRights.some((r) => r.districtId === 'dhaka'), 'opponent gets no revenge-back right');
+  now += 12 * 3600000 + 60000; // protection + shield expired
   game.normalize(s, now);
-  assert.strictEqual(game.performAction(s, b, 'siege', 'dhaka', tick()).price, 75); // L1 siege after protection
-  const rev2 = game.performAction(s, b, 'revenge', 'dhaka', tick());
-  assert.strictEqual(rev2.price, 30);
-  assert.strictEqual(s.districts.dhaka.ownerId, 'b');
-  // a now holds revenge; jump past 24h
-  now += 25 * 3600000;
-  assert.throws(() => game.performAction(s, a, 'revenge', 'dhaka', tick()), (e) => /revenge|Revenge protection/.test(e.error || ''));
+  assert.strictEqual(game.performAction(s, b, 'siege', 'dhaka', tick()).price, 75); // normal siege after protection
+  assert.throws(() => game.performAction(s, b, 'revenge', 'dhaka', tick()), (e) => /already used|No revenge back/.test(e.error || ''));
+  assert.strictEqual(game.performAction(s, b, 'capture', 'dhaka', tick()).price, 60); // normal capture only
+  assert.throws(() => game.performAction(s, a, 'revenge', 'dhaka', tick()), (e) => /already used|No revenge back/.test(e.error || ''));
+});
+
+test('non-first owner gets no revenge; first owner right survives third-party capture; migration infers first/used', () => {
+  const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2); const c = player(s, 'c', 3);
+  [a, b, c].forEach((p) => give(s, p, 1000));
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  game.performAction(s, b, 'claim', 'gazipur', tick());
+  game.performAction(s, c, 'claim', 'narayanganj', tick());
+  game.performAction(s, b, 'capture', 'dhaka', tick()); // a first owner gets right
+  game.performAction(s, c, 'capture', 'dhaka', tick()); // b is not first: no b right, a right remains
+  assert.ok(s.revengeRights.some((r) => r.holderId === 'a' && r.districtId === 'dhaka'));
+  assert.ok(!s.revengeRights.some((r) => r.holderId === 'b'));
+  assert.throws(() => game.performAction(s, b, 'revenge', 'dhaka', tick()), (e) => /Only the first occupier/.test(e.error || ''));
+  const rev = game.performAction(s, a, 'revenge', 'dhaka', tick());
+  assert.ok(rev.effects.some((e) => e.kind === 'shout' && /12-hour protection/.test(e.message)));
+  assert.throws(() => game.performAction(s, c, 'capture', 'dhaka', tick()), (e) => /Revenge protection/.test(e.error || ''));
+  // Legacy state: strip fields, ensureStateShape infers from war log.
+  delete s.districts.dhaka.firstOwnerId; delete s.districts.dhaka.revengeUsed;
+  s.revengeRights.push({ id: 'legacy', districtId: 'dhaka', holderId: 'c', expiresAt: now + 3600000, used: false });
+  game.ensureStateShape(s, now);
+  assert.strictEqual(s.districts.dhaka.firstOwnerId, 'a');
+  assert.strictEqual(s.districts.dhaka.revengeUsed, true);
+  assert.ok(!s.revengeRights.some((r) => r.id === 'legacy'));
 });
 
 test('shield 12h partial (siege +25), 24h absolute, cooldown', () => {
@@ -585,11 +608,12 @@ test('anti-cheat audit flags + auto-freeze only on impossible mismatch', () => {
   const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
   give(s, a, 500); give(s, b, 500);
   game.performAction(s, a, 'claim', 'dhaka', tick());
+  game.performAction(s, a, 'claim', 'narayanganj', tick()); // border for later normal captures
   game.performAction(s, b, 'claim', 'gazipur', tick());
   for (let i = 0; i < 4; i++) {
     const attacker = i % 2 === 0 ? b : a;
     if (i > 0) now += 12 * 3600000 + 60000; // revenge protection expiry
-    game.performAction(s, attacker, i === 0 ? 'capture' : 'revenge', 'dhaka', tick(60000));
+    game.performAction(s, attacker, i === 1 ? 'revenge' : 'capture', 'dhaka', tick(60000));
   }
   const flags = game.auditPlayers(s, now);
   assert.ok(flags.some((f) => /funnel/.test(f.reason)), JSON.stringify(flags));
