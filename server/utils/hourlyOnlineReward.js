@@ -13,6 +13,7 @@
 // Cap: 12 buckets per Dhaka day. Ghosts earn (existing rule); bots do not.
 const User = require('../models/User');
 const { ApTransaction } = require('../models/ApTransaction');
+const { recordRewardBundle } = require('./rewardHistory');
 const { isPremiumActive } = require('./membership');
 const { recordApEarned } = require('./apToday');
 const { sendChatgirlInboxMessage } = require('./chatgirlMessage');
@@ -142,6 +143,7 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
     sourceId: `online-hour:${st.day}:${st.grantsToday + 1}-${eligible}`, timestamp: now,
   }).catch(() => {});
   await recordApEarned(userId, ap, now);
+  await recordRewardBundle(userId, { plusses, xp }, { sourceType: 'hourly_online', sourceLabel: 'Hourly Online Reward', reason: `Hourly online reward (${delta} hour${delta===1?'':'s'})`, idempotencyKey: `hourly:${userId}:${st.day}:${st.grantsToday + 1}-${eligible}`, createdAt: now });
   const state = stateOf(updated, now);
   await flushChatgirlPending(userId, updated.hourlyRewardChatgirlPending, now);
   // No level-up push from the hourly grant either: the reward lands

@@ -5,6 +5,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { isPremiumActive, premiumQuery } = require('../utils/membership');
 const { goldDiscountedPrice } = require('../utils/verifiedTick');
 const { recordRpHistory } = require('../utils/rpHistory');
+const { recordRewardHistory } = require('../utils/rewardHistory');
 
 // ── Elite Member Tools (Phase 3: ECONOMY) ───────────────────────────────
 // Monthly gift + 1-year anniversary reward. Both are server-enforced:
@@ -129,6 +130,7 @@ router.post('/monthly-gift', authenticateToken, async (req, res) => {
         balanceAfter: granted.reputation_points, referenceId: `elite-monthly:${month}`,
         idempotencyKey: `elite-monthly:${req.user.id}:${month}`,
       });
+      await recordRewardHistory({ userId: req.user.id, currency: 'gold', amount: MONTHLY_GIFT.goldenCoins, sourceType: 'elite_monthly_gift', sourceLabel: 'Elite Monthly Gift', reason: `Elite monthly gift (${month})`, balanceAfter: granted.goldenCoins, idempotencyKey: `elite-monthly-gold:${req.user.id}:${month}` });
       return res.json({
         success: true,
         gift: MONTHLY_GIFT,
@@ -177,6 +179,7 @@ router.post('/anniversary', authenticateToken, async (req, res) => {
         balanceAfter: granted.reputation_points, referenceId: 'elite-anniversary',
         idempotencyKey: `elite-anniversary:${req.user.id}`,
       });
+      await recordRewardHistory({ userId: req.user.id, currency: 'gold', amount: ANNIVERSARY_GIFT.goldenCoins, sourceType: 'elite_anniversary_gift', sourceLabel: 'Elite Anniversary Gift', reason: 'Elite 1-year anniversary gift', balanceAfter: granted.goldenCoins, idempotencyKey: `elite-anniversary-gold:${req.user.id}` });
       return res.json({
         success: true,
         gift: ANNIVERSARY_GIFT,

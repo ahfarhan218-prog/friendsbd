@@ -8,6 +8,7 @@ const User = require('../models/User');
 const WalletTransaction = require('../models/WalletTransaction');
 const { ApTransaction } = require('../models/ApTransaction');
 const { recordRpHistory } = require('./rpHistory');
+const { recordRewardHistory } = require('./rewardHistory');
 
 // AP spend (economy group C): `ap` is the canonical Activity Points
 // balance and `balance_ap` is its mirror (server/routes/ap.js M11) —
@@ -109,11 +110,15 @@ async function creditBalance(userId, field, amount) {
   if (!BALANCE_FIELDS.includes(field)) throw new Error(`Unknown balance field: ${field}`);
   const amt = Number(amount);
   if (!Number.isFinite(amt) || amt === 0) throw new Error('Invalid amount.');
-  return User.findOneAndUpdate(
+  const updated = await User.findOneAndUpdate(
     { id: userId },
     { $inc: balanceInc(field, amt) },
     { new: true }
   ).lean();
+  if (updated && field !== 'ap' && field !== 'reputation_points') {
+    await recordRewardHistory({ userId, field, amount: amt, sourceType: 'credit', sourceLabel: 'Reward Credit', reason: 'Balance credit', balanceAfter: updated[field] });
+  }
+  return updated;
 }
 
 module.exports = { BALANCE_FIELDS, deductBalance, creditBalance, logSpend, recordApSpend, balanceInc };
