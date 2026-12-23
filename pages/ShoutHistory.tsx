@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, ShoutReply, User } from '../types';
 import ShoutCard from '../components/ShoutCard';
+import TopReactedShoutCard from '../components/TopReactedShoutCard';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { getSocket } from '../services/socketService';
 import { getReactionEmoji } from '../utils/shoutReactions';
@@ -488,6 +489,10 @@ const ShoutHistory: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleBoost = (id: string, boostUntil: number) => {
+    setShouts(prev => prev.map(x => x.id === id ? { ...x, boostUntil } : x));
+  };
+
   const jumpToTop = () => {
     setNewShoutsCount(0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -586,6 +591,23 @@ const ShoutHistory: React.FC = () => {
             </div>
           </div>
         </header>
+
+        {/* Most loved shout this week — moved from Home (2026-12-23).
+            Same component/data/actions, now on the History page. */}
+        <TopReactedShoutCard
+          currentUser={activeUser}
+          onReact={handleReact}
+          onReply={handleReply}
+          onDelete={handleDelete}
+          onPin={handlePin}
+          onToggleLock={handleToggleLock}
+          onEdit={handleEdit}
+          onSwipeReply={setReplyingTo}
+          onBoost={handleBoost}
+          mutedIds={mutedShouts}
+          onToggleMute={handleToggleMute}
+          onReplyReact={handleReplyReact}
+        />
 
         {/* ── Composer ── */}
         <motion.div
