@@ -5,6 +5,7 @@ import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService
 import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
 import { isPremiumActive } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
+import AllRewardHistory from '../components/AllRewardHistory';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
@@ -1213,6 +1214,14 @@ const UserProfile: React.FC = () => {
             {/* Admin Control Panel card removed from profile
                 (2026-12-22) — Admin Tools stay available elsewhere
                 (sidebar / Admin Panel page / 🛡️ Manage link). */}
+
+            {/* All Reward History: admin viewers only on another
+                profile (server enforces DB admin role + Staff PIN;
+                moderators/normal visitors never see this section).
+                Public RP history below stays for everyone. */}
+            {viewerRecord?.role === 'admin' && !isOwnProfile && (
+              <AllRewardHistory profileUserId={profile.id} adminView />
+            )}
 
             {/* Reward History */}
             <div className="pf-card p-5">

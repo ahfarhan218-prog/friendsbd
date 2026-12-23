@@ -30,6 +30,8 @@ const RewardApproval = require('../models/RewardApproval');
 const { ApTransaction } = require('../models/ApTransaction');
 const { buildRpHistory } = require('../utils/rpHistory');
 const { buildRewardHistory, filterRewardHistory, recordRewardHistory, CURRENCIES } = require('../utils/rewardHistory');
+const { checkStaffPinUnlock } = require('../utils/staffPin');
+const { logAdminAction } = require('../middleware/admin');
 
 // Server-side catalog — must match the Redeem Shop in pages/Rewards.tsx.
 //
@@ -61,17 +63,31 @@ router.post('/check-in', authenticateToken, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// GET /api/rewards/history — All Reward History, OWNER ONLY.
-// Unified canonical + legacy logs (AP/RP/wallet/coin claims/template/
-// District ledger), deduped, newest first. Other profiles keep only
-// the existing public RP history; this full ledger is private.
+// GET /api/rewards/history — All Reward History.
+// Owner can always view their own ledger. Viewing ANOTHER user's full
+// ledger is Admin-only: DB role must be admin (never the JWT claim or
+// a moderator permission) AND a valid Staff PIN unlock is required,
+// consistent with Admin Tools. Normal visitors/moderators keep only
+// the existing public RP history on other profiles.
 router.get('/history', authenticateToken, async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = String(req.query.userId || req.user.id);
+    const isOtherUser = userId !== req.user.id;
+    let adminViewer = null;
+    if (isOtherUser) {
+      adminViewer = await User.findOne({ id: req.user.id }).lean();
+      if (!adminViewer || adminViewer.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required.' });
+      }
+      const pinCheck = checkStaffPinUnlock(req, adminViewer);
+      if (!pinCheck.ok) {
+        return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
+      }
+    }
     const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 20)));
     const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
     const [user, canonical, apTransactions, walletTransactions, gameClaims, templatePurchases, rpLogs, approvals, districtDoc, spinRecords] = await Promise.all([
-      User.findOne({ id: userId }).select('id ap points plusses goldenCoins silverPoints colorBalls goldenBalls balance_taka reputation_points').lean(),
+      User.findOne({ id: userId }).select('id name username ap points plusses goldenCoins silverPoints colorBalls goldenBalls balance_taka reputation_points').lean(),
       RewardHistory.find({ userId }).sort({ createdAt: -1 }).limit(5000).lean(),
       ApTransaction.find({ user_id: userId }).sort({ timestamp: -1 }).limit(5000).lean(),
       WalletTransaction.find({ userId, status: 'completed' }).sort({ createdAt: -1 }).limit(5000).lean(),
@@ -83,6 +99,11 @@ router.get('/history', authenticateToken, async (req, res) => {
       SpinRecord.find({ userId }).sort({ createdAt: -1 }).limit(2000).lean(),
     ]);
     if (!user) return res.status(404).json({ error: 'User not found.' });
+    if (isOtherUser && offset === 0) {
+      await logAdminAction({ byId: adminViewer.id, byName: adminViewer.name || adminViewer.username || '',
+        action: 'View Reward History', targetId: userId, targetType: 'user',
+        details: `Admin viewed All Reward History for ${user.name || user.username || userId}` });
+    }
     const rpHistory = buildRpHistory({ userId, balance: user.reputation_points || 0, logs: rpLogs, approvals,
       walletTransactions: walletTransactions.filter(t => t.currency === 'reputation_points'),
       templatePurchases: templatePurchases.filter(t => t.currency === 'RP') });
@@ -91,7 +112,7 @@ router.get('/history', authenticateToken, async (req, res) => {
       balances: { ap: user.ap || 0, xp: user.points || 0, plusses: user.plusses || 0, gold: user.goldenCoins || 0,
         silver: user.silverPoints || 0, colorBall: user.colorBalls || 0, goldenBall: user.goldenBalls || 0, taka: user.balance_taka || 0 } });
     const filtered = filterRewardHistory(all, { currency: req.query.currency, source: req.query.source, q: req.query.q });
-    res.json({ total: filtered.length, limit, offset, hasMore: offset + limit < filtered.length,
+    res.json({ targetUserId: userId, viewerAccess: isOtherUser ? 'admin' : 'owner', total: filtered.length, limit, offset, hasMore: offset + limit < filtered.length,
       currencies: Object.entries(CURRENCIES).map(([key, v]) => ({ key, ...v })),
       sources: [...new Set(all.map(e => e.sourceType))].sort(),
       history: filtered.slice(offset, offset + limit) });
