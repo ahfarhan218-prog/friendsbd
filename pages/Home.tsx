@@ -19,6 +19,7 @@ import { getSocket } from '../services/socketService';
 import { useLoadTimeout } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 import HomeProfileCard from '../components/HomeProfileCard';
+import { NumberSkeleton } from '../components/LoadingSkeleton';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 import HomeQuizCard from '../components/HomeQuizCard';
 import SpecialDayBanner from '../components/SpecialDayBanner';
@@ -69,6 +70,12 @@ const Home: React.FC = () => {
   const [isLockdown, setIsLockdown] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
   const [usersList, setUsersList] = useState<User[]>([]);
+  // Zero-flash fix: online counts are unknown (skeleton), not 0,
+  // until the first /users poll lands.
+  const [usersLoaded, setUsersLoaded] = useState(false);
+  // Profile XP/AP/online come from the session snapshot first, which
+  // can be stale-zero; skeleton until the fresh server record lands.
+  const [profileStatsLoaded, setProfileStatsLoaded] = useState(false);
   // Live socket-connected user ids (server truth, GET /users/online,
   // refreshed every 5s) — passed to the shared presence rule so the
   // stat tiles agree with the Members page at all times.
@@ -190,6 +197,7 @@ const Home: React.FC = () => {
 
     const unsubUsers = mongoService.listenUsers(users => {
       setUsersList(users);
+      setUsersLoaded(true);
     });
     // Authoritative live-socket snapshot, polled every 5s (same cadence
     // as the /users poll). Replaces the whole set each time, so the list
@@ -331,6 +339,7 @@ const Home: React.FC = () => {
     if (!activeUser?.id) return;
     const unsub = mongoService.listenUser(activeUser.id, (userData) => {
       if (!userData) return;
+      setProfileStatsLoaded(true);
       setActiveUser(prev => {
         if (!prev) return prev;
         const merged = { ...prev, ...userData };
@@ -801,7 +810,7 @@ const Home: React.FC = () => {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
             </span>
-            <span className="tpl-card-online text-sm text-blue-100 font-bold uppercase tracking-widest">{totalOnline} online now</span>
+            <span className="tpl-card-online text-sm text-blue-100 font-bold uppercase tracking-widest">{usersLoaded ? `${totalOnline} online now` : <NumberSkeleton className="h-3.5 w-24 bg-white/40" label="Loading online count" />}</span>
           </div>
         </div>
       </header>
@@ -897,7 +906,7 @@ const Home: React.FC = () => {
             Clean Light / Compact Slim via the effective homeProfileCard
             template). No Sign Out on this card — sign-out lives on
             Profile/Settings. */}
-        <HomeProfileCard user={activeUser} design={tpl.homeProfileCard} onNavigate={() => navigate('/profile/' + activeUser.username)} />
+        <HomeProfileCard user={activeUser} design={tpl.homeProfileCard} loading={!profileStatsLoaded} onNavigate={() => navigate('/profile/' + activeUser.username)} />
 
         {/* Quick stats — icon + number only (approved demo 2026-12-23):
             5 equal cards in ONE line on mobile and PC, no text labels.
@@ -912,11 +921,11 @@ const Home: React.FC = () => {
             { icon: '👩', label: 'Female online', value: femaleOnlineCount, filter: 'female', color: 'bg-pink-50 border-pink-200' },
           ].map(s => (
             <button key={s.filter} onClick={() => navigate(`/members?filter=${s.filter}`)}
-              title={`${s.label}: ${s.value}`}
-              aria-label={`${s.label}: ${s.value}`}
+              title={usersLoaded ? `${s.label}: ${s.value}` : `${s.label}: loading`}
+              aria-label={usersLoaded ? `${s.label}: ${s.value}` : `${s.label}: loading`}
               className={`${s.color} border rounded-xl px-0.5 py-2 sm:px-2 flex items-center justify-center gap-0.5 sm:gap-1.5 flex-nowrap whitespace-nowrap overflow-hidden active:scale-[0.97] transition-all cursor-pointer outline-none min-w-0 w-full`}>
               <span className="text-[13px] sm:text-base shrink-0 leading-none">{s.icon}</span>
-              <span className="text-[13px] sm:text-base font-black text-slate-900 leading-none tabular-nums min-w-0 overflow-hidden text-ellipsis">{s.value}</span>
+              {usersLoaded ? <span className="text-[13px] sm:text-base font-black text-slate-900 leading-none tabular-nums min-w-0 overflow-hidden text-ellipsis">{s.value}</span> : <NumberSkeleton className="h-3.5 w-6 sm:h-4 sm:w-8" label={`Loading ${s.label}`} />}
             </button>
           ))}
         </div>

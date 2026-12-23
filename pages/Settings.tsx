@@ -566,8 +566,8 @@ const Settings: React.FC = () => {
             {visibleSections.map(sec => (
               <button key={sec.id} onClick={() => scrollToSection(sec.id)} className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors ${activeSection === sec.id ? 'bg-blue-50 border border-[#cfe0f5]' : 'hover:bg-blue-50/60 border border-transparent'}`}>
                 <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${sec.id === 'danger' ? 'bg-red-50' : 'bg-blue-50'}`}>{sec.icon}</span>
-                <span className="flex-1 min-w-0"><span className={`block text-sm font-black ${sec.id === 'danger' ? 'text-red-600' : 'text-[#1e3a8a]'}`}>{sec.label}</span><span className="block text-xs text-slate-500 truncate">{sec.desc}</span></span>
-                <span className="text-slate-400 font-black">›</span>
+                <span className="flex-1 min-w-0"><span className={`block text-sm font-black ${sec.id === 'danger' ? 'text-red-600' : 'text-[#1e3a8a]'}`}>{sec.label}</span><span className="block text-xs leading-snug text-slate-500 break-words">{sec.desc}</span></span>
+                <span className="shrink-0 text-slate-400 font-black" aria-hidden>›</span>
               </button>
             ))}
             {visibleSections.length === 0 && <p className="p-4 text-sm font-bold text-slate-500">No settings found.</p>}
@@ -975,9 +975,9 @@ const SectionHead: React.FC<{ icon: string; title: string; subtitle: string; acc
 );
 
 const RowButton: React.FC<{ icon: string; title: string; desc: string; onClick: () => void }> = ({ icon, title, desc, onClick }) => (
-  <button onClick={onClick} className="w-full flex flex-wrap items-center gap-4 p-4 hover:bg-blue-50/50 rounded-xl transition-all">
+  <button onClick={onClick} className="w-full flex flex-nowrap items-center gap-3 sm:gap-4 p-4 hover:bg-blue-50/50 rounded-xl transition-all">
     <div className="bg-blue-50 text-[#2563eb] w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0">{icon}</div>
-    <div className="text-left min-w-0 flex-1"><p className="text-sm font-black text-slate-700">{title}</p><p className="text-xs sm:text-sm text-slate-500 font-medium truncate">{desc}</p></div>
+    <div className="text-left min-w-0 flex-1"><p className="text-sm font-black text-slate-700 break-words">{title}</p><p className="text-xs sm:text-sm leading-snug text-slate-500 font-medium break-words">{desc}</p></div>
     <svg className="w-5 h-5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
   </button>
 );
@@ -1003,7 +1003,7 @@ const ToggleRow: React.FC<{ label: string; desc: string; value: boolean; onChang
   };
   return (
   <div className="flex justify-between items-center gap-3 cursor-pointer" onClick={() => handleToggle(!value)}>
-    <div className="min-w-0"><p className="text-sm font-black text-slate-700">{label}{locked && !value ? <span className="ml-2 text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-full">Elite only</span> : null}</p><p className="text-xs sm:text-sm text-slate-500">{desc}</p></div>
+    <div className="min-w-0 flex-1"><p className="text-sm font-black text-slate-700 break-words">{label}{locked && !value ? <span className="ml-2 text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-full">Elite only</span> : null}</p><p className="text-xs sm:text-sm leading-snug text-slate-500 break-words">{desc}</p></div>
     <ToggleSwitch value={value} onChange={handleToggle} />
   </div>
   );

@@ -20,6 +20,7 @@ import Avatar from './Avatar';
 import type { User } from '../types';
 import { formatAp } from '../utils/formatNumber';
 import MmcHomeStrip from './MmcHomeStrip';
+import { NumberSkeleton } from './LoadingSkeleton';
 
 export type HomeProfileCardDesign = 'royal-navy' | 'clean-light' | 'compact-slim';
 
@@ -28,6 +29,8 @@ export interface HomeProfileCardProps {
   design?: HomeProfileCardDesign | string;
   /** Card click → the user's own profile (same as the old inline card). */
   onNavigate?: () => void;
+  /** Fresh server stats not loaded yet — skeleton pills, never stale 0. */
+  loading?: boolean;
 }
 
 // Today's date in Dhaka, same format the heartbeat sends as dateStr
@@ -50,7 +53,7 @@ function formatOnlineTime(seconds?: number): string {
 
 const AVATAR_GRADIENT = 'linear-gradient(140deg,#38bdf8,#2563eb 60%,#1e3a8a)';
 
-export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, onNavigate }) => {
+export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, onNavigate, loading }) => {
   const d: HomeProfileCardDesign =
     design === 'clean-light' ? 'clean-light' : design === 'compact-slim' ? 'compact-slim' : 'royal-navy';
   const today = dhakaToday();
@@ -173,19 +176,19 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
         };
   const stats = (
     <div className="hpc-stats hpc-pills" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', flex: '0 1 auto', minWidth: 0, maxWidth: '100%', marginLeft: 'auto', boxSizing: 'border-box' }}>
-      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.xp }} title="XP" aria-label={`${xp} XP`}>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.xp }} title="XP" aria-label={loading ? 'XP loading' : `${xp} XP`}>
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden style={{ flexShrink: 0 }}>
           <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill={d === 'royal-navy' ? '#93c5fd' : '#2563eb'} />
         </svg>
-        <span className="hpc-pill-value">{xp}</span>
+        <span className="hpc-pill-value">{loading ? <NumberSkeleton className="h-3.5 w-8" label="Loading XP" /> : xp}</span>
       </span>
-      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.ap }} title="Today AP" aria-label={`${todayAp} AP today`}>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.ap }} title="Today AP" aria-label={loading ? 'Today AP loading' : `${todayAp} AP today`}>
         <span aria-hidden style={{ flexShrink: 0 }}>⚡</span>
-        <span className="hpc-pill-value">{todayAp}</span>
+        <span className="hpc-pill-value">{loading ? <NumberSkeleton className="h-3.5 w-10" label="Loading today AP" /> : todayAp}</span>
       </span>
-      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.online }} title="Today online time" aria-label={`Online today ${onlineLabel}`}>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.online }} title="Today online time" aria-label={loading ? 'Today online time loading' : `Online today ${onlineLabel}`}>
         <span aria-hidden style={{ flexShrink: 0 }}>🕐</span>
-        <span className="hpc-pill-value">{onlineLabel}</span>
+        <span className="hpc-pill-value">{loading ? <NumberSkeleton className="h-3.5 w-10" label="Loading today online time" /> : onlineLabel}</span>
       </span>
     </div>
   );
