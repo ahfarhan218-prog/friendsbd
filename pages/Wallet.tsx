@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE, mongoService } from '../services/mongoService';
-import { formatBalance } from '../utils/formatNumber';
+import { formatAp, formatBalance } from '../utils/formatNumber';
 import { fetchWithTimeout } from '../utils/loadTimeout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
@@ -101,7 +101,7 @@ const WalletInner: React.FC = () => {
             </div>
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">AP</p>
-              <p className="text-xl font-black text-blue-600">{formatBalance(bal?.ap || 0)}</p>
+              <p className="text-xl font-black text-blue-600">{formatAp(bal?.ap || 0)}</p>
             </div>
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Silver Points</p>
@@ -134,7 +134,7 @@ const WalletInner: React.FC = () => {
             </div>
             <div className="bg-white border border-blue-100 rounded-2xl p-4 text-center">
               <p className="text-xs text-slate-500">Total AP</p>
-              <p className="text-xl font-black text-sky-600">{formatBalance(bal?.totalAp || 0)}</p>
+              <p className="text-xl font-black text-sky-600">{formatAp(bal?.totalAp || 0)}</p>
             </div>
           </div>
         )}

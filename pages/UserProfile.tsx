@@ -8,7 +8,7 @@ import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
-import { formatBalance, formatReputation } from '../utils/formatNumber';
+import { formatAp, formatBalance, formatReputation } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { normalizeProfile, safeText, safeList, normalizeShout, normalizeThread, normalizePost, normalizeVisitorMessage } from '../utils/safeProfile';
 import { isSystemAdminAccount } from '../utils/systemAdmin';
@@ -480,11 +480,11 @@ const UserProfile: React.FC = () => {
     // `ap` is the spendable balance (server/routes/ap.js: decreased by
     // deductions/spending); `totalAp` is lifetime AP earned (only ever
     // increased, never decreased). Same source family, different values.
-    { label: 'Active Points', value: bal(profile.ap), icon: '⚡', color: '#f97316' },
+    { label: 'Active Points', value: typeof profile.ap === 'number' ? formatAp(profile.ap) : '—', icon: '⚡', color: '#f97316' },
     // Wallet audit E4: Total AP is lifetime AP earned — if totalAp is
     // missing, show "—", never the spendable `ap` as a lifetime total.
-    { label: 'Total AP', value: bal(profile.totalAp), icon: '📊', color: '#c084fc' },
-    { label: 'Today AP', value: bal(profile.todayAp), icon: '📅', color: '#0ea5e9' },
+    { label: 'Total AP', value: typeof profile.totalAp === 'number' ? formatAp(profile.totalAp) : '—', icon: '📊', color: '#c084fc' },
+    { label: 'Today AP', value: typeof profile.todayAp === 'number' ? formatAp(profile.todayAp) : '—', icon: '📅', color: '#0ea5e9' },
     { label: 'Profile Points', value: bal(profile.points), icon: '⭐', color: '#fbbf24' },
     { label: 'Golden Coins', value: bal(profile.goldenCoins), icon: '🪙', color: '#f59e0b' },
     { label: 'Silver Points', value: bal(profile.silverPoints), icon: '🔘', color: '#94a3b8' },

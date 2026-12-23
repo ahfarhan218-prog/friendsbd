@@ -48,7 +48,7 @@ const MmcHomeStrip: React.FC = () => {
   const req = session.target?.requirements;
   const prog = session.progress || { ap: 0, shout: 0, onlineMin: 0 };
 
-  const num: React.CSSProperties = { fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+  const num: React.CSSProperties = { fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 };
   const icon: React.CSSProperties = { fontSize: 17, lineHeight: 1 };
 
   let middle: React.ReactNode = null;
@@ -89,7 +89,16 @@ const MmcHomeStrip: React.FC = () => {
   }
 
   return (
+    <>
+    <style>{`
+      @media (max-width: 480px) {
+        .mmc-home-strip { gap: 7px !important; padding: 0 10px !important; font-size: 12px !important; }
+        .mmc-home-strip .mmc-strip-middle { gap: 7px !important; }
+        .mmc-home-strip .mmc-strip-castle { font-size: 17px !important; }
+      }
+    `}</style>
     <div
+      className="mmc-home-strip"
       role="button"
       tabIndex={0}
       aria-label="Magic Mystery Castle"
@@ -119,8 +128,8 @@ const MmcHomeStrip: React.FC = () => {
         boxSizing: 'border-box',
       }}
     >
-      <span style={{ ...icon, fontSize: 20 }}>🏰</span>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+      <span className="mmc-strip-castle" style={{ ...icon, fontSize: 20, flexShrink: 0 }}>🏰</span>
+      <span className="mmc-strip-middle" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
         {middle}
       </span>
       <span aria-hidden style={{ fontSize: 15, opacity: 0.85, flexShrink: 0 }}>›</span>
@@ -129,6 +138,7 @@ const MmcHomeStrip: React.FC = () => {
         <span style={{ display: 'block', height: '100%', width: `${barPercent}%`, background: '#fbbf24', borderRadius: 999, transition: 'width .6s ease' }} />
       </span>
     </div>
+    </>
   );
 };
 

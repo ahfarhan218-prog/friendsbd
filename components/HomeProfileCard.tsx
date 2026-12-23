@@ -18,6 +18,7 @@ import React, { useEffect, useState } from 'react';
 import Avatar from './Avatar';
 import type { User } from '../types';
 import { xpBadgeName } from '../utils/xpBadge';
+import { formatAp } from '../utils/formatNumber';
 import MmcHomeStrip from './MmcHomeStrip';
 
 export type HomeProfileCardDesign = 'royal-navy' | 'clean-light' | 'compact-slim';
@@ -56,7 +57,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
 
   // Today AP — server-tracked for the Dhaka day; a todayApDate that is
   // not today (or missing) means the stored figure is stale → 0.
-  const todayAp = user.todayApDate === today ? (user.todayAp || 0) : 0;
+  const todayAp = formatAp(user.todayApDate === today ? (user.todayAp || 0) : 0);
   // Today Online Time — same guard on lastOnlineDate (else 0, never
   // yesterday's stale figure). Layout's activity loop keeps
   // lastOnlineDate current in the local session, so this is today's
@@ -307,9 +308,6 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
             propagation so the card's profile navigation is not triggered. */}
         <div style={{ padding: '0 16px 10px', fontSize: 11.5, fontWeight: 700, opacity: 0.9 }}>
           ⚡ Hourly reward: {hourlyProgressMin}/60m · {hourlyGrants}/12 today{hourlyGrants >= 12 ? ' · daily limit reached' : ''}
-          <div style={{ height: 5, borderRadius: 999, background: 'rgba(127,127,127,.25)', marginTop: 4, overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${(hourlyProgressMin / 60) * 100}%`, background: '#f59e0b', borderRadius: 999 }} />
-          </div>
         </div>
         <MmcHomeStrip />
       </div>
