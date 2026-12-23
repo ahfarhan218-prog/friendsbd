@@ -21,6 +21,7 @@ const {
   notifyForNewReplies,
 } = require('../utils/shoutNotifications');
 const { firePush } = require('../utils/pushSender');
+const { resolvePaging } = require('../utils/shoutPaging');
 
 // Shout boost price (contract): 50 golden, default 6h.
 const SHOUT_BOOST_COST_GOLDEN = 50;
@@ -82,30 +83,79 @@ function allowShout(userId) {
   return true;
 }
 
-// GET shouts (latest 50, ordered by timestamp desc). Pending (held for
-// moderation) shouts are never listed. Boosted shouts (boostUntil in the
-// future) sort first. Blocked/muted users' shouts are excluded from a
-// logged-in viewer's feed (Block enforcement).
+// GET shouts. Default (no paging params): latest 50 array, exactly as
+// before — Home/Highlights/Admin poll this. Paged mode
+// (?paged=1&page=N[&filter=all|mine|pinned|quiz][&q=text], or
+// ?paged=1&limit=&offset=): Shout History paging (2026-12-23) —
+// page 1 = 50 shouts, every following page = 10, ALL older shouts
+// reachable. Returns { shouts, total, page, limit, offset,
+// totalPages, hasMore, counts } where total/counts use the SAME
+// match (pending excluded, viewer's blocked authors excluded,
+// search applied) so pager math never disagrees with the list.
+// Order is stable newest-first with boosted shouts first, matching
+// the legacy feed; id breaks timestamp ties across page boundaries.
 router.get('/', optionalAuth, async (req, res) => {
   try {
     const now = Date.now();
-    const shouts = await Shout.find({ status: { $ne: 'pending' } }).sort({ timestamp: -1 }).limit(100).lean();
-    let list = shouts;
-    if (req.user) {
-      const Block = require('../models/Block');
-      const blocks = await Block.find({ userId: req.user.id }).lean().select('targetUserId');
-      if (blocks.length) {
-        const hidden = new Set(blocks.map(b => b.targetUserId));
-        list = list.filter(s => !hidden.has(s.userId));
+    const paged = req.query.paged === '1' || req.query.page !== undefined
+      || req.query.limit !== undefined || req.query.offset !== undefined;
+    if (!paged) {
+      const shouts = await Shout.find({ status: { $ne: 'pending' } }).sort({ timestamp: -1 }).limit(100).lean();
+      let list = shouts;
+      if (req.user) {
+        const hidden = await blockedUserIds(req.user.id);
+        if (hidden.size) list = list.filter(s => !hidden.has(s.userId));
       }
+      list = list.sort((a, b) => {
+        const ab = a.boostUntil && a.boostUntil > now ? 1 : 0;
+        const bb = b.boostUntil && b.boostUntil > now ? 1 : 0;
+        if (ab !== bb) return bb - ab;
+        return (b.timestamp || 0) - (a.timestamp || 0);
+      }).slice(0, 50);
+      return res.json(await enrichShoutElite(list));
     }
-    list = list.sort((a, b) => {
-      const ab = a.boostUntil && a.boostUntil > now ? 1 : 0;
-      const bb = b.boostUntil && b.boostUntil > now ? 1 : 0;
-      if (ab !== bb) return bb - ab;
-      return (b.timestamp || 0) - (a.timestamp || 0);
-    }).slice(0, 50);
-    res.json(await enrichShoutElite(list));
+
+    const hidden = req.user ? await blockedUserIds(req.user.id) : new Set();
+    const base = { status: { $ne: 'pending' } };
+    if (hidden.size) base.userId = { $nin: [...hidden] };
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    if (q) {
+      const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      base.$or = [{ content: rx }, { user: rx }, { username: rx }];
+    }
+    const filter = ['mine', 'pinned', 'quiz'].includes(req.query.filter) ? req.query.filter : 'all';
+    const match = { ...base };
+    if (filter === 'mine') match.userId = req.user ? req.user.id : '__no_such_user__';
+    if (filter === 'pinned') match.isPinned = true;
+    if (filter === 'quiz') match.isQuiz = true;
+
+    const [total, counts] = await Promise.all([
+      Shout.countDocuments(match),
+      (async () => {
+        const [all, mine, pinned, quiz] = await Promise.all([
+          Shout.countDocuments(base),
+          req.user ? Shout.countDocuments({ ...base, userId: req.user.id }) : Promise.resolve(0),
+          Shout.countDocuments({ ...base, isPinned: true }),
+          Shout.countDocuments({ ...base, isQuiz: true }),
+        ]);
+        return { all, mine, pinned, quiz };
+      })(),
+    ]);
+    const paging = resolvePaging(
+      { page: req.query.page, limit: req.query.limit, offset: req.query.offset }, total);
+    const rows = await Shout.aggregate([
+      { $match: match },
+      { $addFields: { _boosted: { $cond: [{ $gt: ['$boostUntil', now] }, 1, 0] } } },
+      { $sort: { _boosted: -1, timestamp: -1, id: -1 } },
+      { $skip: paging.offset },
+      { $limit: paging.limit },
+      { $project: { _boosted: 0 } },
+    ]);
+    return res.json({
+      shouts: await enrichShoutElite(rows),
+      total, page: paging.page, limit: paging.limit, offset: paging.offset,
+      totalPages: paging.totalPages, hasMore: paging.hasMore, counts,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -146,6 +196,8 @@ async function enrichShoutElite(shouts) {
   const isAnon = (s) => s.userId === 'anonymous' || s.isAnonymous === true;
   return (shouts || []).map(s => ({
     ...s,
+    // Anonymous shout's real author id never leaves the server.
+    anonAuthorId: undefined,
     isPremium: isAnon(s) ? false : (byId.has(s.userId) ? byId.get(s.userId).elite : !!s.isPremium),
     nameColor: isAnon(s) ? '' : (byId.get(s.userId)?.nameColor || ''),
     // Anonymous shouts get null — no presence indicator may leak the
