@@ -14,6 +14,7 @@ const { logAdminAction, notifyUser } = require('../middleware/admin');
 const { queueModItem } = require('../utils/moderation');
 const { isPremiumActive } = require('../utils/membership');
 const { firePush } = require('../utils/pushSender');
+const { recordRpHistory } = require('../utils/rpHistory');
 
 const DUEL_WIN_RP = 20;
 const DUEL_WIN_GOLDEN = 10;
@@ -29,10 +30,17 @@ async function awardWinner(duel, winnerId) {
   const elite = duel.eliteOnly === true;
   const rp = elite ? ELITE_DUEL_WIN_RP : DUEL_WIN_RP;
   const golden = elite ? ELITE_DUEL_WIN_GOLDEN : DUEL_WIN_GOLDEN;
-  await User.findOneAndUpdate(
+  const credited = await User.findOneAndUpdate(
     { id: winnerId },
-    { $inc: { reputation_points: rp, goldenCoins: golden } }
-  );
+    { $inc: { reputation_points: rp, goldenCoins: golden } },
+    { new: true }
+  ).lean();
+  await recordRpHistory({
+    userId: winnerId, amount: rp, sourceType: 'duel_win',
+    reason: `${elite ? 'Elite ' : ''}${duel.game} duel win`,
+    actorName: 'System', balanceAfter: credited?.reputation_points,
+    referenceId: duel.id, idempotencyKey: `duel:${duel.id}:award`,
+  });
   await logAdminAction({
     byId: 'system', byName: 'System',
     action: 'Duel Result Awarded', targetId: duel.id, targetType: 'duel',

@@ -788,7 +788,7 @@ router.post('/tasks/:id/complete', authenticateToken, requireAdminOrMod, async (
     if (!claimed) return res.status(409).json({ error: 'Task is already completed or cancelled.' });
     let rewardText;
     try {
-      rewardText = await grantTaskReward(task.assignedTo, task.rewardType, task.rewardAmount);
+      rewardText = await grantTaskReward(task.assignedTo, task.rewardType, task.rewardAmount, { taskId: task.id, title: task.title, actorId: req.user.id, actorName: req.adminUser?.name || req.adminUser?.username });
     } catch (grantErr) {
       // Grant failed (e.g. assignee deleted) — roll the claim back so
       // the task is open again and nothing was granted.

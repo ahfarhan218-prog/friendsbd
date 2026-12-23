@@ -6,6 +6,7 @@ const { requirePermission, requireModTool, logAdminAction, notifyUser } = requir
 const WalletTransaction = require('../models/WalletTransaction');
 const { firePush } = require('../utils/pushSender');
 const { PAIRS, MINIMUMS, LABELS, computeExchange } = require('../utils/converterRates');
+const { recordRpHistory } = require('../utils/rpHistory');
 
 router.get('/transactions', authenticateToken, async (req, res) => {
   try {
@@ -161,6 +162,14 @@ router.post('/convert', authenticateToken, async (req, res) => {
       { $set: txnDoc },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    if (fromCurrency === 'reputation_points') {
+      await recordRpHistory({
+        userId: req.user.id, amount: -spent, sourceType: 'converter',
+        reason: note, actorName: 'System',
+        balanceAfter: updated.reputation_points, referenceId: txnDoc.id,
+        idempotencyKey: `converter:${txnDoc.id}`,
+      });
+    }
 
     res.json({
       success: true,

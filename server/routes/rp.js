@@ -18,6 +18,10 @@ const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const rp = require('../utils/rp');
 const { firePush } = require('../utils/pushSender');
 const { goldDiscountedPrice } = require('../utils/verifiedTick');
+const { recordRpHistory, buildRpHistory } = require('../utils/rpHistory');
+const ReputationLog = require('../models/ReputationLog');
+const WalletTransaction = require('../models/WalletTransaction');
+const TemplatePurchase = require('../models/TemplatePurchase');
 
 const PUBLIC_USER_FIELDS = { _id: 0, id: 1, username: 1, name: 1, avatar: 1 };
 
@@ -253,6 +257,40 @@ router.get('/profile/:userId/rewards', optionalAuth, async (req, res) => {
   }
 });
 
+// GET /api/rp/profile/:userId/history?limit=&offset= — Profile RP
+// History (2026-12-23 user rule): EVERY RP movement, wherever it came
+// from, newest first. Public like RP/wallet balances; private fields
+// (actor internal id, idempotency key, certificate payload) are
+// stripped by buildRpHistory. Certificate stays owner-only below.
+router.get('/profile/:userId/history', optionalAuth, async (req, res) => {
+  try {
+    const user = await User.findOne({ id: req.params.userId }).select('id reputation_points').lean();
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    const limit = parseLimit(req, 20, 50);
+    const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+    const [logs, approvals, walletTransactions, templatePurchases] = await Promise.all([
+      ReputationLog.find({ userId: user.id }).sort({ createdAt: -1 }).limit(2000).lean(),
+      RewardApproval.find({ target_user_id: user.id, status: { $in: ['Approved', 'Revoked'] } }).sort({ created_at: -1 }).limit(2000).lean(),
+      WalletTransaction.find({ userId: user.id, currency: 'reputation_points', status: 'completed' }).sort({ createdAt: -1 }).limit(2000).lean(),
+      TemplatePurchase.find({ userId: user.id, currency: 'RP' }).sort({ purchasedAt: -1 }).limit(2000).lean(),
+    ]);
+    const all = buildRpHistory({
+      userId: user.id, balance: user.reputation_points || 0,
+      logs, approvals, walletTransactions, templatePurchases,
+    });
+    res.json({
+      userId: user.id,
+      balance: user.reputation_points || 0,
+      total: all.length,
+      limit, offset,
+      hasMore: offset + limit < all.length,
+      history: all.slice(offset, offset + limit),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/rp/profile/:userId/rewards/:rewardId/certificate — the
 // certificate itself. Owner only: a stranger or an admin asking
 // directly gets 403 (no admin exemption); the public RP row above
@@ -332,6 +370,11 @@ router.post('/cosmetics/buy', authenticateToken, async (req, res) => {
       update, { new: true }
     ).lean();
     if (!updated) return res.status(400).json({ error: 'Insufficient RP balance.' });
+    await recordRpHistory({
+      userId: req.user.id, amount: -chargedRp, sourceType: 'rp_cosmetic',
+      reason: `RP cosmetic: ${item.name}`, actorName: 'System',
+      balanceAfter: updated.reputation_points,
+    });
     await logAdminAction({
       byId: req.user.id, byName: updated.username || updated.name || '',
       action: 'RP Cosmetic Purchase',

@@ -50,6 +50,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, requireModTool, logAdminAction, notifyUser } = require('../middleware/admin');
 const rp = require('../utils/rp');
+const { recordRpHistory } = require('../utils/rpHistory');
 const { checkStaffPinUnlock } = require('../utils/staffPin');
 const {
   newApprovalId, trunc, upsertApproval, committedRpForQuiz,
@@ -722,6 +723,15 @@ router.post('/:id/revoke', authenticateToken, requireAdmin, async (req, res) => 
     if (rpAmount > 0) revokedParts.push(`${rpAmount} RP`);
     if (plussesAmount > 0) revokedParts.push(`${plussesAmount} Plusses`);
     const revokedLabel = revokedParts.length ? revokedParts.join(' + ') : '0 RP';
+    if (rpAmount > 0) {
+      await recordRpHistory({
+        userId: approval.target_user_id, amount: -rpAmount, sourceType: 'reward_revoked',
+        reason: `Reward revoked: ${reason}`,
+        actorId: req.user.id, actorName: req.adminUser?.name || req.adminUser?.username || 'Admin',
+        balanceAfter: debited.reputation_points, referenceId: approval.id,
+        idempotencyKey: `reward-approval:${approval.id}:revoke`, createdAt: now,
+      });
+    }
     await logAdminAction({
       byId: req.user.id, byName: req.adminUser?.name || req.adminUser?.username || 'Admin',
       action: 'Reward Revoked',

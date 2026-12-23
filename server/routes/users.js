@@ -13,6 +13,7 @@ const { requirePermission, requireAdminOrMod, requireModTool, PERMISSION_KEYS, n
 const { computeLinkedAccounts, ipForRole } = require('../utils/fakeId');
 const { MOD_TOOL_KEYS, visibleModToolsFor } = require('../utils/modTools');
 const { applyStrike } = require('../utils/moderation');
+const { recordRpHistory } = require('../utils/rpHistory');
 // FIX-09: GET /users/premium uses the shared active-premium definition.
 const { premiumQuery, isPremiumActive, isStaffUser } = require('../utils/membership');
 // Browser push notifications (2026-12-10): fire pushes on profile events
@@ -1773,6 +1774,8 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
       safeUpdates.modToolPermissions = [];
     }
 
+    const beforeRp = safeUpdates.reputation_points !== undefined
+      ? await User.findOne({ id: req.params.userId }).select('reputation_points').lean() : null;
     const updated = await User.findOneAndUpdate(
       { id: req.params.userId },
       // H-2: a ban or a role change revokes the target's sessions, so a
@@ -1782,6 +1785,16 @@ router.post('/:userId/admin-update', authenticateToken, async (req, res) => {
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });
 
+    if (beforeRp && Number(safeUpdates.reputation_points) !== Number(beforeRp.reputation_points || 0)) {
+      await recordRpHistory({
+        userId: req.params.userId,
+        amount: Number(safeUpdates.reputation_points) - Number(beforeRp.reputation_points || 0),
+        sourceType: 'admin_set',
+        reason: `Admin RP adjustment: ${reason}`,
+        actorId: req.user.id, actorName: adminUser.name || adminUser.username || 'Admin',
+        balanceAfter: updated.reputation_points,
+      });
+    }
     const actionDesc = Object.keys(safeUpdates).map(k => `${k} -> ${safeUpdates[k]}`).join(', ');
     await AdminLog.create({
       id: `audit_${Date.now()}_${Math.floor(Math.random()*1000)}`,
@@ -2011,6 +2024,15 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
       return res.status(400).json({ error: `Insufficient balance: cannot apply ${delta} to ${field}.` });
     }
     const admin = req.adminUser;
+    if (field === 'reputation_points') {
+      await recordRpHistory({
+        userId: req.params.userId, amount: delta,
+        sourceType: delta > 0 ? 'admin_grant' : 'admin_adjust',
+        reason: `Admin RP ${delta > 0 ? 'grant' : 'deduction'}: ${reason}`,
+        actorId: req.user.id, actorName: admin?.name || admin?.username || 'Admin',
+        balanceAfter: updated.reputation_points,
+      });
+    }
     await AdminLog.create({
       id: `audit_${Date.now()}_${Math.floor(Math.random()*1000)}`,
       action: `Balance Adjust: ${field} ${delta > 0 ? '+' : ''}${delta}`,

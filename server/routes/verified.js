@@ -14,6 +14,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction, notifyUser } = require('../middleware/admin');
 const vt = require('../utils/verifiedTick');
+const { recordRpHistory } = require('../utils/rpHistory');
 
 const adminName = (req) => (req.adminUser && (req.adminUser.name || req.adminUser.username)) || 'Admin';
 
@@ -111,6 +112,14 @@ router.post('/buy', authenticateToken, async (req, res) => {
         error: currency === 'rp'
           ? `Insufficient Reputation Points. This tick costs ${price} RP.`
           : `Insufficient Taka balance. This tick costs ৳${price}.`,
+      });
+    }
+    if (currency === 'rp') {
+      await recordRpHistory({
+        userId: req.user.id, amount: -price, sourceType: 'verified_tick',
+        reason: `${tick === 'gold' ? 'Gold' : 'Blue'} Tick purchase (30 days)`, actorName: 'System',
+        balanceAfter: updated.reputation_points, referenceId: `verified:${tick}:${expiresAt}`,
+        idempotencyKey: `verified:${req.user.id}:${tick}:${expiresAt}`,
       });
     }
     res.json({

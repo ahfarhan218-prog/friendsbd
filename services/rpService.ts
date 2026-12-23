@@ -78,6 +78,29 @@ export interface RpRewardRow {
   certificate?: any;
 }
 
+export interface RpHistoryEntry {
+  id: string;
+  userId: string;
+  amount: number;
+  sourceType: string;
+  sourceLabel: string;
+  reason: string;
+  actorName?: string | null;
+  balanceAfter?: number | null;
+  referenceId?: string | null;
+  createdAt?: number | null;
+}
+
+export interface RpHistoryPage {
+  userId: string;
+  balance: number;
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  history: RpHistoryEntry[];
+}
+
 export interface RpProfile {
   userId: string;
   username?: string;
@@ -524,6 +547,10 @@ export const rpService = {
 
   /** Owner-only certificate fetch — the server 403s strangers and
    *  admins alike; only the winner's own profile can open it. */
+  /** Profile RP History — every RP source, newest first, paginated. */
+  getRpHistory: (userId: string, limit = 20, offset = 0) =>
+    get<RpHistoryPage>(`/rp/profile/${encodeURIComponent(userId)}/history?limit=${limit}&offset=${offset}`),
+
   getCertificate: (userId: string, rewardId: string) =>
     get<any>(`/rp/profile/${encodeURIComponent(userId)}/rewards/${encodeURIComponent(rewardId)}/certificate`),
 
