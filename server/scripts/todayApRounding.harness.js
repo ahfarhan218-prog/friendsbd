@@ -13,8 +13,8 @@ const fmt = read('utils/formatNumber.ts');
 ok('formatAp exactly 2dp in source', fmt.includes('return num.toFixed(2);'));
 const card = read('components/HomeProfileCard.tsx');
 ok('home today AP formatted', card.includes('const todayAp = formatAp('));
-ok('hourly text kept', card.includes('Hourly reward: {hourlyProgressMin}/60m'));
-ok('hourly progress bar removed', !card.includes("width: `${(hourlyProgressMin / 60) * 100}%`"));
+ok('hourly line removed from home', !card.includes('Hourly reward:'));
+ok('hourly progress bar removed', !card.includes('hourlyProgressMin'));
 for (const f of ['pages/Profile.tsx','pages/UserProfile.tsx','pages/Wallet.tsx','pages/APLeaderboard.tsx','pages/Highlights.tsx','components/ProfileFeatureCategories.tsx']) {
   ok(`${f} uses formatAp`, read(f).includes('formatAp'));
 }
