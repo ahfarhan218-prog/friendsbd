@@ -53,6 +53,7 @@ export interface User {
   // PUBLIC_FIELDS — the type must carry them too.
   totalOnlineTime?: number; // seconds, server heartbeat increments
   todayOnlineTime?: number; // seconds today
+  lastOnlineDate?: string; // Asia/Dhaka date todayOnlineTime belongs to
   // Combined User Rank (2026-12-13): server-computed unique rank from
   // RP/AP/Plusses/XP/online-time (server/utils/userRank.js), attached
   // to profile + list payloads. Absent = unknown → render "—".

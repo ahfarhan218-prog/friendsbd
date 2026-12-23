@@ -207,3 +207,33 @@ export function activeTodayDhaka(users: User[], now: number = Date.now()): Activ
   });
   return members;
 }
+
+export interface TopOnlineToday {
+  user: User;
+  /** Real seconds online today (server todayOnlineTime, Dhaka day). */
+  onlineSecondsToday: number;
+  online: boolean;
+}
+
+/**
+ * Top online today from the real server counter only: todayOnlineTime
+ * counts only when lastOnlineDate is today (Asia/Dhaka), so yesterday's
+ * figure never leaks into today's list. Bots excluded (always-online
+ * presence is not earned online time).
+ */
+export function topOnlineToday(users: User[], now: number = Date.now()): TopOnlineToday[] {
+  const key = dhakaDateKey(now);
+  const rows: TopOnlineToday[] = [];
+  for (const user of Array.isArray(users) ? users : []) {
+    if (!user || typeof user !== 'object' || (user as any).isBot) continue;
+    if ((user as any).lastOnlineDate !== key) continue;
+    const secs = Math.max(0, Math.floor(Number(user.todayOnlineTime) || 0));
+    if (secs <= 0) continue;
+    rows.push({ user, onlineSecondsToday: secs, online: isUserOnline(user, now) });
+  }
+  rows.sort((a, b) =>
+    b.onlineSecondsToday - a.onlineSecondsToday ||
+    String(a.user.name || '').localeCompare(String(b.user.name || '')),
+  );
+  return rows;
+}
