@@ -20,6 +20,7 @@ const Notification = require('../models/Notification');
 const Message = require('../models/Message');
 const Conversation = require('../models/Conversation');
 const WalletTransaction = require('../models/WalletTransaction');
+const Activity = require('../models/Activity');
 const { ApTransaction } = require('../models/ApTransaction');
 const { recordRpHistory } = require('./rpHistory');
 const { isOnlineNow, socketOnlineIds, isBotAccount } = require('./presence');
@@ -450,11 +451,19 @@ async function recordMmcOnlineHeartbeat(userId, now = Date.now()) {
 }
 
 // ── Holder / reward messaging (Chatgirl inbox + notification) ────────────
-async function sendChatgirlMessage(userId, text, now = Date.now()) {
+// With a dedupeKey the message/notification ids are deterministic and
+// written $setOnInsert, so a retry (status poll after a failed send)
+// can never duplicate the inbox message, the notification, or the
+// unread counter. Without one (key delivery) ids stay unique per send.
+async function sendChatgirlMessage(userId, text, now = Date.now(), { dedupeKey = null, type = 'GAME_ALERT' } = {}) {
   const rand = crypto.randomBytes(4).toString('hex');
   const convId = `pm_${[CHATGIRL_ID, userId].sort().join('_')}`;
-  const messageId = `M_mmc_${now}_${rand}`;
-  const notificationId = `sys_mmc_${now}_${rand}`;
+  const messageId = dedupeKey ? `M_mmc_${dedupeKey}` : `M_mmc_${now}_${rand}`;
+  const notificationId = dedupeKey ? `sys_mmc_${dedupeKey}` : `sys_mmc_${now}_${rand}`;
+  if (dedupeKey) {
+    const existing = await Message.exists({ convId, id: messageId });
+    if (existing) return { convId, messageId, notificationId, deduped: true };
+  }
   await Conversation.findOneAndUpdate(
     { id: convId },
     {
@@ -467,7 +476,7 @@ async function sendChatgirlMessage(userId, text, now = Date.now()) {
   await Message.findOneAndUpdate(
     { convId, id: messageId },
     {
-      $set: {
+      $setOnInsert: {
         id: messageId, convId, senderId: CHATGIRL_ID, senderName: CHATGIRL_NAME,
         senderAvatar: CHATGIRL_AVATAR, text, timestamp: now, isRead: false,
       },
@@ -475,11 +484,11 @@ async function sendChatgirlMessage(userId, text, now = Date.now()) {
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
   await Notification.findOneAndUpdate(
-    { id: notificationId },
+    { userId, id: notificationId },
     {
-      $set: {
+      $setOnInsert: {
         id: notificationId, userId, senderId: CHATGIRL_ID, senderName: CHATGIRL_NAME,
-        senderAvatar: CHATGIRL_AVATAR, type: 'GAME_ALERT', message: text,
+        senderAvatar: CHATGIRL_AVATAR, type, message: text,
         timestamp: now, isRead: false, link: `/inbox?userId=${CHATGIRL_ID}`, convId,
       },
     },
@@ -494,6 +503,30 @@ async function sendChatgirlMessage(userId, text, now = Date.now()) {
     }
   } catch (_) { /* popup is best-effort */ }
   return { convId, messageId, notificationId };
+}
+
+// ── Reward message texts (winner + helper + Recent Activity) ────────────
+// Public-safe display name only (name, else @username).
+function displayName(user, fallback = 'A member') {
+  if (!user) return fallback;
+  return user.name || (user.username ? `@${user.username}` : fallback);
+}
+// Separate winner/helper texts; each goes to that user as both the
+// Chatgirl inbox message and notification. No balance shown.
+function winnerNotificationText({ reward, helper }) {
+  const rewardLabel = reward?.label || 'a reward';
+  return `🏰 Magic Mystery Castle: Castle unlocked! You won ${rewardLabel}. `
+    + `${displayName(helper, 'The key holder')} helped you with the Castle Key and earned a helper bonus.`;
+}
+function helperNotificationText({ helperBonus, player }) {
+  const bonusLabel = helperBonus?.label || 'a bonus';
+  return `🏰 Magic Mystery Castle: ${displayName(player)} unlocked the castle with your key. `
+    + `You earned a helper bonus: ${bonusLabel}. Thank you for helping!`;
+}
+// Recent Activity feed renders "<username> <msg>", so msg carries the
+// rest of the sentence: "X helped Y with the Castle Key …".
+function activityMessageText({ player }) {
+  return `helped ${displayName(player)} with the Castle Key in Magic Mystery Castle 🏰🔑`;
 }
 
 // The ONLY place the plaintext key leaves the server: to the holder.
@@ -576,8 +609,8 @@ async function ensureRewardCredits(session, now = Date.now()) {
   if (!session || session.status !== 'COMPLETED') return session;
   let current = session;
   const jobs = [
-    { kind: 'player', userId: session.userId, fields: session.reward, claim: 'rewardCreditClaimedAt', done: 'rewardCreditedAt' },
-    { kind: 'helper', userId: session.helperId, fields: session.helperBonus, claim: 'helperCreditClaimedAt', done: 'helperCreditedAt' },
+    { kind: 'player', userId: session.userId, fields: session.reward, claim: 'rewardCreditClaimedAt', done: 'rewardCreditedAt', notified: 'rewardNotifiedAt' },
+    { kind: 'helper', userId: session.helperId, fields: session.helperBonus, claim: 'helperCreditClaimedAt', done: 'helperCreditedAt', notified: 'helperNotifiedAt' },
   ];
   for (const job of jobs) {
     if (!job.userId || !job.fields || current[job.done]) continue;
@@ -598,14 +631,84 @@ async function ensureRewardCredits(session, now = Date.now()) {
       { new: true }
     ).lean();
     if (stamped) current = stamped;
-    // Tell the helper their bonus landed (player sees it in the unlock response).
-    if (job.kind === 'helper') {
-      const label = job.fields.label || 'a helper bonus';
-      sendChatgirlMessage(job.userId,
-        `Magic Mystery Castle: the castle was unlocked with your key. Your helper bonus (${label}) has been added to your wallet. Thank you for helping!`)
-        .catch((e) => console.warn('[mmc] helper notify failed (non-fatal):', e.message));
-    }
     void creditedUser;
+  }
+
+  // ── Notify winner + helper, post Recent Activity (idempotent) ──────
+  // Runs on unlock and on every later status poll until stamped, so a
+  // failed send is retried; deterministic ids make retries no-ops.
+  const sessionId = String(session._id);
+  const needsNotify = jobs.some((j) => j.userId && current[j.done] && !current[j.notified]);
+  const needsActivity = current.helperCreditedAt && !current.activityPostedAt;
+  if (needsNotify || needsActivity) {
+    const users = await User.find({ id: { $in: [session.userId, session.helperId].filter(Boolean) } })
+      .select('id name username avatar')
+      .lean().catch(() => []);
+    const byId = Object.fromEntries(users.map((u) => [u.id, u]));
+    const player = byId[session.userId] || { id: session.userId };
+    const helper = byId[session.helperId]
+      || { id: session.helperId, name: session.keyHolderName, username: session.keyHolderUsername };
+
+    // Separate exact texts for winner and helper (notification + Chatgirl).
+    const texts = {
+      player: winnerNotificationText({ reward: session.reward, helper }),
+      helper: helperNotificationText({ helperBonus: session.helperBonus, player }),
+    };
+    for (const job of jobs) {
+      if (!job.userId || !current[job.done] || current[job.notified]) continue;
+      try {
+        await sendChatgirlMessage(job.userId, texts[job.kind], now, {
+          dedupeKey: `${sessionId}_${job.kind}_reward`, type: 'REWARD',
+        });
+        const stamped = await MmcSession.findOneAndUpdate(
+          { _id: session._id },
+          { $set: { [job.notified]: Date.now(), updatedAt: Date.now() } },
+          { new: true }
+        ).lean();
+        if (stamped) current = stamped;
+      } catch (e) {
+        console.warn(`[mmc] ${job.kind} reward notify failed (will retry):`, e.message);
+      }
+    }
+
+    if (needsActivity && session.helperId) {
+      try {
+        const actId = `act_mmc_${sessionId}`;
+        const act = {
+          id: actId,
+          time: new Date(now).toLocaleTimeString('en-US', {
+            timeZone: 'Asia/Dhaka', hour12: true, hour: '2-digit', minute: '2-digit',
+          }),
+          username: helper.username || helper.name || 'A member',
+          msg: activityMessageText({ player }),
+          isTopic: false,
+          topicTitle: '',
+          link: '/magic-mystery-castle',
+          timestamp: now,
+        };
+        const existed = await Activity.exists({ id: actId });
+        if (!existed) {
+          await Activity.findOneAndUpdate(
+            { id: actId },
+            { $setOnInsert: act },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+          );
+          try {
+            if (global.__socketEmitter) {
+              global.__socketEmitter.emitToRoom('activities', 'activity:updated', act);
+            }
+          } catch (_) { /* live feed push is best-effort */ }
+        }
+        const stamped = await MmcSession.findOneAndUpdate(
+          { _id: session._id },
+          { $set: { activityPostedAt: Date.now(), updatedAt: Date.now() } },
+          { new: true }
+        ).lean();
+        if (stamped) current = stamped;
+      } catch (e) {
+        console.warn('[mmc] activity post failed (will retry):', e.message);
+      }
+    }
   }
   return current;
 }
@@ -622,4 +725,5 @@ module.exports = {
   expireSession, expireMmcSessions, expireIfClosed,
   recordMmcApDelta, recordMmcShoutCreated, recordMmcShoutDeleted, recordMmcOnlineHeartbeat,
   sendChatgirlMessage, notifyKeyHolder, creditBundle, ensureRewardCredits,
+  displayName, winnerNotificationText, helperNotificationText, activityMessageText,
 };

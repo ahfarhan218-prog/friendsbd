@@ -38,12 +38,15 @@ const MmcHomeStrip: React.FC = () => {
 
   const session = data?.session;
   // Only post-ticket, never when closed/expired or still ticket-less.
+  // Game finished (COMPLETED) or past the 20:00 close: strip hides —
+  // the reward itself arrives by notification, no bar left on Home.
   if (!data || !data.open || !session) return null;
   const status = String(session.status || '').toUpperCase();
-  if (status === 'WAITING_FOR_TICKET' || status === 'EXPIRED' || !session.ticketBoughtAt) return null;
+  if (status === 'WAITING_FOR_TICKET' || status === 'EXPIRED' || status === 'COMPLETED' || !session.ticketBoughtAt) return null;
 
   const now = Date.now() + offsetRef.current;
   const closeMs = msUntil(data.closesAt, now);
+  if (closeMs <= 0) return null; // 20:00 passed, even before the next poll
   const percent = Math.max(0, Math.min(100, Number(session.overallPercent) || 0));
   const req = session.target?.requirements;
   const prog = session.progress || { ap: 0, shout: 0, onlineMin: 0 };
@@ -53,10 +56,7 @@ const MmcHomeStrip: React.FC = () => {
 
   let middle: React.ReactNode = null;
   let barPercent = percent;
-  if (status === 'COMPLETED') {
-    middle = <span style={icon}>🎁</span>;
-    barPercent = 100;
-  } else if (status === 'WAITING_FOR_KEY') {
+  if (status === 'WAITING_FOR_KEY') {
     middle = (
       <>
         <span style={icon}>🔑</span>

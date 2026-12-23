@@ -240,4 +240,52 @@ test('app wiring: mount, 20:00 expiry interval, AP/shout/online hooks', () => {
   assert.ok(users.includes('recordApDeducted(req.params.userId, -delta)'));
 });
 
+test('reward texts: separate exact winner + helper texts, no balance, activity', () => {
+  const player = { name: 'ShahRiaR Hasu', username: 'admin', ap: 131.4, goldenCoins: 7 };
+  const helper = { name: 'Farhan', username: 'farhan', ap: 35, goldenCoins: 3 };
+  const { reward, helperBonus } = mmc.REWARDS[0];
+  const winnerText = mmc.winnerNotificationText({ reward, helper });
+  const helperText = mmc.helperNotificationText({ helperBonus, player });
+  assert.strictEqual(winnerText,
+    '🏰 Magic Mystery Castle: Castle unlocked! You won 2 Golden Coins + 20 AP. '
+    + 'Farhan helped you with the Castle Key and earned a helper bonus.');
+  assert.strictEqual(helperText,
+    '🏰 Magic Mystery Castle: ShahRiaR Hasu unlocked the castle with your key. '
+    + 'You earned a helper bonus: 1 Golden Coin + 10 AP. Thank you for helping!');
+  assert.ok(!winnerText.includes('Balance'));
+  assert.ok(!helperText.includes('Balance'));
+  assert.strictEqual(mmc.rewardNotificationText, undefined);
+  assert.strictEqual(mmc.balanceLine, undefined);
+  // Feed renders "<username> <msg>": "farhan helped ShahRiaR Hasu …".
+  assert.strictEqual(
+    mmc.activityMessageText({ player }),
+    'helped ShahRiaR Hasu with the Castle Key in Magic Mystery Castle 🏰🔑');
+  assert.strictEqual(mmc.displayName({ username: 'rodh' }), '@rodh');
+});
+
+test('notify/activity wiring: both notified, deterministic ids, retry stamps', () => {
+  const util = read('server/utils/magicMysteryCastle.js');
+  assert.ok(util.includes("dedupeKey: `${sessionId}_${job.kind}_reward`"));
+  assert.ok(util.includes('player: winnerNotificationText({ reward: session.reward, helper })'));
+  assert.ok(util.includes('helper: helperNotificationText({ helperBonus: session.helperBonus, player })'));
+  assert.ok(!util.includes('Balance:'));
+  assert.ok(util.includes('sendChatgirlMessage(job.userId, texts[job.kind], now'));
+  assert.ok(util.includes('const actId = `act_mmc_${sessionId}`'));
+  assert.ok(util.includes("link: '/magic-mystery-castle'"));
+  assert.ok(util.includes("emitToRoom('activities', 'activity:updated', act)"));
+  const session = read('server/models/MmcSession.js');
+  for (const f of ['rewardNotifiedAt', 'helperNotifiedAt', 'activityPostedAt']) {
+    assert.ok(session.includes(f), f);
+  }
+});
+
+test('home strip hides when game finished: COMPLETED / EXPIRED / past close', () => {
+  const strip = read('components/MmcHomeStrip.tsx');
+  assert.ok(strip.includes("status === 'COMPLETED'"));
+  assert.ok(strip.includes("status === 'EXPIRED'"));
+  assert.ok(strip.includes("status === 'WAITING_FOR_TICKET'"));
+  assert.ok(strip.includes('if (closeMs <= 0) return null'));
+  assert.ok(!strip.includes('🎁')); // no completed gift bar left behind
+});
+
 console.log(`\nMagic Mystery Castle harness: ${passed} tests passed`);

@@ -54,6 +54,13 @@ const mmcSessionSchema = new mongoose.Schema({
   rewardCreditedAt: Number,
   helperCreditClaimedAt: Number,
   helperCreditedAt: Number,
+  // Reward notification (Chatgirl inbox + notification) and the public
+  // Recent Activity entry are stamped separately from the credit, so a
+  // failed send is retried on the next status poll / unlock replay
+  // without ever double-paying or double-posting (deterministic ids).
+  rewardNotifiedAt: Number,
+  helperNotifiedAt: Number,
+  activityPostedAt: Number,
   createdAt: { type: Number, default: () => Date.now() },
   updatedAt: { type: Number, default: () => Date.now() },
 }, { collection: 'mmc_sessions' });
