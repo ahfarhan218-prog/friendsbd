@@ -592,6 +592,16 @@ const AppContent: React.FC = () => {
 };
 
 const App: React.FC = () => {
+  // Hash-routing URL hygiene: shared links like /login#/highlights?tab=shouter
+  // or /district-conquest keep a stray pathname the router ignores.
+  // Normalize once to /#/route so copied links are always clean.
+  React.useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    if (pathname !== '/') {
+      const targetHash = hash.startsWith('#/') ? hash : `#${pathname}${search}`;
+      window.history.replaceState(null, '', `/${targetHash}`);
+    }
+  }, []);
   return (
     <HashRouter>
       <AppContent />
