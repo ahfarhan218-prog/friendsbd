@@ -6,6 +6,7 @@ const page = read('pages/Highlights.tsx');
 const util = read('utils/highlightsToday.ts');
 const rankingPage = read('pages/TopOnlineToday.tsx');
 const app = read('App.tsx');
+const home = read('pages/Home.tsx');
 let pass = 0, fail = 0;
 const t = (name, ok) => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 
@@ -41,6 +42,15 @@ t('loading + empty states', page.includes('usersLoaded') && page.includes('No on
 t('mobile no-break cards', page.includes('grid grid-cols-1 sm:grid-cols-2') && page.includes('truncate text-xs font-black'));
 t('no View top list text, whole card is button with chevron', !page.includes('View top list') && page.includes('aria-label="Open Top Members Today list"') && page.includes('aria-label="Open Top Online Today ranking"'));
 t('english labels', rankingPage.includes('Top Online Today') && rankingPage.includes('online today'));
+
+// Home HIGHLIGHTS 24H card rows below Top Shouter (screenshot fix)
+const hShouter = home.indexOf("label: 'Top Shouter'");
+const hMembers = home.indexOf("label: 'Top Members Today'");
+const hOnline = home.indexOf("label: 'Top Online Today'");
+const hNewest = home.indexOf("label: 'Newest Member'");
+t('home highlights: both options below Top Shouter, existing rows kept', hShouter > -1 && hMembers > hShouter && hOnline > hMembers && hNewest > hOnline && home.includes("label: 'Gallery'") && home.includes("label: 'Today Active List'"));
+t('home #1 name+score/time real helpers', home.includes('topMembersToday(usersList, filterTodayDhaka(shouts, nowMs)') && home.includes('topOnlineToday(usersList, nowMs)') && home.includes('topMemberToday.xpToday') && home.includes('formatTotalOnlineTime(topOnlineTodayRow.onlineSecondsToday)'));
+t('home whole-row click opens list/ranking, no View top list', home.includes("navigate('/highlights?tab=top-member')") && home.includes("navigate('/highlights/top-online')") && !home.includes('View top list'));
 
 console.log(`\n${pass}/${pass + fail} pass`);
 process.exit(fail ? 1 : 0);
