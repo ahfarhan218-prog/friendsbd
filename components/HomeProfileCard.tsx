@@ -114,7 +114,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
           };
 
   const identity = (
-    <div className="hpc-identity" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+    <div className="hpc-identity" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 190px', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
       <div style={{ position: 'relative', flexShrink: 0, width: avatarSize, height: avatarSize, borderRadius: avatarRadius, background: AVATAR_GRADIENT, boxShadow: avatarRing }}>
         <Avatar
           src={user.avatar}
@@ -157,7 +157,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
   const pillBase: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5,
     padding: '6px 11px', borderRadius: 999, fontSize: 13, fontWeight: 800,
-    whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1.2,
+    whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0, lineHeight: 1.2, boxSizing: 'border-box', overflow: 'hidden',
   };
   const pillThemes: Record<string, React.CSSProperties> =
     d === 'royal-navy'
@@ -172,19 +172,19 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
           online: { background: '#e6f8ee', border: '1px solid #a7e8c8', color: '#065f46' },
         };
   const stats = (
-    <div className="hpc-stats hpc-pills" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', flexShrink: 0, marginLeft: 'auto' }}>
-      <span style={{ ...pillBase, ...pillThemes.xp }} title="XP" aria-label={`${xp} XP`}>
+    <div className="hpc-stats hpc-pills" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', flex: '0 1 auto', minWidth: 0, maxWidth: '100%', marginLeft: 'auto', boxSizing: 'border-box' }}>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.xp }} title="XP" aria-label={`${xp} XP`}>
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden style={{ flexShrink: 0 }}>
           <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill={d === 'royal-navy' ? '#93c5fd' : '#2563eb'} />
         </svg>
         <span className="hpc-pill-value">{xp}</span>
       </span>
-      <span style={{ ...pillBase, ...pillThemes.ap }} title="Today AP" aria-label={`${todayAp} AP today`}>
-        <span aria-hidden>⚡</span>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.ap }} title="Today AP" aria-label={`${todayAp} AP today`}>
+        <span aria-hidden style={{ flexShrink: 0 }}>⚡</span>
         <span className="hpc-pill-value">{todayAp}</span>
       </span>
-      <span style={{ ...pillBase, ...pillThemes.online }} title="Today online time" aria-label={`Online today ${onlineLabel}`}>
-        <span aria-hidden>🕐</span>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.online }} title="Today online time" aria-label={`Online today ${onlineLabel}`}>
+        <span aria-hidden style={{ flexShrink: 0 }}>🕐</span>
         <span className="hpc-pill-value">{onlineLabel}</span>
       </span>
     </div>
@@ -195,14 +195,19 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
       <style>{`
         @keyframes hpc-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
         .tpl-homeprofilecard .hpc-pulse-dot { animation: hpc-pulse 1.6s ease-in-out infinite; }
+        .tpl-homeprofilecard, .tpl-homeprofilecard * { box-sizing: border-box; }
+        .tpl-homeprofilecard .hpc-pill-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         @media (max-width: 760px) {
-          .tpl-homeprofilecard .hpc-row { flex-wrap: wrap; }
-          .tpl-homeprofilecard .hpc-pills { width: 100%; }
+          .tpl-homeprofilecard .hpc-row { flex-wrap: wrap; padding: 10px 12px !important; gap: 10px !important; }
+          .tpl-homeprofilecard .hpc-identity { flex: 1 1 100% !important; width: 100%; }
+          .tpl-homeprofilecard .hpc-pills { width: 100%; margin-left: 0 !important; }
+          .tpl-homeprofilecard .hpc-pill { flex: 1 1 0 !important; min-width: 0 !important; padding: 6px 6px !important; font-size: 12.5px !important; gap: 4px !important; }
         }
         @media (max-width: 380px) {
           .tpl-homeprofilecard .hpc-name { font-size: 14px; }
+          .tpl-homeprofilecard .hpc-handle { font-size: 12px !important; }
           .tpl-homeprofilecard .hpc-pills { gap: 4px !important; }
-          .tpl-homeprofilecard .hpc-pills > span { padding: 5px 8px !important; font-size: 12px !important; }
+          .tpl-homeprofilecard .hpc-pill { padding: 5px 4px !important; font-size: 11.5px !important; }
         }
       `}</style>
       <div
@@ -216,6 +221,8 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
           borderRadius: 18,
           overflow: 'hidden',
           width: '100%',
+          maxWidth: '100%',
+          boxSizing: 'border-box',
           cursor: 'pointer',
         }}
       >
@@ -227,6 +234,8 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
             padding: compact ? '10px 16px' : '11px 16px',
             gap: compact ? 12 : 16,
             flexWrap: 'wrap',
+            minWidth: 0,
+            boxSizing: 'border-box',
           }}
         >
           {identity}
