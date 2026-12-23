@@ -910,6 +910,8 @@ router.get('/:userId', authenticateToken, async (req, res) => {
     view.shoutCount = await Shout.countDocuments({
       userId: user.id,
       status: { $ne: 'pending' },
+      isSystem: { $ne: true },
+      id: { $not: /^(dcshout_|sysshout_)/ },
     });
     res.json(view);
   } catch (err) {

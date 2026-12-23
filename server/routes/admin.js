@@ -157,7 +157,7 @@ router.get('/stats', authenticateToken, requirePermission('analytics.view'), asy
         } },
       ]),
       User.find({}).select({ id: 1, isBot: 1, ghostMode: 1, isOnline: 1, lastActiveTime: 1 }).lean(),
-      Shout.countDocuments({ timestamp: { $gte: startOfTodayDhaka } }),
+      Shout.countDocuments({ timestamp: { $gte: startOfTodayDhaka }, isSystem: { $ne: true }, id: { $not: /^(dcshout_|sysshout_)/ } }),
       User.find({}).sort({ ap: -1, createdAt: 1, id: 1 }).limit(10)
         .select({ id: 1, name: 1, username: 1, avatar: 1, ap: 1, points: 1, level: 1 }).lean(),
       User.find({}).sort({ points: -1, createdAt: 1, id: 1 }).limit(10)

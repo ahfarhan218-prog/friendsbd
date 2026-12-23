@@ -349,7 +349,7 @@ const UserProfile: React.FC = () => {
               const [shoutsRes, usersRes, actRes, threadsRes, postsRes] = await Promise.all([
                 fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`, { headers: getAuthHeaders() }), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
               ]);
-              if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => s.userId === userData.id || s.username === userData.username)); }
+              if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => !s.isSystem && (s.userId === userData.id || s.username === userData.username))); }
               // Round 2: the raw /users list feeds `currentUser` — the
               // follow effect does currentUser.following?.includes(...),
               // which throws if following is not an array. Normalise

@@ -11,7 +11,7 @@ import { formatAp } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { VerifiedTick } from '../components/VerifiedTick';
 import {
-  filterTodayDhaka, shouterStats, topMembersToday, topOnlineToday, activeTodayDhaka,
+  filterTodayDhaka, shouterStats, topMembersToday, topOnlineToday, activeTodayDhaka, memberShouts,
   dhakaDateLabel, dhakaTimeLabel, resetCountdownLabel, ShouterStat,
 } from '../utils/highlightsToday';
 
@@ -291,7 +291,7 @@ const Highlights: React.FC = () => {
               <>{[0, 1, 2].map(i => <span key={i} aria-hidden="true" className="animate-pulse bg-white/25 rounded-full w-32 h-8" />)}</>
             ) : (
               <>
-                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📢 {todayShouts.length} shouts today</span>
+                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📢 {memberShouts(todayShouts).length} shouts today</span>
                 <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">🟢 {activeMembers.length} active today{onlineCount > 0 ? ` · ${onlineCount} online` : ''}</span>
                 <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📸 {todayPhotos.length} new photos</span>
               </>

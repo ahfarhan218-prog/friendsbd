@@ -44,7 +44,7 @@ function periodFor(challenge, now = Date.now()) {
 async function progressFor(userId, now = Date.now()) {
   const since = now - 24 * 60 * 60 * 1000;
   const [shouts, reacted, giftAgg] = await Promise.all([
-    Shout.countDocuments({ userId, timestamp: { $gte: since }, status: { $ne: 'pending' } }),
+    Shout.countDocuments({ userId, timestamp: { $gte: since }, status: { $ne: 'pending' }, isSystem: { $ne: true }, id: { $not: /^(dcshout_|sysshout_)/ } }),
     // Distinct shouts this user reacted to; only timestamped reactions
     // (current format {reaction, at}) can prove "in 24 hours".
     Shout.find({ [`userReactions.${userId}`]: { $exists: true } })

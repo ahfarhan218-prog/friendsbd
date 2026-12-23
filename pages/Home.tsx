@@ -9,7 +9,7 @@ import { isUserOnline } from '../services/presence';
 import { selectTodayActive } from '../utils/todayActive';
 import { isRewardSpotlightVisible } from '../utils/rewardSpotlightWindow';
 import { isMaleGender, isFemaleGender } from '../utils/gender';
-import { filterTodayDhaka, topMembersToday, topOnlineToday } from '../utils/highlightsToday';
+import { filterTodayDhaka, topMembersToday, topOnlineToday, memberShouts } from '../utils/highlightsToday';
 import { formatAp } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { isStaffUser, isPremiumActive } from '../services/membership';
@@ -700,7 +700,7 @@ const Home: React.FC = () => {
   midnight.setHours(0, 0, 0, 0);
   const midnightTime = midnight.getTime();
   
-  const todayShouts = shouts.filter(s => s.timestamp >= midnightTime);
+  const todayShouts = memberShouts(shouts.filter(s => s.timestamp >= midnightTime));
   const todayPhotos = photos.filter(p => p.timestamp >= midnightTime);
   
   const topShouter = (() => {

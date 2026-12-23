@@ -12,6 +12,7 @@ const Shout = require('../models/Shout');
 const DistrictConquest = require('../models/DistrictConquest');
 const game = require('../utils/districtConquest');
 const { sendPushToUser } = require('../utils/pushSender');
+const { postSystemShout } = require('../utils/systemShout');
 
 const router = express.Router();
 const DOC_ID = 'district-conquest-bd';
@@ -94,17 +95,9 @@ async function runEffects(effects, actor) {
       } else if (fx.kind === 'push') {
         sendPushToUser(fx.userId, 'district-conquest', { title: fx.title || 'District Conquest BD', body: fx.message, url: '/district-conquest' }).catch(() => {});
       } else if (fx.kind === 'shout') {
-        const author = await User.findOne({ id: fx.userId }).lean();
-        if (author && !author.shoutBan && !author.isBanned) {
-          const id = `dcshout_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-          await Shout.findOneAndUpdate({ id }, {
-            $set: {
-              id, user: author.name || author.username, username: author.username, userId: author.id,
-              avatar: author.avatar || '', content: fx.message, time: 'now', timestamp: Date.now(),
-              userReactions: {}, replies: [], status: 'live',
-            },
-          }, { upsert: true });
-        }
+        // System shout: Chatgirl is the author, never the player — so it
+        // never counts toward Top Shouter / Highlights / AP / activity.
+        await postSystemShout({ content: fx.message, source: 'district-conquest', subjectId: fx.userId });
       } else if (fx.kind === 'division-badge') {
         await User.updateOne({ id: fx.userId }, { $addToSet: { badges: 'Division War Winner' } });
       } else if (fx.kind === 'champion-badge') {

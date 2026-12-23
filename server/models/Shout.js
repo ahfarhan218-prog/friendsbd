@@ -57,7 +57,12 @@ const shoutSchema = new mongoose.Schema({
   // specialDayId records which catalog day it belongs to. A client-sent
   // flag is never stored (routes/shouts.js picks known fields only).
   isOfficial: { type: Boolean, default: false },
-  specialDayId: String
+  specialDayId: String,
+  // System shout (2026-12-23): District/winner announcements authored
+  // by Chatgirl. Visible in feed, excluded from every member count.
+  isSystem: { type: Boolean, default: false },
+  systemSource: String,
+  systemSubjectId: String
 }, { _id: false });
 
 module.exports = mongoose.model('Shout', shoutSchema);

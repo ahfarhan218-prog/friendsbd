@@ -643,6 +643,10 @@ const resetLeaderboardPoints = async () => {
 if (require.main === module) {
   // Run seed after DB connects
   setTimeout(seedIfEmpty, 2000);
+  // Legacy District/winner shouts -> Chatgirl system shouts (idempotent).
+  setTimeout(() => require('./utils/systemShout').migrateLegacySystemShouts()
+    .then((r) => { if (r.district || r.winner) console.log(`System shout migration: ${r.district} district, ${r.winner} winner`); })
+    .catch((e) => console.warn('System shout migration error:', e.message)), 3000);
   setTimeout(seedChannelsIfEmpty, 5000);
   // FIX-14/15/17 (P2): seed official starter content (first album, group,
   // listings, clans, tournament, forum topics) when those collections are
