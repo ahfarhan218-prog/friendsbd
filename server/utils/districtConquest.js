@@ -72,6 +72,14 @@ function is2x(ts) {
   const dow = dhakaParts(ts).dow;
   return dow === 3 || dow === 4; // Wednesday-Thursday Dhaka
 }
+function is2xAt(state, ts) {
+  if (state && (state.events || []).some((e) => e.type === '2x' && e.startsAt <= ts && ts < e.endsAt)) return true;
+  if (state && state.suppress2xUntil && ts < state.suppress2xUntil) return false;
+  return is2x(ts);
+}
+function assertNotFrozen(player) {
+  if (player && player.frozen) throw { status: 403, error: `Your District Conquest account is frozen by Admin. Reason: ${player.frozen.reason || 'Under review.'} You cannot earn, spend or claim until Admin unfreezes you.` };
+}
 function seasonWindow(now) {
   const midnight = dhakaMidnight(now);
   const dow = dhakaParts(now).dow; // 0 Sun .. 6 Sat
@@ -99,7 +107,8 @@ function newPlayer(user, now) {
     borderTrioPaid: false, holdingPaid: {}, divisionPaid: {},
     quiz: null, quizCorrectTotal: 0, revengeCount: 0, captureCount: 0,
     missions: { date: dhakaDateStr(now), counters: {}, claimed: {} },
-    supplyClaimed: {}, squadId: null, championFrame: false,
+    supplyClaimed: {}, squadId: null, championFrame: false, adminFrame: false,
+    frozen: null, warnings: [],
     lastPaidActionAt: 0, scoreReachedAt: now,
   };
 }
@@ -110,6 +119,11 @@ function createState(now) {
     players: {}, districts: Object.fromEntries(DISTRICTS.map((d) => [d.id, emptyDistrictState()])),
     squads: {}, revengeRights: [], warLog: [], ledger: [], events: [], quizBank: QUIZ_SEED,
     hallOfFame: [], idempotency: {}, treasureClaimedDate: null, treasureOverride: null, flags: [], audit: [],
+    // Admin Panel specials (2026-12-23): controls live in Admin Panel
+    // only; these are the player-facing effects shown in the game.
+    announcement: null, boss: null, giftDrop: null, divisionWar: null,
+    prizes: [], schedules: [], adminIds: [], suppress2xUntil: 0,
+    economy: { treasureBonus: 30, supplyBonus: 25, bossBonus: 100, giftBonus: 50 },
   };
 }
 // Heal a persisted state whose empty objects were stripped (Mongoose
@@ -132,11 +146,13 @@ function ensureStateShape(state, now) {
     if (!s.shieldType && s.shieldExpiresAt && s.shieldExpiresAt > (now || Date.now())) s.shieldExpiresAt = null;
     if (s.pendingShield && (!['12h', '24h'].includes(s.pendingShield.type) || !s.pendingShield.startsAt)) s.pendingShield = null;
   }
-  for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit']) {
+  for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit', 'prizes', 'schedules', 'adminIds']) {
     if (!Array.isArray(state[k])) state[k] = [];
   }
   if (!Array.isArray(state.quizBank) || !state.quizBank.length) state.quizBank = QUIZ_SEED;
   if (!state.season) state.season = createState(now || Date.now()).season;
+  if (!state.economy) state.economy = { treasureBonus: 30, supplyBonus: 25, bossBonus: 100, giftBonus: 50 };
+  for (const q of state.quizBank || []) if (!q.difficulty) q.difficulty = 'Normal';
   for (const p of Object.values(state.players)) {
     // Income silently never accrues if these are missing/NaN (wholeMinutes
     // becomes NaN) — heal them so settle always works.
@@ -150,6 +166,8 @@ function ensureStateShape(state, now) {
     if (!p.missions) p.missions = { date: dhakaDateStr(now || Date.now()), counters: {}, claimed: {} };
     if (!p.missions.counters) p.missions.counters = {};
     if (!p.missions.claimed) p.missions.claimed = {};
+    if (!Array.isArray(p.warnings)) p.warnings = [];
+    if (p.frozen === undefined) p.frozen = null;
   }
   for (const s of Object.values(state.squads)) {
     if (!Array.isArray(s.memberIds)) s.memberIds = [];
@@ -179,11 +197,15 @@ function sameSquad(state, a, b) {
 }
 function ledger(state, player, changeMilli, reason, now) {
   player.walletMilli += changeMilli;
-  state.ledger.push({ id: uid('led'), userId: player.id, changeMilli, balanceMilli: player.walletMilli, reason, at: now });
+  const prevHash = state.ledgerHash || 'genesis';
+  const hash = hashStr(`${prevHash}|${player.id}|${changeMilli}|${player.walletMilli}|${reason}|${now}`).toString(16);
+  state.ledgerHash = hash;
+  state.ledger.push({ id: uid('led'), userId: player.id, changeMilli, balanceMilli: player.walletMilli, reason, at: now, prevHash, hash });
   if (state.ledger.length > 5000) state.ledger = state.ledger.slice(-5000);
 }
-function credit(state, player, points, reason, now, isBonus = true) {
+function credit(state, player, points, reason, now, isBonus = true, allowFrozen = false) {
   if (!points) return;
+  if (player.frozen && points > 0 && !allowFrozen) assertNotFrozen(player);
   // Balance can never go negative (e.g. admin negative adjustment).
   if (player.walletMilli + Math.round(points * 1000) < 0) {
     throw { status: 400, error: `Not enough Jela Points. ${player.name} has ${Math.floor(player.walletMilli / 1000)}.` };
@@ -210,7 +232,50 @@ function treasureDistrictId(state, now) {
 }
 
 // Lazy expiry: shields (+cooldown/pending renewal), siege windows, revenge.
+function divisionWarScores(state) {
+  const war = state.divisionWar;
+  return [...new Set(DISTRICTS.map((d) => d.division))].map((name) => {
+    const owned = DISTRICTS.filter((d) => d.division === name && state.districts[d.id].ownerId).length;
+    const captures = war ? state.warLog.filter((w) => w.division === name && w.at >= war.startsAt && ['claim','capture','revenge'].includes(w.type)).length : 0;
+    return { name, owned, captures, score: owned * 10 + captures * 5 };
+  }).sort((a,b) => b.score - a.score);
+}
+function finalizeDivisionWar(state, now) {
+  const war = state.divisionWar;
+  if (!war || war.status !== 'active') return [];
+  const scores = divisionWarScores(state);
+  const winner = scores[0] && scores[0].score > 0 ? scores[0].name : null;
+  war.status = 'finished'; war.endedAt = now; war.winningDivision = winner; war.finalScores = scores;
+  const effects = [];
+  if (winner) {
+    const winners = [...new Set(DISTRICTS.filter((d) => d.division === winner && state.districts[d.id].ownerId).map((d) => state.districts[d.id].ownerId))];
+    for (const id of winners) {
+      effects.push({ kind: 'division-badge', userId: id, division: winner });
+      effects.push({ kind: 'notify', userId: id, message: `${winner} Division won the Division War! You earned the Division War Winner badge.` });
+    }
+    state.announcement = { text: `${winner} Division won the Division War!`, expiresAt: now + DAY, by: 'system', at: now };
+  }
+  warLogPush(state, 'division-war', null, null, null, 0, winner ? `${winner} Division won the Division War.` : 'Division War ended with no winner.', now);
+  return effects;
+}
+function warLogPush(state, type, actor, target, district, points, text, now) { war(state, type, actor, target, district, points, text, now); }
 function normalize(state, now) {
+  const effects = [];
+  if (state.announcement && state.announcement.expiresAt && state.announcement.expiresAt <= now) state.announcement = null;
+  for (const sch of state.schedules || []) {
+    if (!sch.done && sch.startsAt <= now) {
+      sch.done = true;
+      if (sch.kind === 'treasure' && BY_ID[sch.districtId]) {
+        state.treasureOverride = { districtId: sch.districtId, date: dhakaDateStr(now) };
+        state.treasureClaimedDate = null;
+        war(state, 'flash-event', null, null, BY_ID[sch.districtId], 0, `Treasure District: ${BY_ID[sch.districtId].name}. Capture it for the bonus!`, now);
+      } else if (sch.kind === 'supply') {
+        state.events.push({ id: uid('ev'), type: 'supply-drop', label: 'Supply Drop: bonus on first action', startsAt: now, endsAt: now + (sch.minutes || 60) * 60000 });
+        war(state, 'flash-event', null, null, null, 0, 'Supply Drop is live!', now);
+      }
+    }
+  }
+  if (state.divisionWar && state.divisionWar.status === 'active' && state.divisionWar.endsAt <= now) effects.push(...finalizeDivisionWar(state, now));
   for (const d of DISTRICTS) {
     const s = state.districts[d.id];
     if (s.shieldExpiresAt && s.shieldExpiresAt <= now) {
@@ -235,8 +300,9 @@ function normalize(state, now) {
     }
   }
   state.revengeRights = state.revengeRights.filter((r) => !r.used && r.expiresAt > now);
+  return effects;
 }
-function incomeMilliExact(tier, from, to) {
+function incomeMilliExact(tier, from, to, state = null) {
   // Milli-point precision per Dhaka-day segment (2X splits at midnight).
   // Fractional segment minutes count, so crossing midnight never drops
   // the partial minute before it.
@@ -245,7 +311,7 @@ function incomeMilliExact(tier, from, to) {
     const nextMidnight = dhakaMidnight(cursor) + DAY;
     const segEnd = Math.min(to, nextMidnight);
     const minutes = (segEnd - cursor) / 60000;
-    if (minutes > 0) total += minutes * RATE_MILLI_PER_MIN[tier] * (is2x(cursor) ? 2 : 1);
+    if (minutes > 0) total += minutes * RATE_MILLI_PER_MIN[tier] * (is2xAt(state, cursor) ? 2 : 1);
     cursor = segEnd;
   }
   return total;
@@ -257,6 +323,7 @@ function fmtPoints(milli) {
 }
 function settlePlayer(state, player, now) {
   if (!player) return 0;
+  if (player.frozen) { player.lastSettleAt = now; player.settleCarryMilli = 0; return 0; }
   if (!Number.isFinite(player.lastSettleAt) || !player.lastSettleAt) player.lastSettleAt = now;
   let gained = 0;
   if (now > player.lastSettleAt) {
@@ -267,7 +334,7 @@ function settlePlayer(state, player, now) {
     for (const id of ownedIds(state, player.id)) {
       const st = state.districts[id];
       const from = Math.max(player.lastSettleAt, st.heldSince || player.lastSettleAt);
-      if (from < now) exact += incomeMilliExact(BY_ID[id].tier, from, now);
+      if (from < now) exact += incomeMilliExact(BY_ID[id].tier, from, now, state);
     }
     gained = Math.floor(exact);
     player.settleCarryMilli = exact - gained;
@@ -355,6 +422,8 @@ function validate(state, player, type, district, now) {
     }
     return { type, label: ACTION_LABELS[type], price, enabled: true, affordable: true, reason: '' };
   };
+  if (player.frozen) return fail(`Frozen by Admin: ${player.frozen.reason || 'under review'}. You cannot earn, spend or claim.`);
+  if (state.season.status === 'paused') return fail('The season is paused by Admin.');
   if (state.season.status !== 'active') return fail('The season is frozen.');
   const shieldActive = s.shieldExpiresAt && s.shieldExpiresAt > now;
   const siegeMine = s.siegeBy === player.id && s.siegeUntil > now;
@@ -466,7 +535,7 @@ function checkBorderTrio(state, player, now) {
 function performAction(state, player, type, districtId, now) {
   const district = BY_ID[districtId];
   if (!district) throw { status: 400, error: 'Unknown district.' };
-  normalize(state, now);
+  const normalizeFx = normalize(state, now) || [];
   settlePlayer(state, player, now);
   if (now - (player.lastPaidActionAt || 0) < 400) throw { status: 429, error: 'Too fast. Please wait a moment.' };
   const check = validate(state, player, type, district, now);
@@ -474,7 +543,7 @@ function performAction(state, player, type, districtId, now) {
   const price = check.price;
   if (player.walletMilli < price * 1000) throw { status: 400, error: `Not enough Jela Points. Need ${price}, you have ${Math.floor(player.walletMilli / 1000)}. Earn more from the Daily Quiz, Missions, or district income.` };
   const s = state.districts[districtId];
-  const effects = [];
+  const effects = [...normalizeFx];
   const defender = s.ownerId ? state.players[s.ownerId] : null;
   if (defender && defender.id !== player.id) settlePlayer(state, defender, now);
   ledger(state, player, -price * 1000, `${ACTION_LABELS[type]}: ${district.name}`, now);
@@ -534,9 +603,34 @@ function performAction(state, player, type, districtId, now) {
     // Treasure district daily bonus
     if (treasureDistrictId(state, now) === districtId && state.treasureClaimedDate !== dhakaDateStr(now)) {
       state.treasureClaimedDate = dhakaDateStr(now);
-      credit(state, player, 30, `Treasure district: ${district.name}`, now);
-      message += ' Treasure bonus +30!';
-      war(state, 'treasure', player, null, district, 30, `${player.name} found the treasure in ${district.name} (+30).`, now);
+      const tb = (state.economy && state.economy.treasureBonus) ?? 30;
+      if (tb > 0) credit(state, player, tb, `Treasure district: ${district.name}`, now);
+      message += ` Treasure bonus +${tb}!`;
+      war(state, 'treasure', player, null, district, tb, `${player.name} found the treasure in ${district.name} (+${tb}).`, now);
+    }
+    // Admin Boss District: bonus once, never to the admin who set it.
+    if (state.boss && state.boss.districtId === districtId && !state.boss.claimedBy) {
+      const boss = state.boss; state.boss = null;
+      if (player.id !== boss.setBy) {
+        credit(state, player, boss.bonus, `Boss District bonus: ${district.name}`, now);
+        message += ` Boss District bonus +${boss.bonus}!`;
+        war(state, 'boss', player, null, district, boss.bonus, `${player.name} defeated the Boss District ${district.name} (+${boss.bonus}).`, now);
+        effects.push({ kind: 'shout', userId: player.id, message: `District Conquest BD: ${player.name} defeated the Boss District ${district.name} and won +${boss.bonus} Jela Points!` });
+        if (boss.setBy) effects.push({ kind: 'notify', userId: boss.setBy, message: `${player.name} captured your Boss District ${district.name}.` });
+      } else {
+        message += ' Boss District cleared (no bonus for the admin who set it).';
+      }
+    }
+    // Admin Gift Drop: first capture/claim after start wins, once.
+    if (state.giftDrop && state.giftDrop.districtId === districtId && state.giftDrop.startsAt <= now && !state.giftDrop.claimedBy) {
+      const gift = state.giftDrop;
+      if (player.id !== gift.setBy) {
+        gift.claimedBy = player.id; gift.claimedAt = now;
+        credit(state, player, gift.bonus, `Gift Drop: ${district.name}`, now);
+        message += ` Gift Drop bonus +${gift.bonus}!`;
+        war(state, 'gift-drop', player, null, district, gift.bonus, `${player.name} won the Gift Drop in ${district.name} (+${gift.bonus}).`, now);
+        effects.push({ kind: 'shout', userId: player.id, message: `District Conquest BD: ${player.name} won the Gift Drop in ${district.name} (+${gift.bonus} Jela Points)!` });
+      } else { state.giftDrop = null; message += ' Gift Drop cleared (no bonus for the admin who set it).'; }
     }
     checkBorderTrio(state, player, now);
     checkDivisionBonus(state, player, district, now, effects);
@@ -545,8 +639,9 @@ function performAction(state, player, type, districtId, now) {
   const supply = activeEvent(state, 'supply-drop', now);
   if (supply && !player.supplyClaimed[supply.id]) {
     player.supplyClaimed[supply.id] = true;
-    credit(state, player, 25, 'Supply Drop', now);
-    message += ' Supply Drop +25!';
+    const sb = (state.economy && state.economy.supplyBonus) ?? 25;
+    if (sb > 0) credit(state, player, sb, 'Supply Drop', now);
+    message += ` Supply Drop +${sb}!`;
   }
   // Always show the charge + resulting balance: a shield (or any paid
   // action) must never look free, even when a reward offsets the cost.
@@ -571,6 +666,7 @@ function missionsFor(player, now) {
   });
 }
 function claimMission(state, player, missionId, now) {
+  assertNotFrozen(player);
   const def = MISSIONS.find((m) => m.id === missionId);
   if (!def) throw { status: 400, error: 'Unknown mission.' };
   const view = missionsFor(player, now).find((m) => m.id === missionId);
@@ -582,6 +678,7 @@ function claimMission(state, player, missionId, now) {
   return { ok: true, message: `Mission reward +${def.reward} Jela Points.`, effects: [] };
 }
 function startQuiz(state, player, now) {
+  assertNotFrozen(player);
   const today = dhakaDateStr(now);
   if (player.quiz && player.quiz.date === today) return player.quiz;
   const bank = state.quizBank.filter((q) => q.active !== false);
@@ -595,16 +692,18 @@ function startQuiz(state, player, now) {
   return player.quiz;
 }
 function answerQuiz(state, player, optionIndex, now) {
+  assertNotFrozen(player);
   const quiz = startQuiz(state, player, now);
   if (quiz.finished) throw { status: 400, error: 'Today\'s quiz is already finished.' };
   const qid = quiz.questionIds[quiz.answers.length];
   const question = state.quizBank.find((q) => q.id === qid);
   if (!question) throw { status: 400, error: 'Quiz question missing.' };
+  if (quiz.answers.length && now - quiz.answers[quiz.answers.length - 1].at < 500) throw { status: 429, error: 'Too fast. Please wait a moment.' };
   const timedOut = now - quiz.questionStartedAt > 35000;
   const correct = !timedOut && Number(optionIndex) === question.correctIndex;
   let earned = 0;
   if (correct) {
-    earned = is2x(now) ? 20 : 10;
+    earned = is2xAt(state, now) ? 20 : 10;
     quiz.correct += 1; quiz.earned += earned; player.quizCorrectTotal += 1;
     credit(state, player, earned, 'Daily quiz', now);
     missionCounter(state, player, 'quizCorrect', now);
@@ -617,6 +716,7 @@ function answerQuiz(state, player, optionIndex, now) {
   return { ok: true, correct, timedOut, earned, finished: quiz.finished, message: timedOut ? 'Time up for that question.' : correct ? `Correct! +${earned} Jela Points.` : 'Wrong answer.', effects: [] };
 }
 function claimUnderdog(state, player, choice, now) {
+  assertNotFrozen(player);
   if (player.underdogChoice) throw { status: 400, error: 'Underdog benefit already used this season.' };
   if (now < state.season.startsAt + 48 * 3600000) throw { status: 400, error: 'Underdog Catch-Up opens Monday (48 hours into the season).' };
   const row = leaderboard(state).find((r) => r.player.id === player.id);
@@ -733,6 +833,14 @@ function finalizeSeason(state, now) {
   };
   state.hallOfFame.unshift(entry);
   const effects = [];
+  if (champion && !state.season.ceremonyDone) {
+    state.season.ceremonyDone = true;
+    if (!state.prizes.some((p) => p.seasonId === state.season.id && p.userId === champion.player.id)) {
+      state.prizes.unshift({ id: uid('prize'), seasonId: state.season.id, seasonName: state.season.name, userId: champion.player.id, name: champion.player.name, rp: 0, note: 'Champion prize — Admin sets and gives RP manually.', status: 'pending-manual', at: now, by: 'system' });
+    }
+    effects.push({ kind: 'shout', userId: champion.player.id, message: `District Conquest BD: ${champion.player.name} is the champion of ${state.season.name}! Hall of Fame updated. RP prize will be given manually by Admin.` });
+    state.announcement = { text: `${champion.player.name} won ${state.season.name}! RP prize is manual by Admin.`, expiresAt: now + 3 * DAY, by: 'system', at: now };
+  }
   if (champion) {
     champion.player.championFrame = true;
     effects.push({ kind: 'champion-badge', userId: champion.player.id });
@@ -753,6 +861,10 @@ function resetSeason(state, now, immediate = false) {
   fresh.season = { id: `season_${w.startsAt}`, name: `Season of ${dhakaDateStr(w.startsAt)}`, startsAt: w.startsAt, freezeAt: w.freezeAt, status: 'active' };
   fresh.hallOfFame = state.hallOfFame;
   fresh.quizBank = state.quizBank;
+  fresh.prizes = state.prizes || [];
+  fresh.adminIds = state.adminIds || [];
+  fresh.economy = state.economy || fresh.economy;
+  fresh.audit = state.audit || [];
   fresh.championFrames = championFrames;
   Object.assign(state, fresh);
   war(state, 'season', null, null, null, 0, `${state.season.name} has started. Empty districts claim for 30 points, occupied capture is 60.`, now);
@@ -761,12 +873,291 @@ function resetSeason(state, now, immediate = false) {
 // Auto-rollover when the freeze time passes; safe to call on every load.
 function ensureSeason(state, now) {
   ensureStateShape(state, now);
-  normalize(state, now);
+  const effects = [...(normalize(state, now) || []), ...securitySweep(state, now)];
   if (state.season.status === 'active' && now >= state.season.freezeAt) {
-    return resetSeason(state, now, false);
+    const r = resetSeason(state, now, false);
+    return { effects: [...effects, ...(r.effects || [])] };
   }
-  return { effects: [] };
+  return { effects };
 }
+
+// ── Admin Panel specials + anti-cheat (2026-12-23) ─────────────────
+// Controls are called ONLY from Admin Panel routes (Staff PIN +
+// game.manage). The game page renders player-facing effects only.
+function clampInt(v, lo, hi, fallback) { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback; }
+function auditLog(state, admin, action, now, extra = {}) {
+  state.audit.push({ id: uid('audit'), by: admin.id, byName: admin.name, action, at: now, ...extra });
+  if (state.audit.length > 1000) state.audit = state.audit.slice(-1000);
+}
+function hardIntegrityFlags(state, player, now) {
+  const flags = [];
+  const entries = state.ledger.filter((l) => l.userId === player.id);
+  const last = entries[entries.length - 1];
+  if (player.walletMilli < 0) flags.push('Negative wallet balance (impossible)');
+  if (last && last.balanceMilli !== player.walletMilli) flags.push(`Ledger balance mismatch: ledger ${last.balanceMilli} vs wallet ${player.walletMilli} (impossible)`);
+  // Hash chain segment check (entries written before hashing have no hash).
+  let prev = null;
+  for (const e of state.ledger) {
+    if (!e.hash) continue;
+    if (prev && e.prevHash !== prev) { if (e.userId === player.id) flags.push('Ledger hash chain broken (impossible)'); break; }
+    const expect = hashStr(`${e.prevHash}|${e.userId}|${e.changeMilli}|${e.balanceMilli}|${e.reason}|${e.at}`).toString(16);
+    if (expect !== e.hash && e.userId === player.id) { flags.push('Ledger entry hash mismatch (impossible)'); break; }
+    prev = e.hash;
+  }
+  const elapsedMin = Math.max(0, (now - state.season.startsAt) / 60000);
+  const maxIncomeMilli = DISTRICTS.reduce((sum, d) => sum + RATE_MILLI_PER_MIN[d.tier], 0) * elapsedMin * 2;
+  if (player.incomeMilli > maxIncomeMilli + 10000) flags.push('Income exceeds theoretical maximum for all 64 districts at 2X (impossible)');
+  return flags;
+}
+function auditPlayers(state, now) {
+  const flags = [];
+  const push = (p, reason, severity = 'review') => flags.push({ userId: p.id, name: p.name, username: p.username, reason, severity });
+  for (const p of Object.values(state.players)) {
+    for (const f of hardIntegrityFlags(state, p, now)) push(p, f, 'impossible');
+    const entries = state.ledger.filter((l) => l.userId === p.id);
+    if (state.ledger.length < 5000 && entries.length) {
+      const expected = 100000 + entries.reduce((sum, l) => sum + l.changeMilli, 0);
+      if (expected !== p.walletMilli) push(p, `Reconciliation mismatch: start 100 + ledger = ${expected / 1000}, wallet = ${p.walletMilli / 1000}`, 'impossible');
+    }
+    if (p.quiz && p.quiz.finished && p.quiz.correct === 10 && p.quiz.answers.length === 10) {
+      const dur = p.quiz.answers[9].at - p.quiz.startedAt;
+      if (dur < 15000) push(p, `Quiz 10/10 in ${Math.round(dur / 1000)}s (too fast)`);
+    }
+    // Burst: 12+ ledger entries inside any 60s window.
+    const times = entries.map((l) => l.at).sort((a, b) => a - b);
+    for (let i = 0; i + 11 < times.length; i++) if (times[i + 11] - times[i] < 60000) { push(p, 'Burst activity: 12+ point movements in 60 seconds'); break; }
+    const owned = ownedIds(state, p.id).length;
+    const rate = ownedIds(state, p.id).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier], 0);
+    const income24 = entries.filter((l) => l.reason === 'District income' && l.at > now - DAY).reduce((sum, l) => sum + l.changeMilli, 0);
+    if (owned === 0 && income24 > 0 && !p.frozen) push(p, 'District income in last 24h while holding 0 districts now (review: may have lost districts)');
+    if (rate > 0 && income24 > rate * 1440 * 2 + 50000) push(p, 'Income in last 24h above current-district maximum (review)');
+  }
+  // Capture/revenge funnel between same pair.
+  const pairCounts = {};
+  for (const w of state.warLog) {
+    if (!['capture', 'revenge'].includes(w.type) || !w.actorId || !w.targetId || w.at < now - DAY) continue;
+    const key = [w.actorId, w.targetId].sort().join('|');
+    pairCounts[key] = (pairCounts[key] || 0) + 1;
+  }
+  for (const [key, count] of Object.entries(pairCounts)) {
+    if (count >= 4) for (const id of key.split('|')) if (state.players[id]) push(state.players[id], `Capture/revenge funnel: ${count} transfers with same player in 24h`);
+  }
+  return flags;
+}
+// Auto-freeze ONLY on impossible integrity mismatch, alert admins.
+function securitySweep(state, now) {
+  const effects = [];
+  for (const p of Object.values(state.players)) {
+    if (p.frozen) continue;
+    const hard = hardIntegrityFlags(state, p, now);
+    // Reconciliation is hard only when ledger is untrimmed.
+    const entries = state.ledger.filter((l) => l.userId === p.id);
+    if (state.ledger.length < 5000 && entries.length) {
+      const expected = 100000 + entries.reduce((sum, l) => sum + l.changeMilli, 0);
+      if (expected !== p.walletMilli) hard.push('Ledger reconciliation mismatch (impossible)');
+    }
+    if (hard.length) {
+      p.frozen = { reason: `Auto-freeze: ${hard[0]}`, by: 'system', at: now, auto: true };
+      auditLog(state, { id: 'system', name: 'Anti-Cheat' }, 'player:auto-freeze', now, { targetId: p.id, reason: hard.join('; ') });
+      war(state, 'anti-cheat', null, p, null, 0, `${p.name} was auto-frozen by anti-cheat for review.`, now);
+      effects.push({ kind: 'notify', userId: p.id, message: 'Your District Conquest account was auto-frozen for an impossible point mismatch. Admin will review.' });
+      for (const adminId of state.adminIds || []) effects.push({ kind: 'notify', userId: adminId, message: `Anti-cheat auto-froze ${p.name}: ${hard[0]}` });
+    }
+  }
+  return effects;
+}
+function buildAdminOverview(state, now) {
+  for (const p of Object.values(state.players)) settlePlayer(state, p, now);
+  const rows = leaderboard(state);
+  const earnMilli = state.ledger.filter((l) => l.changeMilli > 0).reduce((s, l) => s + l.changeMilli, 0);
+  const spendMilli = -state.ledger.filter((l) => l.changeMilli < 0).reduce((s, l) => s + l.changeMilli, 0);
+  const ownedCount = DISTRICTS.filter((d) => state.districts[d.id].ownerId).length;
+  const today = dhakaDateStr(now);
+  return {
+    ok: true, serverNow: now,
+    season: { ...state.season, is2x: is2xAt(state, now) },
+    announcement: state.announcement, boss: state.boss, giftDrop: state.giftDrop,
+    divisionWar: state.divisionWar ? { ...state.divisionWar, scores: divisionWarScores(state) } : null,
+    events: state.events.filter((e) => e.endsAt > now), schedules: (state.schedules || []).filter((x) => !x.done),
+    prizes: state.prizes || [], hallOfFame: state.hallOfFame.slice(0, 10),
+    economy: { ...(state.economy || {}), totalEarnPoints: earnMilli / 1000, totalSpendPoints: spendMilli / 1000,
+      ownedDistricts: ownedCount, ownershipPercent: Math.round((ownedCount / 64) * 1000) / 10,
+      players: Object.keys(state.players).length,
+      inactivePlayers: Object.values(state.players).filter((p) => p.lastActiveDate !== today).length,
+      totalWalletPoints: Object.values(state.players).reduce((s, p) => s + p.walletMilli, 0) / 1000 },
+    championPreview: rows.slice(0, 5).map((r) => ({ id: r.player.id, name: r.player.name, score: r.score, districts: r.districts, rank: r.rank })),
+    resetPreview: { players: Object.keys(state.players).length, ownedDistricts: ownedCount, squads: Object.keys(state.squads).length,
+      championName: rows[0] ? rows[0].player.name : null },
+    districts: DISTRICTS.map((d) => ({ id: d.id, name: d.name, division: d.division, tier: d.tier,
+      ownerId: state.districts[d.id].ownerId, ownerName: state.districts[d.id].ownerId && state.players[state.districts[d.id].ownerId] ? state.players[state.districts[d.id].ownerId].name : null })),
+    players: rows.map((r) => { const p = r.player; const squad = squadOf(state, p.id); return {
+      id: p.id, name: p.name, username: p.username, avatar: p.avatar, rank: r.rank, score: r.score,
+      walletPointsExact: p.walletMilli / 1000, districts: ownedIds(state, p.id), districtCount: r.districts,
+      incomePoints: p.incomeMilli / 1000, bonusPoints: p.bonusMilli / 1000, streak: p.streak,
+      squadId: p.squadId, squadName: squad ? squad.name : null, frozen: p.frozen, warnings: p.warnings || [],
+      lastActiveDate: p.lastActiveDate, quizCorrectTotal: p.quizCorrectTotal, captureCount: p.captureCount, revengeCount: p.revengeCount,
+      ledger: state.ledger.filter((l) => l.userId === p.id).slice(-50).reverse(),
+      war: state.warLog.filter((w) => w.actorId === p.id || w.targetId === p.id).slice(-50).reverse(),
+    }; }),
+    flags: auditPlayers(state, now),
+    warMonitor: [...state.warLog].slice(-100).reverse(),
+    quizBank: state.quizBank,
+    audit: [...state.audit].slice(-100).reverse(),
+  };
+}
+const EVENT_LABELS = { 'border-rush': 'Border Rush: capture 40 points', 'supply-drop': 'Supply Drop: bonus on first action', 'lock-sale': 'Lock Sale: 25% off Locks', 'revenge-hour': 'Revenge Hour: revenge 15 points', '2x': '2X Event: double income and quiz points' };
+function adminControl(state, admin, payload, now) {
+  ensureStateShape(state, now);
+  const action = String(payload.action || '');
+  const reason = String(payload.reason || '').trim().slice(0, 200);
+  const effects = [];
+  const district = payload.districtId ? BY_ID[payload.districtId] : null;
+  const needDistrict = () => { if (!district) throw { status: 400, error: 'Choose a valid district.' }; return district; };
+  const needReason = () => { if (!reason) throw { status: 400, error: 'A reason is required.' }; return reason; };
+  const targetPlayer = () => { const p = state.players[payload.targetId]; if (!p) throw { status: 404, error: 'Player not found in this season.' }; return p; };
+  let message = 'Done.';
+  if (action === 'announcement') {
+    const text = String(payload.text || '').trim().slice(0, 240);
+    if (!text) { state.announcement = null; message = 'Announcement cleared.'; }
+    else { state.announcement = { text, expiresAt: now + clampInt(payload.hours, 1, 168, 24) * 3600000, by: admin.id, at: now }; message = 'Announcement posted to the game page.'; }
+  } else if (action === 'event-start') {
+    const type = String(payload.type || '');
+    if (type === 'treasure') { needDistrict(); state.treasureOverride = { districtId: district.id, date: dhakaDateStr(now) }; state.treasureClaimedDate = null; message = `Treasure district set to ${district.name}.`; }
+    else if (EVENT_LABELS[type]) {
+      const mins = clampInt(payload.minutes, 5, 10080, 60);
+      state.events.push({ id: uid('ev'), type, label: EVENT_LABELS[type], startsAt: now, endsAt: now + mins * 60000 });
+      if (type === '2x') state.suppress2xUntil = 0;
+      war(state, 'flash-event', admin, null, null, 0, `Flash Event: ${EVENT_LABELS[type]} (${mins} minutes).`, now);
+      message = `Event started: ${EVENT_LABELS[type]}.`;
+    } else throw { status: 400, error: 'Unknown event type.' };
+  } else if (action === 'event-stop') {
+    const type = String(payload.type || '');
+    state.events = state.events.map((e) => e.type === type && e.endsAt > now ? { ...e, endsAt: now } : e);
+    if (type === '2x') state.suppress2xUntil = dhakaMidnight(now) + DAY;
+    message = 'Event stopped.';
+  } else if (action === 'boss-set') {
+    needDistrict();
+    const bonus = clampInt(payload.bonus, 10, 500, (state.economy || {}).bossBonus || 100);
+    state.boss = { districtId: district.id, bonus, setBy: admin.id, setAt: now, claimedBy: null };
+    state.announcement = { text: `Boss District: ${district.name} — capture it for +${bonus} Jela Points!`, expiresAt: now + DAY, by: admin.id, at: now };
+    war(state, 'boss', admin, null, district, bonus, `Boss District set on ${district.name} (+${bonus} to whoever captures it).`, now);
+    effects.push({ kind: 'shout', userId: admin.id, message: `District Conquest BD: Boss District ${district.name} is live — capture it for +${bonus} Jela Points!` });
+    message = `Boss District set: ${district.name} (+${bonus}).`;
+  } else if (action === 'boss-clear') { state.boss = null; message = 'Boss District cleared.'; }
+  else if (action === 'gift-schedule') {
+    needDistrict();
+    const bonus = clampInt(payload.bonus, 10, 200, (state.economy || {}).giftBonus || 50);
+    const startsAt = now + clampInt(payload.startsInMinutes, 0, 10080, 0) * 60000;
+    state.giftDrop = { districtId: district.id, bonus, startsAt, setBy: admin.id, claimedBy: null };
+    war(state, 'gift-drop', admin, null, district, bonus, `Gift Drop scheduled in ${district.name} (+${bonus}, first capture wins).`, now);
+    effects.push({ kind: 'shout', userId: admin.id, message: `District Conquest BD: Gift Drop in ${district.name} (+${bonus}) — first capture wins!` });
+    message = `Gift Drop scheduled: ${district.name} (+${bonus}).`;
+  } else if (action === 'gift-clear') { state.giftDrop = null; message = 'Gift Drop cleared.'; }
+  else if (action === 'division-war-start') {
+    if (state.divisionWar && state.divisionWar.status === 'active') throw { status: 400, error: 'Division War is already active.' };
+    const hours = clampInt(payload.hours, 1, 168, 48);
+    state.divisionWar = { status: 'active', startsAt: now, endsAt: now + hours * 3600000, setBy: admin.id, winningDivision: null };
+    state.announcement = { text: 'Division War is LIVE — capture districts for your division!', expiresAt: now + hours * 3600000, by: admin.id, at: now };
+    war(state, 'division-war', admin, null, null, 0, `Division War started for ${hours} hours.`, now);
+    message = 'Division War started.';
+  } else if (action === 'division-war-stop') {
+    effects.push(...finalizeDivisionWar(state, now));
+    message = state.divisionWar && state.divisionWar.winningDivision ? `${state.divisionWar.winningDivision} Division won the Division War.` : 'Division War stopped.';
+  } else if (action === 'prize-select') {
+    const p = targetPlayer();
+    const rp = clampInt(payload.rp, 0, 10000, 0);
+    const prize = { id: uid('prize'), seasonId: state.season.id, seasonName: state.season.name, userId: p.id, name: p.name, rp, note: String(payload.note || 'Season prize — RP given manually by Admin.').slice(0, 200), status: 'pending-manual', at: now, by: admin.id };
+    state.prizes.unshift(prize);
+    effects.push({ kind: 'notify', userId: p.id, message: `Admin selected you for a District Conquest season prize${rp ? ` (${rp} RP)` : ''}. RP is given manually by Admin.` });
+    message = `Prize recorded for ${p.name} (pending manual RP — nothing auto-granted).`;
+  } else if (action === 'prize-status') {
+    const prize = (state.prizes || []).find((x) => x.id === payload.prizeId);
+    if (!prize) throw { status: 404, error: 'Prize not found.' };
+    prize.status = payload.status === 'paid-manual' ? 'paid-manual' : 'pending-manual';
+    prize.statusBy = admin.id; prize.statusAt = now;
+    message = `Prize marked ${prize.status}. (RP transfer itself is manual, outside the game.)`;
+  } else if (action === 'season-pause') {
+    if (state.season.status !== 'active') throw { status: 400, error: 'Season is not active.' };
+    state.season.status = 'paused'; message = 'Season paused. Actions are blocked until resumed.';
+  } else if (action === 'season-resume') {
+    if (state.season.status !== 'paused') throw { status: 400, error: 'Season is not paused.' };
+    state.season.status = 'active'; message = 'Season resumed.';
+  } else if (action === 'season-freeze') {
+    if (state.season.status === 'frozen') throw { status: 400, error: 'Season is already frozen.' };
+    state.season.status = 'frozen';
+    const fin = finalizeSeason(state, now); effects.push(...fin.effects);
+    message = `Season frozen. Champion: ${fin.entry.championName || 'none'}. RP prize is manual.`;
+  } else if (action === 'season-reset') {
+    if (!payload.confirm) throw { status: 400, error: 'Reset needs explicit confirmation.' };
+    if (state.season.status === 'frozen') state.season.status = 'archived';
+    const r = resetSeason(state, now, true); effects.push(...(r.effects || []));
+    message = `New season started: ${state.season.name}.`;
+  } else if (action === 'champion-ceremony') {
+    const fin = finalizeSeason(state, now); effects.push(...fin.effects);
+    message = `Champion ceremony done: ${fin.entry.championName || 'no champion yet'}. Badge, frame, Hall of Fame and pending manual prize recorded.`;
+  } else if (action === 'quiz-add' || action === 'quiz-edit') {
+    const opts = Array.isArray(payload.options) ? payload.options.map((o) => String(o || '').trim()).filter(Boolean) : [];
+    const text = String(payload.text || '').trim().slice(0, 300);
+    if (!text || opts.length !== 4 || !(payload.correctIndex >= 0 && payload.correctIndex < 4)) throw { status: 400, error: 'Question needs text, 4 options and a correct answer.' };
+    const data = { text, options: opts, correctIndex: Number(payload.correctIndex), category: String(payload.category || 'General').slice(0, 40),
+      difficulty: ['Easy', 'Normal', 'Hard'].includes(payload.difficulty) ? payload.difficulty : 'Normal', active: payload.active !== false };
+    if (action === 'quiz-add') { state.quizBank.push({ id: uid('q'), ...data }); message = 'Quiz question added.'; }
+    else { const q = state.quizBank.find((x) => x.id === payload.questionId); if (!q) throw { status: 404, error: 'Question not found.' }; Object.assign(q, data); message = 'Quiz question updated.'; }
+  } else if (action === 'quiz-toggle') {
+    const q = state.quizBank.find((x) => x.id === payload.questionId);
+    if (!q) throw { status: 404, error: 'Question not found.' };
+    q.active = payload.active !== false && q.active === false ? true : payload.active === true;
+    if (payload.active === undefined) q.active = !q.active;
+    message = `Question ${q.active ? 'enabled' : 'disabled'}.`;
+  } else if (action === 'schedule') {
+    const kind = payload.kind === 'supply' ? 'supply' : 'treasure';
+    if (kind === 'treasure') needDistrict();
+    const startsAt = now + clampInt(payload.startsInMinutes, 0, 10080, 60) * 60000;
+    state.schedules.push({ id: uid('sch'), kind, districtId: kind === 'treasure' ? district.id : null, startsAt, minutes: clampInt(payload.minutes, 5, 1440, 60), done: false, setBy: admin.id });
+    message = `${kind === 'treasure' ? 'Treasure' : 'Supply Drop'} scheduled.`;
+  } else if (action === 'schedule-cancel') {
+    state.schedules = state.schedules.filter((x) => x.id !== payload.scheduleId);
+    message = 'Schedule cancelled.';
+  } else if (action === 'player-warn') {
+    const p = targetPlayer(); needReason();
+    p.warnings.push({ reason, by: admin.id, at: now });
+    effects.push({ kind: 'notify', userId: p.id, message: `District Conquest warning from Admin: ${reason}` });
+    message = `${p.name} warned.`;
+  } else if (action === 'player-freeze') {
+    const p = targetPlayer(); needReason();
+    if (p.id === admin.id) throw { status: 400, error: 'You cannot freeze yourself.' };
+    p.frozen = { reason, by: admin.id, at: now };
+    effects.push({ kind: 'notify', userId: p.id, message: `Your District Conquest account is frozen by Admin. Reason: ${reason}` });
+    message = `${p.name} frozen in District Conquest only (FriendsBD account unaffected).`;
+  } else if (action === 'player-unfreeze') {
+    const p = targetPlayer();
+    p.frozen = null; p.lastSettleAt = now;
+    effects.push({ kind: 'notify', userId: p.id, message: 'Your District Conquest account was unfrozen by Admin.' });
+    message = `${p.name} unfrozen.`;
+  } else if (action === 'player-adjust' || action === 'player-remove-points') {
+    const p = targetPlayer(); needReason();
+    if (p.id === admin.id) throw { status: 400, error: 'Admins cannot adjust their own Jela Points.' };
+    let pts = clampInt(payload.points, -1000, 1000, 0);
+    if (action === 'player-remove-points') pts = -Math.abs(pts);
+    if (!pts) throw { status: 400, error: 'Enter points.' };
+    credit(state, p, pts, `Admin adjustment: ${reason}`, now, false, true);
+    effects.push({ kind: 'notify', userId: p.id, message: `Admin adjusted your Jela Points by ${pts}. Reason: ${reason}` });
+    message = `${pts > 0 ? '+' : ''}${pts} Jela Points for ${p.name}. Balance: ${fmtPoints(p.walletMilli)} pts.`;
+  } else if (action === 'economy') {
+    state.economy = {
+      treasureBonus: clampInt(payload.treasureBonus, 0, 100, 30),
+      supplyBonus: clampInt(payload.supplyBonus, 0, 100, 25),
+      bossBonus: clampInt(payload.bossBonus, 10, 500, 100),
+      giftBonus: clampInt(payload.giftBonus, 10, 200, 50),
+    };
+    message = 'Economy rates saved within safe limits.';
+  } else {
+    throw { status: 400, error: 'Unknown admin action.' };
+  }
+  auditLog(state, admin, action, now, { targetId: payload.targetId || null, districtId: payload.districtId || null, reason: reason || null, message });
+  return { ok: true, message, effects };
+}
+
 // ── Public view ─────────────────────────────────────────────────────
 function buildPublicState(state, meId, now, canManage = false) {
   const me = state.players[meId];
@@ -781,7 +1172,7 @@ function buildPublicState(state, meId, now, canManage = false) {
       score: r.score, rank: r.rank, districts: r.districts, tier1: r.tier1,
       squadId: squad ? squad.id : null, squadName: squad ? squad.name : null,
       isCaptain: squad ? squad.captainId === r.player.id : false,
-      championFrame: !!r.player.championFrame,
+      championFrame: !!r.player.championFrame, adminFrame: !!r.player.adminFrame, frozen: !!r.player.frozen,
     };
   });
   const squads = Object.values(state.squads).map((s) => ({
@@ -818,7 +1209,7 @@ function buildPublicState(state, meId, now, canManage = false) {
   const quizToday = me.quiz && me.quiz.date === dhakaDateStr(now) ? me.quiz : null;
   const currentQuestion = quizToday && !quizToday.finished
     ? state.quizBank.find((q) => q.id === quizToday.questionIds[quizToday.answers.length]) : null;
-  const rateMilliPerMin = ownedIds(state, meId).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier], 0) * (is2x(now) ? 2 : 1);
+  const rateMilliPerMin = me.frozen ? 0 : ownedIds(state, meId).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier], 0) * (is2xAt(state, now) ? 2 : 1);
   const incomePerHour = rateMilliPerMin * 60 / 1000;
   // Income accrues in milli-points (Tier 3 = +0.05/min, so the integer
   // balance only ticks +1 every 20 min). Expose the exact fractional
@@ -830,8 +1221,8 @@ function buildPublicState(state, meId, now, canManage = false) {
   return {
     serverNow: now,
     season: {
-      ...state.season, is2x: is2x(now),
-      phase: now >= state.season.freezeAt - DAY ? 'Final Push' : is2x(now) ? '2X Event' : 'Active',
+      ...state.season, is2x: is2xAt(state, now),
+      phase: now >= state.season.freezeAt - DAY ? 'Final Push' : is2xAt(state, now) ? '2X Event' : 'Active',
       finalPush: now >= state.season.freezeAt - DAY,
       underdogOpen: now >= state.season.startsAt + 48 * 3600000,
     },
@@ -846,7 +1237,8 @@ function buildPublicState(state, meId, now, canManage = false) {
       score: myRow ? myRow.score : 0, rank: myRow ? myRow.rank : null,
       districts: ownedIds(state, meId), firstPickUsed: me.firstPickUsed, streak: me.streak,
       underdog: { eligible: now >= state.season.startsAt + 48 * 3600000 && !me.underdogChoice && (!myRow || myRow.rank > 10), choice: me.underdogChoice, discountPending: me.underdogDiscountPending },
-      squadId: me.squadId, canManage, championFrame: !!me.championFrame,
+      squadId: me.squadId, canManage, championFrame: !!me.championFrame, adminFrame: !!me.adminFrame,
+      frozen: me.frozen || null, warnings: (me.warnings || []).slice(-5),
     },
     districts: DISTRICTS.map((d) => {
       const s = state.districts[d.id];
@@ -861,6 +1253,12 @@ function buildPublicState(state, meId, now, canManage = false) {
         shieldCooldownUntil: s.shieldCooldownUntil || 0,
         siege: s.siegeUntil > now ? { byId: s.siegeBy, byName: state.players[s.siegeBy] ? state.players[s.siegeBy].name : '', until: s.siegeUntil } : null,
         heldSince: s.heldSince, treasure: d.id === treasureId,
+        boss: !!(state.boss && state.boss.districtId === d.id),
+        bossBonus: state.boss && state.boss.districtId === d.id ? state.boss.bonus : 0,
+        gift: !!(state.giftDrop && state.giftDrop.districtId === d.id && !state.giftDrop.claimedBy),
+        giftBonus: state.giftDrop && state.giftDrop.districtId === d.id ? state.giftDrop.bonus : 0,
+        giftStartsAt: state.giftDrop && state.giftDrop.districtId === d.id ? state.giftDrop.startsAt : null,
+        ownerIsAdmin: !!(s.ownerId && (state.adminIds || []).includes(s.ownerId)),
         myRevengeExpiresAt: revenge ? revenge.expiresAt : null,
         actions: actionsFor(state, me, d, now),
       };
@@ -880,6 +1278,11 @@ function buildPublicState(state, meId, now, canManage = false) {
     hallOfFame: state.hallOfFame.slice(0, 10),
     prizeNote: 'Season RP prizes are given manually by Admin after the freeze. Jela Points never convert to RP/AP/coins.',
     ledger: state.ledger.filter((l) => l.userId === meId).slice(-30).reverse(),
+    announcement: state.announcement && (!state.announcement.expiresAt || state.announcement.expiresAt > now) ? state.announcement : null,
+    boss: state.boss ? { districtId: state.boss.districtId, districtName: BY_ID[state.boss.districtId]?.name, bonus: state.boss.bonus } : null,
+    giftDrop: state.giftDrop && !state.giftDrop.claimedBy ? { districtId: state.giftDrop.districtId, districtName: BY_ID[state.giftDrop.districtId]?.name, bonus: state.giftDrop.bonus, startsAt: state.giftDrop.startsAt, live: state.giftDrop.startsAt <= now } : null,
+    divisionWar: state.divisionWar ? { ...state.divisionWar, scores: divisionWarScores(state) } : null,
+    schedules: (state.schedules || []).filter((x) => !x.done).map((x) => ({ id: x.id, kind: x.kind, districtId: x.districtId || null, districtName: x.districtId ? BY_ID[x.districtId]?.name : null, startsAt: x.startsAt })),
   };
 }
 module.exports = {
@@ -887,5 +1290,6 @@ module.exports = {
   performAction, claimMission, startQuiz, answerQuiz, claimUnderdog,
   createSquad, inviteSquad, respondSquad, leaveSquad, removeFromSquad, squadChat, squadAlliance,
   finalizeSeason, resetSeason, buildPublicState, leaderboard, scoreOf, ownedIds,
-  dhakaDateStr, dhakaMidnight, is2x, seasonWindow, incomeMilli, treasureDistrictId, war, credit,
+  dhakaDateStr, dhakaMidnight, is2x, is2xAt, seasonWindow, incomeMilli, treasureDistrictId, war, credit,
+  adminControl, buildAdminOverview, auditPlayers, hardIntegrityFlags, securitySweep, divisionWarScores, finalizeDivisionWar, EVENT_LABELS,
 };

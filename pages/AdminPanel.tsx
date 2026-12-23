@@ -76,6 +76,7 @@ import RpApprovalCard from '../components/RpApprovalCard';
 import { rpService } from '../services/rpService';
 import SiteFeaturesAdminTabs, { SITE_FEATURE_ADMIN_TABS } from '../components/siteFeatures/AdminFeatureSections';
 import StaffPinManager from '../components/StaffPinManager';
+import DistrictConquestAdmin from '../components/DistrictConquestAdmin';
 import { xpBadgeName } from '../utils/xpBadge';
 
 const ROLES = [
@@ -96,6 +97,7 @@ const TABS = [
   { id: 'shouts',     label: 'Shouts',     icon: '📢' },
   { id: 'forum',      label: 'Forum',      icon: '🗂️' },
   { id: 'games',      label: 'Games',      icon: '🎮' },
+  { id: 'district',   label: 'District Conquest', icon: '🗺' },
   { id: 'config',     label: 'Config',     icon: '⚙️' },
   { id: 'analytics',  label: 'Analytics',  icon: '📈' },
   { id: 'system',     label: 'System & Security', icon: '🔐' },
@@ -117,6 +119,7 @@ const TAB_POWER: Record<string, string[]> = {
   shouts: ['shout.delete'],
   forum: ['forum.thread.delete', 'forum.post.delete'],
   games: ['game.manage'],
+  district: ['game.manage'],
   config: ['siteconfig.manage'],
   analytics: ['analytics.view'],
   system: [],
@@ -2062,6 +2065,13 @@ const AdminPanel: React.FC = () => {
                     {usersList.length === 0 && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
                   </div>
                 </Card>
+              </motion.div>
+            )}
+
+            {/* ── DISTRICT CONQUEST (Admin Panel only controls) ── */}
+            {activeTab === 'district' && (
+              <motion.div key="district" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <DistrictConquestAdmin />
               </motion.div>
             )}
 

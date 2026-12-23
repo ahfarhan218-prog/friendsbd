@@ -16,6 +16,8 @@ const { sendPushToUser } = require('../utils/pushSender');
 const router = express.Router();
 const DOC_ID = 'district-conquest-bd';
 const actionLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const stateLimiter = rateLimit({ windowMs: 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
+const quizLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
 
 async function loadUser(req) {
   return User.findOne({ id: req.user.id }).lean();
@@ -43,6 +45,13 @@ async function mutate(req, fn, idempotencyKey) {
     const now = Date.now();
     const seasonFx = game.ensureSeason(state, now);
     const me = game.ensurePlayer(state, user, now);
+    // Admin crown/frame is role-derived server-side, never client-sent.
+    if (user.role === 'admin') {
+      me.adminFrame = true;
+      if (!state.adminIds.includes(me.id)) state.adminIds.push(me.id);
+    }
+    me.lastIp = user.lastLoginIp || me.lastIp || null;
+    me.deviceCount = Array.isArray(user.deviceFingerprints) ? user.deviceFingerprints.length : 0;
     if (state.championFrames && state.championFrames[me.id]) me.championFrame = true;
     if (idempotencyKey && state.idempotency[idempotencyKey]) {
       const saved = state.idempotency[idempotencyKey];
@@ -96,6 +105,8 @@ async function runEffects(effects, actor) {
             },
           }, { upsert: true });
         }
+      } else if (fx.kind === 'division-badge') {
+        await User.updateOne({ id: fx.userId }, { $addToSet: { badges: 'Division War Winner' } });
       } else if (fx.kind === 'champion-badge') {
         await User.updateOne({ id: fx.userId }, {
           $addToSet: { badges: 'District Champion' },
@@ -124,7 +135,7 @@ function handle(res, promise) {
   });
 }
 
-router.get('/state', authenticateToken, (req, res) => {
+router.get('/state', authenticateToken, stateLimiter, (req, res) => {
   handle(res, mutate(req, (state, me, now) => {
     game.settlePlayer(state, me, now);
     return game.buildPublicState(state, me.id, now, hasPermission(req._dcUser || {}, 'game.manage'));
@@ -147,7 +158,7 @@ router.post('/action', authenticateToken, actionLimiter, (req, res) => {
 router.post('/quiz/start', authenticateToken, (req, res) => {
   handle(res, mutate(req, (state, me, now) => { game.startQuiz(state, me, now); return { ok: true, message: 'Quiz started. 30 seconds per question.', effects: [] }; }));
 });
-router.post('/quiz/answer', authenticateToken, actionLimiter, (req, res) => {
+router.post('/quiz/answer', authenticateToken, quizLimiter, (req, res) => {
   handle(res, mutate(req, (state, me, now) => game.answerQuiz(state, me, (req.body || {}).optionIndex, now)));
 });
 router.post('/missions/claim', authenticateToken, (req, res) => {
@@ -159,11 +170,22 @@ router.post('/underdog', authenticateToken, (req, res) => {
 router.post('/squad/create', authenticateToken, (req, res) => {
   handle(res, mutate(req, (state, me, now) => game.createSquad(state, me, (req.body || {}).name, now)));
 });
+async function sameDevice(aId, bId) {
+  const [a, b] = await Promise.all([
+    User.findOne({ id: aId }).select('deviceFingerprints').lean(),
+    User.findOne({ id: bId }).select('deviceFingerprints').lean(),
+  ]);
+  const set = new Set((a && a.deviceFingerprints) || []);
+  return !!b && (b.deviceFingerprints || []).some((d) => set.has(d));
+}
 router.post('/squad/invite', authenticateToken, (req, res) => {
   handle(res, (async () => {
     const username = String((req.body || {}).username || '').trim();
     const target = await User.findOne({ username: new RegExp(`^${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean()
       || await User.findOne({ name: new RegExp(`^${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean();
+    if (target && await sameDevice(req.user.id, target.id)) {
+      throw { status: 403, error: 'Same-device accounts cannot join the same squad (anti-cheat).' };
+    }
     return mutate(req, (state, me, now) => game.inviteSquad(state, me, target, now));
   })());
 });
@@ -256,6 +278,55 @@ router.post('/admin/adjust', ...adminGate, (req, res) => {
       return { ok: true, message: `${pts > 0 ? '+' : ''}${pts} Jela Points for ${player.name}.`, effects: [{ kind: 'notify', userId: target.id, message: `Admin adjusted your Jela Points by ${pts}. Reason: ${reason}` }] };
     });
   })());
+});
+// Admin Panel only: full District Conquest control room. The game page
+// has no admin controls; it only renders player-facing effects.
+router.get('/admin/overview', ...adminGate, (req, res) => {
+  handle(res, (async () => {
+    const r = await mutate(req, (state, me, now) => game.buildAdminOverview(state, now));
+    const ids = (r.players || []).map((p) => p.id);
+    const users = await User.find({ id: { $in: ids } })
+      .select('id name username role lastLoginIp signupIp deviceFingerprints createdAt joinedAt').lean();
+    const byId = Object.fromEntries(users.map((u) => [u.id, u]));
+    const byIp = {}; const byDevice = {};
+    for (const u of users) {
+      for (const ip of [u.lastLoginIp, u.signupIp]) if (ip) (byIp[ip] = byIp[ip] || []).push(u);
+      for (const d of u.deviceFingerprints || []) (byDevice[d] = byDevice[d] || []).push(u);
+    }
+    const extraFlags = [];
+    const addGroup = (group, reason) => {
+      const uniq = [...new Map(group.map((u) => [u.id, u])).values()];
+      if (uniq.length < 2) return;
+      for (const u of uniq) extraFlags.push({ userId: u.id, name: u.name || u.username, reason,
+        sharedWith: uniq.filter((x) => x.id !== u.id).map((x) => x.name || x.username), severity: 'review' });
+    };
+    Object.values(byIp).forEach((g) => addGroup(g, 'Shared IP with another player'));
+    Object.values(byDevice).forEach((g) => addGroup(g, 'Shared device with another player'));
+    r.players = (r.players || []).map((p) => {
+      const u = byId[p.id] || {};
+      const created = u.createdAt ? new Date(u.createdAt).getTime() : (u.joinedAt ? new Date(u.joinedAt).getTime() : null);
+      if (created && Date.now() - created < 24 * 3600000 && (p.walletPointsExact > 200 || p.districtCount >= 3)) {
+        extraFlags.push({ userId: p.id, name: p.name, reason: 'New account (<24h) with high points/districts (review only, no lockout)', severity: 'review' });
+      }
+      return { ...p, role: u.role || 'user', lastLoginIp: u.lastLoginIp || null, signupIp: u.signupIp || null,
+        deviceCount: (u.deviceFingerprints || []).length, accountCreatedAt: created };
+    });
+    const seen = new Set();
+    r.flags = [...(r.flags || []), ...extraFlags].filter((f) => {
+      const k = `${f.userId}|${f.reason}`; if (seen.has(k)) return false; seen.add(k); return true;
+    });
+    return r;
+  })());
+});
+router.post('/admin/control', ...adminGate, (req, res) => {
+  const payload = req.body || {};
+  handle(res, mutate(req, (state, me, now) => {
+    const result = game.adminControl(state, me, payload, now);
+    logAdminAction({ byId: me.id, byName: me.name, action: `district-conquest:${String(payload.action || '')}`,
+      targetId: payload.targetId || '', targetType: payload.targetId ? 'user' : 'game',
+      details: String(payload.reason || result.message || '').slice(0, 300) });
+    return result;
+  }));
 });
 router.get('/admin/flags', ...adminGate, async (req, res) => {
   try {
