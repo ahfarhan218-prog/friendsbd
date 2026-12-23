@@ -41,14 +41,45 @@ const EmptyState: React.FC<{ icon: string; title: string; text: string; cta?: st
   </div>
 );
 
+const Skel: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <div aria-hidden="true" className={`animate-pulse bg-[#dbeafe] rounded-2xl ${className}`} />
+);
+
+const HighlightsSkeleton: React.FC = () => (
+  <div aria-label="Loading highlights" className="space-y-4">
+    <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {[0, 1, 2].map(i => (
+        <div key={i} className="bg-white rounded-[2rem] p-4 border border-[#cfe0f5] shadow-xl flex flex-col items-center gap-2">
+          <Skel className="w-10 h-10 rounded-full" />
+          <Skel className="w-20 max-w-full h-4" />
+          <Skel className="w-14 max-w-full h-3" />
+        </div>
+      ))}
+    </div>
+    <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl space-y-3">
+      {[0, 1, 2, 3].map(i => (
+        <div key={i} className="flex items-center gap-3">
+          <Skel className="w-11 h-11 shrink-0" />
+          <div className="flex-1 space-y-2"><Skel className="w-2/5 h-4" /><Skel className="w-3/5 h-3" /></div>
+          <Skel className="w-12 h-8 shrink-0" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
 const Highlights: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') || 'shouter';
+  const VALID_TABS = ['shouter', 'top-member', 'online', 'photos', 'active'];
+  const tabParam = searchParams.get('tab') || 'shouter';
+  const initialTab = VALID_TABS.includes(tabParam) ? tabParam : 'shouter';
 
   const [activeTab, setActiveTab] = useState<string>(initialTab);
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoaded, setUsersLoaded] = useState(false);
+  const [shoutsLoaded, setShoutsLoaded] = useState(false);
+  const [photosLoaded, setPhotosLoaded] = useState(false);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [photos, setPhotos] = useState<HighlightPhoto[]>([]);
   const [newCaption, setNewCaption] = useState('');
@@ -105,18 +136,26 @@ const Highlights: React.FC = () => {
 
   useEffect(() => {
     const tabFromUrl = searchParams.get('tab');
-    if (tabFromUrl && tabFromUrl !== activeTab) setActiveTab(tabFromUrl);
+    if (tabFromUrl && VALID_TABS.includes(tabFromUrl) && tabFromUrl !== activeTab) setActiveTab(tabFromUrl);
   }, [searchParams]);
 
   useEffect(() => {
-    setSearchParams({ tab: activeTab });
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', activeTab);
+      return next;
+    }, { replace: true });
   }, [activeTab, setSearchParams]);
 
   useEffect(() => {
     const unsubscribeUsers = mongoService.listenUsers((u) => { setUsers(u); setUsersLoaded(true); });
-    const unsubscribeShouts = mongoService.listenShouts((s) => setShouts(s));
-    const unsubscribePhotos = mongoService.listenPhotos((p: any) => setPhotos(p));
+    const unsubscribeShouts = mongoService.listenShouts((s) => { setShouts(s); setShoutsLoaded(true); });
+    const unsubscribePhotos = mongoService.listenPhotos((p: any) => { setPhotos(p); setPhotosLoaded(true); });
+    // Never skeleton forever if the backend is unreachable: after 12s
+    // fall through to the real (empty) states.
+    const fallback = setTimeout(() => { setUsersLoaded(true); setShoutsLoaded(true); setPhotosLoaded(true); }, 12000);
     return () => {
+      clearTimeout(fallback);
       unsubscribeUsers();
       unsubscribeShouts();
       unsubscribePhotos();
@@ -216,11 +255,13 @@ const Highlights: React.FC = () => {
     });
   };
 
+  const loading = !(usersLoaded && shoutsLoaded && photosLoaded);
   const tabs = [
-    { id: 'shouter', label: '📢 Shouter' },
-    { id: 'top-member', label: '👑 Top Member' },
-    { id: 'active', label: '⚡ Active' },
-    { id: 'photos', label: '📸 Gallery' },
+    { id: 'shouter', label: '📢 Shouter', count: shouters.length },
+    { id: 'top-member', label: '👑 Members', count: topMembers.length },
+    { id: 'online', label: '🕐 Online', count: topOnline.length },
+    { id: 'photos', label: '📸 Gallery', count: todayPhotos.length },
+    { id: 'active', label: '⚡ Active', count: activeMembers.length },
   ];
 
   const podium = topMembers.slice(0, 3);
@@ -238,17 +279,23 @@ const Highlights: React.FC = () => {
               ⬅️
             </button>
             <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight">✨ Today's Highlights</h1>
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight">✨ Highlights 24H</h1>
               <p className="text-xs sm:text-sm font-bold text-blue-100">{dhakaDateLabel(now)}</p>
             </div>
             <span className="ml-auto shrink-0 bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs font-black">
               ⏳ {resetCountdownLabel(now)}
             </span>
           </div>
-          <div className="flex flex-wrap gap-2 mt-4">
-            <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📢 {todayShouts.length} shouts today</span>
-            <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">🟢 {activeMembers.length} active today{onlineCount > 0 ? ` · ${onlineCount} online` : ''}</span>
-            <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📸 {todayPhotos.length} new photos</span>
+          <div className="flex flex-wrap gap-2 mt-4" aria-label={loading ? 'Loading today stats' : undefined}>
+            {loading ? (
+              <>{[0, 1, 2].map(i => <span key={i} aria-hidden="true" className="animate-pulse bg-white/25 rounded-full w-32 h-8" />)}</>
+            ) : (
+              <>
+                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📢 {todayShouts.length} shouts today</span>
+                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">🟢 {activeMembers.length} active today{onlineCount > 0 ? ` · ${onlineCount} online` : ''}</span>
+                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📸 {todayPhotos.length} new photos</span>
+              </>
+            )}
           </div>
           <p className="text-[11px] font-bold text-blue-200 mt-3">Resets at 11:59 PM (Dhaka time) — a fresh list starts at midnight.</p>
         </div>
@@ -261,19 +308,61 @@ const Highlights: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 px-3 sm:px-5 py-3 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-wide whitespace-nowrap transition-all ${
+              className={`flex-1 shrink-0 px-2.5 sm:px-5 py-3 rounded-2xl text-[11px] sm:text-sm font-black uppercase tracking-wide whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === tab.id
                   ? 'bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] text-white shadow-lg'
                   : 'text-slate-500 hover:text-[#1e3a8a] hover:bg-[#f0f7ff]'
               }`}
             >
               {tab.label}
+              {!loading && (
+                <span className={`text-[10px] leading-none px-1.5 py-1 rounded-full font-black ${activeTab === tab.id ? 'bg-white/25 text-white' : 'bg-[#e3eefb] text-[#2563eb]'}`}>{tab.count}</span>
+              )}
             </button>
           ))}
         </div>
       </div>
 
+
+      {/* Today's Champions podium (redesign 2026-12-23): one real #1
+          per category, tap opens that list. */}
+      {!loading && (
+        <div className="px-3 sm:px-5 mt-5">
+          <h2 className="text-sm font-black text-[#1e3a8a] uppercase tracking-widest mb-2.5">🏆 Today's Champions</h2>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
+            <button onClick={() => setActiveTab('shouter')} aria-label="Open Top Shouters list" className="bg-gradient-to-b from-amber-50 to-white rounded-[2rem] p-3 sm:p-4 border-2 border-amber-300 shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
+              <span className="block text-2xl">🥇</span>
+              {shouters[0] ? (<>
+                <img src={shouters[0].avatar} className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-amber-400 mt-1" alt="" />
+                <span className="block truncate text-xs sm:text-sm font-black text-slate-900 mt-1.5">{shouters[0].user}</span>
+                <span className="block text-[11px] font-black text-amber-600">📢 {shouters[0].count} shouts</span>
+              </>) : <span className="block text-xs font-bold text-slate-400 mt-2">No shouts yet</span>}
+              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mt-1">Top Shouter</span>
+            </button>
+            <button onClick={() => setActiveTab('top-member')} aria-label="Open Top Members Today list" className="bg-gradient-to-b from-blue-50 to-white rounded-[2rem] p-3 sm:p-4 border border-[#cfe0f5] shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
+              <span className="block text-2xl">👑</span>
+              {topMembers[0] ? (<>
+                <img src={topMembers[0].user.avatar} className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-[#2563eb] mt-1" alt="" />
+                <span className="block truncate text-xs sm:text-sm font-black text-slate-900 mt-1.5">{topMembers[0].user.name}</span>
+                <span className="block text-[11px] font-black text-[#2563eb]">{topMembers[0].xpToday} XP · {formatAp(topMembers[0].apToday)} AP</span>
+              </>) : <span className="block text-xs font-bold text-slate-400 mt-2">No activity yet today</span>}
+              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mt-1">Top Member</span>
+            </button>
+            <button onClick={() => navigate('/highlights/top-online')} aria-label="Open Top Online Today ranking" className="bg-gradient-to-b from-emerald-50 to-white rounded-[2rem] p-3 sm:p-4 border border-emerald-200 shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
+              <span className="block text-2xl">🕐</span>
+              {topOnline[0] ? (<>
+                <img src={topOnline[0].user.avatar} className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-emerald-400 mt-1" alt="" />
+                <span className="block truncate text-xs sm:text-sm font-black text-slate-900 mt-1.5">{topOnline[0].user.name}</span>
+                <span className="block text-[11px] font-black text-emerald-600">{formatTotalOnlineTime(topOnline[0].onlineSecondsToday)} online</span>
+              </>) : <span className="block text-xs font-bold text-slate-400 mt-2">No online time yet today</span>}
+              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mt-1">Top Online</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="px-3 sm:px-5 mt-5 flex-1">
+        {loading ? <HighlightsSkeleton /> : (
         <AnimatePresence mode="wait">
           {activeTab === 'shouter' && (
             <motion.div key="shouter" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} className="space-y-4">
@@ -283,9 +372,9 @@ const Highlights: React.FC = () => {
                 {shouters.length === 0 ? (
                   <EmptyState icon="📢" title="No shouts yet today" text="Be the first to shout today!" cta="Go to Shouts" onCta={() => navigate('/home')} />
                 ) : (
-                  <div className="divide-y divide-[#e3eefb]">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                     {shouters.map((sh, idx) => (
-                      <div key={sh.userId} className="py-3 flex items-center gap-3">
+                      <div key={sh.userId} className="p-3.5 rounded-3xl bg-[#f0f7ff] border border-[#cfe0f5] flex items-center gap-3 min-w-0">
                         <span className={`w-7 shrink-0 text-center text-base font-black ${idx === 0 ? 'text-amber-500' : idx === 1 ? 'text-slate-500' : idx === 2 ? 'text-[#b45309]' : 'text-slate-400'}`}>
                           {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
                         </span>
@@ -313,60 +402,12 @@ const Highlights: React.FC = () => {
               </div>
 
 
-              {/* Top Members / Top Online today options (2026-12-23) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  onClick={() => setActiveTab('top-member')}
-                  aria-label="Open Top Members Today list"
-                  className="bg-white rounded-[2rem] p-4 border border-[#cfe0f5] shadow-xl text-left flex items-center gap-3 min-w-0 active:scale-[0.98] transition-transform"
-                >
-                  <span className="w-11 h-11 shrink-0 rounded-2xl bg-amber-100 flex items-center justify-center text-xl">👑</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-black text-[#1e3a8a]">Top Members Today</span>
-                    {!usersLoaded ? (
-                      <span className="block text-xs font-bold text-slate-400 mt-0.5">Loading…</span>
-                    ) : topMembers[0] ? (
-                      <span className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <img src={topMembers[0].user.avatar} className="w-6 h-6 rounded-lg object-cover shrink-0 border border-[#cfe0f5]" alt="" />
-                        <span className="truncate text-xs font-black text-slate-900">🥇 {topMembers[0].user.name}</span>
-                        <span className="shrink-0 text-[11px] font-black text-[#2563eb]">{topMembers[0].xpToday} XP · {formatAp(topMembers[0].apToday)} AP</span>
-                      </span>
-                    ) : (
-                      <span className="block text-xs font-bold text-slate-400 mt-0.5">No activity yet today</span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-slate-400 font-black">›</span>
-                </button>
-                <button
-                  onClick={() => navigate('/highlights/top-online')}
-                  aria-label="Open Top Online Today ranking"
-                  className="bg-white rounded-[2rem] p-4 border border-[#cfe0f5] shadow-xl text-left flex items-center gap-3 min-w-0 active:scale-[0.98] transition-transform"
-                >
-                  <span className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-100 flex items-center justify-center text-xl">🕐</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-black text-[#1e3a8a]">Top Online Today</span>
-                    {!usersLoaded ? (
-                      <span className="block text-xs font-bold text-slate-400 mt-0.5">Loading…</span>
-                    ) : topOnline[0] ? (
-                      <span className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <img src={topOnline[0].user.avatar} className="w-6 h-6 rounded-lg object-cover shrink-0 border border-[#cfe0f5]" alt="" />
-                        <span className="truncate text-xs font-black text-slate-900">🥇 {topOnline[0].user.name}</span>
-                        <span className="shrink-0 text-[11px] font-black text-emerald-600">{formatTotalOnlineTime(topOnline[0].onlineSecondsToday)} online</span>
-                      </span>
-                    ) : (
-                      <span className="block text-xs font-bold text-slate-400 mt-0.5">No online time yet today</span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-slate-400 font-black">›</span>
-                </button>
-              </div>
-
               <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
                 <h4 className="text-sm font-black text-blue-700 uppercase tracking-widest mb-4">Today's Shared Broadcasts</h4>
                 {broadcasts.length === 0 ? (
                   <EmptyState icon="📭" title="No broadcasts today" text="Today's shouts will appear here." />
                 ) : (
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     {broadcasts.map(s => (
                       <div key={s.id} className="p-4 bg-[#f0f7ff] rounded-3xl border border-[#cfe0f5] flex gap-3">
                         <div className="relative shrink-0">
@@ -419,7 +460,7 @@ const Highlights: React.FC = () => {
                         })}
                       </div>
                     )}
-                    <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                       {topMembers.map((row, idx) => (
                         <div key={row.user.id} onClick={() => navigate(`/profile/${row.user.username}`)} className="p-3.5 rounded-3xl bg-[#f0f7ff] hover:bg-[#e3eefb] border border-[#cfe0f5] transition-all flex items-center gap-3 cursor-pointer">
                           <span className="w-8 h-8 shrink-0 rounded-full bg-white border border-[#cfe0f5] flex items-center justify-center text-sm font-black text-slate-600">
@@ -448,6 +489,47 @@ const Highlights: React.FC = () => {
           )}
 
 
+
+          {activeTab === 'online' && (
+            <motion.div key="online" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} className="space-y-4">
+              <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-base font-black text-[#1e3a8a]">🕐 Top Online Today</h3>
+                    <p className="text-xs sm:text-sm text-blue-700 font-bold uppercase tracking-wider mt-1">By online time today (Dhaka day)</p>
+                  </div>
+                  <button onClick={() => navigate('/highlights/top-online')} className="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-4 py-2.5 rounded-2xl transition-all active:scale-95">Full Ranking ›</button>
+                </div>
+                {topOnline.length === 0 ? (
+                  <EmptyState icon="🕐" title="No online time yet today" text="Members online today will appear here." />
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 mt-5">
+                    {topOnline.slice(0, 20).map((row, idx) => (
+                      <div key={row.user.id} onClick={() => navigate(`/profile/${row.user.username}`)} className="p-3.5 rounded-3xl bg-[#f0f7ff] hover:bg-[#e3eefb] border border-[#cfe0f5] transition-all flex items-center gap-3 cursor-pointer min-w-0">
+                        <span className="w-8 h-8 shrink-0 rounded-full bg-white border border-[#cfe0f5] flex items-center justify-center text-sm font-black text-slate-600">
+                          {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
+                        </span>
+                        <div className="relative shrink-0">
+                          <img src={row.user.avatar} className="w-11 h-11 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
+                          {row.online && <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white bg-emerald-500 animate-pulse" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-black text-slate-900 flex items-center gap-1">
+                            <span className="truncate">{row.user.name}</span>
+                            <VerifiedTick tick={(row.user as any).verifiedTick} size={14} />
+                            {row.user.isPremium && <span>👑</span>}
+                          </p>
+                          <p className="truncate text-[11px] font-bold text-slate-500">@{row.user.username}{row.online ? ' · 🟢 Online now' : ''}</p>
+                        </div>
+                        <p className="shrink-0 text-sm font-black text-emerald-600">🕐 {formatTotalOnlineTime(row.onlineSecondsToday)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+
           {activeTab === 'active' && (
             <motion.div key="active" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} className="space-y-4">
               <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
@@ -456,7 +538,7 @@ const Highlights: React.FC = () => {
                 {activeMembers.length === 0 ? (
                   <EmptyState icon="⚡" title="No members active today yet" text="Members who come online today will appear here." />
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                     {activeMembers.map(m => (
                       <div key={m.user.id} className="p-3.5 rounded-3xl bg-[#f0f7ff] border border-[#cfe0f5] flex items-center gap-3">
                         <div className="relative shrink-0">
@@ -558,6 +640,7 @@ const Highlights: React.FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
+        )}
       </div>
 
       {/* Shouter's all shouts today sheet */}

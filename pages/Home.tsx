@@ -1246,7 +1246,7 @@ const Home: React.FC = () => {
               { icon: '🏆', label: 'Top Shouter', value: topShouter.name, sub: `${topShouter.count} shouts`, onClick: () => navigate('/highlights?tab=shouter') },
               { icon: '👑', label: 'Top Members Today', value: topMemberToday ? `🥇 ${topMemberToday.user.name || topMemberToday.user.username}` : 'No activity yet today', sub: topMemberToday ? `${topMemberToday.xpToday} XP · ${formatAp(topMemberToday.apToday)} AP` : '', onClick: () => navigate('/highlights?tab=top-member') },
               { icon: '🕐', label: 'Top Online Today', value: topOnlineTodayRow ? `🥇 ${topOnlineTodayRow.user.name || topOnlineTodayRow.user.username}` : 'No online time yet today', sub: topOnlineTodayRow ? `${formatTotalOnlineTime(topOnlineTodayRow.onlineSecondsToday)} online` : '', onClick: () => navigate('/highlights/top-online') },
-              { icon: '👥', label: 'Newest Member', value: newestUser.username || newestUser.name, sub: 'Just joined!', onClick: () => navigate(`/profile/${newestUser.username}`) },
+              { icon: '👥', label: 'Newest Member', value: newestUser.username || newestUser.name, sub: 'Just joined!', onClick: () => navigate(`/profile/${encodeURIComponent(newestUser.username || newestUser.id)}`) },
               { icon: '📸', label: 'Gallery', value: `${todayPhotos.length} photos`, sub: 'View photos', onClick: () => navigate('/highlights?tab=photos') },
               { icon: '🟢', label: 'Today Active List', value: `${todayActiveCount} Active Today`, sub: 'View list →', onClick: () => navigate('/today-active') },
             ].map(item => (

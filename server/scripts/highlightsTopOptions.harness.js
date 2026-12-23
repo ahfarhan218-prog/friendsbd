@@ -26,12 +26,12 @@ t('yesterday/zero/bot/no-date excluded', !rows.some(u => ['C', 'D', 'Bot', 'E'].
 t('util guards Dhaka date + bot + >0', util.includes("lastOnlineDate !== key") && util.includes('(user as any).isBot') && util.includes('secs <= 0'));
 t('util sorts by seconds desc', util.includes('b.onlineSecondsToday - a.onlineSecondsToday'));
 
-// Option cards below Top Shouters, above broadcasts
-const shouterIdx = page.indexOf("Today's Top Shouters");
+// Champions podium above tab content (redesign): member + online #1 cards
+const champIdx = page.indexOf("Today's Champions");
 const cardIdx = page.indexOf('Top Members Today');
 const onlineCardIdx = page.indexOf('Top Online Today');
 const broadcastIdx = page.indexOf("Today's Shared Broadcasts");
-t('both options below top shout, above broadcasts', shouterIdx > -1 && cardIdx > shouterIdx && onlineCardIdx > cardIdx && broadcastIdx > onlineCardIdx);
+t('champions podium with member+online cards above broadcasts', champIdx > -1 && cardIdx > champIdx && onlineCardIdx > cardIdx && broadcastIdx > onlineCardIdx);
 t('#1 member name+score shown', page.includes('topMembers[0].user.name') && page.includes('topMembers[0].xpToday'));
 t('#1 online name+time shown', page.includes('topOnline[0].user.name') && page.includes('formatTotalOnlineTime(topOnline[0].onlineSecondsToday)'));
 t('click opens top members list tab', page.includes("onClick={() => setActiveTab('top-member')}"));
@@ -39,7 +39,7 @@ t('click opens dedicated top online ranking page', page.includes("navigate('/hig
 t('ranking page ranked rows + podium + profile tap', rankingPage.includes('rows.slice(0, 50).map') && rankingPage.includes('podiumOrder') && rankingPage.includes('Ranking by online time today'));
 t('back navigation both lists', page.includes('Back to Highlights') && rankingPage.includes("navigate('/highlights')"));
 t('loading + empty states', page.includes('usersLoaded') && page.includes('No online time yet today') && page.includes('No activity yet today'));
-t('mobile no-break cards', page.includes('grid grid-cols-1 sm:grid-cols-2') && page.includes('truncate text-xs font-black'));
+t('mobile no-break cards', page.includes('grid grid-cols-3') && page.includes('truncate text-xs sm:text-sm font-black'));
 t('no View top list text, whole card is button with chevron', !page.includes('View top list') && page.includes('aria-label="Open Top Members Today list"') && page.includes('aria-label="Open Top Online Today ranking"'));
 t('english labels', rankingPage.includes('Top Online Today') && rankingPage.includes('online today'));
 
