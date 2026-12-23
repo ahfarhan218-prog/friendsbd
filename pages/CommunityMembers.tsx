@@ -13,6 +13,7 @@ import { connectSocket, getSocket } from '../services/socketService';
 import { suggestionsApi, blocksApi, sfErr, Suggestion, BlockEntry } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
 import { xpBadgeName } from '../utils/xpBadge';
+import { isMaleGender, isFemaleGender } from '../utils/gender';
 
 // ── Members page — redesigned 2026-12-01 ────────────────────────────────────
 // A polished, standard member directory in the app's light-blue identity
@@ -371,8 +372,8 @@ const CommunityMembers: React.FC = () => {
   // (Previously the base list was ALL users and only the Online tab
   // filtered by presence, so Male / Female / Staff / Premium / All showed
   // offline members too.)
-  const isMale = (u: User): boolean => { const g = (u.gender || '').toLowerCase(); return g === 'male' || g === '♂️'; };
-  const isFemale = (u: User): boolean => { const g = (u.gender || '').toLowerCase(); return g === 'female' || g === '♀️' || g === 'girl' || g === 'woman'; };
+  const isMale = (u: User): boolean => isMaleGender(u.gender);
+  const isFemale = (u: User): boolean => isFemaleGender(u.gender);
   const isStaff = (u: User): boolean => isStaffUser(u);
 
   const matchesFilter = (u: User, f: string): boolean => {

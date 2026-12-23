@@ -8,6 +8,7 @@ import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService
 import { isUserOnline } from '../services/presence';
 import { selectTodayActive } from '../utils/todayActive';
 import { isRewardSpotlightVisible } from '../utils/rewardSpotlightWindow';
+import { isMaleGender, isFemaleGender } from '../utils/gender';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { canSeeAdminPanelGear } from '../services/permissions';
 import { apTransactionService } from '../services/apTransactionService';
@@ -669,6 +670,11 @@ const Home: React.FC = () => {
   const totalOnline = onlineUsers.length;
   const premiumOnlineCount = onlineUsers.filter(u => isPremiumActive(u)).length;
   const staffOnlineCount = onlineUsers.filter(u => isStaffUser(u)).length;
+  // Male/Female online from the real gender field (shared classifier
+  // with the Members filters). Unknown/other gender stays in the
+  // total only — never guessed into Male or Female.
+  const maleOnlineCount = onlineUsers.filter(u => isMaleGender(u.gender)).length;
+  const femaleOnlineCount = onlineUsers.filter(u => isFemaleGender(u.gender)).length;
   const newestUser = usersList.length > 0 ? usersList[usersList.length - 1] : activeUser;
   // Today Active List row count — same selector/source as the
   // /today-active page, so the row number always equals the list length.
@@ -886,22 +892,24 @@ const Home: React.FC = () => {
             Profile/Settings. */}
         <HomeProfileCard user={activeUser} design={tpl.homeProfileCard} onNavigate={() => navigate('/profile/' + activeUser.username)} />
 
-        {/* Quick stats — compact tiles, ONLINE counts only, per category.
-            Tap a tile to open the Members page filtered to those online
-            members. */}
-        <div className="grid grid-cols-3 gap-2 w-full">
+        {/* Quick stats — icon + number only (approved demo 2026-12-23):
+            5 equal cards in ONE line on mobile and PC, no text labels.
+            ONLINE counts only; tap opens Members filtered to those
+            online members. Meaning lives in title/aria-label. */}
+        <div className="grid grid-cols-5 gap-1.5 sm:gap-2 w-full">
           {[
             { icon: '🟢', label: 'Online', value: totalOnline, filter: 'online', color: 'bg-emerald-50 border-emerald-200' },
-            { icon: '👑', label: 'Premium', value: premiumOnlineCount, filter: 'premium', color: 'bg-amber-50 border-amber-200' },
-            { icon: '🛡️', label: 'Staff', value: staffOnlineCount, filter: 'staff', color: 'bg-blue-50 border-blue-200' },
+            { icon: '👑', label: 'Premium online', value: premiumOnlineCount, filter: 'premium', color: 'bg-amber-50 border-amber-200' },
+            { icon: '🛡️', label: 'Staff online', value: staffOnlineCount, filter: 'staff', color: 'bg-blue-50 border-blue-200' },
+            { icon: '👨', label: 'Male online', value: maleOnlineCount, filter: 'male', color: 'bg-sky-50 border-sky-200' },
+            { icon: '👩', label: 'Female online', value: femaleOnlineCount, filter: 'female', color: 'bg-pink-50 border-pink-200' },
           ].map(s => (
-            <button key={s.label} onClick={() => navigate(`/members?filter=${s.filter}`)}
-              className={`${s.color} border rounded-xl px-2 py-2 flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer outline-none min-w-0 text-left`}>
-              <span className="text-base shrink-0">{s.icon}</span>
-              <span className="min-w-0">
-                <span className="block text-base font-black text-slate-900 leading-none tabular-nums">{s.value}</span>
-                <span className="block text-[10px] text-slate-500 font-bold uppercase tracking-wider truncate mt-0.5">{s.label} · online</span>
-              </span>
+            <button key={s.filter} onClick={() => navigate(`/members?filter=${s.filter}`)}
+              title={`${s.label}: ${s.value}`}
+              aria-label={`${s.label}: ${s.value}`}
+              className={`${s.color} border rounded-xl px-1 py-2 sm:px-2 flex items-center justify-center gap-1 sm:gap-1.5 flex-nowrap whitespace-nowrap overflow-hidden active:scale-[0.97] transition-all cursor-pointer outline-none min-w-0`}>
+              <span className="text-sm sm:text-base shrink-0 leading-none">{s.icon}</span>
+              <span className="text-sm sm:text-base font-black text-slate-900 leading-none tabular-nums min-w-0 overflow-hidden text-ellipsis">{s.value}</span>
             </button>
           ))}
         </div>
