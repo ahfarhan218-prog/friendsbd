@@ -653,6 +653,12 @@ if (require.main === module) {
   // empty. Idempotent and safe on every restart — see server/starterSeed.js.
   const { seedStarterContent } = require('./starterSeed');
   setTimeout(seedStarterContent, 8000);
+  // Marketplace-upgrade: seed exactly 300 official FriendsBD listings
+  // (idempotent $setOnInsert by catalog id — never resets stock/status).
+  // The list route also seeds lazily, covering serverless cold starts.
+  setTimeout(() => require('./routes/marketplace').seedOfficialMarketplaceItems()
+    .then((r) => { if (r && r.seeded) console.log(`🏪 Marketplace official catalog seeded: ${r.seeded} items (${r.total} official rows)`); })
+    .catch((e) => console.warn('Marketplace seed error:', e.message)), 9000);
 
   // Clear STALE presence flags on (re)start (2026-12-01: offline users
   // showed as online). After a restart/redeploy no socket is connected,
@@ -750,4 +756,4 @@ if (require.main === module) {
 
 // Exported for the Vercel Serverless Function entry (api/index.js), which
 // requires this module without running it as a server.
-module.exports = { app, server, io, connectDB, seedIfEmpty, seedChannelsIfEmpty, seedStarterContent: require('./starterSeed').seedStarterContent, resetLeaderboardPoints };
+module.exports = { app, server, io, connectDB, seedIfEmpty, seedChannelsIfEmpty, seedStarterContent: require('./starterSeed').seedStarterContent, seedMarketplaceOfficial: require('./routes/marketplace').seedOfficialMarketplaceItems, resetLeaderboardPoints };
