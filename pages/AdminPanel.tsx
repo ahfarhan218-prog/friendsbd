@@ -91,6 +91,8 @@ const ROLES = [
 const TABS = [
   { id: 'dashboard',  label: 'Dashboard',  icon: '📊' },
   { id: 'users',      label: 'Users',      icon: '👥' },
+  { id: 'deleterequests', label: 'Delete Requests', icon: '🗑️' },
+  { id: 'support',    label: 'Support',    icon: '💬' },
   { id: 'moderation', label: 'Moderation', icon: '🛡️' },
   { id: 'wallet',     label: 'Wallet & Economy', icon: '💰' },
   { id: 'broadcast',  label: 'Broadcast',  icon: '📡' },
@@ -315,6 +317,16 @@ const AdminPanel: React.FC = () => {
   const [usersList, setUsersList] = useState<User[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [adminLogs, setAdminLogs] = useState<any[]>([]);
+  const [deleteRequests, setDeleteRequests] = useState<any[]>([]);
+  const [deleteRequestsError, setDeleteRequestsError] = useState<string | null>(null);
+  // Support tickets (support.review permission; Staff PIN server-side)
+  const [supportTickets, setSupportTickets] = useState<any[]>([]);
+  const [supportUnread, setSupportUnread] = useState(0);
+  const [supportCat, setSupportCat] = useState('all');
+  const [supportStatus, setSupportStatus] = useState('all');
+  const [supportActive, setSupportActive] = useState<any>(null);
+  const [supportReply, setSupportReply] = useState('');
+  const [supportError, setSupportError] = useState<string | null>(null);
   const [categories, setCategories] = useState<ForumCategory[]>([]);
   const [threads, setThreads] = useState<ForumThread[]>([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
@@ -432,6 +444,84 @@ const AdminPanel: React.FC = () => {
   };
 
   // ── Loaders ──────────────────────────────────────────────────────────
+  const loadDeleteRequests = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/users/admin/delete-requests`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not load delete requests');
+      setDeleteRequests(data.requests || []); setDeleteRequestsError(null);
+    } catch (e: any) { setDeleteRequestsError(e.message || 'Could not load delete requests'); }
+  };
+  const reviewDeleteRequest = async (r: any, action: 'accept' | 'reject') => {
+    if (!confirm(action === 'accept' ? `Accept and permanently delete @${r.username}?` : `Reject delete request from @${r.username}?`)) return;
+    await withBusy(`delreq-${r.userId}`, async () => {
+      try {
+        const res = await fetch(`${API_BASE}/users/admin/delete-requests/${r.userId}/${action}`, { method: 'POST', headers: getAuthHeaders() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Review failed');
+        setDeleteRequests(prev => prev.filter(x => x.userId !== r.userId));
+        if (action === 'accept') setUsersList(prev => prev.filter(u => u.id !== r.userId));
+        toast(action === 'accept' ? '🗑️ Account deleted.' : 'Delete request rejected.');
+        loadAdminLogs();
+      } catch (e) { fail('Delete request review failed', e); }
+    });
+  };
+  const loadSupportTickets = async (cat = supportCat, status = supportStatus) => {
+    try {
+      const q = new URLSearchParams();
+      if (cat !== 'all') q.set('category', cat);
+      if (status !== 'all') q.set('status', status);
+      const d = await adminApi<any>(`/support/admin/tickets?${q.toString()}`);
+      setSupportTickets(d.tickets || []);
+      setSupportUnread(d.unreadCount || 0);
+      setSupportError(null);
+    } catch (e: any) { setSupportError(errMsg(e)); }
+  };
+  const loadSupportUnread = async () => {
+    try {
+      const d = await adminApi<any>('/support/admin/unread-count');
+      setSupportUnread(d.count || 0);
+    } catch { /* badge stays; tab load surfaces real errors */ }
+  };
+  const openSupportTicket = async (t: any) => {
+    setSupportActive(t);
+    if (t.unreadForStaff) {
+      try {
+        await adminApi(`/support/admin/tickets/${t.id}/read`, { method: 'POST' });
+        setSupportTickets(prev => prev.map(x => x.id === t.id ? { ...x, unreadForStaff: false } : x));
+        setSupportUnread(n => Math.max(0, n - 1));
+      } catch { /* read-mark is best-effort */ }
+    }
+  };
+  const replySupportTicket = async () => {
+    if (!supportActive || !supportReply.trim()) return;
+    await withBusy(`sup-${supportActive.id}`, async () => {
+      try {
+        const d = await adminApi<any>(`/support/admin/tickets/${supportActive.id}/reply`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: supportReply.trim() }),
+        });
+        setSupportActive(d.ticket);
+        setSupportTickets(prev => prev.map(x => x.id === d.ticket.id ? d.ticket : x));
+        setSupportReply('');
+        toast('💬 Support reply sent — member notified.');
+      } catch (e) { fail('Support reply failed', e); }
+    });
+  };
+  const updateSupportTicket = async (patch: any) => {
+    if (!supportActive) return;
+    await withBusy(`sup-${supportActive.id}`, async () => {
+      try {
+        const d = await adminApi<any>(`/support/admin/tickets/${supportActive.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        setSupportActive(d.ticket);
+        setSupportTickets(prev => prev.map(x => x.id === d.ticket.id ? d.ticket : x));
+        toast('Support ticket updated.');
+      } catch (e) { fail('Support update failed', e); }
+    });
+  };
   const loadAdminLogs = async () => {
     try {
       const res = await fetch(`${API_BASE}/admin-logs`, { headers: getAuthHeaders() });
@@ -624,6 +714,7 @@ const AdminPanel: React.FC = () => {
         loadSiteConfig();
         loadTplDefaults();
         if (hasPermission(meData, 'analytics.view')) loadAdminStats();
+        if (hasPermission(meData, 'support.review')) loadSupportUnread();
         loadForumData();
         loadLeaderboardRanks();
       })
@@ -665,6 +756,8 @@ const AdminPanel: React.FC = () => {
     if (activeTab === 'forum' && !threadsLoaded) loadThreads();
     if (activeTab === 'system' && !loginHistoryLoaded) loadLoginHistory();
     if (activeTab === 'users') loadLeaderboardRanks();
+    if (activeTab === 'deleterequests' && isAdmin) loadDeleteRequests();
+    if (activeTab === 'support' && can('support.review')) loadSupportTickets();
     if ((activeTab === 'analytics' || activeTab === 'dashboard') && can('analytics.view')) loadAdminStats();
     if (activeTab === 'logs') loadAdminLogs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1365,6 +1458,7 @@ const AdminPanel: React.FC = () => {
                 {tab.icon} {tab.label}
                 {tab.id === 'users' && usersList.length > 0 && <span className="ml-1 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">{usersList.length}</span>}
                 {tab.id === 'moderation' && reports.filter(r => (r.status || 'pending') === 'pending').length > 0 && <span className="ml-1 text-[10px] bg-rose-500 text-white px-1.5 py-0.5 rounded-full">{reports.filter(r => (r.status || 'pending') === 'pending').length}</span>}
+                {tab.id === 'support' && supportUnread > 0 && <span className="ml-1 text-[10px] bg-rose-500 text-white px-1.5 py-0.5 rounded-full">{supportUnread}</span>}
                 {tab.id === 'wallet' && (walletOverview?.totals?.pendingCount || 0) > 0 && <span className="ml-1 text-[10px] bg-amber-500 text-white px-1.5 py-0.5 rounded-full">{walletOverview.totals.pendingCount}</span>}
               </button>
             ))}
@@ -1577,6 +1671,99 @@ const AdminPanel: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Ranks match the public Leaderboard (same points source, ties share a rank) · Online = socket-connected or active within 5 minutes (shared presence rule) · Click a name for full history</p>
+              </motion.div>
+            )}
+
+            {activeTab === 'deleterequests' && isAdmin && (
+              <motion.div key="deleterequests" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle right={<button onClick={loadDeleteRequests} className={btnGhost}>Refresh</button>}>🗑️ Account Delete Requests ({deleteRequests.length})</SectionTitle>
+                  <p className="text-xs text-slate-500 mb-3">Users cannot delete their own account directly. Accept deletes the account permanently; reject keeps it active and notifies the user.</p>
+                  {deleteRequestsError && <p className="text-sm font-bold text-red-600 mb-3">{deleteRequestsError}</p>}
+                  <div className="space-y-2">
+                    {deleteRequests.map((r: any) => (
+                      <div key={r.userId} className="flex flex-wrap items-center gap-3 p-3 bg-red-50/60 border border-red-200 rounded-xl">
+                        <div className="flex-1 min-w-[200px]">
+                          <p className="text-sm font-black text-[#1e3a8a]">{r.name || r.username} <span className="text-slate-500">@{r.username}</span></p>
+                          <p className="text-xs text-slate-500">{r.email || ''} · Requested {r.requestedAt ? new Date(r.requestedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : ''}</p>
+                          {r.reason && <p className="text-xs text-slate-600 mt-1">{r.reason}</p>}
+                        </div>
+                        <button disabled={busy === `delreq-${r.userId}`} onClick={() => reviewDeleteRequest(r, 'reject')} className={btnGhost}>Reject</button>
+                        <button disabled={busy === `delreq-${r.userId}`} onClick={() => reviewDeleteRequest(r, 'accept')} className={btnDanger}>Accept & Delete</button>
+                      </div>
+                    ))}
+                    {deleteRequests.length === 0 && !deleteRequestsError && <p className="py-10 text-center text-sm font-bold text-slate-500">No pending delete requests.</p>}
+                  </div>
+                </Card>
+              </motion.div>
+            )}
+
+            {activeTab === 'support' && can('support.review') && (
+              <motion.div key="support" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle right={<button onClick={() => loadSupportTickets()} className={btnGhost}>Refresh</button>}>💬 Support Tickets ({supportTickets.length}){supportUnread > 0 ? ` · ${supportUnread} unread` : ''}</SectionTitle>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    <select value={supportCat} onChange={e => { setSupportCat(e.target.value); loadSupportTickets(e.target.value, supportStatus); }} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm font-bold min-h-[44px]">
+                      <option value="all">All categories</option>
+                      {['Account','Reward','Payment','Game','Report','Other'].map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <select value={supportStatus} onChange={e => { setSupportStatus(e.target.value); loadSupportTickets(supportCat, e.target.value); }} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-2.5 text-sm font-bold min-h-[44px]">
+                      <option value="all">All statuses</option>
+                      <option value="open">Open</option>
+                      <option value="answered">Answered</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  </div>
+                  {supportError && <p className="text-sm font-bold text-red-600 mb-3">{supportError}</p>}
+                  <div className="space-y-2">
+                    {supportTickets.map((t: any) => (
+                      <button key={t.id} onClick={() => openSupportTicket(t)} className={`w-full text-left p-3 rounded-xl border ${supportActive?.id === t.id ? 'bg-blue-50 border-blue-300' : 'bg-white border-[#cfe0f5]'}`}>
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-black uppercase bg-[#f0f7ff] text-[#2563eb] px-2 py-0.5 rounded-full">{t.category}</span>
+                          <span className={`text-[11px] font-black uppercase px-2 py-0.5 rounded-full ${t.status === 'open' ? 'bg-amber-100 text-amber-700' : t.status === 'answered' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{t.status}</span>
+                          {t.unreadForStaff && <span className="text-[11px] font-black text-rose-600">● Unread</span>}
+                          <span className="ml-auto text-xs text-slate-400">{fmtDateTime(t.updatedAt)}</span>
+                        </span>
+                        <span className="block mt-1 text-sm font-black text-[#1e3a8a] truncate">{t.subject}</span>
+                        <span className="block text-xs text-slate-500 truncate">@{t.username || t.userId}{t.assignedName ? ` · Assigned: ${t.assignedName}` : ''} · {t.messages?.[t.messages.length - 1]?.text || ''}</span>
+                      </button>
+                    ))}
+                    {supportTickets.length === 0 && !supportError && <p className="py-10 text-center text-sm font-bold text-slate-500">No support tickets.</p>}
+                  </div>
+                </Card>
+                {supportActive && (
+                  <Card>
+                    <SectionTitle>🎫 {supportActive.subject}</SectionTitle>
+                    <p className="text-xs text-slate-500 mb-3">@{supportActive.username || supportActive.userId} · {supportActive.category} · {supportActive.status}{supportActive.assignedName ? ` · Assigned: ${supportActive.assignedName}` : ''}</p>
+                    <div className="space-y-3 mb-4">
+                      {(supportActive.messages || []).map((m: any) => (
+                        <div key={m.id} className={`flex ${m.senderRole === 'staff' ? 'justify-end' : 'justify-start'}`}>
+                          <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${m.senderRole === 'staff' ? 'bg-[#2563eb] text-white rounded-br-none' : 'bg-[#f0f7ff] text-slate-700 border border-[#cfe0f5] rounded-bl-none'}`}>
+                            <p className="text-[11px] font-black opacity-70">{m.senderRole === 'staff' ? `🛡️ ${m.senderName || 'Support'}` : `@${supportActive.username || 'member'}`} · {fmtDateTime(m.timestamp)}</p>
+                            <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                            {m.attachmentUrl && <img src={m.attachmentUrl} alt="Attachment" className="mt-2 max-h-48 rounded-xl" />}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <textarea value={supportReply} onChange={e => setSupportReply(e.target.value)} rows={3} maxLength={2000} placeholder="Write a reply to the member..."
+                      className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm outline-none focus:border-blue-500" />
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <button disabled={busy === `sup-${supportActive.id}` || !supportReply.trim()} onClick={replySupportTicket} className="flex-1 min-w-[140px] py-3 rounded-xl bg-[#2563eb] text-white font-black text-sm disabled:opacity-50">Send Reply</button>
+                      <select value={supportActive.status} onChange={e => updateSupportTicket({ status: e.target.value })} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-3 text-sm font-bold min-h-[44px]" aria-label="Ticket status">
+                        <option value="open">Open</option>
+                        <option value="answered">Answered</option>
+                        <option value="closed">Closed</option>
+                      </select>
+                      <select value={supportActive.assignedTo || ''} onChange={e => updateSupportTicket({ assignedTo: e.target.value })} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-3 text-sm font-bold min-h-[44px]" aria-label="Assign moderator">
+                        <option value="">Unassigned</option>
+                        {usersList.filter((u: any) => u.role === 'admin' || u.role === 'moderator').map((u: any) => (
+                          <option key={u.id} value={u.id}>{u.name || u.username} (@{u.username})</option>
+                        ))}
+                      </select>
+                    </div>
+                  </Card>
+                )}
               </motion.div>
             )}
 

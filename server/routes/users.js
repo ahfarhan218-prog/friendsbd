@@ -37,6 +37,8 @@ const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen'
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
 const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
 const Photo = require('../models/Photo');
+const AccountDeleteRequest = require('../models/AccountDeleteRequest');
+const { validDeactivateDays, deactivatedUntil } = require('../utils/accountLifecycle');
 const { checkStaffPinUnlock } = require('../utils/staffPin');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes', 'staffPin',
@@ -628,6 +630,90 @@ router.post('/me/name-color', authenticateToken, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+
+// ── Account lifecycle: timed deactivation + admin-reviewed delete ──
+async function requireAdminWithPin(req, res) {
+  const admin = await User.findOne({ id: req.user.id }).lean();
+  if (!admin || admin.role !== 'admin') { res.status(403).json({ error: 'Admin access required.' }); return null; }
+  const pinCheck = checkStaffPinUnlock(req, admin);
+  if (!pinCheck.ok) { res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil }); return null; }
+  return admin;
+}
+router.get('/me/account-status', authenticateToken, async (req, res) => {
+  try {
+    const [me, request] = await Promise.all([
+      User.findOne({ id: req.user.id }).select('deactivatedAt deactivatedUntil').lean(),
+      AccountDeleteRequest.findOne({ userId: req.user.id }).lean(),
+    ]);
+    if (!me) return res.status(404).json({ error: 'User not found' });
+    res.json({ deactivatedAt: me.deactivatedAt || null, deactivatedUntil: me.deactivatedUntil || null,
+      deleteRequest: request && request.status === 'pending' ? { status: request.status, requestedAt: request.requestedAt, reason: request.reason || '' } : null });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/me/deactivate', authenticateToken, async (req, res) => {
+  try {
+    const days = req.body && req.body.days;
+    if (!validDeactivateDays(days)) return res.status(400).json({ error: 'Deactivation is available for 7 or 15 days only.' });
+    const now = Date.now(); const until = deactivatedUntil(days, now);
+    const updated = await User.findOneAndUpdate({ id: req.user.id },
+      { $set: { deactivatedAt: now, deactivatedUntil: until, isOnline: false }, $inc: { tokenVersion: 1 } }, { new: true }).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json({ success: true, days: Number(days), deactivatedUntil: until });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/me/delete-request', authenticateToken, async (req, res) => {
+  try {
+    const me = await User.findOne({ id: req.user.id }).lean();
+    if (!me) return res.status(404).json({ error: 'User not found' });
+    if (me.role === 'admin') return res.status(403).json({ error: 'Admin accounts cannot request deletion here.' });
+    const existing = await AccountDeleteRequest.findOne({ userId: me.id }).lean();
+    if (existing && existing.status === 'pending') return res.json({ success: true, status: 'pending', requestedAt: existing.requestedAt, duplicate: true });
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 500);
+    const doc = { id: existing ? existing.id : `delreq_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, userId: me.id,
+      username: me.username || '', name: me.name || '', email: me.email || '', reason, status: 'pending', requestedAt: Date.now(),
+      reviewedAt: null, reviewedBy: '', reviewedByName: '' };
+    await AccountDeleteRequest.findOneAndUpdate({ userId: me.id }, { $set: doc }, { upsert: true, new: true, setDefaultsOnInsert: true });
+    res.json({ success: true, status: 'pending', requestedAt: doc.requestedAt });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.delete('/me/delete-request', authenticateToken, async (req, res) => {
+  try {
+    const updated = await AccountDeleteRequest.findOneAndUpdate({ userId: req.user.id, status: 'pending' },
+      { $set: { status: 'cancelled', reviewedAt: Date.now() } }, { new: true }).lean();
+    if (!updated) return res.status(404).json({ error: 'No pending delete request.' });
+    res.json({ success: true, status: 'cancelled' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.get('/admin/delete-requests', authenticateToken, async (req, res) => {
+  try {
+    if (!(await requireAdminWithPin(req, res))) return;
+    const requests = await AccountDeleteRequest.find({ status: 'pending' }).sort({ requestedAt: 1 }).lean();
+    res.json({ requests });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/admin/delete-requests/:userId/:action', authenticateToken, async (req, res) => {
+  try {
+    const admin = await requireAdminWithPin(req, res); if (!admin) return;
+    const action = req.params.action;
+    if (!['accept','reject'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });
+    const request = await AccountDeleteRequest.findOne({ userId: req.params.userId, status: 'pending' }).lean();
+    if (!request) return res.status(404).json({ error: 'No pending delete request for this user.' });
+    if (action === 'reject') {
+      await AccountDeleteRequest.findOneAndUpdate({ userId: request.userId, status: 'pending' },
+        { $set: { status: 'rejected', reviewedAt: Date.now(), reviewedBy: admin.id, reviewedByName: admin.name || admin.username || '' } });
+      await notifyUser(request.userId, 'Your account delete request was rejected by Admin. Your account remains active.', '/settings');
+      await logAdminAction({ byId: admin.id, byName: admin.name || admin.username, action: 'delete_request_reject', targetId: request.userId, targetType: 'user', details: `@${request.username || ''}` });
+      return res.json({ success: true, status: 'rejected' });
+    }
+    const deleted = await User.findOneAndDelete({ id: request.userId });
+    if (!deleted) return res.status(404).json({ error: 'User not found' });
+    await AccountDeleteRequest.findOneAndUpdate({ userId: request.userId },
+      { $set: { status: 'accepted', reviewedAt: Date.now(), reviewedBy: admin.id, reviewedByName: admin.name || admin.username || '' } });
+    await logAdminAction({ byId: admin.id, byName: admin.name || admin.username, action: 'delete_request_accept', targetId: request.userId, targetType: 'user', details: `@${request.username || ''}` });
+    res.json({ success: true, status: 'accepted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/users/:id/restrict {reason, until?} (admin) — restricted
@@ -1399,10 +1485,13 @@ router.post('/:userId/claim-coin', authenticateToken, async (req, res) => {
 router.delete('/:userId', authenticateToken, async (req, res) => {
   try {
     const user = await User.findOne({ id: req.user.id }).lean();
-    if (req.params.userId !== req.user.id && (!user || user.role !== 'admin')) {
+    if (req.params.userId === req.user.id) {
+      return res.status(403).json({ error: 'You cannot delete your own account directly. Send a delete request from Settings; Admin must accept it.' });
+    }
+    if (!user || user.role !== 'admin') {
       return res.status(403).json({ error: 'Not authorized to delete this user.' });
     }
-    if (req.params.userId !== req.user.id) {
+    {
       const pinCheck = checkStaffPinUnlock(req, user);
       if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
     }

@@ -1,0 +1,22 @@
+const assert = require('assert');
+const fs = require('fs');
+const { validDeactivateDays, deactivatedUntil, isDeactivated } = require('../utils/accountLifecycle');
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+ok(validDeactivateDays(7)); ok(validDeactivateDays(15)); ok(!validDeactivateDays(1)); ok(!validDeactivateDays(30)); ok(!validDeactivateDays('7x'));
+const now = 1000000; ok(deactivatedUntil(7, now) === now + 7*86400000); ok(deactivatedUntil(15, now) === now + 15*86400000); ok(deactivatedUntil(8, now) === null);
+ok(isDeactivated({deactivatedUntil: now+1}, now)); ok(!isDeactivated({deactivatedUntil: now-1}, now)); ok(!isDeactivated({}, now));
+const users = fs.readFileSync(__dirname + '/../routes/users.js', 'utf8');
+const auth = fs.readFileSync(__dirname + '/../routes/auth.js', 'utf8');
+const settings = fs.readFileSync(__dirname + '/../../pages/Settings.tsx', 'utf8');
+const admin = fs.readFileSync(__dirname + '/../../pages/AdminPanel.tsx', 'utf8');
+ok(users.includes("req.params.userId === req.user.id") && users.includes('cannot delete your own account directly'));
+ok(users.includes("router.get('/admin/delete-requests'") && users.includes('requireAdminWithPin'));
+ok(users.includes("status: 'pending'") && users.includes("duplicate: true"));
+ok(users.includes("router.delete('/me/delete-request'"));
+ok(users.includes("delete_request_accept") && users.includes("delete_request_reject"));
+ok(auth.includes('ACCOUNT_DEACTIVATED'));
+ok(settings.includes('Search settings') && settings.includes('Request Account Deletion') && settings.includes('Admin will review. Account deletes only if admin accepts.'));
+ok(settings.includes('([7, 15] as const)') && !settings.includes('handleDeleteAccount'));
+ok(!settings.includes('Dark mode')); // no fake toggle
+ok(admin.includes('Delete Requests') && admin.includes('Accept & Delete'));
+console.log(`accountLifecycle harness ${n}/${n} pass`);
