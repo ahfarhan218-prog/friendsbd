@@ -75,6 +75,10 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
     return () => clearInterval(t);
   }, [onlineBase]);
   const onlineSeconds = onlineBase + tick;
+  // Hourly online reward progress (server pays each full 60m of today
+  // online time, max 12/day): x/60m toward the next bucket.
+  const hourlyGrants = (user as any).onlineHourGrantDay === today ? Math.min(12, (user as any).onlineHourGrantsToday || 0) : 0;
+  const hourlyProgressMin = hourlyGrants >= 12 ? 60 : Math.min(60, Math.floor(Math.max(0, onlineSeconds - hourlyGrants * 3600) / 60));
   const onlineLabel = formatOnlineTime(onlineSeconds);
 
   const xp = user.points || 0;
@@ -301,6 +305,12 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
             card content, icons + numbers only, renders ONLY after a ticket
             exists (the component returns null otherwise). Its tap stops
             propagation so the card's profile navigation is not triggered. */}
+        <div style={{ padding: '0 16px 10px', fontSize: 11.5, fontWeight: 700, opacity: 0.9 }}>
+          ⚡ Hourly reward: {hourlyProgressMin}/60m · {hourlyGrants}/12 today{hourlyGrants >= 12 ? ' · daily limit reached' : ''}
+          <div style={{ height: 5, borderRadius: 999, background: 'rgba(127,127,127,.25)', marginTop: 4, overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: `${(hourlyProgressMin / 60) * 100}%`, background: '#f59e0b', borderRadius: 999 }} />
+          </div>
+        </div>
         <MmcHomeStrip />
       </div>
     </>

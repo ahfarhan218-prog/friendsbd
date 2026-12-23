@@ -175,9 +175,9 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
     const interval = setInterval(() => {
       const now = Date.now();
-      const isIdle = (now - lastActivityRef.current) > 2 * 60 * 1000; // 2 minutes
-
-      if (!isIdle) {
+      // Online time counts while the page is open, idle included —
+      // the server accumulates it and pays hourly buckets from it.
+      if (true) {
         accumulatedSeconds += 1;
 
         try {

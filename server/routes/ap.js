@@ -26,6 +26,7 @@ const { recordApEarned, recordApDeducted } = require('../utils/apToday');
 // XP (2026-12-13): +5 XP per hour online, granted in the SAME atomic
 // hourly claim as the AP + Plusses (see server/utils/xp.js).
 const { ONLINE_XP_PER_HOUR, xpGrantSet, notifyLevelUpAfterGrant } = require('../utils/xp');
+const { grantEligibleBuckets } = require('../utils/hourlyOnlineReward');
 
 // Server-side AP rule table. MUST be kept in sync with utils/apEconomyRules.ts
 // (AP_RULES). The server never trusts a client-supplied amount: the delta is
@@ -241,6 +242,14 @@ router.post('/adjust', authenticateToken, async (req, res) => {
     }
     const userId = req.user.id;
     const isHourly = actionType === 'ONLINE_TIME_PER_HOUR';
+    if (isHourly) {
+      // Bucket claim only: pays unpaid full hours of today's server
+      // online time. No client timer/cooldown can mint a reward.
+      const g = await grantEligibleBuckets(userId);
+      if (!g.user) return res.status(404).json({ error: 'User not found' });
+      if (!g.granted) return res.status(429).json({ error: g.state.capped ? 'Daily hourly online reward limit reached (12/day).' : `Hourly online reward progress: ${g.state.progressMinutes}/60m today.`, hourly: g.state });
+      return res.json({ success: true, ...g.reward, hourly: g.state });
+    }
     // Hourly grant: Elite-dependent amounts, read from the server-side
     // user doc (never a client flag). Non-hourly actions keep the flat
     // AP_RULES amount. The doc read also feeds the failure diagnosis
@@ -407,6 +416,12 @@ router.post('/adjust-target', authenticateToken, async (req, res) => {
     if (!pinCheck.ok) return res.status(pinCheck.status).json({ error: pinCheck.error, code: pinCheck.code, lockUntil: pinCheck.lockUntil });
 
     const isHourly = actionType === 'ONLINE_TIME_PER_HOUR';
+    if (isHourly) {
+      const g = await grantEligibleBuckets(targetUserId);
+      if (!g.user) return res.status(404).json({ error: 'Target user not found' });
+      if (!g.granted) return res.status(429).json({ error: g.state.capped ? 'Daily hourly online reward limit reached (12/day).' : `Hourly online reward progress: ${g.state.progressMinutes}/60m today.`, hourly: g.state });
+      return res.json({ success: true, ...g.reward, hourly: g.state });
+    }
     // Hourly grant to the TARGET: same Elite-aware amounts as /adjust,
     // read from the target's server-side doc, with the same cooldown /
     // daily cap (the pre-check + atomic claim filter). Other actions
