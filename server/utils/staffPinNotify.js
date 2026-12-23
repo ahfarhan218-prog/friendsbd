@@ -30,7 +30,7 @@ const Notification = require('../models/Notification');
 
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
-const CHATGIRL_AVATAR = 'https://picsum.photos/seed/chatgirl/200';
+const { CHATGIRL_AVATAR } = require('./chatgirlAvatar');
 const ADMIN_ID = 'admin_user';
 const ASK_ADMIN_LABEL = 'Ask Admin';
 const ASK_ADMIN_LINK = `/inbox?userId=${ADMIN_ID}`;

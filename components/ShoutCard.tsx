@@ -16,6 +16,7 @@ import { singleSmileyCode } from '../services/smileyService';
 import { triggerToast } from './NotificationToast';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { formatAp } from '../utils/formatNumber';
+import { CHATGIRL_AVATAR, isChatgirl } from '../utils/chatgirlAvatar';
 
 const REACTIONS = [
   { type: 'like',  icon: '👍', label: 'Like',  bg: 'from-blue-500 to-blue-600'   },
@@ -406,11 +407,13 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
         <style>{SHOUT_STYLE_CSS}</style>
 
         {/* CARD HEADER */}
-        <div className="flex items-start justify-between p-4 pb-0">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-nowrap items-start justify-between gap-2 p-4 pb-0">
+          {/* Avatar stays beside the name on one row (never above it):
+              nowrap + shrinkable name block, badges wrap inside it. */}
+          <div className="flex flex-nowrap items-center gap-3 min-w-0 flex-1">
             <Link to={`/profile/${shout.username}`} className="shrink-0">
               <div className="relative">
-                <Avatar src={shout.avatar} name={shout.user} className="w-11 h-11 rounded-xl object-cover border-2 border-blue-100" />
+                <Avatar src={isChatgirl(shout.userId, shout.username) ? CHATGIRL_AVATAR : shout.avatar} name={shout.user} className="w-11 h-11 rounded-xl object-cover border-2 border-blue-100 shrink-0" />
                 {/* Presence indicator (2026-12-13): real server presence —
                     green online, grey offline (same colours as Members).
                     Anonymous shouts show NO dot (authorOnline null), so
@@ -423,20 +426,20 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                 )}
               </div>
             </Link>
-            <div>
-              <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 <Link to={`/profile/${shout.username}`} className="text-sm font-black text-slate-900 hover:text-blue-600 transition-colors">
                   {/* Elite Tools (Phase 2): animated nickname + crown for
                       active Elite authors (server-enriched isPremium). */}
                   <EliteName user={{ isPremium: shout.isPremium, verifiedTick: shout.authorVerifiedTick, activeCosmetics: { nameColor: shout.nameColor } }} name={shout.user} showBadge className="text-sm font-black" />
                 </Link>
                 {(shout.userId === 'bot_chatgirl' || shout.username === 'chatgirl' || shout.userId === 1) && (
-                  <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-blue-500/30">🤖 Bot</span>
+                  <span className="text-[10px] sm:text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-wider sm:tracking-widest border border-blue-500/30 whitespace-nowrap">🤖 Bot</span>
                 )}
                 {/* Special Day auto-wish (2026-12-16): server-set flag on
                     the FriendsBD official auto shout only. */}
                 {shout.isOfficial && (
-                  <span className="text-sm bg-[#006a4e]/10 text-[#006a4e] px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest border border-[#006a4e]/30">🇧🇩 Official</span>
+                  <span className="text-[10px] sm:text-sm bg-[#006a4e]/10 text-[#006a4e] px-1.5 py-0.5 rounded-full font-black uppercase tracking-wider sm:tracking-widest border border-[#006a4e]/30 whitespace-nowrap">🇧🇩 Official</span>
                 )}
                 {shout.isQuiz && <span className="text-sm bg-blue-500/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">❓ Quiz</span>}
                 {shout.isClosed && <span className="text-sm bg-blue-400/20 text-blue-700 px-1.5 py-0.5 rounded-full font-black uppercase tracking-widest">{shout.isQuiz ? 'Comments Hidden' : 'Locked'}</span>}
