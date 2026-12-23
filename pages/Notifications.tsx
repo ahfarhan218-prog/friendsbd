@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
 import { mongoService } from '../services/mongoService';
@@ -7,7 +7,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 
 // ── Notifications page (redesigned 2026-12-01, PR: Notifications redesign) ──
 // ALL functions from the previous version are kept — nothing was removed:
-//   • Live list via mongoService.listenUserNotifications (polls /notifications/:userId)
+//   • Full history via server paging: first page 50, then 10/page; live poll on page 1
 //   • Mark one read, mark all read, delete one (with exit animation), clear all
 //   • Click a notification → mark read + navigate to its link
 //   • MESSAGE notifications get an "Open Chat" button
@@ -59,22 +59,14 @@ function timeAgo(ts: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function filterMatch(n: SiteNotification, f: string): boolean {
-  if (f === 'ALL') return true;
-  if (f === 'UNREAD') return !n.isRead;
-  // AUDIT-B: the category filters must PARTITION the list — every type in
-  // exactly one category — so the category counts sum to the All total.
-  // Before, MENTIONS (MENTION + REPLY) also sat inside SOCIAL, so those
-  // notifications were counted twice, and MESSAGE was in NO category at
-  // all (counted in Total but in no filter) — e.g. Mentions 3 + Social 3
-  // + Rewards 1 = 7 against a total of 4. UNREAD stays a cross-cutting
-  // state filter, not a category (UNREAD + read = total).
-  if (f === 'MENTIONS') return ['MENTION', 'REPLY'].includes(n.type);
-  if (f === 'SOCIAL') return ['LIKE', 'REACTION', 'FRIEND_REQ', 'MESSAGE'].includes(n.type);
-  if (f === 'GAMES')  return n.type === 'GAME_ALERT';
-  if (f === 'REWARDS') return ['REWARD', 'LEVEL_UP'].includes(n.type);
-  if (f === 'SYSTEM') return n.type === 'SYSTEM';
-  return true;
+// First page 50, following pages 10 (server-side, like Shout History).
+function pageWindow(page: number, totalPages: number): (number | '…')[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+  const pages = [...new Set([1, 2, page - 1, page, page + 1, totalPages - 1, totalPages])]
+    .filter(n => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+  const out: (number | '…')[] = [];
+  pages.forEach((n, i) => { if (i && n - pages[i - 1] > 1) out.push('…'); out.push(n); });
+  return out;
 }
 
 // ── component ──────────────────────────────────────────────────────────────
@@ -87,6 +79,15 @@ const NotificationsInner: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [overall, setOverall] = useState({ total: 0, unread: 0, mentions: 0 });
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const fetchSeqRef = useRef(0);
+  const stateRef = useRef({ page, filter, q: debouncedQuery });
+  stateRef.current = { page, filter, q: debouncedQuery };
   // FIX-21: `loading` only cleared when the notifications poller first
   // fires. If the backend hangs, the skeleton stayed forever. After 5s
   // show a retry state instead; the poller keeps running, so a late
@@ -98,72 +99,110 @@ const NotificationsInner: React.FC = () => {
     catch { return ''; }
   })();
 
-  // ── Load: live poll via mongoService ──
+  // ── Load: full history, server-paged (page 1 = 50, then 10/page) ──
   useEffect(() => {
-    setLoading(true);
+    const t = setTimeout(() => setDebouncedQuery(searchQuery), 350);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
 
-    const unsub = mongoService.listenUserNotifications(userId, (fsNotifs) => {
-      setNotifications(fsNotifs as SiteNotification[]);
+  const loadPage = useCallback(async (targetPage: number, targetFilter: string, q: string) => {
+    const seq = ++fetchSeqRef.current;
+    try {
+      const data = await mongoService.fetchNotificationsPage(userId, { page: targetPage, filter: targetFilter, q });
+      if (seq !== fetchSeqRef.current) return;
+      setNotifications(Array.isArray(data?.notifications) ? data.notifications : []);
+      setTotal(data?.total || 0);
+      setTotalPages(data?.totalPages || 1);
+      if (data?.page && data.page !== targetPage) setPage(data.page);
+      setCounts(data?.counts || {});
+      setOverall(data?.overall || { total: 0, unread: 0, mentions: 0 });
       setLoading(false);
-    });
+    } catch {
+      if (seq === fetchSeqRef.current) setLoading(false);
+    }
+  }, [userId]);
 
-    return () => unsub();
-  }, [userId, reloadKey]);
+  useEffect(() => { loadPage(page, filter, debouncedQuery); }, [loadPage, page, filter, debouncedQuery, reloadKey]);
+
+  // Live poll: page 1 only, current filter/search preserved — a poll
+  // never yanks the reader off an older page.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const cur = stateRef.current;
+      if (cur.page !== 1) return;
+      loadPage(1, cur.filter, cur.q);
+    }, 5000);
+    return () => clearInterval(t);
+  }, [loadPage]);
 
   // ── Actions ────────────────────────────────────────────────
   const markAllRead = useCallback(async () => {
-    const unreadIds = notifications.filter(n => !n.isRead).map(n => n.id);
     setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-    await mongoService.markAllNotificationsRead(userId, unreadIds);
-  }, [notifications, userId]);
+    setOverall(prev => ({ ...prev, unread: 0 }));
+    setCounts(prev => ({ ...prev, UNREAD: 0 }));
+    await mongoService.markAllNotificationsRead(userId);
+    const cur = stateRef.current;
+    loadPage(cur.page, cur.filter, cur.q);
+  }, [userId, loadPage]);
 
   const markRead = useCallback(async (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+    setNotifications(prev => {
+      const target = prev.find(n => n.id === id);
+      if (target && !target.isRead) {
+        setOverall(o => ({ ...o, unread: Math.max(0, o.unread - 1) }));
+        setCounts(c => ({ ...c, UNREAD: Math.max(0, (c.UNREAD || 0) - 1) }));
+      }
+      return prev.map(n => n.id === id ? { ...n, isRead: true } : n);
+    });
     await mongoService.markNotificationRead(userId, id);
   }, [userId]);
 
   const deleteNotif = useCallback(async (id: string) => {
     setDeletingId(id);
     setTimeout(async () => {
-      setNotifications(prev => prev.filter(n => n.id !== id));
       await mongoService.deleteNotification(userId, id);
       setDeletingId(null);
+      const cur = stateRef.current;
+      // Last item on a later page deleted → step back one page.
+      const remaining = notifications.length - 1;
+      const nextPage = remaining <= 0 && cur.page > 1 ? cur.page - 1 : cur.page;
+      if (nextPage !== cur.page) setPage(nextPage);
+      else loadPage(cur.page, cur.filter, cur.q);
     }, 300);
-  }, [userId]);
+  }, [userId, loadPage, notifications.length]);
 
   const clearAllNotifications = useCallback(async () => {
     if (!window.confirm('Are you sure you want to delete all notifications?')) return;
-    setNotifications([]);
+    setNotifications([]); setTotal(0); setTotalPages(1); setPage(1);
+    setCounts({}); setOverall({ total: 0, unread: 0, mentions: 0 });
     await mongoService.deleteAllNotifications(userId);
-  }, [userId]);
+    loadPage(1, stateRef.current.filter, stateRef.current.q);
+  }, [userId, loadPage]);
 
   const clearSearchAndFilters = useCallback(() => {
     setSearchQuery('');
     setFilter('ALL');
+    setPage(1);
   }, []);
 
-  // ── Derived ─────────────────────────────────────────────────
-  const searched = notifications.filter(n => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.trim().toLowerCase();
-    return (n.message || '').toLowerCase().includes(q)
-      || (n.senderName || '').toLowerCase().includes(q);
-  });
-  const filtered = searched.filter(n => filterMatch(n, filter));
-  const unreadCount = notifications.filter(n => !n.isRead).length;
-  const mentionsCount = notifications.filter(n => filterMatch(n, 'MENTIONS')).length;
+  // ── Derived (server already filtered/searched/paged) ──
+  const filtered = notifications;
+  const unreadCount = overall.unread;
+  const mentionsCount = overall.mentions;
   const filterCounts: Record<string, number> = {
-    ALL: notifications.length,
-    UNREAD: unreadCount,
-    MENTIONS: mentionsCount,
-    SOCIAL: notifications.filter(n => filterMatch(n, 'SOCIAL')).length,
-    GAMES: notifications.filter(n => filterMatch(n, 'GAMES')).length,
-    REWARDS: notifications.filter(n => filterMatch(n, 'REWARDS')).length,
-    SYSTEM: notifications.filter(n => filterMatch(n, 'SYSTEM')).length,
+    ALL: counts.ALL || 0,
+    UNREAD: counts.UNREAD || 0,
+    MENTIONS: counts.MENTIONS || 0,
+    SOCIAL: counts.SOCIAL || 0,
+    GAMES: counts.GAMES || 0,
+    REWARDS: counts.REWARDS || 0,
+    SYSTEM: counts.SYSTEM || 0,
   };
   const todayItems = filtered.filter(n => Date.now() - n.timestamp < 86400000);
   const earlierItems = filtered.filter(n => Date.now() - n.timestamp >= 86400000);
   const hasActiveSearchOrFilter = searchQuery.trim() !== '' || filter !== 'ALL';
+  const rangeStart = total === 0 ? 0 : (page === 1 ? 1 : 50 + (page - 2) * 10 + 1);
+  const rangeEnd = rangeStart + filtered.length - (filtered.length ? 1 : 0);
 
   const renderCard = (n: SiteNotification) => {
     const meta = TYPE_META[n.type] || TYPE_META.SYSTEM;
@@ -278,7 +317,7 @@ const NotificationsInner: React.FC = () => {
                 ✓ Mark all read
               </button>
             )}
-            {notifications.length > 0 && (
+            {overall.total > 0 && (
               <button className="notif-clear-all-btn" onClick={clearAllNotifications} title="Delete all notifications">
                 <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -292,7 +331,7 @@ const NotificationsInner: React.FC = () => {
         {/* Stats row */}
         <div className="notif-stats-row">
           <div className="notif-stat">
-            <span className="notif-stat-num">{notifications.length}</span>
+            <span className="notif-stat-num">{overall.total}</span>
             <span className="notif-stat-label">Total</span>
           </div>
           <div className="notif-stat-divider" />
@@ -315,20 +354,20 @@ const NotificationsInner: React.FC = () => {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
             placeholder="Search notifications…"
             className="notif-search-input"
             aria-label="Search notifications"
           />
           {searchQuery && (
-            <button className="notif-search-clear" onClick={() => setSearchQuery('')} aria-label="Clear search">✕</button>
+            <button className="notif-search-clear" onClick={() => { setSearchQuery(''); setPage(1); }} aria-label="Clear search">✕</button>
           )}
         </div>
         <div className="notif-filters">
           {FILTERS.map(f => (
             <button
               key={f.key}
-              onClick={() => setFilter(f.key)}
+              onClick={() => { setFilter(f.key); setPage(1); }}
               className={`notif-filter-tab ${filter === f.key ? 'filter-active' : ''}`}
             >
               <span>{f.emoji}</span>
@@ -405,10 +444,21 @@ const NotificationsInner: React.FC = () => {
       </div>
 
       {/* ── FOOTER ────────────────────────────────────────── */}
-      {!loading && filtered.length > 0 && (
-        <p className="notif-footer">
-          Showing {filtered.length} of {notifications.length} notifications · Updates live
-        </p>
+      {!loading && total > 0 && (
+        <>
+          <p className="notif-footer">
+            Showing {rangeStart}–{rangeEnd} of {total} notifications · Page {page} of {totalPages}
+          </p>
+          {totalPages > 1 && (
+            <div className="notif-pager">
+              <button className="notif-pager-btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>← Prev</button>
+              {pageWindow(page, totalPages).map((n, i) => n === '…'
+                ? <span key={`gap-${i}`} className="notif-pager-gap">…</span>
+                : <button key={n} className={`notif-pager-btn ${n === page ? 'notif-pager-active' : ''}`} onClick={() => setPage(n)}>{n}</button>)}
+              <button className="notif-pager-btn" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next →</button>
+            </div>
+          )}
+        </>
       )}
 
       {/* ── STYLES ────────────────────────────────────────── */}
@@ -807,6 +857,18 @@ const NotificationsInner: React.FC = () => {
         }
         .notif-reply-btn:active { transform: scale(0.95); }
 
+        .notif-pager {
+          display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+          align-items: center; margin: 0.75rem auto 0; max-width: 64rem; padding: 0 1rem;
+        }
+        .notif-pager-btn {
+          min-height: 44px; min-width: 44px; padding: 8px 12px;
+          background: #fff; border: 1px solid #cfe0f5; border-radius: 10px;
+          color: #1e3a8a; font-size: 0.75rem; font-weight: 700; cursor: pointer;
+        }
+        .notif-pager-btn:disabled { opacity: 0.4; cursor: default; }
+        .notif-pager-active { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .notif-pager-gap { color: #64748b; font-weight: 700; }
         .notif-footer {
           text-align: center;
           font-size: 0.7rem; font-weight: 600; color: #64748b;

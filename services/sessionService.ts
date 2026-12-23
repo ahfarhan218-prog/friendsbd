@@ -6,6 +6,7 @@
  */
 
 import { API_BASE } from './mongoService';
+import { clearSiteCache } from './siteCache';
 
 const SESSION_DURATION_MS = 1 * 60 * 60 * 1000; // 1 hour
 const SESSION_KEY = 'user_session';
@@ -97,6 +98,7 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
         // 401 = invalid/expired/revoked token, 404 = account gone,
         // 403 = banned/other auth refusal: the session really is dead.
         if (res.status === 401 || res.status === 404 || res.status === 403) {
+          clearSiteCache();
           localStorage.removeItem('auth_token');
           return 'expired';
         }
@@ -143,6 +145,7 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
 
 /** Remove local session data (called on logout) */
 export function clearLocalSession(): void {
+  clearSiteCache();
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('auth_token');
   // Staff PIN gate: logout drops the PIN unlock — re-login needs the PIN again.
@@ -205,6 +208,7 @@ export async function invalidateSession(userId: string): Promise<void> {
       console.warn('[sessionService] Could not invalidate MongoDB session:', err2);
     }
   } finally {
+    clearSiteCache();
     localStorage.removeItem('auth_token');
   }
 }

@@ -11,6 +11,7 @@
 import { API_BASE, getAuthHeaders } from './mongoService';
 import { API_TIMEOUT_MS } from '../utils/loadTimeout';
 import { getDeviceId } from '../utils/deviceId';
+import { clearSiteCache } from './siteCache';
 
 export async function sfFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const isGet = !init?.method || init.method === 'GET';
@@ -29,6 +30,7 @@ export async function sfFetch<T>(path: string, init?: RequestInit): Promise<T> {
     if (timer) clearTimeout(timer);
   }
   if (res.status === 401) {
+    clearSiteCache();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('user_session');
     if (window.location.pathname !== '/login') window.location.href = '/login';
