@@ -61,20 +61,40 @@ router.post('/award', authenticateToken, async (req, res) => {
     const exists = await ReputationLog.findOne({ userId, action, sourceId });
     if (exists) return res.json({ success: true, alreadyAwarded: true, log: exists });
 
+    const credited = await User.findOneAndUpdate(
+      { id: userId },
+      { $inc: { reputation_points: rule.points, total_rp: rule.points } },
+      { new: true }
+    ).lean();
+    if (!credited) return res.status(404).json({ error: 'User not found.' });
+
     const log = new ReputationLog({
       userId,
       action,
       points: rule.points,
       source: source || action,
       sourceId,
-      description: rule.desc
+      description: rule.desc,
+      actorId: req.user.id,
+      actorName: caller.name || caller.username || 'Admin',
+      balanceAfter: credited.reputation_points,
+      referenceId: sourceId,
+      idempotencyKey: `reputation-award:${userId}:${action}:${sourceId}`,
     });
-    await log.save();
-
-    await User.findOneAndUpdate(
-      { id: userId },
-      { $inc: { reputation_points: rule.points, total_rp: rule.points } }
-    );
+    try {
+      await log.save();
+    } catch (logErr) {
+      // Concurrent duplicate award: history row already exists, so
+      // roll this credit back — RP and history stay exactly once.
+      await User.findOneAndUpdate(
+        { id: userId },
+        { $inc: { reputation_points: -rule.points, total_rp: -rule.points } }
+      );
+      if (logErr && logErr.code === 11000) {
+        return res.json({ success: true, alreadyAwarded: true });
+      }
+      throw logErr;
+    }
 
     res.json({ success: true, alreadyAwarded: false, points: rule.points, log });
   } catch (err) {

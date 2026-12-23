@@ -3,6 +3,7 @@ const router = express.Router();
 const LottoWinner = require('../models/LottoWinner');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
+const { recordRpHistory } = require('../utils/rpHistory');
 
 // Security (C-2/H-5): both writes require auth and charge the TOKEN
 // holder's goldenCoins. The 15-coin cost is fixed server-side and debited
@@ -80,6 +81,14 @@ router.post('/subscribe', authenticateToken, async (req, res) => {
       { $set: { id: winnerId, uid: userId, username: user.username || user.name || 'anonymous', prize_won: prizeWon, created_at: Date.now() } },
       { upsert: true }
     ).catch(() => {});
+    if (incFields && incFields.reputation_points) {
+      await recordRpHistory({
+        userId, amount: incFields.reputation_points, sourceType: 'lotto_prize',
+        reason: 'Lotto prize: 5 Reputation Points (RP)', actorName: 'System',
+        balanceAfter: updated.reputation_points, referenceId: winnerId,
+        idempotencyKey: `lotto:${winnerId}:rp`,
+      });
+    }
 
     // Wallet audit F5/#14: return the SERVER-credited values alongside
     // the prize label, so the client never computes the grant from the

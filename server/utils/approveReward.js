@@ -22,6 +22,7 @@ const Shout = require('../models/Shout');
 const Activity = require('../models/Activity');
 const { logAdminAction, notifyUser } = require('../middleware/admin');
 const rp = require('./rp');
+const { recordRpHistory } = require('./rpHistory');
 const { firePush } = require('./pushSender');
 
 function newApprovalId() {
@@ -328,6 +329,16 @@ async function approveApproval(approval, approver) {
     await postRewardActivity({
       username: approval.target_username, position: placement ? approval.position : null,
       quizTitle: approval.quiz_title, rpAmount: approval.rp_amount, link: approval.quiz_link,
+    });
+  }
+  if (dRp !== 0) {
+    const sourceType = topicPlacement ? 'forum_reward' : placement ? 'quiz_reward' : 'manual_reward';
+    await recordRpHistory({
+      userId: approval.target_user_id, amount: dRp, sourceType,
+      reason: approval.reason || approval.quiz_title || approval.forum_thread_title || 'Manual RP reward',
+      actorId: approver.id, actorName: approverName,
+      balanceAfter: credited.reputation_points, referenceId: approval.id,
+      idempotencyKey: `reward-approval:${approval.id}:approve`, createdAt: now,
     });
   }
   await logAdminAction({

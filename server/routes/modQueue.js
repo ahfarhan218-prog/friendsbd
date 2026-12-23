@@ -17,6 +17,7 @@ const Verification = require('../models/Verification');
 const Duel = require('../models/Duel');
 const RpChallenge = require('../models/RpChallenge');
 const User = require('../models/User');
+const { recordRpHistory } = require('../utils/rpHistory');
 const { authenticateToken } = require('../middleware/auth');
 const { hasModTool, hasPermission, logAdminAction, notifyUser } = require('../middleware/admin');
 const { isActiveModerator } = require('../utils/modTools');
@@ -258,13 +259,21 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
         if (!winnerId || ![duel.challengerId, duel.opponentId].includes(winnerId)) {
           return res.status(400).json({ error: 'winnerId (one of the two duelists) is required to settle a dispute.' });
         }
-        await Duel.findOneAndUpdate({ id: refId }, { $set: { status: 'completed', winnerId, completedAt: Date.now() } });
+        const settledDuel = await Duel.findOneAndUpdate({ id: refId, status: 'disputed' }, { $set: { status: 'completed', winnerId, completedAt: Date.now() } }, { new: true }).lean();
+        if (!settledDuel) return res.status(409).json({ error: 'Duel was already settled.' });
         // Elite duels pay double on settlement too (Phase 4: +40 RP +
         // 20 golden vs the normal +20 RP + 10 golden).
         const eliteDuel = duel.eliteOnly === true;
         const settleRp = eliteDuel ? 40 : 20;
         const settleGolden = eliteDuel ? 20 : 10;
-        await User.findOneAndUpdate({ id: winnerId }, { $inc: { reputation_points: settleRp, goldenCoins: settleGolden } });
+        const credited = await User.findOneAndUpdate({ id: winnerId }, { $inc: { reputation_points: settleRp, goldenCoins: settleGolden } }, { new: true }).lean();
+        await recordRpHistory({
+          userId: winnerId, amount: settleRp, sourceType: 'duel_win',
+          reason: `${eliteDuel ? 'Elite ' : ''}${duel.game} duel win (moderator settled)`,
+          actorId: actor.id, actorName: actor.name,
+          balanceAfter: credited?.reputation_points,
+          referenceId: duel.id, idempotencyKey: `duel:${duel.id}:award`,
+        });
         await notifyUser(winnerId, `A moderator settled your disputed${eliteDuel ? ' 👑 Elite' : ''} duel in your favour: +${settleRp} RP, +${settleGolden} golden. 🏆`);
         const loserId = winnerId === duel.challengerId ? duel.opponentId : duel.challengerId;
         await notifyUser(loserId, 'A moderator settled your disputed duel. Better luck next time!');

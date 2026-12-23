@@ -16,6 +16,7 @@
 //                  signup reward, missions and spin all use this field)
 //   Color Ball   → $inc colorBalls
 const User = require('../models/User');
+const { recordRpHistory } = require('./rpHistory');
 
 const REWARD_TYPES = ['RP', 'Taka', 'Premiumship', 'Golden Coin', 'Silver Coin', 'Color Ball'];
 
@@ -56,7 +57,7 @@ function describeReward(rewardType, rewardAmount) {
 // Grants the reward to the user. Throws when the user does not exist.
 // The caller (task completion) claims the task first, so this runs
 // exactly once per task; a throw there rolls the claim back.
-async function grantTaskReward(userId, rewardType, rewardAmount) {
+async function grantTaskReward(userId, rewardType, rewardAmount, context = {}) {
   const amount = Number(rewardAmount);
   const err = validateReward(rewardType, amount);
   if (err) throw new Error(err);
@@ -102,6 +103,16 @@ async function grantTaskReward(userId, rewardType, rewardAmount) {
     ).lean();
   }
   if (!updated) throw new Error('User not found.');
+  if (rewardType === 'RP') {
+    await recordRpHistory({
+      userId, amount, sourceType: 'moderator_task',
+      reason: context.title ? `Moderator task reward: ${context.title}` : 'Moderator task reward',
+      actorId: context.actorId, actorName: context.actorName,
+      balanceAfter: updated.reputation_points,
+      referenceId: context.taskId || undefined,
+      idempotencyKey: context.taskId ? `mod-task:${context.taskId}:rp` : undefined,
+    });
+  }
   return describeReward(rewardType, amount);
 }
 

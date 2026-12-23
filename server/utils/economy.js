@@ -6,6 +6,7 @@
 // the spend is auditable.
 const User = require('../models/User');
 const WalletTransaction = require('../models/WalletTransaction');
+const { recordRpHistory } = require('./rpHistory');
 
 const BALANCE_FIELDS = ['points', 'silverPoints', 'goldenCoins', 'balance_taka', 'reputation_points'];
 
@@ -13,7 +14,7 @@ function txId() {
   return `wtx_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 }
 
-async function logSpend(userId, field, amount, note) {
+async function logSpend(userId, field, amount, note, balanceAfter) {
   try {
     const id = txId();
     // Wallet audit E12: log the HONEST currency — points / silver /
@@ -36,6 +37,13 @@ async function logSpend(userId, field, amount, note) {
   } catch (e) {
     console.warn('WalletTransaction log failed (non-fatal):', e.message);
   }
+  if (field === 'reputation_points') {
+    await recordRpHistory({
+      userId, amount: -Math.abs(amount), sourceType: 'shop_purchase',
+      reason: note || 'Profile shop purchase', actorName: 'System',
+      balanceAfter, referenceId: undefined,
+    });
+  }
 }
 
 // Atomically deduct `amount` of `field` from a user. Returns the updated
@@ -50,7 +58,7 @@ async function deductBalance(userId, field, amount, note) {
     { $inc: { [field]: -cost } },
     { new: true }
   ).lean();
-  if (updated) await logSpend(userId, field, cost, note);
+  if (updated) await logSpend(userId, field, cost, note, updated[field]);
   return updated;
 }
 

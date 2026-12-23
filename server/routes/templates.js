@@ -8,6 +8,7 @@ const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const { isPremiumActive } = require('../utils/membership');
 const tpl = require('../utils/templates');
 const { goldDiscountedPrice, hasGoldTick } = require('../utils/verifiedTick');
+const { recordRpHistory } = require('../utils/rpHistory');
 
 // ── Template Shop (2026-12-10; Identity Card removed 2026-12-10) ──────
 // Templates live on their own Elite-only page (/templates).
@@ -193,6 +194,15 @@ router.post('/purchase', authenticateToken, async (req, res) => {
       // Debit landed but the row did not — refund so no money is lost.
       await User.findOneAndUpdate({ id: req.user.id }, { $inc: { [field]: amount } }).catch(() => {});
       return res.status(500).json({ error: 'Purchase could not be recorded — your balance was refunded. Please try again.' });
+    }
+    if (currency === 'RP') {
+      await recordRpHistory({
+        userId: req.user.id, amount: -amount, sourceType: 'template_purchase',
+        reason: `Template purchase: ${item}`, actorName: 'System',
+        balanceAfter: debited.reputation_points,
+        referenceId: String(purchase._id || purchase.id || ''),
+        idempotencyKey: `template:${String(purchase._id || purchase.id || '')}`,
+      });
     }
     res.json({
       success: true,

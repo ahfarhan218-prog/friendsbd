@@ -4,6 +4,7 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { isPremiumActive, premiumQuery } = require('../utils/membership');
 const { goldDiscountedPrice } = require('../utils/verifiedTick');
+const { recordRpHistory } = require('../utils/rpHistory');
 
 // ── Elite Member Tools (Phase 3: ECONOMY) ───────────────────────────────
 // Monthly gift + 1-year anniversary reward. Both are server-enforced:
@@ -122,6 +123,12 @@ router.post('/monthly-gift', authenticateToken, async (req, res) => {
       { new: true }
     ).lean();
     if (granted) {
+      await recordRpHistory({
+        userId: req.user.id, amount: MONTHLY_GIFT.reputation_points, sourceType: 'elite_monthly_gift',
+        reason: `Elite monthly gift (${month})`, actorName: 'System',
+        balanceAfter: granted.reputation_points, referenceId: `elite-monthly:${month}`,
+        idempotencyKey: `elite-monthly:${req.user.id}:${month}`,
+      });
       return res.json({
         success: true,
         gift: MONTHLY_GIFT,
@@ -164,6 +171,12 @@ router.post('/anniversary', authenticateToken, async (req, res) => {
       { new: true }
     ).lean();
     if (granted) {
+      await recordRpHistory({
+        userId: req.user.id, amount: ANNIVERSARY_GIFT.reputation_points, sourceType: 'elite_anniversary_gift',
+        reason: 'Elite 1-year anniversary gift', actorName: 'System',
+        balanceAfter: granted.reputation_points, referenceId: 'elite-anniversary',
+        idempotencyKey: `elite-anniversary:${req.user.id}`,
+      });
       return res.json({
         success: true,
         gift: ANNIVERSARY_GIFT,
@@ -219,9 +232,19 @@ router.post('/upgrade-via-rp', authenticateToken, async (req, res) => {
     if (!result) {
       // Wallet audit E16: the upgrade failed after the RP debit — refund
       // the RP instead of keeping it (user vanished / write failed).
-      await User.findOneAndUpdate({ id: userId }, { $inc: { reputation_points: chargedRp } });
+      const refunded = await User.findOneAndUpdate({ id: userId }, { $inc: { reputation_points: chargedRp } }, { new: true }).lean();
+      await recordRpHistory({
+        userId, amount: chargedRp, sourceType: 'elite_upgrade_refund',
+        reason: `Elite upgrade (${days} days) refunded — upgrade could not be applied`, actorName: 'System',
+        balanceAfter: refunded?.reputation_points,
+      });
       return res.status(404).json({ error: 'User not found; Reputation Points refunded.' });
     }
+    await recordRpHistory({
+      userId, amount: -chargedRp, sourceType: 'elite_upgrade',
+      reason: `Elite upgrade (${days} days)`, actorName: 'System',
+      balanceAfter: result.updated.reputation_points,
+    });
     res.json({ success: true, newRp: result.updated.reputation_points, eliteExpiry: result.eliteExpiry, charged: chargedRp, listCost: cost, goldDiscountApplied: chargedRp !== cost });
   } catch (err) {
     res.status(500).json({ error: err.message });

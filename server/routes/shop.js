@@ -93,7 +93,7 @@ router.post('/buy', authenticateToken, async (req, res) => {
       }
       return res.status(400).json({ error: 'Not enough balance to buy this item.' });
     }
-    await logSpend(req.user.id, item.costCurrency, chargedCost, `Profile shop: ${item.name}`);
+    await logSpend(req.user.id, item.costCurrency, chargedCost, `Profile shop: ${item.name}`, updated.reputation_points);
     res.json({
       success: true,
       item,
