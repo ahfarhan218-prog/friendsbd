@@ -79,6 +79,7 @@ import MonsterCatcher from './pages/MonsterCatcher';
 
 // New Missing Pages
 import Highlights from './pages/Highlights';
+import TopOnlineToday from './pages/TopOnlineToday';
 import TodayActiveList from './pages/TodayActiveList';
 import Challenges from './pages/Challenges';
 // 47 site features — new pages
@@ -532,6 +533,7 @@ const AppContent: React.FC = () => {
 
           {/* New Routes */}
           <Route path="/highlights"        element={protect(<Highlights />)} />
+          <Route path="/highlights/top-online" element={protect(<TopOnlineToday />)} />
           <Route path="/today-active"      element={protect(<TodayActiveList />)} />
           <Route path="/challenges"        element={protect(<Challenges />)} />
           <Route path="/forum"             element={protect(<ForumHome />)} />

@@ -8,9 +8,10 @@ import { photoTagsApi, sfErr } from '../services/siteFeatures';
 import { EliteName } from '../components/EliteIdentity';
 import { xpBadgeName } from '../utils/xpBadge';
 import { formatAp } from '../utils/formatNumber';
+import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { VerifiedTick } from '../components/VerifiedTick';
 import {
-  filterTodayDhaka, shouterStats, topMembersToday, activeTodayDhaka,
+  filterTodayDhaka, shouterStats, topMembersToday, topOnlineToday, activeTodayDhaka,
   dhakaDateLabel, dhakaTimeLabel, resetCountdownLabel, ShouterStat,
 } from '../utils/highlightsToday';
 
@@ -47,6 +48,7 @@ const Highlights: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<string>(initialTab);
   const [users, setUsers] = useState<User[]>([]);
+  const [usersLoaded, setUsersLoaded] = useState(false);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [photos, setPhotos] = useState<HighlightPhoto[]>([]);
   const [newCaption, setNewCaption] = useState('');
@@ -111,7 +113,7 @@ const Highlights: React.FC = () => {
   }, [activeTab, setSearchParams]);
 
   useEffect(() => {
-    const unsubscribeUsers = mongoService.listenUsers((u) => setUsers(u));
+    const unsubscribeUsers = mongoService.listenUsers((u) => { setUsers(u); setUsersLoaded(true); });
     const unsubscribeShouts = mongoService.listenShouts((s) => setShouts(s));
     const unsubscribePhotos = mongoService.listenPhotos((p: any) => setPhotos(p));
     return () => {
@@ -127,6 +129,7 @@ const Highlights: React.FC = () => {
   const shouters = useMemo(() => shouterStats(todayShouts), [todayShouts]);
   const topMembers = useMemo(() => topMembersToday(users, todayShouts, todayPhotos, now), [users, todayShouts, todayPhotos, now]);
   const activeMembers = useMemo(() => activeTodayDhaka(users, now), [users, now]);
+  const topOnline = useMemo(() => topOnlineToday(users, now), [users, now]);
   const onlineCount = activeMembers.filter(m => m.online).length;
   const broadcasts = useMemo(() => [...todayShouts].sort((a, b) => b.timestamp - a.timestamp).slice(0, 10), [todayShouts]);
 
@@ -309,6 +312,55 @@ const Highlights: React.FC = () => {
                 )}
               </div>
 
+
+              {/* Top Members / Top Online today options (2026-12-23) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  onClick={() => setActiveTab('top-member')}
+                  aria-label="Open Top Members Today list"
+                  className="bg-white rounded-[2rem] p-4 border border-[#cfe0f5] shadow-xl text-left flex items-center gap-3 min-w-0 active:scale-[0.98] transition-transform"
+                >
+                  <span className="w-11 h-11 shrink-0 rounded-2xl bg-amber-100 flex items-center justify-center text-xl">👑</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-black text-[#1e3a8a]">Top Members Today</span>
+                    {!usersLoaded ? (
+                      <span className="block text-xs font-bold text-slate-400 mt-0.5">Loading…</span>
+                    ) : topMembers[0] ? (
+                      <span className="flex items-center gap-1.5 mt-1 min-w-0">
+                        <img src={topMembers[0].user.avatar} className="w-6 h-6 rounded-lg object-cover shrink-0 border border-[#cfe0f5]" alt="" />
+                        <span className="truncate text-xs font-black text-slate-900">🥇 {topMembers[0].user.name}</span>
+                        <span className="shrink-0 text-[11px] font-black text-[#2563eb]">{topMembers[0].xpToday} XP · {formatAp(topMembers[0].apToday)} AP</span>
+                      </span>
+                    ) : (
+                      <span className="block text-xs font-bold text-slate-400 mt-0.5">No activity yet today</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-slate-400 font-black">›</span>
+                </button>
+                <button
+                  onClick={() => navigate('/highlights/top-online')}
+                  aria-label="Open Top Online Today ranking"
+                  className="bg-white rounded-[2rem] p-4 border border-[#cfe0f5] shadow-xl text-left flex items-center gap-3 min-w-0 active:scale-[0.98] transition-transform"
+                >
+                  <span className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-100 flex items-center justify-center text-xl">🕐</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-black text-[#1e3a8a]">Top Online Today</span>
+                    {!usersLoaded ? (
+                      <span className="block text-xs font-bold text-slate-400 mt-0.5">Loading…</span>
+                    ) : topOnline[0] ? (
+                      <span className="flex items-center gap-1.5 mt-1 min-w-0">
+                        <img src={topOnline[0].user.avatar} className="w-6 h-6 rounded-lg object-cover shrink-0 border border-[#cfe0f5]" alt="" />
+                        <span className="truncate text-xs font-black text-slate-900">🥇 {topOnline[0].user.name}</span>
+                        <span className="shrink-0 text-[11px] font-black text-emerald-600">{formatTotalOnlineTime(topOnline[0].onlineSecondsToday)} online</span>
+                      </span>
+                    ) : (
+                      <span className="block text-xs font-bold text-slate-400 mt-0.5">No online time yet today</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-slate-400 font-black">›</span>
+                </button>
+              </div>
+
               <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
                 <h4 className="text-sm font-black text-blue-700 uppercase tracking-widest mb-4">Today's Shared Broadcasts</h4>
                 {broadcasts.length === 0 ? (
@@ -341,6 +393,7 @@ const Highlights: React.FC = () => {
           {activeTab === 'top-member' && (
             <motion.div key="top-member" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} className="space-y-4">
               <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
+                <button onClick={() => setActiveTab('shouter')} className="text-xs font-black text-[#2563eb] mb-3 active:scale-95 transition-transform">← Back to Highlights</button>
                 <h3 className="text-base font-black text-[#1e3a8a]">👑 Today's Top Members</h3>
                 <p className="text-xs sm:text-sm text-blue-700 font-bold uppercase tracking-wider mt-1 mb-5">By XP + AP earned today</p>
                 {topMembers.length === 0 ? (
@@ -393,6 +446,7 @@ const Highlights: React.FC = () => {
               </div>
             </motion.div>
           )}
+
 
           {activeTab === 'active' && (
             <motion.div key="active" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} className="space-y-4">
