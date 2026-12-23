@@ -352,7 +352,7 @@ const seedIfEmpty = async () => {
         { id: 'p1', url: 'https://picsum.photos/seed/cricket1/600/400', caption: 'Lords Ground Champions Team Cup celebration! 🏆🏏', uploadedBy: 'shahriar', likes: 24, timestamp: now - 14400000 },
         { id: 'p2', url: 'https://picsum.photos/seed/tech/600/400', caption: 'Our setup workspace and custom community avatars display.', uploadedBy: 'mahim_sis', likes: 18, timestamp: now - 18000000 },
         { id: 'p3', url: 'https://picsum.photos/seed/sunset/600/400', caption: 'A beautiful afternoon in Dhaka after a friendly game 🌅', uploadedBy: 'system', likes: 12, timestamp: now - 25200000 },
-        { id: 'p4', url: 'https://picsum.photos/seed/gaming/600/400', caption: 'Mystery Castle cleared on stage 10. Ultimate badge obtained!', uploadedBy: 'admin', likes: 35, timestamp: now - 32400000 },
+        { id: 'p4', url: 'https://picsum.photos/seed/gaming/600/400', caption: 'Magic Mystery Castle cleared. Ultimate badge obtained!', uploadedBy: 'admin', likes: 35, timestamp: now - 32400000 },
       ];
       for (const ph of seedPhotos) {
         await Photo.findOneAndUpdate({ id: ph.id }, { $set: ph }, { upsert: true });

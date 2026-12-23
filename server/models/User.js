@@ -186,6 +186,30 @@ const userSchema = new mongoose.Schema({
     date: String,
     completed: [String]
   },
+  // Weekly missions (economy B): week = Dhaka Monday YYYY-MM-DD.
+  weeklyMissions: {
+    week: String,
+    completed: [String]
+  },
+  // Challenge claims (economy B): one row per (challengeId, period);
+  // period is a Dhaka date for daily challenges, 'once' for lifetime.
+  // The claim update filters on no matching row, so a reward can never
+  // be credited twice for the same period.
+  challengeClaims: [{
+    challengeId: Number,
+    period: String,
+    claimedAt: Number,
+    _id: false
+  }],
+  // Lotto subscription expiry (epoch ms). This field was missing from
+  // the schema, so Mongoose strict updates silently dropped every
+  // subscribe/gift extension — the subscription never persisted.
+  lotto_active_until: { type: Number, default: 0 },
+  // Idempotency keys of lotto gifts this user already paid for (sender)
+  // or already received (receiver), capped to the last 100. The gift
+  // debit/credit filters on the key being absent, making a retried
+  // gift resumable without double-charging or double-extending.
+  lottoGiftKeys: { type: [String], default: [] },
   dailyGrabs: mongoose.Schema.Types.Mixed,
   createdAt: { type: Number, default: () => Date.now() },
   lastClaimId: String,
@@ -296,8 +320,15 @@ const userSchema = new mongoose.Schema({
     updatedAt: Number,
   },
   approvalStatus: { type: String, enum: ['approved', 'pending-approval', 'rejected'], default: 'approved' }, // join approval
-  castleAttempts: { type: Number, default: 0 }, // Mystery Castle attempts today (Dhaka day)
-  castleAttemptsDate: String, // Dhaka YYYY-MM-DD the castleAttempts counter belongs to
+  castleAttempts: { type: Number, default: 0 }, // legacy Mystery Castle (removed 2026-12-23) — harmless, no reward path reads it
+  castleAttemptsDate: String, // legacy, see castleAttempts
+  // ── Economy caps (2026-12-23, group A; server/utils/economyCaps.js) ──
+  arenaBattlesToday: { type: Number, default: 0 }, // Monster Arena battles today (max 5, Dhaka day)
+  arenaBattlesDate: String, // Dhaka YYYY-MM-DD arenaBattlesToday belongs to
+  lastArenaBattleAt: Number, // epoch ms of last arena battle (1h cooldown)
+  duelRewardDate: String, // Dhaka YYYY-MM-DD the duel reward counters belong to
+  duelRewardedWins: { type: Number, default: 0 }, // rewarded duel wins today (max 3)
+  duelRewardedPairs: { type: [String], default: [] }, // pair keys rewarded today (same pair once/day)
   spinsToday: { type: Number, default: 0 },
   anonShoutDay: String, // Asia/Dhaka YYYY-MM-DD of the last anonymous shout (1/day)
   lastAnonShoutAt: Number,

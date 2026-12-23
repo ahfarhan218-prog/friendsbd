@@ -17,7 +17,7 @@ const Verification = require('../models/Verification');
 const Duel = require('../models/Duel');
 const RpChallenge = require('../models/RpChallenge');
 const User = require('../models/User');
-const { recordRpHistory } = require('../utils/rpHistory');
+const { awardDuelWinner } = require('../utils/economyCaps');
 const { authenticateToken } = require('../middleware/auth');
 const { hasModTool, hasPermission, logAdminAction, notifyUser } = require('../middleware/admin');
 const { isActiveModerator } = require('../utils/modTools');
@@ -126,6 +126,7 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
     if (item.status !== 'pending') return res.status(409).json({ error: 'This queue item is already resolved.' });
     const actor = { id: req.user.id, name: req.adminUser?.name || req.adminUser?.username || 'Moderator' };
     const meta = item.meta || {};
+    let duelReward = null; // set when a duel dispute settlement pays/caps a reward
 
     if (kind === 'anon-shout' || kind === 'spam-flag') {
       // Underlying content is a Shout, a ForumThread or a ForumPost.
@@ -262,19 +263,23 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
         const settledDuel = await Duel.findOneAndUpdate({ id: refId, status: 'disputed' }, { $set: { status: 'completed', winnerId, completedAt: Date.now() } }, { new: true }).lean();
         if (!settledDuel) return res.status(409).json({ error: 'Duel was already settled.' });
         // Elite duels pay double on settlement too (Phase 4: +40 RP +
-        // 20 golden vs the normal +20 RP + 10 golden).
+        // 20 golden vs the normal +20 RP + 10 golden). Economy caps
+        // (2026-12-23) apply here exactly as on the agreed-result path:
+        // max 3 rewarded wins/day, same pair once/day, idempotent per
+        // duel — shared utils/economyCaps.awardDuelWinner.
         const eliteDuel = duel.eliteOnly === true;
-        const settleRp = eliteDuel ? 40 : 20;
-        const settleGolden = eliteDuel ? 20 : 10;
-        const credited = await User.findOneAndUpdate({ id: winnerId }, { $inc: { reputation_points: settleRp, goldenCoins: settleGolden } }, { new: true }).lean();
-        await recordRpHistory({
-          userId: winnerId, amount: settleRp, sourceType: 'duel_win',
-          reason: `${eliteDuel ? 'Elite ' : ''}${duel.game} duel win (moderator settled)`,
+        const reward = await awardDuelWinner(duel, winnerId, {
+          rp: eliteDuel ? 40 : 20,
+          golden: eliteDuel ? 20 : 10,
           actorId: actor.id, actorName: actor.name,
-          balanceAfter: credited?.reputation_points,
-          referenceId: duel.id, idempotencyKey: `duel:${duel.id}:award`,
+          settledByMod: true,
         });
-        await notifyUser(winnerId, `A moderator settled your disputed${eliteDuel ? ' 👑 Elite' : ''} duel in your favour: +${settleRp} RP, +${settleGolden} golden. 🏆`);
+        duelReward = reward;
+        if (reward.awarded) {
+          await notifyUser(winnerId, `A moderator settled your disputed${eliteDuel ? ' 👑 Elite' : ''} duel in your favour: +${reward.rp} RP, +${reward.golden} golden. 🏆`);
+        } else {
+          await notifyUser(winnerId, `A moderator settled your disputed${eliteDuel ? ' 👑 Elite' : ''} duel in your favour! 🏆 No reward this time — ${reward.message || 'daily duel reward limit reached'}. The win still counts.`);
+        }
         const loserId = winnerId === duel.challengerId ? duel.opponentId : duel.challengerId;
         await notifyUser(loserId, 'A moderator settled your disputed duel. Better luck next time!');
       } else if (action === 'reject' || action === 'delete') {
@@ -292,7 +297,7 @@ router.post('/:kind/:refId/action', authenticateToken, requireModQueueAccess, as
       targetId: refId, targetType: `mod-queue:${kind}`,
       details: note || '',
     });
-    res.json({ success: true, kind, refId, action });
+    res.json({ success: true, kind, refId, action, ...(duelReward ? { reward: duelReward } : {}) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

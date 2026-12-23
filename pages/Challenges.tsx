@@ -63,9 +63,11 @@ const Challenges: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetch(`${API_BASE}/challenges${userId ? `?userId=${userId}` : ''}`)
+    // Economy B: progress is the caller's real server progress —
+    // auth header required, no userId in the query.
+    fetch(`${API_BASE}/challenges`, { headers: getAuthHeaders() })
       .then(res => res.ok ? res.json() : [])
-      .then(data => setTasks(data))
+      .then(data => setTasks(Array.isArray(data) ? data : []))
       .catch(() => {});
   }, [userId]);
 
@@ -80,41 +82,37 @@ const Challenges: React.FC = () => {
       if (!res.ok) throw new Error('Claim failed');
       const data = await res.json().catch(() => ({}));
       const claimedTitle = tasks.find(t => t.id === id)?.title || 'a challenge';
-      // WALLET AUDIT E9 (2026-12-10): the server returns
-      // { granted: false } by design — completion is not verified
-      // server-side and nothing is credited. The old code marked the
-      // task claimed and notified "+N pts claimed" anyway. On a
-      // granted:false response the task stays unclaimed and the user
-      // gets an honest "not yet available" state, never a fake earn.
-      if (data && data.granted === false) {
+      // Economy B: the server verifies progress and credits points
+      // atomically. Only a granted:true response marks the task claimed
+      // or shows an earned toast; incomplete / already-claimed answers
+      // show the server's honest note and credit nothing.
+      if (!data || data.granted !== true) {
+        if (data?.alreadyClaimed) {
+          setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true, claimable: false } : t));
+        }
         triggerToast({
-          id: 'challenge-pending-' + Date.now(), senderId: 'system', senderName: 'Challenges',
+          id: 'challenge-note-' + Date.now(), senderId: 'system', senderName: 'Challenges',
           senderAvatar: '', type: 'SYSTEM',
-          message: `“${claimedTitle}” reward is not available yet — challenge rewards are still being wired up, so no points were credited.`,
+          message: data?.note || `“${claimedTitle}” is not completed yet — no points were credited.`,
           timestamp: Date.now(), isRead: false
         });
         return;
       }
-      const grantedReward = typeof data?.reward === 'number' ? data.reward : reward;
-      setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true } : t));
-      // The reward is now a real in-app notification too (previously
-      // only a toast) — REWARD self-notification via the existing path.
-      const session = JSON.parse(localStorage.getItem('user_session') || '{}');
-      mongoService.addNotification(userId, {
-        id: `reward_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-        senderId: userId,
-        senderName: session.name || 'You',
-        senderAvatar: session.avatar || '',
-        type: 'REWARD',
-        message: `Claimed +${grantedReward} pts from ${claimedTitle}!`,
-        link: '/challenges',
-        timestamp: Date.now(),
-        isRead: false
-      });
+      const grantedReward = typeof data.reward === 'number' ? data.reward : reward;
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, claimed: true, claimable: false } : t));
+      if (typeof data.points === 'number') {
+        try {
+          const session = JSON.parse(localStorage.getItem('user_session') || '{}');
+          if (session.id === userId) {
+            localStorage.setItem('user_session', JSON.stringify({ ...session, points: data.points }));
+            window.dispatchEvent(new Event('storage'));
+          }
+        } catch (e) {}
+      }
       triggerToast({
         id: 'challenge-claim-' + Date.now(), senderId: 'system', senderName: 'Challenges',
         senderAvatar: '', type: 'REWARD',
-        message: `Claimed +${grantedReward} pts from ${tasks.find(t => t.id === id)?.title}!`,
+        message: `Claimed +${grantedReward} pts from ${claimedTitle}!`,
         timestamp: Date.now(), isRead: false
       });
     } catch (err) {
@@ -221,10 +219,7 @@ const Challenges: React.FC = () => {
                 >
                   ⏰
                 </button>
-                {/* WALLET AUDIT E9: the server returns granted:false and
-                    credits nothing, so the reward is labelled pending —
-                    never presented as already-earned points. */}
-                <span className="text-sm font-black text-orange-600 bg-orange-50 px-3 py-1 rounded-full">⏳ {task.reward} pts · pending</span>
+                <span className="text-sm font-black text-orange-600 bg-orange-50 px-3 py-1 rounded-full">+{task.reward} pts{task.period === 'daily' ? ' · daily' : ' · one-time'}</span>
               </div>
             </div>
 

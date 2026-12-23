@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE } from '../services/mongoService';
+import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from './NotificationToast';
 import { User } from '../types';
-import { apTransactionService } from '../services/apTransactionService';
 
 interface LottoGiftModuleProps {
   currentUser: User;
@@ -35,13 +34,11 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
   const fetchGiftHistory = async () => {
     setHistoryLoading(true);
     try {
-      const resSent = await fetch(`${API_BASE}/extras/gift-history?sender_uid=${currentUser.id}&limit=10`);
-      const sentData = await resSent.json();
-      
-      const resRecv = await fetch(`${API_BASE}/extras/gift-history?receiver_uid=${currentUser.id}&limit=10`);
-      const recvData = await resRecv.json();
-
-      const logs: GiftLog[] = [...sentData, ...recvData];
+      // Economy B: real endpoint (the old /extras/gift-history never
+      // existed). The server returns only the caller's own sent +
+      // received lotto gifts.
+      const res = await fetch(`${API_BASE}/lotto/gift-history`, { headers: getAuthHeaders() });
+      const logs: GiftLog[] = res.ok ? await res.json() : [];
 
       // Sort by timestamp descending
       logs.sort((a, b) => {
@@ -98,10 +95,17 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
 
     setGiftLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/extras/gift-lotto`, {
+      // Economy B: POST /lotto/gift (the old /extras/gift-lotto 404'd
+      // and sent no auth). One idempotency key per send attempt — a
+      // network retry of THIS attempt reuses it, so the server never
+      // charges twice or extends twice.
+      const idempotencyKey = (window.crypto?.randomUUID
+        ? window.crypto.randomUUID()
+        : `gift-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+      const res = await fetch(`${API_BASE}/lotto/gift`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ senderId: currentUser.id, receiverUsername: username, giftAmount: 15 })
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ receiverUsername: username, idempotencyKey })
       });
       if (!res.ok) {
         const err = await res.json();
@@ -120,16 +124,13 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
         window.dispatchEvent(new Event('storage'));
       }
 
-      apTransactionService.adjustUserAP(currentUser.id, 'SENDING_GIFT')
-        .catch(e => console.warn('Failed to add AP for gifting:', e));
-
       triggerToast({
         id: 'gift-' + Date.now(),
         senderId: 'system',
         senderName: 'Lotto Gift',
         senderAvatar: 'https://i.pravatar.cc/100?img=12',
         type: 'SYSTEM',
-        message: `Successfully gifted 7 days lotto subscription to @${username}! 🎁`,
+        message: `Gifted 7-day lotto subscription to @${data.receiverUsername || username}! Active until ${data.lottoExpiry ? new Date(data.lottoExpiry).toLocaleDateString() : '7 days from now'}. 🎁`,
         timestamp: Date.now(),
         isRead: false
       } as any);
@@ -170,7 +171,7 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
       <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 sm:p-6 shadow-sm">
         <h4 className="text-sm font-black text-black uppercase tracking-wider mb-2">🎁 Gift Lotto to Friend</h4>
         <p className="text-sm text-slate-500 font-medium mb-4">
-          Deduct 15 Golden Coins from your balance to activate a 7-day lotto subscription for a friend.
+          Pay 15 Golden Coins to add 7 days to a friend's lotto subscription. If their subscription is still active, the 7 days stack on top of the remaining time. A gift adds subscription time only — it does not roll the Magic Box prize.
         </p>
 
         <div className="flex flex-wrap gap-2">
@@ -230,7 +231,7 @@ const LottoGiftModule: React.FC<LottoGiftModuleProps> = ({ currentUser, onCoinsU
                         <span>Received from <strong className="text-[#0f766e]">@{log.sender_username}</strong></span>
                       )}
                     </p>
-                    <p className="text-xs sm:text-sm text-slate-400 font-semibold">{formatDate(log.timestamp)}</p>
+                    <p className="text-xs sm:text-sm text-slate-400 font-semibold">{formatDate(log.timestamp)}{(log as any).lottoExpiry ? ` · active until ${new Date((log as any).lottoExpiry).toLocaleDateString()}` : ''}</p>
                   </div>
                   <span className={`font-black uppercase tracking-wider text-xs sm:text-sm px-2 py-0.5 rounded-full ${isOutgoing ? 'text-blue-700 bg-blue-100' : 'text-teal-700 bg-teal-100'}`}>
                     {isOutgoing ? 'Sent' : 'Received'}

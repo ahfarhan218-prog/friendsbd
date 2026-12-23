@@ -2,12 +2,13 @@ import { User, DailyMission } from '../types';
 import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 
+// Economy B: only missions the server can verify and pay are listed.
+// visit_forum / visit_profile were removed — no server record of those
+// visits exists, so they could never complete or pay.
 export const DAILY_MISSIONS: DailyMission[] = [
   { id: 'daily_login',   title: 'Daily Check-in',     description: 'Log in to the app today',                        rewardType: 'points',       rewardAmount: 50  },
-  { id: 'visit_forum',   title: 'Community Citizen',   description: 'Visit the community forums and explore topics',  rewardType: 'silverPoints', rewardAmount: 10  },
-  { id: 'play_game',     title: 'Gamer',               description: 'Play any game (Golden Coin, Silver Rush)',       rewardType: 'goldenCoins',  rewardAmount: 2   },
+  { id: 'play_game',     title: 'Gamer',               description: 'Play any game (Golden Coin, Silver Rush) or submit a quiz today',       rewardType: 'goldenCoins',  rewardAmount: 2   },
   { id: 'send_message',  title: 'Social Butterfly',    description: 'Send a message to a friend today',               rewardType: 'silverPoints', rewardAmount: 15  },
-  { id: 'visit_profile', title: 'Profile Visitor',     description: 'Visit your own profile page',                    rewardType: 'points',       rewardAmount: 25  },
 ];
 
 export const checkMissionCompletion = async (user: User, missionId: string) => {

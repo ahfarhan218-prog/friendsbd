@@ -4,6 +4,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, getAuthHeaders, mongoService } from '../services/mongoService';
 import { shopApi, sfErr, ShopItem, sessionUser } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
+import { formatAp } from '../utils/formatNumber';
 
 // Profile Shop — server-backed cosmetics catalog (GET /shop/catalog).
 // Buy deducts server-side (atomic, 409 when insufficient/already owned);
@@ -135,10 +136,10 @@ const Shop: React.FC = () => {
     } finally { setIsSubscribing(null); }
   };
 
-  const handleBuy = async (item: ShopItem) => {
+  const handleBuy = async (item: ShopItem, payWith?: 'ap') => {
     setBusyId(item.id);
     try {
-      const res: any = await shopApi.buy(item.id);
+      const res: any = await shopApi.buy(item.id, payWith);
       setOwned(prev => [...prev, item.id]);
       // Server returns the new balance — sync the session from it.
       if (res && typeof res === 'object') {
@@ -146,11 +147,18 @@ const Shop: React.FC = () => {
         if (typeof res.points === 'number') s.points = res.points;
         if (typeof res.reputation_points === 'number') s.reputation_points = res.reputation_points;
         if (typeof res.goldenCoins === 'number') s.goldenCoins = res.goldenCoins;
+        if (typeof res.ap === 'number') s.ap = res.ap;
+        if (typeof res.balance_ap === 'number') s.balance_ap = res.balance_ap;
         localStorage.setItem('user_session', JSON.stringify(s));
         setActiveUser(s);
         window.dispatchEvent(new Event('storage'));
       }
-      triggerToast({ id: 'shop-success-' + Date.now(), senderId: 'shop', senderName: 'Profile Shop', senderAvatar: '', type: 'REWARD', message: `Purchased ${item.name}!${typeof res?.chargedCost === 'number' ? ` Charged ${res.chargedCost} ${item.costCurrency === 'reputation_points' ? 'RP' : 'pts'}${res?.discountApplied ? ' (Elite 10% off)' : ''}.` : ''}`, timestamp: Date.now(), isRead: false } as any);
+      const paidLabel = res?.payWith === 'ap' ? 'AP' : item.costCurrency === 'reputation_points' ? 'RP' : 'pts';
+      const discountNote = res?.discountApplied ? (res?.goldDiscountApplied ? ' (Gold Tick 50% off)' : ' (Elite 10% off)') : '';
+      const paidNote = typeof res?.paid === 'number'
+        ? ` Paid ${res.paid} ${paidLabel}${discountNote}.${typeof res?.balance === 'number' ? ` Balance: ${paidLabel === 'AP' ? formatAp(res.balance) : res.balance} ${paidLabel}.` : ''}`
+        : '';
+      triggerToast({ id: 'shop-success-' + Date.now(), senderId: 'shop', senderName: 'Profile Shop', senderAvatar: '', type: 'REWARD', message: `Purchased ${item.name}!${paidNote}`, timestamp: Date.now(), isRead: false } as any);
     } catch (e: any) {
       triggerToast({ id: 'shop-fail-' + Date.now(), senderId: 'system', senderName: 'Shop Manager', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
     } finally { setBusyId(null); }
@@ -196,6 +204,10 @@ const Shop: React.FC = () => {
   const payPrice = (item: ShopItem) => typeof item.discountedCost === 'number' ? item.discountedCost : item.cost;
   const costLabel = (item: ShopItem) => item.costCurrency === 'reputation_points' ? `${payPrice(item)} RP` : `${payPrice(item)} pts`;
   const listLabel = (item: ShopItem) => item.costCurrency === 'reputation_points' ? `${item.cost} RP` : `${item.cost} pts`;
+  // AP price option (server's discountedApCost — same Gold/Elite rule).
+  const payApPrice = (item: ShopItem) => typeof item.discountedApCost === 'number' ? item.discountedApCost : item.apCost;
+  const apLabel = (item: ShopItem) => typeof payApPrice(item) === 'number' ? `${payApPrice(item)} AP` : '';
+  const discountLabel = (item: ShopItem) => item.goldDiscount ? 'Gold Tick −50%' : 'Elite −10%';
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 overflow-x-hidden">
@@ -230,6 +242,7 @@ const Shop: React.FC = () => {
             <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Balance</span>
             <span className="text-base font-black text-amber-700">{(activeUser?.points ?? 0).toLocaleString()} pts</span>
             <span className="text-base font-black text-blue-700">{(activeUser?.reputation_points ?? 0).toLocaleString()} RP</span>
+            <span className="text-base font-black text-emerald-700">{formatAp(activeUser?.ap ?? activeUser?.balance_ap ?? 0)} AP</span>
           </div>
         </div>
       </header>
@@ -307,7 +320,7 @@ const Shop: React.FC = () => {
         {isElite && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-center gap-3">
             <span className="text-2xl">👑</span>
-            <p className="text-sm font-bold text-amber-800">Elite discount active — you save 10% on everything in this shop. Prices below already show your discounted price.</p>
+            <p className="text-sm font-bold text-amber-800">Elite discount active — you save 10% on everything in this shop, AP prices included. Prices below already show your discounted price.</p>
           </div>
         )}
 
@@ -360,8 +373,12 @@ const Shop: React.FC = () => {
                 {item.eliteOnly && (
                   <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 mb-2">👑 Elite only</span>
                 )}
-                {payPrice(item) < item.cost && (
-                  <p className="text-[11px] font-bold text-slate-500 mb-1"><span className="line-through">{listLabel(item)}</span> <span className="text-emerald-700">Elite −10%</span></p>
+                {(payPrice(item) < item.cost || (typeof payApPrice(item) === 'number' && typeof item.apCost === 'number' && payApPrice(item)! < item.apCost)) && (
+                  <p className="text-[11px] font-bold text-slate-500 mb-1">
+                    {payPrice(item) < item.cost && <span className="line-through">{listLabel(item)}</span>}
+                    {typeof payApPrice(item) === 'number' && typeof item.apCost === 'number' && payApPrice(item)! < item.apCost && <span className="line-through ml-1">{item.apCost} AP</span>}
+                    <span className="text-emerald-700 ml-1">{discountLabel(item)}</span>
+                  </p>
                 )}
                 {isOwned(item) ? (
                   isActive(item) ? (
@@ -375,17 +392,25 @@ const Shop: React.FC = () => {
                 ) : item.eliteOnly && !isElite ? (
                   <button onClick={() => navigate('/subscribe')} disabled={busyId !== null}
                     className="w-full bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 border border-amber-300 disabled:opacity-50 flex items-center justify-center gap-1.5 mt-auto">
-                    🔒 Elite only · {costLabel(item)}
+                    🔒 Elite only · {costLabel(item)}{apLabel(item) ? ` / ${apLabel(item)}` : ''}
                   </button>
                 ) : (
-                  <button onClick={() => handleBuy(item)} disabled={busyId !== null}
-                    className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5 mt-auto">
-                    {busyId === item.id ? (
-                      <div className="w-3 h-3 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <>🪙 {costLabel(item)}</>
+                  <div className="w-full mt-auto space-y-1.5">
+                    <button onClick={() => handleBuy(item)} disabled={busyId !== null}
+                      className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5">
+                      {busyId === item.id ? (
+                        <div className="w-3 h-3 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <>🪙 {costLabel(item)}</>
+                      )}
+                    </button>
+                    {apLabel(item) && (
+                      <button onClick={() => handleBuy(item, 'ap')} disabled={busyId !== null}
+                        className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-black py-2.5 min-h-[44px] rounded-xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5">
+                        ⚡ {apLabel(item)}
+                      </button>
                     )}
-                  </button>
+                  </div>
                 )}
               </div>
             ))}

@@ -5,16 +5,20 @@
 // report differently the duel becomes 'disputed' and an admin decides
 // via the mod queue. On an agreed result the server awards the winner
 // +20 RP + 10 golden (loser 0) — never client-supplied. GET /mine.
+// Economy caps (2026-12-23): max 3 rewarded wins/day (Asia/Dhaka) and
+// the same pair rewarded once/day — enforced atomically in
+// utils/economyCaps.awardDuelWinner, shared with mod-queue settlement.
+// A capped duel still completes; reward is 0 with a clear reason.
 const express = require('express');
 const router = express.Router();
 const Duel = require('../models/Duel');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { logAdminAction, notifyUser } = require('../middleware/admin');
+const { notifyUser } = require('../middleware/admin');
 const { queueModItem } = require('../utils/moderation');
 const { isPremiumActive } = require('../utils/membership');
 const { firePush } = require('../utils/pushSender');
-const { recordRpHistory } = require('../utils/rpHistory');
+const { awardDuelWinner } = require('../utils/economyCaps');
 
 const DUEL_WIN_RP = 20;
 const DUEL_WIN_GOLDEN = 10;
@@ -28,23 +32,10 @@ const GAMES = ['ludo', 'cricket', 'colorball'];
 
 async function awardWinner(duel, winnerId) {
   const elite = duel.eliteOnly === true;
-  const rp = elite ? ELITE_DUEL_WIN_RP : DUEL_WIN_RP;
-  const golden = elite ? ELITE_DUEL_WIN_GOLDEN : DUEL_WIN_GOLDEN;
-  const credited = await User.findOneAndUpdate(
-    { id: winnerId },
-    { $inc: { reputation_points: rp, goldenCoins: golden } },
-    { new: true }
-  ).lean();
-  await recordRpHistory({
-    userId: winnerId, amount: rp, sourceType: 'duel_win',
-    reason: `${elite ? 'Elite ' : ''}${duel.game} duel win`,
-    actorName: 'System', balanceAfter: credited?.reputation_points,
-    referenceId: duel.id, idempotencyKey: `duel:${duel.id}:award`,
-  });
-  await logAdminAction({
-    byId: 'system', byName: 'System',
-    action: 'Duel Result Awarded', targetId: duel.id, targetType: 'duel',
-    details: `${duel.game}${elite ? ' (Elite)' : ''}: winner ${winnerId} +${rp} RP, +${golden} golden`,
+  return awardDuelWinner(duel, winnerId, {
+    rp: elite ? ELITE_DUEL_WIN_RP : DUEL_WIN_RP,
+    golden: elite ? ELITE_DUEL_WIN_GOLDEN : DUEL_WIN_GOLDEN,
+    actorName: 'System',
   });
 }
 
@@ -197,14 +188,17 @@ router.post('/:id/result', authenticateToken, async (req, res) => {
       if (!updated) {
         return res.status(409).json({ error: 'Duel was already settled.' });
       }
-      await awardWinner(duel, winnerId);
+      const reward = await awardWinner(duel, winnerId);
       const elite = duel.eliteOnly === true;
-      const rp = elite ? ELITE_DUEL_WIN_RP : DUEL_WIN_RP;
-      const golden = elite ? ELITE_DUEL_WIN_GOLDEN : DUEL_WIN_GOLDEN;
-      await notifyUser(winnerId, `You won the ${elite ? '👑 Elite ' : ''}${duel.game} duel! +${rp} RP, +${golden} golden. 🏆`);
+      if (reward.awarded) {
+        await notifyUser(winnerId, `You won the ${elite ? '👑 Elite ' : ''}${duel.game} duel! +${reward.rp} RP, +${reward.golden} golden. 🏆`);
+      } else {
+        // Capped: the win counts, the reward is 0 — say exactly why.
+        await notifyUser(winnerId, `You won the ${elite ? '👑 Elite ' : ''}${duel.game} duel! 🏆 No reward this time — ${reward.message || 'daily duel reward limit reached'}. The win still counts.`);
+      }
       const loserId = winnerId === duel.challengerId ? duel.opponentId : duel.challengerId;
       await notifyUser(loserId, `You lost the ${duel.game} duel. Better luck next time!`);
-      res.json({ success: true, duel: updated, winnerId });
+      res.json({ success: true, duel: updated, winnerId, reward });
       return;
     }
     // First report — wait for the opponent to confirm.

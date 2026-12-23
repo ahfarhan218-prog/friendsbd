@@ -102,8 +102,11 @@ test('every RP mutation path is linked to recordRpHistory', () => {
   const linked = {
     'server/utils/approveReward.js': ['quiz_reward', 'forum_reward', 'manual_reward', 'reward-approval:'],
     'server/routes/rewardApprovals.js': ['reward_revoked'],
-    'server/routes/duels.js': ['duel_win', 'duel:'],
-    'server/routes/modQueue.js': ['duel_win', "status: 'disputed'"],
+    // Economy caps (2026-12-23): both duel award paths share
+    // utils/economyCaps.awardDuelWinner, which records duel_win history.
+    'server/routes/duels.js': ['awardDuelWinner'],
+    'server/routes/modQueue.js': ['awardDuelWinner', "status: 'disputed'"],
+    'server/utils/economyCaps.js': ['duel_win', 'duel:'],
     'server/routes/elite.js': ['elite_monthly_gift', 'elite_anniversary_gift', 'elite_upgrade', 'elite_upgrade_refund'],
     'server/routes/lotto.js': ['lotto_prize'],
     'server/utils/taskRewards.js': ['moderator_task', 'mod-task:'],
@@ -118,7 +121,7 @@ test('every RP mutation path is linked to recordRpHistory', () => {
   for (const [file, needles] of Object.entries(linked)) {
     const src = read(file);
     for (const n of needles) assert.ok(src.includes(n), `${file} missing ${n}`);
-    if (file !== 'server/routes/reputation.js') assert.ok(src.includes('recordRpHistory'), `${file} not linked`);
+    if (!['server/routes/reputation.js', 'server/routes/duels.js', 'server/routes/modQueue.js'].includes(file)) assert.ok(src.includes('recordRpHistory'), `${file} not linked`);
   }
   const model = read('server/models/ReputationLog.js');
   assert.ok(model.includes('idempotencyKey') && model.includes('sparse: true'));

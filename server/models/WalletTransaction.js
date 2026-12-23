@@ -15,6 +15,10 @@ const walletTransactionSchema = new mongoose.Schema({
   reference: String,
   senderId: String,
   senderName: String,
+  receiverId: String,
+  receiverName: String,
+  balanceAfter: Number,
+  lottoExpiry: Number,
   note: String,
   createdAt: { type: Number, default: () => Date.now() }
 }, { _id: false });

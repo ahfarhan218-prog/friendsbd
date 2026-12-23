@@ -26,8 +26,13 @@ const { resolvePaging } = require('../utils/shoutPaging');
 // toward a revealed shout target (best-effort hooks, never throw).
 const { recordMmcShoutCreated, recordMmcShoutDeleted } = require('../utils/magicMysteryCastle');
 
-// Shout boost price (contract): 50 golden, default 6h.
+// Shout boost price (contract): 50 golden OR 100 AP per 6h block
+// (AP spend, economy group C — ~1 day of active AP earning). Longer
+// boosts pay per started 6h block, so a console call cannot buy 72h
+// for the 6h price. Gold Tick 50% off applies to both currencies;
+// there is no Elite discount on boosts (same as the golden path).
 const SHOUT_BOOST_COST_GOLDEN = 50;
+const SHOUT_BOOST_COST_AP = 100;
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -610,12 +615,21 @@ router.post('/anonymous', authenticateToken, blockWhenClosed, async (req, res) =
   }
 });
 
-// POST /api/shouts/:id/boost — 50 golden, default 6h. Sets boostUntil;
-// the feed sorts boosted-first while boostUntil is in the future.
-// Only the shout author (or an admin) may boost it.
+// POST /api/shouts/:id/boost — 50 golden or 100 AP per 6h block
+// (default 6h). Sets boostUntil; the feed sorts boosted-first while
+// boostUntil is in the future. Only the shout author (or an admin)
+// may boost it. payWith is allow-listed to 'goldenCoins' / 'ap'
+// (omitted = goldenCoins, pre-AP behaviour); any other currency is
+// rejected and a client-sent price is never read.
 router.post('/:id/boost', authenticateToken, async (req, res) => {
   try {
+    const payWith = req.body?.payWith;
+    if (payWith !== undefined && payWith !== 'goldenCoins' && payWith !== 'ap') {
+      return res.status(400).json({ error: 'Invalid payment currency for a shout boost.' });
+    }
+    const field = payWith === 'ap' ? 'ap' : 'goldenCoins';
     const hours = Math.min(Math.max(Number(req.body?.hours) || 6, 1), 72);
+    const blocks = Math.ceil(hours / 6);
     const shout = await Shout.findOne({ id: req.params.id }).lean();
     if (!shout) return res.status(404).json({ error: 'Shout not found' });
     const me = await User.findOne({ id: req.user.id }).lean();
@@ -623,17 +637,35 @@ router.post('/:id/boost', authenticateToken, async (req, res) => {
     if (shout.userId !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Only the shout author can boost it.' });
     }
-    const boostCost = goldDiscountedPrice(SHOUT_BOOST_COST_GOLDEN, me);
-    const paid = await deductBalance(req.user.id, 'goldenCoins', boostCost, `Shout boost ${shout.id} (${hours}h)`);
+    const listCost = (field === 'ap' ? SHOUT_BOOST_COST_AP : SHOUT_BOOST_COST_GOLDEN) * blocks;
+    const boostCost = goldDiscountedPrice(listCost, me);
+    // Atomic guarded debit (AP mirrors to balance_ap inside
+    // deductBalance; wallet + AP history rows are written there too).
+    const paid = await deductBalance(req.user.id, field, boostCost, `Shout boost ${shout.id} (${hours}h)`, { apActionType: 'SHOUT_BOOST', sourceId: shout.id });
     if (!paid) {
-      return res.status(400).json({ error: `Not enough golden coins for a shout boost (${boostCost} golden).` });
+      const label = field === 'ap' ? 'AP' : 'golden coins';
+      const have = Math.round((Number(me?.[field]) || 0) * 100) / 100;
+      return res.status(400).json({ error: `Not enough ${label} for a shout boost (${boostCost} ${label} needed, you have ${have} ${label}).` });
     }
     const boostUntil = Date.now() + hours * 3600 * 1000;
     await Shout.findOneAndUpdate(
       { id: shout.id },
       { $set: { boostUntil, boostedBy: req.user.id } }
     );
-    res.json({ success: true, boostUntil, goldenCoins: paid.goldenCoins, chargedCost: boostCost, listCost: SHOUT_BOOST_COST_GOLDEN });
+    res.json({
+      success: true,
+      boostUntil,
+      hours,
+      payWith: field,
+      paid: boostCost,
+      chargedCost: boostCost,
+      listCost,
+      balance: paid[field],
+      discountApplied: boostCost !== listCost,
+      goldenCoins: paid.goldenCoins,
+      ap: paid.ap,
+      balance_ap: paid.balance_ap,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

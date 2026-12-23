@@ -531,7 +531,7 @@ const MonsterCatcher: React.FC = () => {
           <div className="space-y-4">
             <div className="bg-rose-50 border border-rose-300 p-4 rounded-xl text-center mb-6">
                <h3 className="font-black text-rose-700 mb-2">World Boss Arena ⚔️</h3>
-               <p className="text-sm text-rose-700">Deploy up to 3 monsters. Higher rarity = higher power. Winning grants +50 AP!</p>
+               <p className="text-sm text-rose-700">Deploy up to 3 monsters. Higher rarity = higher power. Winning grants +10 AP! Max 5 battles per day, with a 1 hour cooldown between battles.</p>
             </div>
 
             <div className="mb-4">
