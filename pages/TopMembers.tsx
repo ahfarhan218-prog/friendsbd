@@ -5,7 +5,7 @@ import { EliteName } from '../components/EliteIdentity';
 import { API_BASE, getAuthHeaders, mongoService } from '../services/mongoService';
 import { isUserOnline } from '../services/presence';
 import { deriveAuthorStatus } from '../utils/authorStatus';
-import { formatBalance } from '../utils/formatNumber';
+import { formatAp, formatBalance } from '../utils/formatNumber';
 import {
   TopMember,
   sortTopMembers,
@@ -151,7 +151,7 @@ const TopMembers: React.FC = () => {
         RP {num(u.reputation_points)}
       </span>
       <span className="text-[11px] font-bold text-slate-600 bg-white border border-[#cfe0f5] px-2 py-0.5 rounded-full tabular-nums">
-        Total AP {num(u.totalAp)}
+        Total AP {typeof u.totalAp === 'number' ? formatAp(u.totalAp) : '—'}
       </span>
     </span>
   );
@@ -323,7 +323,7 @@ const TopMembers: React.FC = () => {
                         RP {num(viewer.reputation_points)}
                       </span>
                       <span className="text-[11px] font-bold bg-white/10 border border-white/25 px-2 py-0.5 rounded-full tabular-nums">
-                        Total AP {num(viewer.totalAp)}
+                        Total AP {typeof viewer.totalAp === 'number' ? formatAp(viewer.totalAp) : '—'}
                       </span>
                     </div>
                   </div>

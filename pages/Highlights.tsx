@@ -7,6 +7,7 @@ import { API_BASE, mongoService } from '../services/mongoService';
 import { photoTagsApi, sfErr } from '../services/siteFeatures';
 import { EliteName } from '../components/EliteIdentity';
 import { xpBadgeName } from '../utils/xpBadge';
+import { formatAp } from '../utils/formatNumber';
 import { VerifiedTick } from '../components/VerifiedTick';
 import {
   filterTodayDhaka, shouterStats, topMembersToday, activeTodayDhaka,
@@ -356,7 +357,7 @@ const Highlights: React.FC = () => {
                               <span className="text-2xl">{rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}</span>
                               <img src={row.user.avatar} className={`rounded-2xl object-cover border-2 ${rank === 1 ? 'w-16 h-16 border-amber-400' : 'w-12 h-12 border-[#cfe0f5]'}`} alt="" />
                               <p className="text-xs sm:text-sm font-black text-slate-900 text-center break-words mt-1.5 leading-tight">{row.user.name}</p>
-                              <p className="text-[11px] font-black text-[#2563eb]">{row.xpToday} XP · {row.apToday} AP</p>
+                              <p className="text-[11px] font-black text-[#2563eb]">{row.xpToday} XP · {formatAp(row.apToday)} AP</p>
                               <div className={`w-full ${heights} mt-2 rounded-t-2xl flex items-start justify-center pt-1.5 font-black text-white ${rank === 1 ? 'bg-gradient-to-b from-amber-400 to-amber-500' : rank === 2 ? 'bg-gradient-to-b from-slate-400 to-slate-500' : 'bg-gradient-to-b from-[#d97706] to-[#b45309]'}`}>
                                 {rank}
                               </div>
@@ -382,7 +383,7 @@ const Highlights: React.FC = () => {
                           </div>
                           <div className="text-right shrink-0">
                             <p className="text-sm font-black text-[#2563eb]">{row.xpToday} XP</p>
-                            <p className="text-[11px] font-black text-slate-500">{row.apToday} AP today</p>
+                            <p className="text-[11px] font-black text-slate-500">{formatAp(row.apToday)} AP today</p>
                           </div>
                         </div>
                       ))}

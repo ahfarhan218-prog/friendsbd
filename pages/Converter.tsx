@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE, mongoService } from '../services/mongoService';
-import { formatBalance } from '../utils/formatNumber';
+import { formatAp, formatBalance } from '../utils/formatNumber';
 import { fetchWithTimeout } from '../utils/loadTimeout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
@@ -305,7 +305,7 @@ const ConverterInner: React.FC = () => {
           ))}
           <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-center min-w-0 opacity-70">
             <p className="text-xs text-slate-500 truncate">🔒 AP</p>
-            <p className="text-xl font-black text-slate-500">{formatBalance(balanceOf('ap'))}</p>
+            <p className="text-xl font-black text-slate-500">{formatAp(balanceOf('ap'))}</p>
             <p className="text-[11px] font-bold text-slate-400">Not convertible</p>
           </div>
           <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-center min-w-0 opacity-70">

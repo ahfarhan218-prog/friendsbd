@@ -27,6 +27,13 @@ export const formatBalance = (num: number | undefined | null): string => {
   return String(Number(num.toFixed(2)));
 };
 
+// AP display: exactly TWO decimals (105.89999999999999 -> "105.90").
+// Display-only — the stored/server AP value is never changed here.
+export const formatAp = (num: number | undefined | null): string => {
+  if (num === undefined || num === null || typeof num !== 'number' || !Number.isFinite(num)) return '0.00';
+  return num.toFixed(2);
+};
+
 // ── AUDIT-B: reputation has no awarding source anywhere — nothing ever
 // writes reputation_points / total_rp — so a stored 0 is "no reputation
 // yet", not a measured zero. Render it as an em-dash, never "0".

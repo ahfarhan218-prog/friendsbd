@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { formatAp } from '../utils/formatNumber';
 
 // Profile Design (2026-12-07) — the 5 category cards + feature lists.
 // DEFAULT shows only the 5 category cards; tapping one opens its feature
@@ -147,7 +148,7 @@ export const ProfileFeatureCategories: React.FC<Props> = ({
         // is always the viewer's own wallet).
         isOwner
           ? { icon: '🔥', label: 'Wallet', desc: 'All balances in one place', to: '/wallet' }
-          : { icon: '🔥', label: 'Wallet', desc: 'Balances shown in the Wallet card above', value: typeof profile.ap === 'number' ? `${profile.ap} AP` : '—' },
+          : { icon: '🔥', label: 'Wallet', desc: 'Balances shown in the Wallet card above', value: typeof profile.ap === 'number' ? `${formatAp(profile.ap)} AP` : '—' },
         { icon: '📈', label: 'Badge Progress', desc: `${badge.name} — ${hasPoints ? profile.points : '—'} XP`, value: progress === null ? '—' : badge.nextName ? `${progress}% to ${badge.nextName}` : 'Top badge' },
         { icon: '🔥', label: 'Daily Streak', desc: 'Consecutive active days', value: typeof profile.dailyStreakCount === 'number' ? `${profile.dailyStreakCount}-day streak` : '—' },
         { icon: '🖼️', label: 'Avatar Frame', desc: 'RP cosmetic frame', to: isOwner ? '/rp/cosmetics' : undefined, value: profile.activeCosmetics?.frame && profile.activeCosmetics.frame !== 'none' ? profile.activeCosmetics.frame : (profile.rpCosmetics?.frame && profile.rpCosmetics.frame !== 'none' ? profile.rpCosmetics.frame : (profile.activeCosmetics || profile.rpCosmetics ? 'No frame' : '—')) },

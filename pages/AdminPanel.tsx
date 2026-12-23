@@ -64,7 +64,7 @@ import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService
 import { isUserOnline, lastSeenLabel } from '../services/presence';
 import { hasPermission, hasAnyPermission, ADMIN_PANEL_TAB_POWER } from '../services/permissions';
 import { isStaffUser, isPremiumActive } from '../services/membership';
-import { formatBalance } from '../utils/formatNumber';
+import { formatAp, formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
 import { fetchWithTimeout } from '../utils/loadTimeout';
 // Template Shop (2026-12-10): Admin Panel "Default Set" — the site-wide
@@ -1466,7 +1466,7 @@ const AdminPanel: React.FC = () => {
                           <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByAp || []).map(x => x.ap ?? 0), i)}</span>
                           <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
-                          <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP · {xpBadgeName((u as any).points)}</span>
+                          <span className="text-xs font-black text-[#2563eb]">{formatAp(u.ap)} AP · {xpBadgeName((u as any).points)}</span>
                         </div>
                       ))}
                       {(!adminStats || adminStats.topUsersByAp.length === 0) && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
@@ -2182,7 +2182,7 @@ const AdminPanel: React.FC = () => {
                                 <span className="text-xs font-black text-slate-500 w-5">#{topRank(adminStats.topUsersByAp.map(x => x.ap ?? 0), i)}</span>
                                 <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></span>
-                                <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.ap)} AP</span>
+                                <span className="text-xs font-black text-[#2563eb]">{formatAp(u.ap)} AP</span>
                               </div>
                             ))}
                           </div>
