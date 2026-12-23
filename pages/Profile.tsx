@@ -1266,7 +1266,7 @@ const Profile: React.FC = () => {
                 (2026-12-22) — Admin Tools stay available elsewhere
                 (sidebar / Admin Panel page / 🛡️ Manage link). */}
 
-            {/* All Reward History (owner-only) + public RP history */}
+            {/* All Reward History (owner; admin can view others with Staff PIN) + public RP history */}
             <AllRewardHistory />
             <div className="pf-card p-5">
               <PublicRewardHistoryTab profileUserId={profile.id} />
