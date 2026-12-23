@@ -16,6 +16,11 @@ import InboxCircularPopup from './InboxCircularPopup';
 // Template Shop (2026-12-10): sidebar + mobile nav variants.
 import TemplateProvider, { useTemplates } from './TemplateContext';
 import { sidebarTplClass, mobileNavTplClass } from './TemplateStyles';
+// Tools placement Option A (2026-12-23): Elite entry uses the shared
+// premium rule; the Moderator entry for a moderator is confirmed
+// against the server-permitted tool list (permission-hidden).
+import { isPremiumActive } from '../services/membership';
+import { fetchModTools } from '../services/modTools';
 
 
 
@@ -124,6 +129,11 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   const [silverActive, setSilverActive] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number>(0);
+  // Moderator Tools entry (Option A): admins always have tools; a
+  // moderator's entry shows only when the server list confirms at
+  // least one permitted tool. Starts hidden and stays hidden on any
+  // fetch failure (fail-closed, permission-hidden rule).
+  const [modToolsPermitted, setModToolsPermitted] = useState(false);
 
 
   const lastActivityRef = useRef<number>(Date.now());
@@ -394,7 +404,29 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     };
   }, []);
 
+  // Confirm a moderator actually has permitted tools before showing
+  // the Moderator Tools entry anywhere (sidebar / mobile header).
+  // Admins skip the fetch — the server gives them every tool.
+  // Members never fetch: the endpoint is staff-only (403).
+  useEffect(() => {
+    if (user.role !== 'moderator') { setModToolsPermitted(false); return; }
+    let cancelled = false;
+    fetchModTools()
+      .then(tools => { if (!cancelled) setModToolsPermitted(tools.length > 0); })
+      .catch(() => { if (!cancelled) setModToolsPermitted(false); });
+    return () => { cancelled = true; };
+  }, [user.id, user.role]);
+
   const isActive = (path: string) => location.pathname === path;
+
+  // Tools placement Option A (2026-12-23): the Home Elite banner and
+  // Moderator Tools card are gone. Elite shows only for active Elite
+  // (shared isPremiumActive rule); Moderator shows for admins, and
+  // for moderators only with at least one server-permitted tool.
+  // Both destinations keep their existing route guards + Staff PIN.
+  const showEliteTools = isPremiumActive(user);
+  const showModTools = user.role === 'admin' || (user.role === 'moderator' && modToolsPermitted);
+  const showMyTools = showEliteTools || showModTools;
 
   return (
     <div className="layout-root">
@@ -507,26 +539,42 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
               </button>
             );
           })}
+          {/* My Tools (Option A, 2026-12-23): compact Elite + Moderator
+              entries replace the old Home banner/card. The whole section
+              is hidden when neither entry is permitted. */}
+          {showMyTools && (
+            <>
+              {!sidebarCollapsed && <span className="nav-section-label mt-3">My Tools</span>}
+              {showEliteTools && (
+                <button onClick={() => navigate('/elite-tools')} aria-label="Elite Tools" className={`sidebar-nav-item ${isActive('/elite-tools') ? 'nav-item-active' : ''} ${sidebarCollapsed ? 'nav-item-collapsed' : ''}`} title={sidebarCollapsed ? 'Elite Tools' : undefined}>
+                  {isActive('/elite-tools') && <span className="nav-active-bar" />}
+                  <span className="nav-emoji">👑</span>
+                  {!sidebarCollapsed && <span className="nav-label">Elite Tools</span>}
+                </button>
+              )}
+              {showModTools && (
+                <button onClick={() => navigate('/mod-tools')} aria-label="Moderator Tools" className={`sidebar-nav-item ${isActive('/mod-tools') ? 'nav-item-active' : ''} ${sidebarCollapsed ? 'nav-item-collapsed' : ''}`} title={sidebarCollapsed ? 'Moderator Tools' : undefined}>
+                  {isActive('/mod-tools') && <span className="nav-active-bar" />}
+                  <span className="nav-emoji">🛡️</span>
+                  {!sidebarCollapsed && <span className="nav-label">Moderator Tools</span>}
+                </button>
+              )}
+            </>
+          )}
         </nav>
 
         {/* Bottom actions */}
         <div className="sidebar-bottom">
-          {/* Staff tools entry (2026-12-23: "Pc te admin tools dekhay
-              na" — the PC sidebar had NO Admin Panel / Moderator Tools
-              entry at all; they only existed as the Home gear icon +
-              Moderator Tools tile, easy to miss on desktop). Admin
-              Panel route is admin-only; Moderator Tools is staff.
-              Permission-hidden inside both pages is unchanged. */}
+          {/* Admin Tools entry (2026-12-23: "Pc te admin tools dekhay
+              na" — the PC sidebar had NO Admin Panel entry at all).
+              Admin Panel route is admin-only. Moderator Tools moved
+              into the "My Tools" section above (Option A) so there is
+              exactly one sidebar entry for it. Permission-hidden
+              inside both pages is unchanged. */}
           {user.role === 'admin' && (
             <button className={`sidebar-action-btn ${isActive('/admin') ? 'nav-item-active' : ''}`} onClick={() => navigate('/admin')} title={sidebarCollapsed ? 'Admin Tools' : undefined}>
               <span className="action-icon">🛠️</span>
               {!sidebarCollapsed && <span className="action-label">Admin Tools</span>}
-            </button>
-          )}
-          {(user.role === 'admin' || user.role === 'moderator') && (
-            <button className={`sidebar-action-btn ${isActive('/mod-tools') ? 'nav-item-active' : ''}`} onClick={() => navigate('/mod-tools')} title={sidebarCollapsed ? 'Moderator Tools' : undefined}>
-              <span className="action-icon">🛡️</span>
-              {!sidebarCollapsed && <span className="action-label">Moderator Tools</span>}
             </button>
           )}
           {/* 2026-12-09 cleanup: the "Notifications" button lived here AND
@@ -552,8 +600,32 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           {/* FIX-20: one global search on every page (members, shouts,
               forum topics). It lives here, above the page content, so it
               is reachable on desktop and mobile without a separate route. */}
-          <div className="px-4 sm:px-6 pt-4">
-            <GlobalSearch />
+          <div className="px-4 sm:px-6 pt-4 flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <GlobalSearch />
+            </div>
+            {/* Mobile header tools (Option A, 2026-12-23): crown =
+                Elite Tools (Elite only), shield = Moderator Tools
+                (admin, or moderator with a permitted tool). Hidden
+                on PC, where the sidebar "My Tools" section is the
+                entry. 40px touch targets; the search box shrinks
+                (flex-1 min-w-0) so the row never overflows. */}
+            {showMyTools && (
+              <div className="flex items-center gap-2 shrink-0 md:hidden">
+                {showEliteTools && (
+                  <button onClick={() => navigate('/elite-tools')} aria-label="Elite Tools" title="Elite Tools"
+                    className={`w-10 h-10 shrink-0 rounded-2xl border shadow-sm flex items-center justify-center text-lg active:scale-95 transition-transform ${isActive('/elite-tools') ? 'bg-[#dbeafe] border-[#2563eb]' : 'bg-white border-[#cfe0f5]'}`}>
+                    <span aria-hidden="true">👑</span>
+                  </button>
+                )}
+                {showModTools && (
+                  <button onClick={() => navigate('/mod-tools')} aria-label="Moderator Tools" title="Moderator Tools"
+                    className={`w-10 h-10 shrink-0 rounded-2xl border shadow-sm flex items-center justify-center text-lg active:scale-95 transition-transform ${isActive('/mod-tools') ? 'bg-[#dbeafe] border-[#2563eb]' : 'bg-white border-[#cfe0f5]'}`}>
+                    <span aria-hidden="true">🛡️</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <PageWrapper>
             <Outlet context={{ user, onLogout }} />
