@@ -207,6 +207,7 @@ app.use('/api/reputation',       require('./routes/reputation'));
 app.use('/api/announcements',    require('./routes/announcements'));
 app.use('/api/monster',          require('./routes/monster'));
 app.use('/api/district-conquest', require('./routes/districtConquest'));
+app.use('/api/mmc',              require('./routes/mmc'));
 app.use('/api/stats',            require('./routes/stats'));
 app.use('/api/proxy',            require('./routes/proxy'));
 app.use('/api/channels',         require('./routes/channels'));
@@ -719,6 +720,13 @@ if (require.main === module) {
   // an expired trial can never act even between interval runs.
   const { demoteExpiredTrials } = require('./utils/trialModerator');
   setInterval(() => demoteExpiredTrials().catch((e) => console.warn('Trial demotion error:', e.message)), 5 * 60 * 1000);
+
+  // ── Magic Mystery Castle expiry (60s) ───────────────────────────────
+  // Incomplete sessions expire at 20:00 Asia/Dhaka. The routes also
+  // expire lazily on every status/action call, so a slept-through
+  // interval (Render free tier) can never let a run continue past close.
+  const { expireMmcSessions } = require('./utils/magicMysteryCastle');
+  setInterval(() => expireMmcSessions().catch((e) => console.warn('MMC expiry error:', e.message)), 60000);
 
   // ── Start Server ────────────────────────────────────
   const PORT = process.env.PORT || 5000;

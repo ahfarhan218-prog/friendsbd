@@ -18,6 +18,7 @@ import React, { useEffect, useState } from 'react';
 import Avatar from './Avatar';
 import type { User } from '../types';
 import { xpBadgeName } from '../utils/xpBadge';
+import MmcHomeStrip from './MmcHomeStrip';
 
 export type HomeProfileCardDesign = 'royal-navy' | 'clean-light' | 'compact-slim';
 
@@ -250,7 +251,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
         @keyframes hpc-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
         .tpl-homeprofilecard .hpc-pulse-dot { animation: hpc-pulse 1.6s ease-in-out infinite; }
         @media (max-width: 760px) {
-          .tpl-homeprofilecard { flex-wrap: wrap; }
+          .tpl-homeprofilecard .hpc-row { flex-wrap: wrap; }
           .tpl-homeprofilecard .hpc-stats { margin-left: 0 !important; width: 100%; }
           .tpl-homeprofilecard-royal-navy .hpc-stats { grid-template-columns: repeat(4, 1fr); }
           .tpl-homeprofilecard-clean-light .hpc-mid { margin-left: 0; }
@@ -274,22 +275,33 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
           borderRadius: 18,
           overflow: 'hidden',
           width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          padding: compact ? '10px 16px' : '11px 16px',
-          gap: compact ? 12 : 16,
           cursor: 'pointer',
-          flexWrap: compact ? 'wrap' : 'nowrap',
         }}
       >
-        {identity}
-        {d === 'royal-navy' && (
-          <span className="hpc-online-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.25)', padding: '5px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 800, color: '#fff', flexShrink: 0 }}>
-            <span aria-hidden className="hpc-pulse-dot" style={{ width: 8, height: 8, borderRadius: '50%', background: '#4ade80' }} />
-            Online
-          </span>
-        )}
-        {stats}
+        <div
+          className="hpc-row"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            padding: compact ? '10px 16px' : '11px 16px',
+            gap: compact ? 12 : 16,
+            flexWrap: compact ? 'wrap' : 'nowrap',
+          }}
+        >
+          {identity}
+          {d === 'royal-navy' && (
+            <span className="hpc-online-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.25)', padding: '5px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 800, color: '#fff', flexShrink: 0 }}>
+              <span aria-hidden className="hpc-pulse-dot" style={{ width: 8, height: 8, borderRadius: '50%', background: '#4ade80' }} />
+              Online
+            </span>
+          )}
+          {stats}
+        </div>
+        {/* Magic Mystery Castle strip (2026-12-23, approved demo): below the
+            card content, icons + numbers only, renders ONLY after a ticket
+            exists (the component returns null otherwise). Its tap stops
+            propagation so the card's profile navigation is not triggered. */}
+        <MmcHomeStrip />
       </div>
     </>
   );

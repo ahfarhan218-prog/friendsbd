@@ -26,7 +26,10 @@ const { highestExistingSerial, validSerial, buildSerialMapping } = require('../u
 const TemplatePurchase = require('../models/TemplatePurchase');
 const SiteConfig = require('../models/SiteConfig');
 const tpl = require('../utils/templates');
-const { recordApEarned } = require('../utils/apToday');
+const { recordApEarned, recordApDeducted } = require('../utils/apToday');
+// Magic Mystery Castle: heartbeat delta counts toward a revealed
+// online target (capped in the hook, best-effort).
+const { recordMmcOnlineHeartbeat } = require('../utils/magicMysteryCastle');
 const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen');
 // Combined User Rank (2026-12-13): server-computed unique rank from
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
@@ -1041,6 +1044,7 @@ router.patch('/:userId/online-time', authenticateToken, async (req, res) => {
       };
     }
     await User.findOneAndUpdate({ id: req.params.userId }, update);
+    await recordMmcOnlineHeartbeat(req.params.userId);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1081,6 +1085,7 @@ router.post('/:userId/heartbeat', authenticateToken, async (req, res) => {
     if (!offline && update.isOnline && !wasOnline) {
       notifyFollowersOnline(req.params.userId).catch(() => {});
     }
+    if (!offline) await recordMmcOnlineHeartbeat(req.params.userId);
     res.json({ success: true, isOnline: update.isOnline, lastActiveTime: update.lastActiveTime });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2046,6 +2051,7 @@ router.post('/:userId/adjust-balance', authenticateToken, requirePermission('bal
     // "Today Active Point" box — same as every other grant path.
     // Best-effort; never breaks the adjustment.
     if (field === 'ap' && delta > 0) await recordApEarned(req.params.userId, delta);
+    if (field === 'ap' && delta < 0) await recordApDeducted(req.params.userId, -delta);
     res.json({
       success: true,
       userId: req.params.userId,

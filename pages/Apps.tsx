@@ -93,6 +93,8 @@ const Apps: React.FC = () => {
     'colorball',
     'monster-catcher',
     'district-conquest',
+    // Magic Mystery Castle (2026-12-23): daily game at /magic-mystery-castle.
+    'magic-mystery-castle',
     // Profile Design 2026-12-07: was 'profile/me' — no such route exists;
     // the tile showed "User not found". AppRoute.MY_PROFILE is now
     // 'profile', so the entry must match it here.

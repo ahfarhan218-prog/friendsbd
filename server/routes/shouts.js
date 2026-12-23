@@ -22,6 +22,9 @@ const {
 } = require('../utils/shoutNotifications');
 const { firePush } = require('../utils/pushSender');
 const { resolvePaging } = require('../utils/shoutPaging');
+// Magic Mystery Castle progress: live shout create/delete deltas count
+// toward a revealed shout target (best-effort hooks, never throw).
+const { recordMmcShoutCreated, recordMmcShoutDeleted } = require('../utils/magicMysteryCastle');
 
 // Shout boost price (contract): 50 golden, default 6h.
 const SHOUT_BOOST_COST_GOLDEN = 50;
@@ -431,6 +434,11 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
           await User.findOneAndUpdate(shoutFilter, update);
         }
       }
+      // Magic Mystery Castle: a live shout counts toward a revealed
+      // shout target (system profile-picture shouts excluded).
+      if (!shout.content?.includes('Updated their profile picture')) {
+        await recordMmcShoutCreated(req.user.id, shout.id);
+      }
       await emitShoutUpdated(shout);
       return res.json({ success: true });
     }
@@ -681,6 +689,9 @@ router.delete('/:shoutId', authenticateToken, async (req, res) => {
       }
     }
     await Shout.findOneAndDelete({ id: req.params.shoutId });
+    // Magic Mystery Castle: deleting a counted shout subtracts 1 from
+    // the AUTHOR's shout progress (hook no-ops for uncounted shouts).
+    if (grantAuthorId) await recordMmcShoutDeleted(grantAuthorId, shout.id);
     if (global.__socketEmitter) {
       global.__socketEmitter.emitToRoom('shouts', 'shout:deleted', req.params.shoutId);
     }

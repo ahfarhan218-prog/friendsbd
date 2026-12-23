@@ -40,6 +40,7 @@ const SOURCE_LABELS = {
   template_purchase: 'Template Purchase',
   verified_tick: 'Verified Tick',
   season_prize: 'Season Prize',
+  magic_mystery_castle: 'Magic Mystery Castle',
   legacy_balance: 'Earlier Balance',
 };
 
