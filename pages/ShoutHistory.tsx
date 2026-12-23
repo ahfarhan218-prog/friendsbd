@@ -18,6 +18,7 @@ import { apTransactionService } from '../services/apTransactionService';
 import { useLoadTimeout } from '../utils/loadTimeout';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
+import { clampPage, pageWindow } from '../utils/shoutPaging';
 
 // ── Shouts page (redesigned 2026-12-01, PR: Shouts redesign) ───────────────
 // ALL functions from the previous version are kept — nothing was removed:
@@ -51,8 +52,12 @@ type FilterId = 'all' | 'mine' | 'pinned' | 'quiz';
 
 const ShoutHistory: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const highlightedId = searchParams.get('id');
+  // Paging (2026-12-23): page 1 = latest 50 shouts, every following
+  // page = 10, all older shouts reachable. Page lives in the URL
+  // (?page=N) so refresh/back/share keep the place.
+  const page = clampPage(searchParams.get('page'));
 
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
   const [activeUser, setActiveUser] = useState<User | null>(null);
@@ -71,6 +76,20 @@ const ShoutHistory: React.FC = () => {
   const loadTimedOut = useLoadTimeout(!shoutsLoaded);
   const [filter, setFilter] = useState<FilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  // Server paging meta for the CURRENT filter/search (total counts the
+  // same match as the list — blocked authors excluded server-side).
+  const [pageTotal, setPageTotal] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const [pageOffset, setPageOffset] = useState(0);
+  const [filterCounts, setFilterCounts] = useState<{ all: number; mine: number; pinned: number; quiz: number } | null>(null);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const fetchSeqRef = useRef(0);
+  const pageRef = useRef(page); pageRef.current = page;
+  const filterRef = useRef(filter); filterRef.current = filter;
+  const queryRef = useRef(debouncedQuery); queryRef.current = debouncedQuery;
   const [shoutText, setShoutText] = useState('');
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
@@ -105,17 +124,6 @@ const ShoutHistory: React.FC = () => {
     // Load lockdown state
     setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
 
-    // Live sync shouts — new shouts arrive without a page reload.
-    // Pending (optimistic, not yet server-confirmed) replies are merged
-    // back in on every poll, and dropped once the server echoes them.
-    const unsubShouts = mongoService.listenShouts(s => {
-      const merged = mergePendingReplies(s, pendingRepliesRef.current);
-      pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);
-      setShouts(merged);
-      setShoutsLoaded(true);
-      localStorage.setItem('friends_bd_shouts', JSON.stringify(merged));
-    });
-
     // Live socket updates (same as Home): server-confirmed reacts and
     // reply saves land immediately instead of waiting for the next poll.
     const socket = getSocket();
@@ -126,7 +134,12 @@ const ShoutHistory: React.FC = () => {
         setShouts(prev => {
           const i = prev.findIndex(x => x.id === s.id);
           if (i >= 0) { const c = [...prev]; c[i] = merged; return c; }
-          return [merged, ...prev];
+          // A brand-new shout only joins the list on page 1 / All / no
+          // search — on older pages it would break the page contents.
+          if (pageRef.current === 1 && filterRef.current === 'all' && !queryRef.current) {
+            return [merged, ...prev].slice(0, 50);
+          }
+          return prev;
         });
       });
       socket.on('shout:reacted', (data: { id: string; userReactions: any }) => {
@@ -165,11 +178,77 @@ const ShoutHistory: React.FC = () => {
     }, 5000);
 
     return () => {
-      unsubShouts();
       if (socket) { socket.off('shout:updated'); socket.off('shout:reacted'); }
       clearInterval(cleanupInterval);
     };
   }, []);
+
+  // Debounce search so typing does not fire a request per keystroke.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const goPage = (n: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('id');
+    if (n <= 1) next.delete('page'); else next.set('page', String(n));
+    setSearchParams(next);
+  };
+
+  // Paged fetch: page/filter/search/retry. A sequence guard drops
+  // stale responses so fast page taps never render an older page.
+  useEffect(() => {
+    const seq = ++fetchSeqRef.current;
+    setPageLoading(true);
+    mongoService.getShoutsPage(page, filter, debouncedQuery)
+      .then(data => {
+        if (fetchSeqRef.current !== seq) return;
+        const merged = mergePendingReplies(data.shouts, pendingRepliesRef.current);
+        pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, data.shouts);
+        setShouts(merged);
+        setPageTotal(data.total);
+        setPageCount(Math.max(1, data.totalPages));
+        setPageOffset(data.offset);
+        if (data.counts) setFilterCounts(data.counts);
+        setShoutsLoaded(true);
+        setPageError(false);
+        if (data.page && data.page !== page) goPage(data.page);
+      })
+      .catch(() => { if (fetchSeqRef.current === seq) { setPageError(true); setShoutsLoaded(true); } })
+      .finally(() => { if (fetchSeqRef.current === seq) setPageLoading(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, filter, debouncedQuery, reloadTick]);
+
+  // Live poll ONLY on page 1 / All / no search (the old 3s feed).
+  // Older pages stay put while reading; new shouts wait on page 1.
+  useEffect(() => {
+    if (page !== 1 || filter !== 'all' || debouncedQuery) return;
+    const iv = setInterval(() => {
+      const seq = ++fetchSeqRef.current;
+      mongoService.getShoutsPage(1, 'all', '')
+        .then(data => {
+          if (fetchSeqRef.current !== seq) return;
+          const merged = mergePendingReplies(data.shouts, pendingRepliesRef.current);
+          pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, data.shouts);
+          setShouts(merged);
+          setPageTotal(data.total);
+          setPageCount(Math.max(1, data.totalPages));
+          setPageOffset(data.offset);
+          if (data.counts) setFilterCounts(data.counts);
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => clearInterval(iv);
+  }, [page, filter, debouncedQuery]);
+
+  // Scroll to top on page change (not on first mount / highlight jump).
+  const firstPageRef = useRef(true);
+  useEffect(() => {
+    if (firstPageRef.current) { firstPageRef.current = false; return; }
+    if (!highlightedId) window.scrollTo({ top: 0, behavior: 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   // FIX-03: keep the server total in step when the list grows/shrinks
   // (someone else posting or deleting while this page is open).
@@ -183,7 +262,7 @@ const ShoutHistory: React.FC = () => {
   useEffect(() => {
     const prev = prevShoutCountRef.current;
     prevShoutCountRef.current = shouts.length;
-    if (shouts.length > prev && prev > 0 && window.scrollY > 240) {
+    if (pageRef.current === 1 && shouts.length > prev && prev > 0 && window.scrollY > 240) {
       setNewShoutsCount(c => c + (shouts.length - prev));
     }
   }, [shouts.length]);
@@ -270,6 +349,7 @@ const ShoutHistory: React.FC = () => {
         pinExpiry: isQuiz ? Date.now() + 3 * 60 * 1000 : undefined,
         isQuiz: isQuiz
       };
+      if (page !== 1) goPage(1);
       // The live toast only fires once the server accepted the shout; on a
       // word-filter block the optimistic shout is rolled back instead.
       saveShouts([newShout, ...shouts], true)
@@ -480,7 +560,10 @@ const ShoutHistory: React.FC = () => {
       // AP themselves while the author kept it. No client deduction now.
     }
     mongoService.deleteShout(id);
-    setShouts(shouts.filter(x => x.id !== id));
+    const remaining = shouts.filter(x => x.id !== id);
+    setShouts(remaining);
+    if (remaining.length === 0 && page > 1) goPage(page - 1);
+    else setReloadTick(t => t + 1);
   };
 
   const handleEdit = (shout: ShoutEntry) => {
@@ -499,25 +582,14 @@ const ShoutHistory: React.FC = () => {
   };
 
   // ── Counts, search & filters ─────────────────────────────────────────────
-  const pinnedCount = shouts.filter(s => s.isPinned).length;
-  const quizCount = shouts.filter(s => s.isQuiz).length;
-  const myCount = activeUser ? shouts.filter(s => s.userId === activeUser.id).length : 0;
+  const pinnedCount = filterCounts?.pinned ?? shouts.filter(s => s.isPinned).length;
+  const quizCount = filterCounts?.quiz ?? shouts.filter(s => s.isQuiz).length;
+  const myCount = filterCounts?.mine ?? (activeUser ? shouts.filter(s => s.userId === activeUser.id).length : 0);
 
-  const query = searchQuery.trim().toLowerCase();
-  const filtered = shouts
-    .filter(s => {
-      if (filter === 'mine' && activeUser) return s.userId === activeUser.id;
-      if (filter === 'pinned') return s.isPinned;
-      if (filter === 'quiz') return s.isQuiz;
-      return true;
-    })
-    .filter(s => {
-      if (!query) return true;
-      const plain = (s.content || '').replace(/\[.*?\]/g, '').toLowerCase();
-      return plain.includes(query)
-        || (s.user || '').toLowerCase().includes(query)
-        || (s.username || '').toLowerCase().includes(query);
-    })
+  // Filter + search are applied server-side across ALL shouts (not
+  // just this page); here we only keep pinned-first display order.
+  const query = debouncedQuery.toLowerCase();
+  const filtered = [...shouts]
     .sort((a, b) => {
       if (a.isPinned && !b.isPinned) return -1;
       if (!a.isPinned && b.isPinned) return 1;
@@ -526,7 +598,7 @@ const ShoutHistory: React.FC = () => {
 
   const FILTERS: { id: FilterId; label: string; icon: string; count: number }[] = [
     // FIX-03: the All tab shows the server total, like the header.
-    { id: 'all', label: 'All Shouts', icon: '📢', count: totalShouts ?? shouts.length },
+    { id: 'all', label: 'All Shouts', icon: '📢', count: filterCounts?.all ?? totalShouts ?? shouts.length },
     { id: 'mine', label: 'My Shouts', icon: '👤', count: myCount },
     { id: 'pinned', label: 'Pinned', icon: '📌', count: pinnedCount },
     { id: 'quiz', label: 'Quiz', icon: '❓', count: quizCount },
@@ -594,7 +666,7 @@ const ShoutHistory: React.FC = () => {
 
         {/* Most loved shout this week — moved from Home (2026-12-23).
             Same component/data/actions, now on the History page. */}
-        <TopReactedShoutCard
+        {page === 1 && <TopReactedShoutCard
           currentUser={activeUser}
           onReact={handleReact}
           onReply={handleReply}
@@ -607,7 +679,7 @@ const ShoutHistory: React.FC = () => {
           mutedIds={mutedShouts}
           onToggleMute={handleToggleMute}
           onReplyReact={handleReplyReact}
-        />
+        />}
 
         {/* ── Composer ── */}
         <motion.div
@@ -743,7 +815,7 @@ const ShoutHistory: React.FC = () => {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
+                onChange={e => { setSearchQuery(e.target.value); if (page !== 1) goPage(1); }}
                 placeholder="Search shouts, people…"
                 className="w-full bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 outline-none font-medium py-1"
               />
@@ -755,7 +827,7 @@ const ShoutHistory: React.FC = () => {
               {FILTERS.map(f => (
                 <button
                   key={f.id}
-                  onClick={() => setFilter(f.id)}
+                  onClick={() => { setFilter(f.id); if (page !== 1) goPage(1); }}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
                     filter === f.id
                       ? 'bg-[#2563eb] text-white shadow-md shadow-blue-600/25'
@@ -788,6 +860,16 @@ const ShoutHistory: React.FC = () => {
             </motion.button>
           )}
         </AnimatePresence>
+
+        {pageLoading && shoutsLoaded && (
+          <p className="text-center text-xs font-black uppercase tracking-widest text-[#2563eb]">Loading page {page}…</p>
+        )}
+        {pageError && (
+          <div className="bg-white border border-rose-200 rounded-3xl p-4 text-center shadow-sm">
+            <p className="text-sm font-black text-rose-600">Could not load shouts.</p>
+            <button onClick={() => setReloadTick(t => t + 1)} className="mt-3 min-h-[44px] px-5 rounded-2xl bg-[#2563eb] text-white text-xs font-black uppercase tracking-wider active:scale-95 transition-all">Retry</button>
+          </div>
+        )}
 
         {/* ── Feed ── */}
         <div className="space-y-4" ref={scrollContainerRef}>
@@ -856,7 +938,7 @@ const ShoutHistory: React.FC = () => {
                 </p>
                 {(query || filter !== 'all') && (
                   <button
-                    onClick={() => { setSearchQuery(''); setFilter('all'); }}
+                    onClick={() => { setSearchQuery(''); setFilter('all'); if (page !== 1) goPage(1); }}
                     className="mt-4 px-4 py-2 rounded-2xl bg-[#2563eb] text-white text-xs font-black uppercase tracking-wider shadow-md shadow-blue-900/20 active:scale-95 transition-all"
                   >
                     Clear search & filters
@@ -867,9 +949,37 @@ const ShoutHistory: React.FC = () => {
           </AnimatePresence>
         </div>
 
-        <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-500 pb-2">
-          Showing {filtered.length} of {totalShouts ?? shouts.length} shouts · Updates live
+        <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-500">
+          {pageTotal > 0
+            ? `Showing ${pageOffset + 1}–${pageOffset + filtered.length} of ${pageTotal} shouts · Page ${page} of ${pageCount}`
+            : 'No shouts'}
+          {page === 1 && filter === 'all' && !query ? ' · Updates live' : ''}
         </p>
+
+        {/* ── Pager: page 1 = 50 shouts, later pages = 10 ── */}
+        {pageCount > 1 && (
+          <nav aria-label="Shout history pages" className="flex items-center gap-1.5 overflow-x-auto pb-2 px-0.5">
+            <button
+              onClick={() => goPage(page - 1)} disabled={page <= 1 || pageLoading}
+              className="min-h-[44px] shrink-0 px-4 rounded-2xl bg-white border border-[#cfe0f5] text-xs font-black uppercase tracking-wider text-[#1e3a8a] disabled:opacity-30 active:scale-95 transition-all"
+            >← Prev</button>
+            {pageWindow(page, pageCount).map((n, i) => n === '…' ? (
+              <span key={`gap-${i}`} className="shrink-0 px-1 text-slate-400 font-black">…</span>
+            ) : (
+              <button
+                key={n} onClick={() => goPage(n)} disabled={pageLoading}
+                aria-current={n === page ? 'page' : undefined}
+                className={`min-h-[44px] min-w-[44px] shrink-0 px-2 rounded-2xl text-sm font-black tabular-nums active:scale-95 transition-all ${
+                  n === page ? 'bg-[#2563eb] text-white shadow-md shadow-blue-600/25' : 'bg-white border border-[#cfe0f5] text-[#1e3a8a]'
+                }`}
+              >{n}</button>
+            ))}
+            <button
+              onClick={() => goPage(page + 1)} disabled={page >= pageCount || pageLoading}
+              className="min-h-[44px] shrink-0 px-4 rounded-2xl bg-white border border-[#cfe0f5] text-xs font-black uppercase tracking-wider text-[#1e3a8a] disabled:opacity-30 active:scale-95 transition-all"
+            >Next →</button>
+          </nav>
+        )}
       </div>
     </div>
   );

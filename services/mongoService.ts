@@ -334,6 +334,28 @@ export const mongoService = {
     }
   },
 
+  // Shout History paging (2026-12-23): page 1 = latest 50, every
+  // following page = 10, all older shouts reachable. Server computes
+  // limit/offset/totalPages and applies filter + search + blocked
+  // exclusion, so counts match the list exactly.
+  getShoutsPage: async (page: number, filter: string, q: string): Promise<{
+    shouts: ShoutEntry[]; total: number; page: number; limit: number;
+    offset: number; totalPages: number; hasMore: boolean;
+    counts: { all: number; mine: number; pinned: number; quiz: number };
+  }> => {
+    const params = new URLSearchParams({ paged: '1', page: String(page), filter });
+    if (q.trim()) params.set('q', q.trim());
+    const data = await get<any>(`/shouts?${params.toString()}`);
+    const now = Date.now();
+    return {
+      ...data,
+      shouts: (Array.isArray(data?.shouts) ? data.shouts : []).map((sh: ShoutEntry) => ({
+        ...sh,
+        time: formatShoutTime((sh as any).timestamp, now),
+      })),
+    };
+  },
+
   listenUser: (userId: string, callback: (user: User | null) => void): (() => void) => {
     return createPoller(
       () => get<User>(`/users/${userId}`).catch(() => null as any),
