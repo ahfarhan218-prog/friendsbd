@@ -1359,7 +1359,7 @@ const AdminPanel: React.FC = () => {
                 <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" /></span>
                 Live
               </span>
-              {tabVisibleFor(me, 'district') && <button onClick={() => setActiveTab('district')} className={btnPrimary}>🗺 District Conquest</button>}
+              {tabVisibleFor(me, 'district') && <button onClick={() => setActiveTab('district')} className={btnPrimary + ' shrink-0 whitespace-nowrap min-h-[44px]'}>🗺 District Conquest</button>}
               {can('reward.approve') && <button onClick={() => navigate('/admin/approvals')} className={btnGhost}>Reward Approvals</button>}
               {can('analytics.view') && <button onClick={() => navigate('/admin/stats')} className={btnGhost}>Member Stats</button>}
               <button onClick={() => navigate('/home')} className={btnGhost}>← Home</button>

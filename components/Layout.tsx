@@ -511,6 +511,24 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         {/* Bottom actions */}
         <div className="sidebar-bottom">
+          {/* Staff tools entry (2026-12-23: "Pc te admin tools dekhay
+              na" — the PC sidebar had NO Admin Panel / Moderator Tools
+              entry at all; they only existed as the Home gear icon +
+              Moderator Tools tile, easy to miss on desktop). Admin
+              Panel route is admin-only; Moderator Tools is staff.
+              Permission-hidden inside both pages is unchanged. */}
+          {user.role === 'admin' && (
+            <button className={`sidebar-action-btn ${isActive('/admin') ? 'nav-item-active' : ''}`} onClick={() => navigate('/admin')} title={sidebarCollapsed ? 'Admin Tools' : undefined}>
+              <span className="action-icon">🛠️</span>
+              {!sidebarCollapsed && <span className="action-label">Admin Tools</span>}
+            </button>
+          )}
+          {(user.role === 'admin' || user.role === 'moderator') && (
+            <button className={`sidebar-action-btn ${isActive('/mod-tools') ? 'nav-item-active' : ''}`} onClick={() => navigate('/mod-tools')} title={sidebarCollapsed ? 'Moderator Tools' : undefined}>
+              <span className="action-icon">🛡️</span>
+              {!sidebarCollapsed && <span className="action-label">Moderator Tools</span>}
+            </button>
+          )}
           {/* 2026-12-09 cleanup: the "Notifications" button lived here AND
               as "Alerts" in the nav above — same /notifications
               destination. Kept the nav entry (it is also the mobile
@@ -729,7 +747,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         /* Bottom actions */
         .sidebar-bottom { border-top: 1px solid #dbeafe; padding-top: 0.75rem; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
-        .sidebar-action-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: none; background: transparent; cursor: pointer; transition: all 0.2s; color: #475569; text-align: left; width: 100%; white-space: nowrap; overflow: hidden; }
+        .sidebar-action-btn { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 14px; border: none; background: transparent; cursor: pointer; transition: all 0.2s; color: #475569; text-align: left; width: 100%; white-space: nowrap; overflow: hidden; }
         .sidebar-action-btn:hover { background: #eff6ff; color: #1d4ed8; }
         .sidebar-logout:hover { background: #fef2f2 !important; color: #dc2626 !important; }
         .action-icon { font-size: 1rem; flex-shrink: 0; }
