@@ -9,6 +9,7 @@ import { isUserOnline } from '../services/presence';
 import { selectTodayActive } from '../utils/todayActive';
 import { isRewardSpotlightVisible } from '../utils/rewardSpotlightWindow';
 import { isStaffUser, isPremiumActive } from '../services/membership';
+import { canSeeAdminPanelGear } from '../services/permissions';
 import { apTransactionService } from '../services/apTransactionService';
 import { getSocket } from '../services/socketService';
 import { useLoadTimeout } from '../utils/loadTimeout';
@@ -16,7 +17,6 @@ import Avatar from '../components/Avatar';
 import HomeProfileCard from '../components/HomeProfileCard';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 import HomeQuizCard from '../components/HomeQuizCard';
-import TopReactedShoutCard from '../components/TopReactedShoutCard';
 import SpecialDayBanner from '../components/SpecialDayBanner';
 import FriendsBDLogo from '../components/FriendsBDLogo';
 import { getReactionEmoji } from '../utils/shoutReactions';
@@ -629,6 +629,17 @@ const Home: React.FC = () => {
   );
 
   const isAdmin = activeUser.role === 'admin' || activeUser.role === 'moderator' || activeUser.isPremium;
+  // Home gear icon (Admin Panel entry) rule (2026-12-23, revised):
+  // Admin and Moderator see the gear, but a moderator with NO
+  // Admin Panel access permission must not see it. Shared helper
+  // (services/permissions.ts, same TAB_POWER map AdminPanel uses):
+  // admin always, moderator only with >=1 panel-tab power,
+  // Elite/member/guest never, no placeholder. Permissions ride on
+  // the session user (auth/me at login); not loaded yet = hidden
+  // (fail-closed, no flash for a no-permission moderator). The
+  // broad isAdmin above (moderator + Elite, maintenance bypass)
+  // must NOT gate the gear.
+  const showAdminGear = canSeeAdminPanelGear(activeUser);
   // Boosted shouts pin first while their boost is live, then pinned,
   // then newest — the server already sorts boosted-first in GET /shouts,
   // this keeps the optimistic/local list in the same order.
@@ -710,7 +721,7 @@ const Home: React.FC = () => {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {isAdmin && (
+              {showAdminGear && (
                 <button onClick={() => navigate('/admin')} aria-label="Admin panel"
                   className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-sm">
                   ⚙️
@@ -1088,32 +1099,6 @@ const Home: React.FC = () => {
             </div>
           </div>
         </motion.div>
-
-        {/* Most loved shout this week (idea 8) — hides itself when none. */}
-        <TopReactedShoutCard
-          currentUser={activeUser}
-          onReact={handleReact}
-          onReply={handleReply}
-          onDelete={id => {
-            // AP delete-reversal (2026-12-11): the server deducts the
-            // shout's recorded +0.3 from the AUTHOR on DELETE — no
-            // client-side deduction here, or the grant would be deducted
-            // twice (once by the client, once by the server).
-            mongoService.deleteShout(id);
-            setShouts(shouts.filter(x => x.id !== id));
-          }}
-          onPin={handlePin}
-          onToggleLock={id => {
-            const shout = shouts.find(x => x.id === id);
-            if (shout) pushShoutUpdate({ ...shout, isClosed: !shout.isClosed });
-          }}
-          onEdit={shout => { setEditingShout(shout); setShoutText(shout.content); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-          onSwipeReply={setReplyingTo}
-          onBoost={(id, boostUntil) => setShouts(prev => prev.map(x => x.id === id ? { ...x, boostUntil } : x))}
-          mutedIds={mutedShouts}
-          onToggleMute={handleToggleMute}
-          onReplyReact={handleReplyReact}
-        />
 
         {/* Live Quiz card — live-now / next scheduled / daily quiz (hides itself when none). */}
         <HomeQuizCard userId={activeUser?.id} />

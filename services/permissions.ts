@@ -84,6 +84,61 @@ export function hasAnyPermission(user: MaybeUser, keys: string[]): boolean {
   return keys.some(k => hasPermission(user, k));
 }
 
+// Power Checklist → Admin Panel tabs. A tab is visible when the staff
+// member holds ANY of its keys. Admins hold every power, so they see
+// all tabs. An empty key list means admin-only (no checklist key opens
+// it). The server still enforces every action — this only hides UI.
+// Shared by AdminPanel (tab visibility) and Home (gear icon) so the
+// two can never drift: the gear shows exactly when the panel inside
+// it would show the viewer at least one tab.
+export const ADMIN_PANEL_TAB_POWER: Record<string, string[]> = {
+  dashboard: ['analytics.view', 'game.manage'],
+  users: [],
+  moderation: ['wordfilter.manage', 'appeal.review', 'report.review', 'shout.delete'],
+  wallet: ['deposit.approve', 'reward.approve', 'balance.adjust'],
+  broadcast: ['announcement.post'],
+  shouts: ['shout.delete'],
+  forum: ['forum.thread.delete', 'forum.post.delete'],
+  games: ['game.manage'],
+  district: ['game.manage'],
+  config: ['siteconfig.manage'],
+  analytics: ['analytics.view'],
+  system: [],
+  logs: [],
+  // Site-feature staff tabs (components/siteFeatures/AdminFeatureSections).
+  modqueue: ['report.review'],
+  staffstats: [],
+  digest: [],
+  banner: [],
+  verification: ['report.review'],
+  joinapproval: [],
+  scheduled: ['announcement.post'],
+  mass: ['announcement.post'],
+  keywords: [],
+  // Special Day auto-wish settings are admin-only (server requireAdmin).
+  specialdays: [],
+};
+
+/** Every power that opens at least one Admin Panel tab. */
+export const ADMIN_PANEL_POWER_KEYS: string[] = [
+  ...new Set(Object.values(ADMIN_PANEL_TAB_POWER).flat()),
+];
+
+/**
+ * Home gear icon (Admin Panel entry) visibility (user rule
+ * 2026-12-23): Admin and Moderator see the gear, but a moderator
+ * with NO Admin Panel access permission must not see it at all.
+ * So: admin always; moderator only with >=1 panel-tab power;
+ * Elite/member/guest never. Fail-closed: permissions not loaded
+ * yet (undefined) hides the gear until they are confirmed.
+ */
+export function canSeeAdminPanelGear(user: MaybeUser): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (user.role !== 'moderator') return false;
+  return hasAnyPermission(user, ADMIN_PANEL_POWER_KEYS);
+}
+
 /** Read the logged-in user (with their own permissions) from the session. */
 export function getSessionUser(): { role?: string; permissions?: string[] } | null {
   try {

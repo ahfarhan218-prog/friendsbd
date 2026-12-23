@@ -62,7 +62,7 @@ import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { isUserOnline, lastSeenLabel } from '../services/presence';
-import { hasPermission, hasAnyPermission } from '../services/permissions';
+import { hasPermission, hasAnyPermission, ADMIN_PANEL_TAB_POWER } from '../services/permissions';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatBalance } from '../utils/formatNumber';
 import { formatShoutTime } from '../utils/formatTime';
@@ -106,37 +106,10 @@ const TABS = [
   ...SITE_FEATURE_ADMIN_TABS,
 ];
 
-// Power Checklist → panel tabs. A tab is visible when the staff member
-// holds ANY of its keys. Admins hold every power, so they see all tabs.
-// An empty key list means admin-only (no checklist key opens it).
-// The server still enforces every action — this only hides UI.
-const TAB_POWER: Record<string, string[]> = {
-  dashboard: ['analytics.view', 'game.manage'],
-  users: [],
-  moderation: ['wordfilter.manage', 'appeal.review', 'report.review', 'shout.delete'],
-  wallet: ['deposit.approve', 'reward.approve', 'balance.adjust'],
-  broadcast: ['announcement.post'],
-  shouts: ['shout.delete'],
-  forum: ['forum.thread.delete', 'forum.post.delete'],
-  games: ['game.manage'],
-  district: ['game.manage'],
-  config: ['siteconfig.manage'],
-  analytics: ['analytics.view'],
-  system: [],
-  logs: [],
-  // 47 site features — server still enforces every action; this only hides UI.
-  modqueue: ['report.review'],
-  staffstats: [],
-  digest: [],
-  banner: [],
-  verification: ['report.review'],
-  joinapproval: [],
-  scheduled: ['announcement.post'],
-  mass: ['announcement.post'],
-  keywords: [],
-  // Special Day auto-wish settings are admin-only (server requireAdmin).
-  specialdays: [],
-};
+// Power Checklist → panel tabs lives in services/permissions.ts
+// (ADMIN_PANEL_TAB_POWER), shared with the Home gear icon so the
+// gear shows exactly when this panel would show >=1 tab.
+const TAB_POWER = ADMIN_PANEL_TAB_POWER;
 
 function tabVisibleFor(user: any, tabId: string): boolean {
   if (!user) return false;
