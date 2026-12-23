@@ -38,6 +38,10 @@ async function recordApEarned(userId, amount, now = Date.now()) {
   } catch (err) {
     console.error('[apToday] record failed for user', userId, err.message);
   }
+  // Magic Mystery Castle: AP earned after the target reveal counts
+  // toward an AP target. Lazy require — the MMC util hooks back here
+  // for todayAp on reward credit. Best-effort, never throws.
+  try { await require('./magicMysteryCastle').recordMmcApDelta(userId, amount, now); } catch (_) { /* non-fatal */ }
 }
 
 // ── AP delete-reversal (2026-12-11) ─────────────────────────────────────
@@ -64,6 +68,9 @@ async function recordApDeducted(userId, amount, now = Date.now()) {
   } catch (err) {
     console.error('[apToday] deduct failed for user', userId, err.message);
   }
+  // Magic Mystery Castle: AP reversed (e.g. deleted content) after the
+  // reveal subtracts from AP progress, floored at 0 in the hook.
+  try { await require('./magicMysteryCastle').recordMmcApDelta(userId, -amount, now); } catch (_) { /* non-fatal */ }
 }
 
 module.exports = { dhakaDay, recordApEarned, recordApDeducted };
