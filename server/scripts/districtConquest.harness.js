@@ -635,4 +635,50 @@ test('admin controls are in Admin Panel, not on game page', () => {
 });
 
 
+test('1000 Bangladesh quiz questions: bank quality + merge preserves admin edits', () => {
+  const bank = game.QUIZ_SEED;
+  assert.strictEqual(bank.length, 1000, 'total quiz bank is exactly 1000');
+  const texts = new Set(); const ids = new Set();
+  const byCategory = {}; const byDifficulty = {}; const byCorrect = [0, 0, 0, 0];
+  for (const q of bank) {
+    assert.ok(q.id && !ids.has(q.id), `unique id ${q.id}`); ids.add(q.id);
+    const key = q.text.trim().toLowerCase().replace(/\s+/g, ' ');
+    assert.ok(!texts.has(key), `duplicate question: ${q.text}`); texts.add(key);
+    assert.strictEqual(q.options.length, 4, q.text);
+    assert.strictEqual(new Set(q.options.map((o) => String(o).trim().toLowerCase())).size, 4, q.text);
+    assert.ok(Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex <= 3, q.text);
+    assert.ok(q.category && ['Easy', 'Normal', 'Hard'].includes(q.difficulty), q.text);
+    byCategory[q.category] = (byCategory[q.category] || 0) + 1;
+    byDifficulty[q.difficulty] = (byDifficulty[q.difficulty] || 0) + 1;
+    byCorrect[q.correctIndex]++;
+  }
+  assert.ok(Object.keys(byCategory).length >= 15, JSON.stringify(byCategory));
+  for (const c of ['Geography', 'History', 'Liberation War', 'Culture', 'Sports', 'Agriculture']) assert.ok(byCategory[c] >= 20, c);
+  for (const d of ['Easy', 'Normal', 'Hard']) assert.ok(byDifficulty[d] >= 150, d);
+  for (const n of byCorrect) assert.ok(n >= 200 && n <= 300, `correctIndex balanced: ${byCorrect}`);
+  // Existing production state: old 36 seed, one admin-edited, one
+  // disabled, one custom. Merge adds the rest, preserves all three.
+  const s = freshState();
+  s.quizBank = bank.slice(0, 36).map((q) => ({ ...q, options: [...q.options] }));
+  s.quizBank[0] = { ...s.quizBank[0], text: 'Admin edited question?', options: ['A', 'B', 'C', 'D'], correctIndex: 2 };
+  s.quizBank[1] = { ...s.quizBank[1], active: false };
+  s.quizBank.push({ id: 'custom_1', text: 'Admin custom question?', options: ['A', 'B', 'C', 'D'], correctIndex: 1, category: 'Custom', difficulty: 'Hard', active: true });
+  game.ensureStateShape(s, now);
+  assert.strictEqual(s.quizBank.length, 1001, '1000 seed + 1 custom');
+  assert.strictEqual(s.quizBank.find((q) => q.id === 'seed_1').text, 'Admin edited question?');
+  assert.strictEqual(s.quizBank.find((q) => q.id === 'seed_2').active, false);
+  assert.ok(s.quizBank.some((q) => q.id === 'custom_1'));
+  game.ensureStateShape(s, now); // idempotent, no duplicates on re-load
+  assert.strictEqual(s.quizBank.length, 1001);
+  // Daily quiz: 10 unique, answer never in public payload.
+  const a = player(s, 'quiz1000', 9);
+  game.startQuiz(s, a, tick());
+  assert.strictEqual(a.quiz.questionIds.length, 10);
+  assert.strictEqual(new Set(a.quiz.questionIds).size, 10);
+  const pub = game.buildPublicState(s, a.id, now, false);
+  assert.ok(pub.quiz.question && pub.quiz.question.correctIndex === undefined, 'answer must not leak');
+  assert.ok(!JSON.stringify(pub.quiz).includes('correctIndex'), 'no correctIndex anywhere in public quiz');
+});
+
+
 console.log(`\n${passed} District Conquest harness tests passed.`);

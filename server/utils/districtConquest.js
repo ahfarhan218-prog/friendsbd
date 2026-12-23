@@ -17,7 +17,7 @@ const LOCK_TOTAL = { 1: 40, 2: 60, 3: 80 };
 const SIEGE_PRICE = { 1: 50, 2: 75, 3: 100 };
 const DISTRICT_VALUE = { 1: 100, 2: 60, 3: 40 };
 
-const QUIZ_SEED = [
+const LEGACY_QUIZ_SEED = [
   ['What is the capital of Bangladesh?', ['Dhaka', 'Chattogram', 'Khulna', 'Rajshahi'], 0, 'Bangladesh'],
   ['How many districts are there in Bangladesh?', ['56', '60', '64', '68'], 2, 'Bangladesh'],
   ['How many divisions are there in Bangladesh?', ['6', '7', '8', '9'], 2, 'Bangladesh'],
@@ -54,7 +54,30 @@ const QUIZ_SEED = [
   ['Which fruit is Rajshahi famous for?', ['Jackfruit', 'Mango', 'Litchi', 'Banana'], 1, 'Bangladesh'],
   ['Dinajpur is famous for which fruit?', ['Mango', 'Litchi', 'Pineapple', 'Orange'], 1, 'Bangladesh'],
   ['How many players are in a District Conquest squad?', ['2', '3', '4', '5'], 1, 'Game'],
-].map(([text, options, correctIndex, category], i) => ({ id: `seed_${i + 1}`, text, options, correctIndex, category, active: true }));
+].map(([text, options, correctIndex, category], i) => ({ id: `seed_${i + 1}`, text, options, correctIndex, category, difficulty: i % 3 === 2 ? 'Normal' : 'Easy', active: true }));
+// 964 additional Bangladesh questions (total bank: 1,000). Server-only
+// data file: backend deploys server/ only, and answers must never be
+// bundled into the frontend.
+const BANGLADESH_QUIZ_QUESTIONS = require('../data/districtQuizQuestions.json');
+const QUIZ_SEED = [...LEGACY_QUIZ_SEED, ...BANGLADESH_QUIZ_QUESTIONS];
+const cloneQuizSeed = () => QUIZ_SEED.map((q) => ({ ...q, options: [...q.options] }));
+const quizTextKey = (text) => String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// Merge newly shipped seed questions into a persisted bank without
+// touching admin edits, disabled questions, or custom additions.
+function mergeQuizSeed(state) {
+  if (!Array.isArray(state.quizBank) || !state.quizBank.length) {
+    state.quizBank = cloneQuizSeed();
+    return state.quizBank;
+  }
+  const ids = new Set(state.quizBank.map((q) => q && q.id).filter(Boolean));
+  const texts = new Set(state.quizBank.map((q) => quizTextKey(q && q.text)).filter(Boolean));
+  for (const q of QUIZ_SEED) {
+    if (ids.has(q.id) || texts.has(quizTextKey(q.text))) continue;
+    state.quizBank.push({ ...q, options: [...q.options] });
+    ids.add(q.id); texts.add(quizTextKey(q.text));
+  }
+  return state.quizBank;
+}
 
 function dhakaParts(ts) {
   const d = new Date(ts + DHAKA_MS);
@@ -117,7 +140,7 @@ function createState(now) {
   return {
     season: { id: `season_${w.startsAt}`, name: `Season of ${dhakaDateStr(w.startsAt)}`, startsAt: w.startsAt, freezeAt: w.freezeAt, status: 'active' },
     players: {}, districts: Object.fromEntries(DISTRICTS.map((d) => [d.id, emptyDistrictState()])),
-    squads: {}, revengeRights: [], warLog: [], ledger: [], events: [], quizBank: QUIZ_SEED,
+    squads: {}, revengeRights: [], warLog: [], ledger: [], events: [], quizBank: cloneQuizSeed(),
     hallOfFame: [], idempotency: {}, treasureClaimedDate: null, treasureOverride: null, flags: [], audit: [],
     // Admin Panel specials (2026-12-23): controls live in Admin Panel
     // only; these are the player-facing effects shown in the game.
@@ -149,7 +172,7 @@ function ensureStateShape(state, now) {
   for (const k of ['revengeRights', 'warLog', 'ledger', 'events', 'hallOfFame', 'flags', 'audit', 'prizes', 'schedules', 'adminIds']) {
     if (!Array.isArray(state[k])) state[k] = [];
   }
-  if (!Array.isArray(state.quizBank) || !state.quizBank.length) state.quizBank = QUIZ_SEED;
+  mergeQuizSeed(state);
   if (!state.season) state.season = createState(now || Date.now()).season;
   if (!state.economy) state.economy = { treasureBonus: 30, supplyBonus: 25, bossBonus: 100, giftBonus: 50 };
   for (const q of state.quizBank || []) if (!q.difficulty) q.difficulty = 'Normal';
@@ -1293,7 +1316,7 @@ function buildPublicState(state, meId, now, canManage = false) {
   };
 }
 module.exports = {
-  DISTRICTS, BY_ID, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
+  DISTRICTS, BY_ID, QUIZ_SEED, mergeQuizSeed, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
   performAction, claimMission, startQuiz, answerQuiz, claimUnderdog,
   createSquad, inviteSquad, respondSquad, leaveSquad, removeFromSquad, squadChat, squadAlliance,
   finalizeSeason, resetSeason, buildPublicState, leaderboard, scoreOf, ownedIds,
