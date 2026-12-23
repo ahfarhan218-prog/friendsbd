@@ -388,6 +388,11 @@ function leaderboard(state) {
 function bordersMine(state, userId, district) {
   return district.neighbors.some((id) => state.districts[id].ownerId === userId);
 }
+function divisionEmpty(state, district) {
+  // User rule 2026-12-23: a completely empty division needs no border.
+  return DISTRICTS.filter((d) => d.division === district.division)
+    .every((d) => !state.districts[d.id].ownerId);
+}
 function myRevenge(state, userId, districtId, now) {
   return state.revengeRights.find((r) => r.holderId === userId && r.districtId === districtId && !r.used && r.expiresAt > now) || null;
 }
@@ -430,7 +435,9 @@ function validate(state, player, type, district, now) {
   const siegeOther = s.siegeBy && s.siegeBy !== player.id && s.siegeUntil > now;
   if (type === 'claim') {
     if (s.ownerId) return fail('This district already has an owner.');
-    if (player.firstPickUsed && ownedIds(state, player.id).length > 0 && !bordersMine(state, player.id, district)) return fail('Must border your district.');
+    if (player.firstPickUsed && ownedIds(state, player.id).length > 0 && !bordersMine(state, player.id, district) && !divisionEmpty(state, district)) {
+      return fail(`Must border your district. ${district.division} division already has an owner, so border is required here. (A completely empty division needs no border.)`);
+    }
     return ok();
   }
   if (type === 'capture' || type === 'revenge') {
