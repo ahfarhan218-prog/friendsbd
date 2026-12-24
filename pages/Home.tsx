@@ -152,7 +152,62 @@ const Home: React.FC = () => {
   // All best-effort: a failed RP load must never break Home.
   const [hallOfFame, setHallOfFame] = useState<RpLeaderboardEntry[]>([]);
   const [hallFameIdx, setHallFameIdx] = useState(0);
+  const [hallFamePaused, setHallFamePaused] = useState(false);
+  const [hallFameCycle, setHallFameCycle] = useState(0);
+  const [documentHidden, setDocumentHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
   const hallFameScrollRef = useRef<HTMLDivElement>(null);
+  const hallFameResumeRef = useRef<number | null>(null);
+  const hallFameCount = Math.min(3, hallOfFame.length);
+
+  const pauseHallFame = () => {
+    if (hallFameResumeRef.current !== null) window.clearTimeout(hallFameResumeRef.current);
+    hallFameResumeRef.current = null;
+    setHallFamePaused(true);
+  };
+  const resumeHallFame = (delay = 0) => {
+    if (hallFameResumeRef.current !== null) window.clearTimeout(hallFameResumeRef.current);
+    if (delay > 0) {
+      hallFameResumeRef.current = window.setTimeout(() => {
+        hallFameResumeRef.current = null;
+        setHallFamePaused(false);
+      }, delay);
+    } else {
+      hallFameResumeRef.current = null;
+      setHallFamePaused(false);
+    }
+  };
+
+  useEffect(() => {
+    const onVisibilityChange = () => setDocumentHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (hallFameResumeRef.current !== null) window.clearTimeout(hallFameResumeRef.current);
+    };
+  }, []);
+
+  // Mobile Hall of Fame auto-swipe: advance every 4 seconds and loop
+  // 1 → 2 → 3 → 1. Touch, hover, keyboard focus, a hidden tab, and
+  // reduced-motion all pause it; manual swipe/number taps reset the
+  // timer through hallFameIdx/hallFameCycle. PC shows all 3 cards, so
+  // auto-scroll only runs below the sm breakpoint.
+  useEffect(() => {
+    if (hallFameCount < 2 || hallFamePaused || documentHidden) return;
+    if (hallFameIdx >= hallFameCount) {
+      setHallFameIdx(0);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const el = hallFameScrollRef.current;
+      if (!el || document.hidden) return;
+      if (!window.matchMedia('(max-width: 639px)').matches) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const next = (hallFameIdx + 1) % hallFameCount;
+      setHallFameIdx(next);
+      el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [hallFameCount, hallFameIdx, hallFamePaused, hallFameCycle, documentHidden]);
   const [monthlyChampion, setMonthlyChampion] = useState<any | null>(null);
   const [rpFeed, setRpFeed] = useState<RpFeedItem[]>([]);
   const [rpSeason, setRpSeason] = useState<any | null>(null);
@@ -941,17 +996,25 @@ const Home: React.FC = () => {
         {(hallOfFame.length > 0 || (rewardCardsVisible && (monthlyChampion || rpFeed.length > 0))) && (
           <div className="w-full space-y-3">
             {hallOfFame.length > 0 && (
-              <div className="bg-white border border-blue-100 rounded-2xl p-3 shadow-sm shadow-blue-200/40">
+              <div className="bg-white border border-blue-100 rounded-2xl p-3 shadow-sm shadow-blue-200/40"
+                onTouchStart={pauseHallFame}
+                onTouchEnd={() => resumeHallFame(4000)}
+                onTouchCancel={() => resumeHallFame(4000)}
+                onMouseEnter={pauseHallFame}
+                onMouseLeave={() => resumeHallFame()}
+                onFocus={pauseHallFame}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resumeHallFame(); }}>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-[13px] sm:text-sm font-black text-slate-900 uppercase tracking-[0.18em] leading-none">🏆 Hall of Fame</h3>
                   <button onClick={() => navigate('/ranks')} className="text-[13px] sm:text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider leading-none">Ranks →</button>
                 </div>
-                {/* Mobile: one compact Hall of Fame card at a time, swipe
-                    for the other two (snap carousel + dots). PC: 3 in a row. */}
+                {/* Mobile: one compact Hall of Fame card at a time, auto-
+                    swipe every 4s plus manual swipe/number selector.
+                    PC: 3 in a row. */}
                 <div ref={hallFameScrollRef}
                   onScroll={(e) => {
                     const el = e.currentTarget;
-                    if (el.clientWidth > 0) setHallFameIdx(Math.max(0, Math.min(2, Math.round(el.scrollLeft / el.clientWidth))));
+                    if (el.clientWidth > 0) setHallFameIdx(Math.max(0, Math.min(hallFameCount - 1, Math.round(el.scrollLeft / el.clientWidth))));
                   }}
                   className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar sm:grid sm:grid-cols-3 sm:gap-2 sm:overflow-visible"
                   aria-label="Hall of Fame top 3">
@@ -968,16 +1031,18 @@ const Home: React.FC = () => {
                   ))}
                 </div>
                 {hallOfFame.length > 1 && (
-                  <div className="flex sm:hidden items-center justify-center gap-1.5 mt-1.5" aria-label="Hall of Fame card selector">
+                  <div className="flex sm:hidden items-center justify-center gap-1.5 mt-1.5" style={{ height: 24 }} aria-label="Hall of Fame card selector">
                     {hallOfFame.slice(0, 3).map((h, i) => (
                       <button key={h.userId} type="button" aria-label={`Show Hall of Fame card ${i + 1}`}
                         aria-current={hallFameIdx === i}
                         onClick={() => {
                           setHallFameIdx(i);
+                          setHallFameCycle(c => c + 1);
                           const el = hallFameScrollRef.current;
                           if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
                         }}
-                        className={`h-2 rounded-full transition-all ${hallFameIdx === i ? 'w-6 bg-blue-600' : 'w-2 bg-blue-200'}`} />
+                        style={{ width: 24, height: 24, minWidth: 24, minHeight: 24, maxHeight: 24, padding: 0, flex: '0 0 24px' }}
+                        className={`rounded-full text-[11px] font-black leading-none transition-all ${hallFameIdx === i ? 'bg-blue-600 text-white shadow-sm shadow-blue-300' : 'bg-blue-100 text-blue-700'}`}>{i + 1}</button>
                     ))}
                   </div>
                 )}
