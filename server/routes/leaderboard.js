@@ -36,7 +36,7 @@ router.get('/elite', async (req, res) => {
     const users = await User.find({ ...premiumQuery(now) })
       .sort({ points: -1, createdAt: 1, id: 1 })
       .limit(100)
-      .select('id name username avatar level points role isVerified createdAt isPremium premiumExpiry premiumUntil activeCosmetics badges')
+      .select('id name username avatar level points role isVerified createdAt isPremium premiumExpiry premiumUntil activeCosmetics badges isBot lastInteractionAt lastActiveTime')
       .lean();
 
     let rank = 0;
@@ -73,7 +73,7 @@ router.get('/', async (req, res) => {
     // stale high counters cannot crowd out current earners (the old
     // route sorted+limited on the raw stored counter in Mongo).
     const users = await User.find({})
-      .select('id name username avatar level points dailyPoints weeklyPoints lastDailyReset lastWeeklyReset role isVerified isBot createdAt isPremium premiumExpiry activeCosmetics')
+      .select('id name username avatar level points dailyPoints weeklyPoints lastDailyReset lastWeeklyReset role isVerified isBot createdAt isPremium premiumExpiry activeCosmetics lastInteractionAt lastActiveTime')
       .lean();
     const ranked = rankByPeriod(users, period, now, 100);
     const periodKey = period === 'daily' ? dhakaDay(now) : period === 'weekly' ? dhakaWeekKey(now) : null;

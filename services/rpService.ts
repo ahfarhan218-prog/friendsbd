@@ -118,10 +118,14 @@ export interface RpProfile {
 export interface RpLeaderboardEntry {
   rank: number;
   userId: string;
+  name?: string;
   username: string;
   avatar?: string;
   rp: number;
   titles?: string[];
+  isBot?: boolean;
+  lastInteractionAt?: number | null;
+  lastActiveTime?: number | null;
 }
 
 export interface QuizParticipant {
