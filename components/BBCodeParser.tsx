@@ -13,6 +13,41 @@ interface BBCodeParserProps {
   profilePicFrame?: boolean;
 }
 
+
+// [fbdmember] / [fbdmeber]: every member, name + profile link, for
+// whoever is viewing. Data comes from the same cached /users poller
+// mentions use; bots/system accounts are excluded. Long lists start
+// collapsed to the first 50 with a Show-all button.
+const FbdMemberList: React.FC<{ users: any[] }> = ({ users }) => {
+  const [showAll, setShowAll] = useState(false);
+  const members = (users || [])
+    .filter((u) => u && u.id && !String(u.id).startsWith('bot_') && u.role !== 'bot' && !u.isBot && !u.isSystem)
+    .slice()
+    .sort((a, b) => String(a.name || a.username || '').localeCompare(String(b.name || b.username || '')));
+  if (!members.length) return <span className="font-bold text-slate-500">👥 FriendsBD Members</span>;
+  const visible = showAll ? members : members.slice(0, 50);
+  return (
+    <span className="block my-3 rounded-2xl border border-[#cfe0f5] bg-[#f0f7ff]/60 p-3">
+      <span className="block text-xs font-black uppercase tracking-widest text-[#1e3a8a] mb-2">👥 FriendsBD Members ({members.length})</span>
+      <span className="flex flex-wrap gap-1.5">
+        {visible.map((u) => (
+          <Link key={u.id} to={`/profile/${encodeURIComponent(u.username || u.id)}`}
+            className="inline-flex items-center gap-1.5 bg-white border border-[#cfe0f5] rounded-full pl-1 pr-2.5 py-1 text-xs font-bold text-blue-700 hover:underline">
+            {u.avatar ? <img src={u.avatar} alt="" className="w-5 h-5 rounded-full object-cover" /> : null}
+            {u.name || u.username}
+          </Link>
+        ))}
+      </span>
+      {members.length > 50 && (
+        <button type="button" onClick={() => setShowAll(!showAll)}
+          className="mt-2 text-xs font-black text-[#2563eb] hover:underline">
+          {showAll ? 'Show less' : `Show all ${members.length} members`}
+        </button>
+      )}
+    </span>
+  );
+};
+
 export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicFrame = false }) => {
   // Internal-link policy: only FriendsBD links are clickable. External
   // links render as plain text for everyone (anti-spam), Admin included.
@@ -35,7 +70,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
   // M-2: [size] must be a plain number or a number with px/em/rem/%.
   const safeFontSize = (size: string): string | null => {
     const s = size.trim();
-    if (/^\d+$/.test(s)) return `${s}px`;
+    if (/^\d+$/.test(s)) return `${Math.min(48, Math.max(8, parseInt(s, 10)))}px`;
     if (/^\d+(\.\d+)?(px|em|rem|%)$/.test(s)) return s;
     return null;
   };
@@ -96,10 +131,27 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
   }, []);
 
   // Regex to match tags, @mentions, and #hashtags
-  const TAG_REGEX = /(?:\[member\]|\[\/user\]|\[user\]|@\w+@|@\w+|#\w+|\[[^\]]+\]\([^)]+\)|\[avatar\]|\[onmood\]|\[marry\]|\[inventory\]|\[mshop\]|\[extset\]|\[helpown\]|\[br\/\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|\[b\][\s\S]*?\[\/b\]|\[u\][\s\S]*?\[\/u\]|\[i\][\s\S]*?\[\/i\]|\[big\][\s\S]*?\[\/big\]|\[small\][\s\S]*?\[\/small\]|\[center\][\s\S]*?\[\/center\]|\[quote(?:=[^\]]+)?\][\s\S]*?\[\/quote\]|\[rules(?:=[^\]]+)?\][\s\S]*?\[\/rules\]|\[rule=[^\]]+\][\s\S]*?\[\/rule\]|\[url(?:=[^\]]+)?\][\s\S]*?\[\/url\]|\[img\][\s\S]*?\[\/img\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[clr=[^\]]+\][\s\S]*?\[\/clr\]|\[color=[^\]]+\][\s\S]*?\[\/color\]|\[size=[^\]]+\][\s\S]*?\[\/size\]|\[topic=[^\]]+\][\s\S]*?\[\/topic\]|\[archive=\d+\][\s\S]*?\[\/(?:archive|topic)\]|\[blog=\d+\][\s\S]*?\[\/blog\]|\[club=\d+\][\s\S]*?\[\/club\]|\[user=[^\]]+\][\s\S]*?\[\/user\]|\[gb=\d+\][\s\S]*?\[\/gb\]|\[poll=\d+\][\s\S]*?\[\/poll\]|\[room=\d+\][\s\S]*?\[\/room\])/i;
+  const TAG_REGEX = /(?:\[fbdme(?:m)?ber\]|\[user\][^\[]*?\[\/user\]|\[member\]|\[\/user\]|\[user\]|@\w+@|@\w+|#\w+|\[[^\]]+\]\([^)]+\)|\[avatar\]|\[onmood\]|\[marry\]|\[inventory\]|\[mshop\]|\[extset\]|\[helpown\]|\[br\/\]|\[hr\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|\[youtube\][\s\S]*?\[\/youtube\]|\[b\][\s\S]*?\[\/b\]|\[u\][\s\S]*?\[\/u\]|\[i\][\s\S]*?\[\/i\]|\[s\][\s\S]*?\[\/s\]|\[big\][\s\S]*?\[\/big\]|\[small\][\s\S]*?\[\/small\]|\[center\][\s\S]*?\[\/center\]|\[left\][\s\S]*?\[\/left\]|\[right\][\s\S]*?\[\/right\]|\[highlight(?:=[^\]]+)?\][\s\S]*?\[\/highlight\]|\[rainbow\][\s\S]*?\[\/rainbow\]|\[glow(?:=[^\]]+)?\][\s\S]*?\[\/glow\]|\[shadow\][\s\S]*?\[\/shadow\]|\[marquee\][\s\S]*?\[\/marquee\]|\[blink\][\s\S]*?\[\/blink\]|\[emoji(?:=[^\]]+)?\][\s\S]*?\[\/emoji\]|\[quote(?:=[^\]]+)?\][\s\S]*?\[\/quote\]|\[code\][\s\S]*?\[\/code\]|\[spoiler(?:=[^\]]+)?\][\s\S]*?\[\/spoiler\]|\[list(?:=[^\]]+)?\][\s\S]*?\[\/list\]|\[table\][\s\S]*?\[\/table\]|\[rules(?:=[^\]]+)?\][\s\S]*?\[\/rules\]|\[rule=[^\]]+\][\s\S]*?\[\/rule\]|\[url(?:=[^\]]+)?\][\s\S]*?\[\/url\]|\[img\][\s\S]*?\[\/img\]|\[audio\][\s\S]*?\[\/audio\]|\[video\][\s\S]*?\[\/video\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[clr=[^\]]+\][\s\S]*?\[\/clr\]|\[color=[^\]]+\][\s\S]*?\[\/color\]|\[size=[^\]]+\][\s\S]*?\[\/size\]|\[mention(?:=[^\]]+)?\][\s\S]*?\[\/mention\]|\[topic=[^\]]+\][\s\S]*?\[\/topic\]|\[topic\][\s\S]*?\[\/topic\]|\[archive=\d+\][\s\S]*?\[\/(?:archive|topic)\]|\[blog=\d+\][\s\S]*?\[\/blog\]|\[club=\d+\][\s\S]*?\[\/club\]|\[user=[^\]]+\][\s\S]*?\[\/user\]|\[gb=\d+\][\s\S]*?\[\/gb\]|\[poll=\d+\][\s\S]*?\[\/poll\]|\[room=\d+\][\s\S]*?\[\/room\])/i;
 
   const parseMatch = (token: string, index: number): React.ReactNode => {
     const lower = token.toLowerCase();
+
+    if (lower === '[fbdmember]' || lower === '[fbdmeber]') {
+      return <FbdMemberList key={index} users={allUsers} />;
+    }
+
+    // [user]User Name[/user] — profile link by name/username (no =id).
+    const userNameMatch = token.match(/^\[user\]([^\[]*?)\[\/user\]$/i);
+    if (userNameMatch && userNameMatch[1].trim()) {
+      const name = userNameMatch[1].trim();
+      const matched = allUsers.find((u) =>
+        u.username?.toLowerCase() === name.toLowerCase() || u.name?.toLowerCase() === name.toLowerCase());
+      const target = matched ? (matched.username || matched.id) : name;
+      return (
+        <Link key={index} to={`/profile/${encodeURIComponent(target)}`}
+          className="text-blue-600 font-extrabold hover:underline transition-colors">{name}</Link>
+      );
+    }
 
     // Category A: Viewer Context Aware Tags (Dynamic Real-time)
     if (lower === '[member]') {
@@ -553,6 +605,136 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
         </Link>
       );
     }
+
+    const simple = (re: RegExp) => token.match(re);
+    let m: RegExpMatchArray | null;
+    if ((m = simple(/^\[s\]([\s\S]*?)\[\/s\]$/i)))
+      return <s key={index} className="line-through">{renderRecursive(m[1])}</s>;
+    if ((m = simple(/^\[left\]([\s\S]*?)\[\/left\]$/i)))
+      return <div key={index} className="text-left w-full my-2">{renderRecursive(m[1])}</div>;
+    if ((m = simple(/^\[right\]([\s\S]*?)\[\/right\]$/i)))
+      return <div key={index} className="text-right w-full my-2">{renderRecursive(m[1])}</div>;
+    if ((m = simple(/^\[highlight(?:=([^\]]+))?\]([\s\S]*?)\[\/highlight\]$/i))) {
+      const bg = m[1] && isSafeColor(m[1]) ? m[1].trim() : '#fde68a';
+      return <mark key={index} style={{ backgroundColor: bg }} className="rounded px-1">{renderRecursive(m[2])}</mark>;
+    }
+    if (lower === '[hr]') return <hr key={index} className="my-3 border-[#cfe0f5]" />;
+    if ((m = simple(/^\[code\]([\s\S]*?)\[\/code\]$/i)))
+      return <pre key={index} className="my-3 overflow-x-auto rounded-2xl bg-[#0f2040] text-blue-50 p-3 text-xs sm:text-sm font-mono whitespace-pre-wrap">{m[1]}</pre>;
+    if ((m = simple(/^\[spoiler(?:=([^\]]+))?\]([\s\S]*?)\[\/spoiler\]$/i)))
+      return (
+        <details key={index} className="my-3 rounded-2xl border border-[#cfe0f5] bg-[#f0f7ff]/60 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-black text-[#1e3a8a]">{m[1] || 'Spoiler — tap to show'}</summary>
+          <div className="pt-2">{renderRecursive(m[2])}</div>
+        </details>
+      );
+    if ((m = simple(/^\[list(?:=([^\]]+))?\]([\s\S]*?)\[\/list\]$/i))) {
+      const ordered = /^(1|a|i)$/i.test((m[1] || '').trim());
+      const items = m[2].split(/\[\*\]/).map((x) => x.trim()).filter(Boolean);
+      const Tag = ordered ? 'ol' : 'ul';
+      return (
+        <Tag key={index} className={`${ordered ? 'list-decimal' : 'list-disc'} pl-6 my-2 space-y-1`}>
+          {items.map((item, i) => <li key={i}>{renderRecursive(item)}</li>)}
+        </Tag>
+      );
+    }
+    if ((m = simple(/^\[table\]([\s\S]*?)\[\/table\]$/i))) {
+      const inner = m[1];
+      let rows: string[][] = [];
+      const trs = [...inner.matchAll(/\[tr\]([\s\S]*?)\[\/tr\]/gi)];
+      if (trs.length) {
+        rows = trs.map((tr) => [...tr[1].matchAll(/\[t[dh]\]([\s\S]*?)\[\/t[dh]\]/gi)].map((c) => c[1].trim()));
+      } else {
+        rows = inner.trim().split(/\n+/).map((line) => line.split('|').map((c) => c.trim())).filter((r) => r.some(Boolean));
+      }
+      if (!rows.length) return <span key={index}>{renderRecursive(inner)}</span>;
+      return (
+        <div key={index} className="my-3 overflow-x-auto rounded-2xl border border-[#cfe0f5]">
+          <table className="w-full text-sm">
+            <tbody>
+              {rows.map((row, ri) => (
+                <tr key={ri} className={ri === 0 ? 'bg-[#f0f7ff] font-black text-[#1e3a8a]' : 'bg-white'}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} className="border border-[#cfe0f5] px-3 py-2">{renderRecursive(cell)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+    if ((m = simple(/^\[audio\]([\s\S]*?)\[\/audio\]$/i))) {
+      const src = m[1].trim();
+      if (!isSafeImageSrc(src)) return <span key={index}>[audio]</span>;
+      return <audio key={index} controls preload="none" src={src} className="my-3 w-full max-w-md block" />;
+    }
+    if ((m = simple(/^\[video\]([\s\S]*?)\[\/video\]$/i))) {
+      const src = m[1].trim();
+      if (!isSafeImageSrc(src)) return <span key={index}>[video]</span>;
+      return <video key={index} controls preload="metadata" src={src} className="my-3 w-full max-w-lg rounded-2xl border border-[#cfe0f5] block" />;
+    }
+    if ((m = simple(/^\[youtube\]([\s\S]*?)\[\/youtube\]$/i))) {
+      const raw = m[1].trim();
+      const idMatch = raw.match(/(?:v=|youtu\.be\/|embed\/)?([A-Za-z0-9_-]{11})/);
+      if (!idMatch) return <span key={index}>{raw}</span>;
+      return (
+        <div key={index} className="my-4 max-w-lg rounded-3xl overflow-hidden border border-[#cfe0f5]">
+          <div className="relative aspect-video w-full">
+            <iframe src={`https://www.youtube.com/embed/${idMatch[1]}`} title="YouTube Video" frameBorder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen className="w-full h-full" />
+          </div>
+        </div>
+      );
+    }
+    if ((m = simple(/^\[mention(?:=([^\]]+))?\]([\s\S]*?)\[\/mention\]$/i))) {
+      const name = (m[1] || m[2]).trim();
+      const label = m[2].trim() || name;
+      const matched = allUsers.find((u) =>
+        u.username?.toLowerCase() === name.toLowerCase() || u.name?.toLowerCase() === name.toLowerCase());
+      const target = matched ? (matched.username || matched.id) : name;
+      return (
+        <Link key={index} to={`/profile/${encodeURIComponent(target)}`}
+          className="text-blue-600 font-extrabold hover:underline transition-colors">@{label.replace(/^@/, '')}</Link>
+      );
+    }
+    if ((m = simple(/^\[topic\]([\s\S]*?)\[\/topic\]$/i))) {
+      const id = m[1].trim();
+      if (!/^\d+$/.test(id)) return <span key={index}>{renderRecursive(m[1])}</span>;
+      return <Link key={index} to={`/forum/thread/${id}`} className="text-blue-600 hover:underline font-bold">📝 Topic #{id}</Link>;
+    }
+    if ((m = simple(/^\[rainbow\]([\s\S]*?)\[\/rainbow\]$/i)))
+      return (
+        <span key={index} className="font-extrabold elite-name-rainbow" style={{
+          backgroundImage: 'linear-gradient(90deg,#ef4444,#f59e0b,#22c55e,#2563eb,#a855f7,#ef4444)',
+          WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+        }}>{renderRecursive(m[1])}</span>
+      );
+    if ((m = simple(/^\[glow(?:=([^\]]+))?\]([\s\S]*?)\[\/glow\]$/i))) {
+      const c = m[1] && isSafeColor(m[1]) ? m[1].trim() : '#2563eb';
+      return <span key={index} style={{ textShadow: `0 0 8px ${c}, 0 0 16px ${c}` }} className="font-bold">{renderRecursive(m[2])}</span>;
+    }
+    if ((m = simple(/^\[shadow\]([\s\S]*?)\[\/shadow\]$/i)))
+      return <span key={index} style={{ textShadow: '2px 2px 4px rgba(15,32,64,0.45)' }} className="font-bold">{renderRecursive(m[1])}</span>;
+    if ((m = simple(/^\[marquee\]([\s\S]*?)\[\/marquee\]$/i)))
+      return (
+        <div key={index} className="my-2 overflow-hidden whitespace-nowrap rounded-xl bg-[#f0f7ff] border border-[#cfe0f5] px-2 py-1.5">
+          <span className="inline-block animate-marquee font-bold text-[#1e3a8a]">{renderRecursive(m[1])}</span>
+        </div>
+      );
+    if ((m = simple(/^\[blink\]([\s\S]*?)\[\/blink\]$/i)))
+      return <span key={index} className="animate-pulse font-extrabold">{renderRecursive(m[1])}</span>;
+    if ((m = simple(/^\[emoji(?:=([^\]]+))?\]([\s\S]*?)\[\/emoji\]$/i))) {
+      const EMOJI: Record<string, string> = {
+        smile: '😊', laugh: '😂', love: '❤️', heart: '❤️', fire: '🔥', star: '⭐',
+        thumbsup: '👍', clap: '👏', party: '🎉', crown: '👑', cool: '😎', sad: '😢',
+        angry: '😠', wow: '😮', pray: '🙏', check: '✅', cross: '❌', gift: '🎁',
+      };
+      const name = (m[1] || m[2]).trim().toLowerCase();
+      return <span key={index} className="text-lg align-middle">{EMOJI[name] || m[2].trim() || '😊'}</span>;
+    }
+
 
     return token;
   };

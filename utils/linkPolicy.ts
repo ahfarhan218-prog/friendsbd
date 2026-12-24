@@ -32,7 +32,8 @@ const stripMediaTags = (text: string): string =>
   text
     .replace(/\[img\][\s\S]*?\[\/img\]/gi, ' ')
     .replace(/\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]/gi, ' ')
-    .replace(/\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]/gi, ' ')
+    .replace(/\[youtube(?:=[^\]]+)?\][\s\S]*?\[\/youtube\]/gi, ' ')
+    .replace(/\[(?:audio|video)\][\s\S]*?\[\/(?:audio|video)\]/gi, ' ')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ');
 
 const BARE_EXTERNAL_RE =
@@ -64,7 +65,7 @@ export const hasExternalLink = (text: string): boolean => findExternalLink(text)
 
 export const redactExternalLinks = (text: string): string => {
   const normalized = normalizeForScan(String(text || ''));
-  const mediaRe = /(\[img\][\s\S]*?\[\/img\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|!\[[^\]]*\]\([^)]+\))/gi;
+  const mediaRe = /(\[img\][\s\S]*?\[\/img\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[youtube(?:=[^\]]+)?\][\s\S]*?\[\/youtube\]|\[(?:audio|video)\][\s\S]*?\[\/(?:audio|video)\]|!\[[^\]]*\]\([^)]+\))/gi;
   return normalized.split(mediaRe).map((part, i) => i % 2 === 1 ? part : redactBare(part)).join('');
 };
 
