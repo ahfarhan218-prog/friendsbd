@@ -78,6 +78,7 @@ import SiteFeaturesAdminTabs, { SITE_FEATURE_ADMIN_TABS } from '../components/si
 import StaffPinManager from '../components/StaffPinManager';
 import DistrictConquestAdmin from '../components/DistrictConquestAdmin';
 import RulesAdmin from '../components/RulesAdmin';
+import { BBCodeParser } from '../components/BBCodeParser';
 import { xpBadgeName } from '../utils/xpBadge';
 
 const ROLES = [
@@ -1741,7 +1742,7 @@ const AdminPanel: React.FC = () => {
                         <div key={m.id} className={`flex ${m.senderRole === 'staff' ? 'justify-end' : 'justify-start'}`}>
                           <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${m.senderRole === 'staff' ? 'bg-[#2563eb] text-white rounded-br-none' : 'bg-[#f0f7ff] text-slate-700 border border-[#cfe0f5] rounded-bl-none'}`}>
                             <p className="text-[11px] font-black opacity-70">{m.senderRole === 'staff' ? `🛡️ ${m.senderName || 'Support'}` : `@${supportActive.username || 'member'}`} · {fmtDateTime(m.timestamp)}</p>
-                            <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                            <div className="break-words bbcode-render"><BBCodeParser rawText={m.text} /></div>
                             {m.attachmentUrl && <img src={m.attachmentUrl} alt="Attachment" className="mt-2 max-h-48 rounded-xl" />}
                           </div>
                         </div>
@@ -2085,7 +2086,7 @@ const AdminPanel: React.FC = () => {
                           <button disabled={busy === `del-shout-${shout.id}`} onClick={() => handleDeleteShout(shout.id)} className={btnGhost}>Delete</button>
                         </div>
                       </div>
-                      <p className="text-sm text-slate-600 font-medium leading-relaxed">{shout.content}</p>
+                      <div className="text-sm text-slate-600 font-medium leading-relaxed bbcode-render"><BBCodeParser rawText={shout.content} /></div>
                       <p className="text-xs text-slate-500 font-bold mt-2">{Object.keys(shout.userReactions || {}).length} reactions · {(shout.replies || []).length} replies</p>
                     </div>
                   ))}

@@ -6,6 +6,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, mongoService } from '../services/mongoService';
 import { photoTagsApi, sfErr } from '../services/siteFeatures';
 import { EliteName } from '../components/EliteIdentity';
+import { BBCodeParser } from '../components/BBCodeParser';
 import { xpBadgeName } from '../utils/xpBadge';
 import { formatAp } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
@@ -421,7 +422,7 @@ const Highlights: React.FC = () => {
                             <span className="text-sm font-black text-slate-900 break-words"><EliteName user={{ isPremium: s.isPremium, activeCosmetics: { nameColor: s.nameColor } }} name={s.user} showBadge className="text-sm font-black" /></span>
                             <span className="text-xs font-bold font-mono text-slate-500 ml-auto shrink-0">{dhakaTimeLabel(s.timestamp)}</span>
                           </div>
-                          <p className="text-sm text-slate-600 leading-relaxed font-bold break-words">{s.content}</p>
+                          <div className="text-sm text-slate-600 leading-relaxed font-bold break-words bbcode-render"><BBCodeParser rawText={s.content} /></div>
                         </div>
                       </div>
                     ))}
@@ -672,7 +673,7 @@ const Highlights: React.FC = () => {
                       {i === 0 && <span className="bg-amber-400 text-amber-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">Latest</span>}
                       <span className="text-xs font-bold font-mono text-slate-500 ml-auto">{dhakaTimeLabel(s.timestamp)}</span>
                     </div>
-                    <p className="text-sm text-slate-700 font-bold leading-relaxed break-words">{s.content}</p>
+                    <div className="text-sm text-slate-700 font-bold leading-relaxed break-words bbcode-render"><BBCodeParser rawText={s.content} /></div>
                   </div>
                 ))}
               </div>

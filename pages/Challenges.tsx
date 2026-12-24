@@ -1,4 +1,5 @@
 
+import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -189,7 +190,7 @@ const Challenges: React.FC = () => {
                   <p className="text-sm font-bold text-slate-900 truncate">
                     vs @{c.friendUsername || c.fromUsername || 'friend'} — {c.quizTitle || 'Quiz'}
                   </p>
-                  {c.message && <p className="text-xs text-slate-500 truncate">“{c.message}”</p>}
+                  {c.message && <p className="text-xs text-slate-500 truncate">“{stripBBCode(c.message)}”</p>}
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-black uppercase bg-blue-500/10 text-blue-700 border border-blue-500/20 shrink-0">
                   {c.status || 'pending'}

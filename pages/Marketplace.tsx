@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE, getAuthHeaders, mongoService } from '../services/mongoService';
@@ -762,7 +763,7 @@ const Marketplace: React.FC = () => {
           <button type="button" onClick={() => openDetail(item)} className="text-left">
             <h3 className="font-black text-[#1e3a8a] leading-snug line-clamp-2 hover:text-blue-700">{item.title}</h3>
           </button>
-          {item.description && <p className="text-xs sm:text-sm text-slate-500 line-clamp-2">{item.description}</p>}
+          {item.description && <div className="text-xs sm:text-sm text-slate-500 line-clamp-2 bbcode-render"><BBCodeParser rawText={item.description} /></div>}
           <SellerLine item={item} mine={mine} />
           <StockExpiryLine item={item} />
           <div className="mt-auto pt-2 flex items-end justify-between gap-2 flex-wrap">
@@ -1476,7 +1477,7 @@ const Marketplace: React.FC = () => {
                       <h2 className="text-xl sm:text-2xl font-black text-[#1e3a8a] leading-tight break-words">{item.title}</h2>
                       <div className="mt-1.5"><SellerLine item={item} mine={mine} /></div>
                       <div className="mt-1"><StockExpiryLine item={item} /></div>
-                      {item.description && <p className="text-sm text-slate-600 mt-3 whitespace-pre-line break-words">{item.description}</p>}
+                      {item.description && <div className="text-sm text-slate-600 mt-3 break-words bbcode-render"><BBCodeParser rawText={item.description} /></div>}
                     </div>
 
                     <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-[#f8fbff] border border-[#cfe0f5] p-4">

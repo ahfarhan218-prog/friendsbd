@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
@@ -182,7 +183,7 @@ const Groups: React.FC = () => {
                     <img src={m.senderAvatar} alt="" className="w-8 h-8 rounded-full object-cover border border-blue-500/30 shrink-0" />
                     <div className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 ${mine ? 'bg-[#2563eb] text-white' : 'bg-white border border-[#cfe0f5] text-slate-800'}`}>
                       <p className={`text-xs font-black ${mine ? 'text-blue-100' : 'text-[#1e3a8a]'}`}>{m.senderName || 'Member'}</p>
-                      <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>
+                      <div className="text-sm break-words bbcode-render"><BBCodeParser rawText={m.text} /></div>
                       <p className={`text-[11px] mt-1 ${mine ? 'text-blue-100' : 'text-slate-400'}`}>
                         {m.createdAt ? new Date(m.createdAt).toLocaleString() : ''}
                         {canDelete && (

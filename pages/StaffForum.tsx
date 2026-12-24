@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -153,7 +154,7 @@ const StaffForum: React.FC = () => {
                     isMe ? 'bg-[#2563eb] border-[#2563eb] text-white' : 
                     'bg-white border-[#cfe0f5] text-slate-700'
                   }`}>
-                    {post.content}
+                    <BBCodeParser rawText={post.content} />
                     
                     {/* Hover Options */}
                     {!post.is_deleted && (isMe || currentUser.role === 'admin') && (

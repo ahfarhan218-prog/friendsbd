@@ -1,3 +1,4 @@
+import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -705,7 +706,7 @@ const ShoutHistory: React.FC = () => {
             <div className="bg-[#eff6ff] border-b border-[#cfe0f5] px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <span className="text-xs font-black uppercase tracking-widest text-[#2563eb]">↩️ Replying to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
-                <p className="text-xs text-slate-500 truncate mt-0.5">{replyingTo.content}</p>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{stripBBCode(replyingTo.content)}</p>
               </div>
               <button
                 onClick={() => setReplyingTo(null)}

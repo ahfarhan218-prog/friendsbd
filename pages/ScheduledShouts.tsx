@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { scheduledShoutsApi, sfErr, ScheduledShout } from '../services/siteFeatures';
@@ -119,7 +120,7 @@ const ScheduledShouts: React.FC = () => {
               <div key={item.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 flex items-start gap-3 shadow-sm">
                 <span className="text-2xl shrink-0">⏰</span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-slate-800 break-words">{item.text}</p>
+                  <div className="text-sm text-slate-800 break-words bbcode-render"><BBCodeParser rawText={item.text} /></div>
                   <p className="text-xs text-slate-500 mt-1">
                     {item.publishAt <= Date.now()
                       ? <span className="font-bold text-amber-700">⏳ Overdue — publishing shortly (was due {new Date(item.publishAt).toLocaleString()})</span>
@@ -138,7 +139,7 @@ const ScheduledShouts: React.FC = () => {
                 {published.map(item => (
                   <div key={item.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 flex items-start gap-3">
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm text-slate-800 break-words">{item.text}</p>
+                      <div className="text-sm text-slate-800 break-words bbcode-render"><BBCodeParser rawText={item.text} /></div>
                       <p className="text-xs text-slate-500 mt-1">✅ Published {new Date(item.publishedAt || item.publishAt).toLocaleString()}</p>
                     </div>
                     {item.shoutId && (

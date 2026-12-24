@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
@@ -103,7 +104,7 @@ const Calendar: React.FC = () => {
                         <span className="text-xs sm:text-sm text-slate-600">{e.type}</span>
                       </div>
                       <h3 className="text-lg font-black text-[#1e3a8a]">{e.title}</h3>
-                      <p className="text-sm text-slate-600 mt-1 line-clamp-3">{e.description}</p>
+                      <div className="text-sm text-slate-600 mt-1 line-clamp-3 bbcode-render"><BBCodeParser rawText={e.description} /></div>
                       <div className="flex items-center justify-between mt-3">
                         <span className="text-sm text-slate-600">👥 {e.participants?.length || 0}{e.maxParticipants ? ` / ${e.maxParticipants}` : ''}</span>
                         {isPast ? (

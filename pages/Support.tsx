@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
@@ -268,7 +269,7 @@ const Support: React.FC = () => {
                   <div key={m.id} className={`flex ${m.senderRole === 'staff' ? 'justify-start' : 'justify-end'}`}>
                     <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${m.senderRole === 'staff' ? 'bg-[#f0f7ff] text-slate-700 border border-[#cfe0f5] rounded-bl-none' : 'bg-[#2563eb] text-white rounded-br-none'}`}>
                       <p className="text-[11px] font-black opacity-70">{m.senderRole === 'staff' ? `🛡️ ${m.senderName || 'Support'}` : 'You'} · {fmtTime(m.timestamp)}</p>
-                      <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                      <div className="break-words bbcode-render"><BBCodeParser rawText={m.text} /></div>
                       {m.attachmentUrl && <img src={m.attachmentUrl} alt="Attachment" className="mt-2 max-h-48 rounded-xl" />}
                     </div>
                   </div>
@@ -296,7 +297,7 @@ const Support: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {aiMessages.map((m, i) => (
               <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[80%] p-3.5 rounded-3xl text-sm ${m.role === 'user' ? 'bg-[#2563eb] text-white rounded-br-none' : 'bg-[#f0f7ff] text-slate-700 border border-[#cfe0f5] rounded-bl-none'}`}>{m.text}</div>
+                <div className={`max-w-[80%] p-3.5 rounded-3xl text-sm ${m.role === 'user' ? 'bg-[#2563eb] text-white rounded-br-none' : 'bg-[#f0f7ff] text-slate-700 border border-[#cfe0f5] rounded-bl-none'} bbcode-render`}><BBCodeParser rawText={m.text} /></div>
               </div>
             ))}
             {aiLoading && <p className="text-sm text-slate-400 font-bold">Assistant is typing…</p>}

@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { User, ShoutEntry } from '../types';
@@ -655,7 +656,7 @@ const UserProfile: React.FC = () => {
               {/* Status / mood / music / birthday (47 site features) */}
               {(profile.status || profile.mood || profile.musicStatus?.track) && (
                 <div className="mt-3 space-y-1 text-center">
-                  {profile.status && <p className="text-sm text-slate-700 font-medium">💭 {profile.status}</p>}
+                  {profile.status && <div className="text-sm text-slate-700 font-medium bbcode-render">💭 <BBCodeParser rawText={profile.status} /></div>}
                   {profile.mood && <p className="text-sm text-slate-500">Mood: <span className="font-bold text-slate-700">{profile.mood}</span></p>}
                   {profile.musicStatus?.track && (
                     <p className="text-sm text-slate-600">🎵 {profile.musicStatus.track}{profile.musicStatus.artist ? ` — ${profile.musicStatus.artist}` : ''}</p>
@@ -1127,7 +1128,7 @@ const UserProfile: React.FC = () => {
                       <Avatar src={vm.authorAvatar} name={vm.authorName} className="w-8 h-8 rounded-lg object-cover" />
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-blue-600">{vm.authorName}</p>
-                        <p className="text-sm text-slate-700">{vm.message}</p>
+                        <div className="text-sm text-slate-700 bbcode-render"><BBCodeParser rawText={vm.message} /></div>
                         <p className="text-xs text-slate-500 mt-1">{new Date(vm.createdAt).toLocaleDateString()}</p>
                       </div>
                     </div>
