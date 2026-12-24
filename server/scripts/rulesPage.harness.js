@@ -35,6 +35,31 @@ check('orders unique per tab', ['site', 'quiz', 'winner'].every(tab => {
   const orders = catalog.filter(r => r.tab === tab).map(r => r.order);
   return new Set(orders).size === orders.length;
 }));
+const quizText = catalog.filter(r => r.tab !== 'site')
+  .map(r => r.bodyEn + r.bodyBn).join('\n');
+check('quiz example names are Hasu/ShahRiaR/Robin/Farhan',
+  ['Hasu', 'ShahRiaR', 'Robin', 'Farhan'].every(n => quizText.includes(n)));
+check('no old example names left in quiz/winner rules',
+  !/\b(Sabbir|Esha|Fardin|[Jj]uned|Rishad|Advisory|Rhythmic|David)\b/.test(quizText)
+  && !/Team (FTR|BS)\b|#ROBiN#|#KinG#|#King#/.test(quizText));
+check('beat-the-bet teams + players renamed',
+  catalog.find(r => r.slug === 'beat-the-bet').bodyBn.includes('Team Hasu')
+  && catalog.find(r => r.slug === 'beat-the-bet').bodyBn.includes('Team Farhan')
+  && catalog.find(r => r.slug === 'beat-the-bet').bodyBn
+    .includes('Players: Hasu, ShahRiaR, Robin'));
+check('winner tie-break examples renamed EN+BN',
+  ['Hasu:', 'ShahRiaR:', 'Robin:', 'Farhan:'].every(n =>
+    catalog.find(r => r.slug === 'winner-rewards').bodyEn.includes(n)
+    && catalog.find(r => r.slug === 'winner-rewards').bodyBn.includes(n)));
+const { replaceQuizExampleNames, RULES_SEED_VERSION } = require('../utils/rulesSeed');
+check('name migration is token-only (admin text preserved)',
+  replaceQuizExampleNames('winner-rewards',
+    'Sabbir vs Esha, Fardin vs juned — admin note stays')
+    === 'Hasu vs ShahRiaR, Robin vs Farhan — admin note stays'
+  && replaceQuizExampleNames('beat-the-bet', 'Team FTR vs Team BS')
+    === 'Team Hasu vs Team Farhan'
+  && replaceQuizExampleNames('shout-rules', 'Sabbir') === 'Sabbir');
+check('seed version 2 for name migration', RULES_SEED_VERSION === 2);
 
 // ── Validation unit checks ────────────────────────────────────────────
 const { validateRule, slugify } = require('../routes/rules');
@@ -67,6 +92,10 @@ check('slug clash 409', route.includes('status(409)'));
 const seed = fs.readFileSync(path.join(root, 'server/utils/rulesSeed.js'), 'utf8');
 check('seed once via marker + setOnInsert',
   seed.includes('rulesSeedVersion') && seed.includes('$setOnInsert'));
+check('v2 migration seeded quiz/winner rows only, no reseed',
+  seed.includes('migrateQuizExampleNames()')
+  && seed.includes("seedKey: { $ne: '' }")
+  && seed.includes('version >= 1'));
 const index = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
 check('route mounted + startup seed',
   index.includes("app.use('/api/rules'") && index.includes('seedRules()'));
