@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
       // belongs to a member. Email is never returned either (see select).
       results.users = await User.find({
         $or: [{ name: regex }, { username: regex }]
-      }).limit(10).select('id name username avatar level points isOnline');
+      }).limit(10).select('id name username avatar level points isOnline isBot lastActiveTime lastInteractionAt');
     }
 
     if (type === 'all' || type === 'shouts') {

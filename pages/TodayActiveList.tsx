@@ -177,7 +177,7 @@ const TodayActiveList: React.FC = () => {
                     <span
                       title={member.presence === 'online' ? 'Online' : member.presence === 'idle' ? 'Idle' : 'Offline'}
                       className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${
-                        member.presence === 'online' ? 'bg-emerald-500' : member.presence === 'idle' ? 'bg-amber-400' : 'bg-slate-400'
+                        member.presence === 'online' ? 'bg-emerald-500' : member.presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'
                       }`}
                     />
                   </div>

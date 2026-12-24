@@ -426,10 +426,10 @@ const GoldenCoinGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-4 -mt-4 space-y-3 relative z-10 max-w-lg mx-auto">
          {/* TODAY'S GRABS — preview-style pips card below the arena, so
              today's progress is never hidden (open or closed). */}
-         <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-amber-200 space-y-3">
+         <div className="bg-white/90 backdrop-blur-xl p-3 sm:p-4 rounded-3xl shadow-xl border border-amber-200 space-y-3">
             <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
               Today's Grabs
@@ -456,7 +456,7 @@ const GoldenCoinGame: React.FC = () => {
          </div>
 
          {/* LAST 5 GRABBERS */}
-         <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-amber-200 space-y-3">
+         <div className="bg-white/90 backdrop-blur-xl p-3 sm:p-4 rounded-3xl shadow-xl border border-amber-200 space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
@@ -487,7 +487,7 @@ const GoldenCoinGame: React.FC = () => {
                   </div>
                 </motion.div>
               )) : (
-                <div className="text-center py-8">
+                <div className="text-center py-4">
                   <div className="text-4xl mb-3 opacity-30">🪙</div>
                   <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No grabs yet — be the first to grab a Golden Coin!</p>
                 </div>
@@ -497,7 +497,7 @@ const GoldenCoinGame: React.FC = () => {
 
 
          {/* HOW IT WORKS */}
-         <div className="bg-white rounded-[3rem] p-4 sm:p-8 relative overflow-hidden shadow-2xl border border-[#cfe0f5]">
+         <div className="bg-white rounded-3xl p-3 sm:p-5 relative overflow-hidden shadow-2xl border border-[#cfe0f5]">
             <div className="absolute -top-10 -right-10 w-48 h-48 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
             <div className="relative z-10 space-y-4">
                <h3 className="text-sm font-black uppercase tracking-[0.3em] text-amber-600 drop-shadow-md">How It Works</h3>

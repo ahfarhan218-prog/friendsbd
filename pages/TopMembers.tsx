@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Avatar from '../components/Avatar';
 import { EliteName } from '../components/EliteIdentity';
 import { API_BASE, getAuthHeaders, mongoService } from '../services/mongoService';
-import { isUserOnline } from '../services/presence';
+import { isUserOnline, presenceState } from '../services/presence';
 import { deriveAuthorStatus } from '../utils/authorStatus';
 import { formatAp, formatBalance } from '../utils/formatNumber';
 import {
@@ -100,13 +100,14 @@ const TopMembers: React.FC = () => {
   const now = Date.now();
 
   const presenceDot = (u: TopMember) => {
-    const online = isUserOnline(u, now, socketIds);
+    const state = presenceState(u, now, socketIds);
+    const label = state === 'online' ? 'Online' : state === 'idle' ? 'Idle' : 'Offline';
     return (
       <span
-        title={online ? 'Online' : 'Offline'}
-        aria-label={online ? 'Online' : 'Offline'}
+        title={label}
+        aria-label={label}
         className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white ${
-          online ? 'bg-emerald-500' : 'bg-slate-300'
+          state === 'online' ? 'bg-emerald-500' : state === 'idle' ? 'bg-amber-400' : 'bg-red-500'
         }`}
       />
     );

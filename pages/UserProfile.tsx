@@ -593,7 +593,7 @@ const UserProfile: React.FC = () => {
                     </button>
                   )}
                 </div>
-                <span className={`absolute bottom-1 right-3 w-3.5 h-3.5 rounded-full border-2 border-[#f0f7ff] ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} title={onlineLabel} />
+                <span className={`absolute bottom-1 right-3 w-3.5 h-3.5 rounded-full border-2 border-[#f0f7ff] ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} title={onlineLabel} />
               </div>
 
               <h1 className="text-xl font-black text-slate-900 mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -609,8 +609,8 @@ const UserProfile: React.FC = () => {
 
               <p className="text-sm font-bold text-slate-500 mt-1.5">@{profile.username}</p>
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${online ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                  <span className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${presence === 'online' ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : presence === 'idle' ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' : 'bg-red-500/10 text-red-600 border-red-500/20'}`}>
+                  <span className={`w-2 h-2 rounded-full ${presence === 'online' ? 'bg-emerald-500 animate-pulse' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} />
                   {onlineLabel}
                 </span>
                 {/* Template-match (2026-12-07): the template has NO Elite

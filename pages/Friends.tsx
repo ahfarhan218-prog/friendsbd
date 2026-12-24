@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { User } from '../types';
 import Avatar from '../components/Avatar';
+import { PresenceDot, PresenceLabel } from '../components/PresenceDot';
+import { isUserOnline } from '../services/presence';
 import { xpBadgeName } from '../utils/xpBadge';
 
 // FIX-05: the Friends page never loaded suggestions. Root causes:
@@ -98,7 +100,7 @@ const Friends: React.FC = () => {
   }, [currentUser?.id, reloadKey]);
 
   const friends = allUsers.filter(u => followings.includes(u.id));
-  const onlineFriends = friends.filter(u => u.isOnline);
+  const onlineFriends = friends.filter(u => isUserOnline(u));
 
   const handleAddFriend = async (targetId: string, targetName: string) => {
     if (!currentUser) return;
@@ -216,7 +218,7 @@ const Friends: React.FC = () => {
               <div className="flex flex-wrap items-center gap-4 mb-4">
                 <div className="relative">
                   <Avatar src={friend.avatar} name={friend.name} className="w-14 h-14 rounded-2xl object-cover border-2 border-[#cfe0f5] group-hover:border-blue-500/40 transition-all" />
-                  {friend.isOnline && <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 border-2 border-[#ffffff] rounded-full" />}
+                  <PresenceDot user={friend} className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -224,7 +226,7 @@ const Friends: React.FC = () => {
                     {friend.isVerified && <span className="text-blue-600 text-sm">✓</span>}
                     {friend.isPremium && <span className="text-sm bg-amber-500/10 text-amber-600 px-1.5 py-0.5 rounded-full font-bold">👑</span>}
                   </div>
-                  <p className="text-xs sm:text-sm text-gray-500 font-bold">@{friend.username} · {xpBadgeName(friend.points)}</p>
+                  <p className="text-xs sm:text-sm text-gray-500 font-bold">@{friend.username} · {xpBadgeName(friend.points)} · <PresenceLabel user={friend} /></p>
                 </div>
                 <svg className="w-5 h-5 text-gray-600 group-hover:text-blue-600 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
               </div>
