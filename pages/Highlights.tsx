@@ -11,6 +11,7 @@ import { xpBadgeName } from '../utils/xpBadge';
 import { formatAp } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { VerifiedTick } from '../components/VerifiedTick';
+import { RankingPodium, RankingListRow, RankingRowData } from '../components/RankingBoard';
 import {
   filterTodayDhaka, shouterStats, topMembersToday, topOnlineToday, activeTodayDhaka, memberShouts,
   dhakaDateLabel, dhakaTimeLabel, resetCountdownLabel, ShouterStat,
@@ -171,6 +172,20 @@ const Highlights: React.FC = () => {
   const activeMembers = useMemo(() => activeTodayDhaka(users, now), [users, now]);
   const topOnline = useMemo(() => topOnlineToday(users, now), [users, now]);
   const onlineCount = activeMembers.filter(m => m.online).length;
+  // Small ranking design rows (demo ranking-pages-small-demo).
+  const topMemberRows: RankingRowData[] = topMembers.map((row, idx) => ({
+    id: row.user.id, rank: idx + 1, name: row.user.name, username: row.user.username, avatar: row.user.avatar,
+    scoreLabel: `${row.xpToday} XP · ${formatAp(row.apToday)} AP`,
+    subLabel: `📢 ${row.shoutsToday} shouts · 📸 ${row.photosToday} photos`,
+    presenceUser: row.user, badge: <>{row.user.isPremium && <span className="ml-1">👑</span>}</>,
+    onClick: () => navigate(`/profile/${row.user.username}`),
+  }));
+  const topOnlineRows: RankingRowData[] = topOnline.slice(0, 20).map((row, idx) => ({
+    id: row.user.id, rank: idx + 1, name: row.user.name, username: row.user.username, avatar: row.user.avatar,
+    scoreLabel: `🕐 ${formatTotalOnlineTime(row.onlineSecondsToday)}`, subLabel: 'online today',
+    presenceUser: row.user, badge: <>{row.user.isPremium && <span className="ml-1">👑</span>}</>,
+    onClick: () => navigate(`/profile/${row.user.username}`),
+  }));
   const broadcasts = useMemo(() => [...todayShouts].sort((a, b) => b.timestamp - a.timestamp).slice(0, 10), [todayShouts]);
 
   const handlePhotoUpload = (e: React.FormEvent) => {
@@ -265,8 +280,6 @@ const Highlights: React.FC = () => {
     { id: 'active', label: '⚡ Active', count: activeMembers.length },
   ];
 
-  const podium = topMembers.slice(0, 3);
-  const podiumOrder = podium.length === 3 ? [podium[1], podium[0], podium[2]] : podium;
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] flex flex-col pb-4 sm:pb-24 font-inter overflow-x-hidden">
@@ -434,54 +447,17 @@ const Highlights: React.FC = () => {
 
           {activeTab === 'top-member' && (
             <motion.div key="top-member" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} className="space-y-4">
-              <div className="bg-white rounded-[2rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-xl text-left">
+              <div className="bg-white rounded-[1.5rem] p-3 sm:p-4 border border-[#cfe0f5] shadow-xl text-left">
                 <button onClick={() => setActiveTab('shouter')} className="text-xs font-black text-[#2563eb] mb-3 active:scale-95 transition-transform">← Back to Highlights</button>
                 <h3 className="text-base font-black text-[#1e3a8a]">👑 Today's Top Members</h3>
-                <p className="text-xs sm:text-sm text-blue-700 font-bold uppercase tracking-wider mt-1 mb-5">By XP + AP earned today</p>
+                <p className="text-xs sm:text-sm text-blue-700 font-bold uppercase tracking-wider mt-0.5 mb-3">By XP + AP earned today</p>
                 {topMembers.length === 0 ? (
                   <EmptyState icon="🏆" title="No activity yet today" text="Earn XP or AP today to appear here!" cta="Go to Home" onCta={() => navigate('/home')} />
                 ) : (
                   <>
-                    {podium.length > 0 && (
-                      <div className="flex items-end justify-center gap-2 sm:gap-4 mb-6">
-                        {podiumOrder.map(row => {
-                          const rank = topMembers.indexOf(row) + 1;
-                          const heights = rank === 1 ? 'h-24' : rank === 2 ? 'h-16' : 'h-12';
-                          return (
-                            <button key={row.user.id} onClick={() => navigate(`/profile/${row.user.username}`)} className="flex flex-col items-center w-24 sm:w-32 active:scale-95 transition-transform">
-                              <span className="text-2xl">{rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}</span>
-                              <img src={row.user.avatar} className={`rounded-2xl object-cover border-2 ${rank === 1 ? 'w-16 h-16 border-amber-400' : 'w-12 h-12 border-[#cfe0f5]'}`} alt="" />
-                              <p className="text-xs sm:text-sm font-black text-slate-900 text-center break-words mt-1.5 leading-tight">{row.user.name}</p>
-                              <p className="text-[11px] font-black text-[#2563eb]">{row.xpToday} XP · {formatAp(row.apToday)} AP</p>
-                              <div className={`w-full ${heights} mt-2 rounded-t-2xl flex items-start justify-center pt-1.5 font-black text-white ${rank === 1 ? 'bg-gradient-to-b from-amber-400 to-amber-500' : rank === 2 ? 'bg-gradient-to-b from-slate-400 to-slate-500' : 'bg-gradient-to-b from-[#d97706] to-[#b45309]'}`}>
-                                {rank}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-                      {topMembers.map((row, idx) => (
-                        <div key={row.user.id} onClick={() => navigate(`/profile/${row.user.username}`)} className="p-3.5 rounded-3xl bg-[#f0f7ff] hover:bg-[#e3eefb] border border-[#cfe0f5] transition-all flex items-center gap-3 cursor-pointer">
-                          <span className="w-8 h-8 shrink-0 rounded-full bg-white border border-[#cfe0f5] flex items-center justify-center text-sm font-black text-slate-600">
-                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
-                          </span>
-                          <img src={row.user.avatar} className="w-11 h-11 rounded-2xl object-cover shrink-0 border border-[#cfe0f5]" alt="" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-black text-slate-900 break-words flex flex-wrap items-center gap-1">
-                              {row.user.name}
-                              <VerifiedTick tick={(row.user as any).verifiedTick} size={14} />
-                              {row.user.isPremium && <span>👑</span>}
-                            </p>
-                            <p className="text-[11px] font-bold text-slate-500">📢 {row.shoutsToday} shouts · 📸 {row.photosToday} photos today · {xpBadgeName(row.user.points)}</p>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-black text-[#2563eb]">{row.xpToday} XP</p>
-                            <p className="text-[11px] font-black text-slate-500">{formatAp(row.apToday)} AP today</p>
-                          </div>
-                        </div>
-                      ))}
+                    <RankingPodium rows={topMemberRows} />
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 mt-3">
+                      {topMemberRows.slice(3).map((row) => <RankingListRow key={row.id} row={row} />)}
                     </div>
                   </>
                 )}
@@ -504,28 +480,12 @@ const Highlights: React.FC = () => {
                 {topOnline.length === 0 ? (
                   <EmptyState icon="🕐" title="No online time yet today" text="Members online today will appear here." />
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 mt-5">
-                    {topOnline.slice(0, 20).map((row, idx) => (
-                      <div key={row.user.id} onClick={() => navigate(`/profile/${row.user.username}`)} className="p-3.5 rounded-3xl bg-[#f0f7ff] hover:bg-[#e3eefb] border border-[#cfe0f5] transition-all flex items-center gap-3 cursor-pointer min-w-0">
-                        <span className="w-8 h-8 shrink-0 rounded-full bg-white border border-[#cfe0f5] flex items-center justify-center text-sm font-black text-slate-600">
-                          {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
-                        </span>
-                        <div className="relative shrink-0">
-                          <img src={row.user.avatar} className="w-11 h-11 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
-                          {row.presence !== 'offline' && <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${row.presence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500 animate-pulse'}`} />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-black text-slate-900 flex items-center gap-1">
-                            <span className="truncate">{row.user.name}</span>
-                            <VerifiedTick tick={(row.user as any).verifiedTick} size={14} />
-                            {row.user.isPremium && <span>👑</span>}
-                          </p>
-                          <p className="truncate text-[11px] font-bold text-slate-500">@{row.user.username}{row.presence === 'online' ? ' · 🟢 Online now' : row.presence === 'idle' ? ' · 🟡 Idle' : ''}</p>
-                        </div>
-                        <p className="shrink-0 text-sm font-black text-emerald-600">🕐 {formatTotalOnlineTime(row.onlineSecondsToday)}</p>
-                      </div>
-                    ))}
-                  </div>
+                  <>
+                    <div className="mt-3"><RankingPodium rows={topOnlineRows} /></div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 mt-3">
+                      {topOnlineRows.slice(3).map((row) => <RankingListRow key={row.id} row={row} />)}
+                    </div>
+                  </>
                 )}
               </div>
             </motion.div>

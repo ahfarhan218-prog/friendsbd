@@ -82,9 +82,9 @@ router.get('/leaderboard', async (req, res) => {
     else sort.rpSeason = -1;
     const users = await User.find({}).sort(sort).limit(limit).lean();
     res.json(users.map((u, i) => ({
-      rank: i + 1, userId: u.id, username: u.username || u.name || '', avatar: u.avatar || '',
+      rank: i + 1, userId: u.id, name: u.name || u.username || '', username: u.username || u.name || '', avatar: u.avatar || '',
       rp: category ? (u.rpByCategory?.[category] || 0) : season === 'all' ? (u.reputation_points || 0) : (u.rpSeason || 0),
-      titles: u.rpTitles || [],
+      titles: u.rpTitles || [], isBot: !!u.isBot, lastInteractionAt: u.lastInteractionAt || null, lastActiveTime: u.lastActiveTime || null,
     })));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -96,8 +96,8 @@ router.get('/hall-of-fame', async (req, res) => {
   try {
     const users = await User.find({}).sort({ reputation_points: -1 }).limit(3).lean();
     res.json(users.map((u, i) => ({
-      rank: i + 1, userId: u.id, username: u.username || u.name || '', avatar: u.avatar || '',
-      rp: u.reputation_points || 0, titles: u.rpTitles || [],
+      rank: i + 1, userId: u.id, name: u.name || u.username || '', username: u.username || u.name || '', avatar: u.avatar || '',
+      rp: u.reputation_points || 0, titles: u.rpTitles || [], isBot: !!u.isBot, lastInteractionAt: u.lastInteractionAt || null, lastActiveTime: u.lastActiveTime || null,
     })));
   } catch (err) {
     res.status(500).json({ error: err.message });
