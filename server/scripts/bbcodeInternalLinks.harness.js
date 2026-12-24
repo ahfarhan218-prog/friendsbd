@@ -66,6 +66,13 @@ ok('middleware blocks inbox spam', run('POST', '/api/messages/conv/1/messages', 
 ok('middleware allows rules tag', run('POST', '/api/forum/posts', { content: '[rule=mir]MiR Rules[/rule]' }).nexted);
 ok('middleware allows internal', run('POST', '/api/shouts', { content: '[url=/rules]Rules[/url]' }).nexted);
 ok('middleware skips avatar field', run('POST', '/api/shouts', { content: 'hi there', avatar: 'https://x.com/a.jpg' }).nexted);
+// Regression 2026-12-24: forum topic create sends authorAvatar (default
+// picsum URL) in thread + firstPost; scanning it blocked every topic.
+const quizTopic = '[b][center][rules=quiz][clr=royalblue]Rules[/clr][/rules] [clr=tomato]||[/clr] [clr=darkturquoise]11:30 AM[/clr] [topic=34346][clr=royalblue]Report[/clr][/topic][/center][hr/][/b][clr=black][b]1. Gap 2. BnM 3. MiR[/b][/clr][refreshqz]';
+ok('middleware allows quiz topic with authorAvatar', run('POST', '/api/forum/threads', { thread: { title: 'IN FRIENDSBD ALL QUIZ', authorAvatar: 'https://picsum.photos/seed/anon/200', tags: ['Quiz'] }, firstPost: { content: quizTopic, authorAvatar: 'https://picsum.photos/seed/anon/200' } }).nexted);
+ok('middleware skips senderAvatar/userAvatar', run('POST', '/api/forum/posts', { content: 'hi', senderAvatar: 'https://x.com/a.jpg', userAvatar: 'https://x.com/b.jpg' }).nexted);
+ok('middleware still blocks content spam with avatar', run('POST', '/api/forum/threads', { thread: { authorAvatar: 'https://picsum.photos/seed/anon/200' }, firstPost: { content: 'visit www.spam.com' } }).status === 400);
+ok('clear forum error wiring', read('pages/TopicListView.tsx').includes('forumApiErrorMessage(err)') && read('services/forumService.ts').includes('external-link-blocked'));
 ok('middleware ignores GET', run('GET', '/api/shouts', { content: 'www.spam.com' }).nexted);
 
 // Wiring

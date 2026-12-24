@@ -38,7 +38,15 @@ export function forumApiErrorMessage(err: unknown): string {
   if (jsonStart >= 0) {
     try {
       const parsed = JSON.parse(msg.slice(jsonStart));
-      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error.trim();
+      if (parsed && typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message.trim();
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        const code = parsed.error.trim();
+        if (code === 'external-link-blocked') return 'External website links are blocked. Only FriendsBD internal links are allowed.';
+        if (code === 'blocked-word') return parsed.word ? `Your post contains a prohibited word: "${parsed.word}".` : 'Your post contains a prohibited word.';
+        if (code === 'duplicate') return 'You just posted the same content. Please wait a minute.';
+        if (code === 'restricted') return 'Your account is restricted from posting right now.';
+        return code;
+      }
     } catch (_) { /* not JSON — fall through */ }
   }
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(msg)) {

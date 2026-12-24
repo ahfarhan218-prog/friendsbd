@@ -12,7 +12,11 @@ const CONTENT_PREFIXES = [
   '/api/stories', '/api/support', '/api/rules', '/api/templates',
   '/api/clan', '/api/events', '/api/marketplace',
 ];
-const SKIP_KEYS = /^(avatar|image|imageUrl|photo|photoUrl|cover|banner|screenshot|media|attachment|icon|logo|streamUrl|video|audio|file|upload|thumbnail)$/i;
+// Media/avatar fields are embeds, never clickable content. Match the
+// suffix too: forum payloads carry authorAvatar/senderAvatar/userAvatar
+// (default avatars are external picsum URLs) — scanning those blocked
+// every topic create as 'external-link-blocked' (2026-12-24).
+const SKIP_KEYS = /(avatar|image|photo|cover|banner|screenshot|media|attachment|icon|logo|streamurl|video|audio|file|upload|thumbnail)(url)?$/i;
 
 function scan(value, key = '') {
   if (typeof value === 'string') {
