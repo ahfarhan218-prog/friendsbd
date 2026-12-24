@@ -87,9 +87,10 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
     if (mainPost) setEditedContent(mainPost.content);
   }, [mainPost]);
 
-  const isAdmin = currentUser?.role === 'admin';
-  const isMod   = currentUser?.role === 'moderator';
-  const isAuthor = currentUser?.id === thread.authorId;
+  const role = String((currentUser as any)?.role || (currentUser as any)?.user_role || '').toLowerCase();
+  const isAdmin = role === 'admin';
+  const isMod   = role === 'moderator' || role === 'senior_staff';
+  const isAuthor = !!currentUser && [currentUser.id, currentUser.username, currentUser.name].filter(Boolean).map(String).includes(String(thread.authorId));
   const isStaff = isAdmin || isMod;
   const canEdit = isStaff || isAuthor;
   const canManage = isStaff;
@@ -239,6 +240,19 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
             {activeTab === 'general' && (
               <motion.div key="general" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
 
+                {(isAuthor || isStaff) && onToggleRepliesHidden && (
+                  <button type="button" onClick={() => onToggleRepliesHidden()}
+                    className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[#2563eb] bg-[#e8f1fe] px-3 py-2.5 text-left text-[#1e3a8a] active:scale-[0.99]">
+                    <span className="flex items-center gap-2 text-sm font-black">
+                      <span className="text-base">{thread.repliesHidden ? '👁️' : '🙈'}</span>
+                      {thread.repliesHidden ? 'Show Replies' : 'Hide Replies'}
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-[#2563eb]">
+                      {thread.repliesHidden ? 'Hidden' : 'Visible'}
+                    </span>
+                  </button>
+                )}
+
                 {/* Author card */}
                 <div className="flex items-center gap-[9px] px-2 pt-1.5 pb-2.5">
                   <img
@@ -282,14 +296,6 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     <ActionBtn
                       icon="📢" label="Share" color="indigo"
                       onClick={onShare}
-                    />
-                  )}
-                  {(isAuthor || isStaff) && onToggleRepliesHidden && (
-                    <ActionBtn
-                      icon={thread.repliesHidden ? '👁️' : '🙈'}
-                      label={thread.repliesHidden ? 'Show Replies' : 'Hide Replies'}
-                      color="indigo"
-                      onClick={() => onToggleRepliesHidden()}
                     />
                   )}
                   {onWinnerSelection && (
@@ -504,12 +510,11 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                       onToggle={() => onUpdateThread({ isLocked: !thread.isLocked })}
                     />
                     <StaffToggleRow
-                      icon="👁️" label="Hide Category"
-                      desc={thread.isLocked ? 'Category visible' : 'Category visible to members'}
-                      isActive={false}
+                      icon={thread.repliesHidden ? '👁️' : '🙈'} label="Hide Replies"
+                      desc={thread.repliesHidden ? 'Replies hidden from members' : 'Replies visible to members'}
+                      isActive={!!thread.repliesHidden}
                       activeColor="slate"
-                      onToggle={() => {}}
-                      disabled
+                      onToggle={() => onToggleRepliesHidden?.()}
                     />
                   </div>
                 </div>

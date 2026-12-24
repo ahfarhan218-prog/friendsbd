@@ -15,6 +15,10 @@ ok(!ui.includes('onToggleHide')&&!ui.includes('🙈 Hide'),'per-post hide button
 ok(ui.includes('handleToggleRepliesHidden')&&ui.includes('onToggleRepliesHidden={handleToggleRepliesHidden}'),'replies hide toggle passed to 3-dot menu');
 ok(!ui.includes("aria-label={thread.repliesHidden ? 'Show replies' : 'Hide replies'}"),'no header hide icon');
 ok(pane.includes("'Show Replies'")&&pane.includes("'Hide Replies'")&&pane.includes('(isAuthor || isStaff) && onToggleRepliesHidden'),'hide/show in 3-dot menu creator staff only');
+ok(pane.indexOf('Hide Replies')<pane.indexOf('Author card'),'hide button prominent at top of General tab');
+ok(pane.includes("user_role")&&pane.includes('senior_staff'),'role check robust user_role senior_staff');
+ok(ui.includes('/auth/me'),'fresh viewer role from auth/me');
+ok(pane.includes('label="Hide Replies"')&&!pane.includes('Hide Category'),'manage tab real hide toggle');
 ok(pane.includes("'Pin Topic'")&&pane.includes("'Lock Topic'")&&pane.includes('label="Share"'),'pin lock share in 3-dot menu');
 ok(!ui.includes('📋 Announcement'),'announcement button removed from topic page');
 ok(ui.includes('bg-[#22c55e]')&&ui.includes('Announcement topic'),'demo green dot for announcement quiz topic');
@@ -38,7 +42,8 @@ ok(['Send PM to Author','View Author Profile','Quote Main Post','Copy Thread Lin
 console.log(`topicPageMinimize ${n}/${n} pass`);
 
 const bb=fs.readFileSync('components/BBCodeParser.tsx','utf8');
-ok(ui.includes('unique posters')&&ui.indexOf('unique posters')<ui.indexOf('↑ FIRST'),'demo stats inside header before jump row');
+ok(ui.includes('💬')&&ui.includes('👁')&&ui.includes('👤')&&ui.indexOf('👤')<ui.indexOf('↑ FIRST'),'stats icon+number inside header before jump row');
+ok(!ui.includes('&nbsp;replies')&&!ui.includes('&nbsp;views')&&!ui.includes('&nbsp;unique posters'),'stats no visible text labels');
 ok(ui.includes('↑ FIRST')&&ui.includes('↓ REPLY'),'demo jump row');
 ok(!ui.includes('md:ml-8')&&!ui.includes('from-[#1e3a8a] via-[#2563eb] to-sky-400'),'no reply indent or gradient bar');
 ok(ui.includes('rounded-[14px]')&&ui.includes('border-[#dbe7f5]'),'demo card radius border');

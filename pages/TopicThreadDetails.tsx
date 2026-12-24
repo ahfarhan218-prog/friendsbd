@@ -321,6 +321,10 @@ const TopicThreadDetails: React.FC = () => {
     try {
       const sess = localStorage.getItem('user_session');
       if (sess) setCurrentUser(JSON.parse(sess));
+      fetch(`${API_BASE}/auth/me`, { headers: getAuthHeaders() })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { const fresh = data?.user || data; if (fresh?.id) setCurrentUser((prev: any) => ({ ...(prev || {}), ...fresh })); })
+        .catch(() => {});
     } catch (e) { console.error(e); }
   }, []);
 
@@ -385,7 +389,8 @@ const TopicThreadDetails: React.FC = () => {
     return () => { active = false; };
   }, [threadId]);
 
-  const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
+  const viewerRole = String((currentUser as any)?.role || (currentUser as any)?.user_role || '').toLowerCase();
+  const isStaff = viewerRole === 'admin' || viewerRole === 'moderator' || viewerRole === 'senior_staff';
 
   // Topic rewards are given manually by Admin/Moderator only.
   const canGiveReward = isStaff;
@@ -577,7 +582,7 @@ const TopicThreadDetails: React.FC = () => {
   );
 
   const uniquePosters = Array.from(new Set(posts.map(p => p.authorName)));
-  const isTopicCreator = !!currentUser && currentUser.id === thread.authorId;
+  const isTopicCreator = !!currentUser && [currentUser.id, currentUser.username, currentUser.name].filter(Boolean).map(String).includes(String(thread.authorId));
   const canSeeHiddenReplies = isTopicCreator || isStaff;
 
   return (
@@ -603,9 +608,9 @@ const TopicThreadDetails: React.FC = () => {
             </button>
           </div>
           <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-1.5 text-[12.5px] text-[#5b6b84]">
-            <span className="inline-flex items-center gap-[5px]">💬 <b className="text-[#12233f] font-bold">{replies.length}</b>&nbsp;replies</span>
-            <span className="inline-flex items-center gap-[5px]">👁 <b className="text-[#12233f] font-bold">{thread.views || 0}</b>&nbsp;views</span>
-            <span className="inline-flex items-center gap-[5px]">👤 <b className="text-[#12233f] font-bold">{uniquePosters.length}</b>&nbsp;unique posters</span>
+            <span className="inline-flex items-center gap-[5px]" title="Replies" aria-label={`${replies.length} replies`}>💬 <b className="text-[#12233f] font-bold">{replies.length}</b></span>
+            <span className="inline-flex items-center gap-[5px]" title="Views" aria-label={`${thread.views || 0} views`}>👁 <b className="text-[#12233f] font-bold">{thread.views || 0}</b></span>
+            <span className="inline-flex items-center gap-[5px]" title="Unique posters" aria-label={`${uniquePosters.length} unique posters`}>👤 <b className="text-[#12233f] font-bold">{uniquePosters.length}</b></span>
             {(thread.tags || []).map(tag => (
               <span key={tag} className="inline-flex items-center px-2 py-[1px] rounded-full text-[11px] font-bold border border-[#dbe7f5] bg-[#e8f1fe] text-[#1e3a8a]">#{tag}</span>
             ))}
