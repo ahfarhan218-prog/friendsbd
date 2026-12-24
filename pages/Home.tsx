@@ -941,13 +941,13 @@ const Home: React.FC = () => {
         {(hallOfFame.length > 0 || (rewardCardsVisible && (monthlyChampion || rpFeed.length > 0))) && (
           <div className="w-full space-y-3">
             {hallOfFame.length > 0 && (
-              <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-sm shadow-blue-200/40">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🏆 Hall of Fame</h3>
-                  <button onClick={() => navigate('/ranks')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">Ranks →</button>
+              <div className="bg-white border border-blue-100 rounded-2xl p-3 shadow-sm shadow-blue-200/40">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[13px] sm:text-sm font-black text-slate-900 uppercase tracking-[0.18em] leading-none">🏆 Hall of Fame</h3>
+                  <button onClick={() => navigate('/ranks')} className="text-[13px] sm:text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider leading-none">Ranks →</button>
                 </div>
-                {/* Mobile: one Hall of Fame card at a time, swipe for the
-                    other two (snap carousel + dots). PC: all 3 in a row. */}
+                {/* Mobile: one compact Hall of Fame card at a time, swipe
+                    for the other two (snap carousel + dots). PC: 3 in a row. */}
                 <div ref={hallFameScrollRef}
                   onScroll={(e) => {
                     const el = e.currentTarget;
@@ -957,16 +957,18 @@ const Home: React.FC = () => {
                   aria-label="Hall of Fame top 3">
                   {hallOfFame.slice(0, 3).map((h, i) => (
                     <button key={h.userId} onClick={() => navigate(`/profile/${h.userId}`)}
-                      className="p-3 text-center bg-[#f0f7ff] border border-[#cfe0f5] hover:border-blue-300 rounded-xl min-w-0 basis-full shrink-0 snap-center sm:basis-auto">
-                      <span className="text-xl block">{i === 0 ? '👑' : positionMedal(i + 1)}</span>
-                      <Avatar src={h.avatar} name={h.username} className="w-10 h-10 rounded-full mx-auto border border-blue-200 my-1.5 object-cover" />
-                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate">{h.username}</p>
-                      <p className="text-xs font-bold text-blue-700">{h.rp || 0} RP</p>
+                      className="px-2.5 py-2 flex items-center gap-2 text-left bg-[#f0f7ff] border border-[#cfe0f5] hover:border-blue-300 rounded-xl min-w-0 basis-full shrink-0 snap-center sm:basis-auto">
+                      <Avatar src={h.avatar} name={h.username} className="w-9 h-9 rounded-full shrink-0 border border-blue-200 object-cover" />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs sm:text-sm font-black text-slate-900 truncate leading-tight">{h.username}</span>
+                        <span className="block text-[11px] sm:text-xs font-bold text-blue-700 leading-tight">{h.rp || 0} RP</span>
+                      </span>
+                      <span className="text-base shrink-0 leading-none" aria-hidden="true">{i === 0 ? '👑' : positionMedal(i + 1)}</span>
                     </button>
                   ))}
                 </div>
                 {hallOfFame.length > 1 && (
-                  <div className="flex sm:hidden items-center justify-center gap-1.5 mt-2.5" aria-label="Hall of Fame card selector">
+                  <div className="flex sm:hidden items-center justify-center gap-1.5 mt-1.5" aria-label="Hall of Fame card selector">
                     {hallOfFame.slice(0, 3).map((h, i) => (
                       <button key={h.userId} type="button" aria-label={`Show Hall of Fame card ${i + 1}`}
                         aria-current={hallFameIdx === i}
@@ -980,7 +982,7 @@ const Home: React.FC = () => {
                   </div>
                 )}
                 {rpSeason && (
-                  <p className="text-xs text-slate-500 font-bold mt-3 text-center">
+                  <p className="text-[11px] sm:text-xs text-slate-500 font-bold mt-1.5 text-center leading-tight">
                     🗓️ {rpSeason.name || 'Current Season'}{rpSeason.endsAt ? ` · ends ${new Date(rpSeason.endsAt).toLocaleDateString()}` : ''}
                   </p>
                 )}
