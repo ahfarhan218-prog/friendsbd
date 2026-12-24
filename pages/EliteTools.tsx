@@ -11,6 +11,7 @@ import { triggerToast } from '../components/NotificationToast';
 import Avatar from '../components/Avatar';
 import { ProfileAvatarFrame } from '../components/ProfileAvatarFrame';
 import { formatSerialUserId } from '../utils/serialUserId';
+import { hasRevealOf } from '../components/RevealRadar';
 
 // ── Elite Member Tools (Phase 4: SOCIAL) ─────────────────────────────
 // Phase 4 makes the SOCIAL tools live: the Elite Lounge (private
@@ -81,7 +82,7 @@ const CAT_LABELS: Record<Category, string> = {
 
 // The 11 existing benefits — names/descs match Subscribe.tsx + EliteUpgradeDashboard.
 const EXISTING_TOOLS: ToolDef[] = [
-  { id: 'radar', icon: '📡', name: 'Golden Coin Next-Drop Radar', desc: 'See exactly when the next Golden Coin will drop.', cat: 'coin', kind: 'existing' },
+  { id: 'radar', icon: '📡', name: 'Coin & Ball Next-Drop Radar', desc: 'Reveal Pack: see exactly when the next Golden, Silver and Color drop will happen.', cat: 'coin', kind: 'existing' },
   { id: 'countdown', icon: '⏱️', name: 'Coin Timer Countdown', desc: 'A live countdown so you never miss a drop.', cat: 'coin', kind: 'existing' },
   { id: 'badge', icon: '👑', name: 'Premium Badge', desc: 'An exclusive crown badge displayed on your profile.', cat: 'profile', kind: 'existing' },
   { id: 'leaderboard', icon: '🏆', name: 'Priority in Leaderboard', desc: 'Your rank stands out on the leaderboard.', cat: 'rewards', kind: 'existing' },
@@ -249,6 +250,10 @@ const EliteTools: React.FC = () => {
   // it loads (or if the fetch fails) — never a source of Elite grants.
   const me: any = profile || sessionUser;
   const isElite = isPremiumActive(me);
+  // Reveal Pack: Elite alone no longer reveals the drop time — an
+  // active Golden Single Pack or Combo Pack is required (the server
+  // strips nextSpawnTime without it).
+  const hasReveal = hasRevealOf(me, 'golden_coin');
   const premiumExpiry: number | null = typeof me?.premiumExpiry === 'number' && me.premiumExpiry > 0 ? me.premiumExpiry : null;
   const daysLeft = premiumExpiry ? Math.max(0, Math.ceil((premiumExpiry - now) / (24 * 3600 * 1000))) : null;
   const ghostMode = !!me?.ghostMode;
@@ -348,12 +353,12 @@ const EliteTools: React.FC = () => {
   // the future, otherwise the next 5:00 PM Dhaka window opening (the same
   // fallback GoldenCoinGame uses in its closed state).
   const dropTarget: number | null = useMemo(() => {
-    if (gameState?.active) return null;
+    if (!hasReveal || gameState?.active) return null;
     if (gameState?.nextSpawnTime && Number(gameState.nextSpawnTime) > Date.now()) {
       return Number(gameState.nextSpawnTime);
     }
-    return nextDropAtFivePm(getDhakaNow());
-  }, [gameState, now]);
+    return null;
+  }, [gameState, now, hasReveal]);
 
   const cosmeticName = useCallback((id: string): string => {
     if (!id || id === 'none') return '';
@@ -779,6 +784,14 @@ const EliteTools: React.FC = () => {
     if (socialBody !== null) return socialBody;
     switch (tool.id) {
       case 'radar':
+        if (isElite && !hasReveal) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">Subscribe to a Golden Single Pack (Plusses) or the Combo Pack (RP) to see the exact next Golden drop.</p>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe Reveal Pack</button>
+            </>
+          );
+        }
         if (!isElite) {
           return (
             <>
@@ -796,6 +809,14 @@ const EliteTools: React.FC = () => {
           </>
         );
       case 'countdown':
+        if (isElite && !hasReveal) {
+          return (
+            <>
+              <p className="text-sm text-slate-500 leading-relaxed flex-1">A live countdown to the next drop, with a Golden Single or Combo Reveal Pack.</p>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe Reveal Pack</button>
+            </>
+          );
+        }
         if (!isElite) {
           return (
             <>
@@ -1356,19 +1377,19 @@ const EliteTools: React.FC = () => {
           <div className="w-[84px] h-[84px] rounded-full shrink-0 grid place-items-center text-4xl" style={{ background: 'radial-gradient(circle at 35% 30%, #ffe9a8, #f5b301 55%, #b45309)', border: '4px dashed rgba(255,233,168,.7)' }}>🪙</div>
           <div className="flex-1 min-w-[200px]">
             <h2 className="text-lg sm:text-xl font-black text-white">📡 Golden Coin Radar</h2>
-            {isElite ? (
+            {hasReveal ? (
               <p className="text-sm font-bold text-amber-200 mt-1">{gameState === null ? 'Radar unavailable right now.' : gameState.active ? 'A Golden Coin is LIVE right now — go grab it!' : nextDropLabel}</p>
             ) : (
-              <p className="text-sm font-bold text-amber-200 mt-1">Elite members see the exact next drop before it happens. Subscribe to unlock the live radar.</p>
+              <p className="text-sm font-bold text-amber-200 mt-1">{isElite ? 'Subscribe to a Golden Single Pack (Plusses) or the Combo Pack (RP) to see the exact next Golden drop.' : 'Elite members with a Reveal Pack see the exact next drop before it happens.'}</p>
             )}
           </div>
-          {isElite ? (
+          {hasReveal ? (
             <div className="text-center">
               <p className="text-2xl sm:text-3xl font-black text-white tabular-nums tracking-wider">{gameState?.active ? 'LIVE NOW' : countdownText}</p>
               <p className="text-[11px] font-black tracking-widest text-amber-300">NEXT DROP COUNTDOWN</p>
             </div>
           ) : (
-            <button onClick={() => navigate('/subscribe')} className="font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300 shrink-0">Subscribe to unlock</button>
+            <button onClick={() => navigate(isElite ? '/shop' : '/subscribe')} className="font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300 shrink-0">{isElite ? 'Subscribe Reveal Pack' : 'Subscribe to unlock'}</button>
           )}
         </div>
 

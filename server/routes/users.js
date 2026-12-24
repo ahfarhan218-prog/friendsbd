@@ -37,6 +37,8 @@ const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen'
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
 const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
+const { REVEAL_GAMES, resolveRevealPlan, effectiveRevealUntil, revealPrice } = require('../utils/revealSubscription');
+const { recordRewardHistory } = require('../utils/rewardHistory');
 const Photo = require('../models/Photo');
 const AccountDeleteRequest = require('../models/AccountDeleteRequest');
 const { validDeactivateDays, deactivatedUntil } = require('../utils/accountLifecycle');
@@ -2342,50 +2344,117 @@ router.get('/:userId/audit', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /api/users/:userId/subscribe-reveal — Subscribe to Golden Coin Reveal Service
+// POST /api/users/:userId/subscribe-reveal — Coin & Ball Reveal
+// (2026-12-24), Elite only. Two pack types (user-final prices):
+//  - Combo Pack (Golden + Silver + Color), RP: 3d/5, 5d/7, 7d/10.
+//    Body { pkg: 1|2|3 } (legacy) or { pack: 'combo', days }.
+//  - Single Pack (one game), Plusses: 3d/30, 5d/45, 7d/60 each.
+//    Body { pack: 'golden'|'silver'|'color', days }.
+// Gold Tick 50% off (ceil) on both. Non-Elite gets 403 — UI lock
+// alone is never trusted. Buying extends each covered game's expiry
+// from max(own field, combo field, now) inside the same atomic
+// write that charges, so overlapping Single + Combo time is never
+// wasted, concurrent subscribes each add their full days, and the
+// $gte guard can never overdraw RP/Plusses. No auto-renew.
 router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => {
   try {
     if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Not authorized.' });
     }
-    const { pkg } = req.body; // 1 or 2
-    const PRICES = { 1: { cost: 30, days: 2 }, 2: { cost: 60, days: 5 } };
-    const plan = PRICES[pkg];
+    const plan = resolveRevealPlan(req.body || {});
     if (!plan) {
-      return res.status(400).json({ error: 'Invalid package. Choose 1 (30 plusses / 2 days) or 2 (60 plusses / 5 days).' });
+      return res.status(400).json({ error: 'Invalid reveal pack. Choose Combo (3/5/7 days) or a Golden/Silver/Color Single Pack (3/5/7 days).' });
     }
 
     const user = await User.findOne({ id: req.params.userId }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    const revealCost = goldDiscountedPrice(plan.cost, user);
-    if ((user.plusses || 0) < revealCost) {
-      return res.status(400).json({ error: `Insufficient plusses. You need ${revealCost} plusses but have ${user.plusses || 0}.` });
+    if (!isPremiumActive(user)) {
+      return res.status(403).json({
+        error: 'Coin & Ball Reveal packs are Elite only. Get Elite first, then subscribe.',
+        code: 'ELITE_ONLY',
+      });
+    }
+
+    const revealCost = revealPrice(plan, user);
+    const balanceBefore = Number(user[plan.currency]) || 0;
+    if (balanceBefore < revealCost) {
+      return res.status(400).json({ error: `Insufficient ${plan.currencyLabel}. You need ${revealCost} ${plan.currencyLabel} but have ${balanceBefore} ${plan.currencyLabel}.` });
     }
 
     const now = Date.now();
-    // If already subscribed, extend the current expiry; otherwise set new
-    const currentUntil = user.goldenRevealUntil || 0;
-    const newUntil = Math.max(currentUntil, now) + plan.days * 24 * 60 * 60 * 1000;
-
+    const extendMs = plan.days * 24 * 60 * 60 * 1000;
+    const extendFrom = (field) => ({
+      $add: [
+        { $max: [{ $ifNull: [`$${field}`, 0] }, { $ifNull: ['$ballRevealUntil', 0] }, now] },
+        extendMs,
+      ],
+    });
+    const setFields = {
+      [plan.currency]: { $subtract: [{ $ifNull: [`$${plan.currency}`, 0] }, revealCost] },
+    };
+    for (const gameId of plan.games) {
+      setFields[REVEAL_GAMES[gameId].field] = extendFrom(REVEAL_GAMES[gameId].field);
+    }
+    if (plan.pack === 'combo') {
+      setFields.ballRevealUntil = {
+        $add: [{ $max: [{ $ifNull: ['$ballRevealUntil', 0] }, now] }, extendMs],
+      };
+    }
     const updated = await User.findOneAndUpdate(
-      // Wallet audit E10: $gte guard — concurrent subscribes can no
-      // longer overdraw plusses below zero (was check-then-act).
-      { id: req.params.userId, plusses: { $gte: revealCost } },
-      { $set: { goldenRevealUntil: newUntil }, $inc: { plusses: -revealCost } },
+      { id: req.params.userId, [plan.currency]: { $gte: revealCost } },
+      [{ $set: setFields }],
       { new: true }
     ).lean();
     if (!updated) {
-      return res.status(400).json({ error: `Insufficient plusses. You need ${revealCost} plusses.` });
+      return res.status(400).json({ error: `Insufficient ${plan.currencyLabel}. You need ${revealCost} ${plan.currencyLabel}.` });
+    }
+    const balanceAfter = Number(updated[plan.currency]) || 0;
+    const expiries = {};
+    for (const gameId of Object.keys(REVEAL_GAMES)) {
+      expiries[gameId] = effectiveRevealUntil(updated, gameId);
+    }
+    const newUntil = Math.min(...plan.games.map((g) => expiries[g]));
+
+    if (plan.currency === 'reputation_points') {
+      await recordRpHistory({
+        userId: req.params.userId, amount: -revealCost,
+        sourceType: 'reveal_combo',
+        reason: `Coin & Ball Reveal Combo: ${plan.label} — Golden + Silver + Color countdown (${plan.days} days)`,
+        actorName: 'System',
+        balanceAfter,
+      });
+    } else {
+      await recordRewardHistory({
+        userId: req.params.userId, currency: 'plusses', amount: -revealCost,
+        sourceType: 'reveal_single', sourceLabel: 'Reveal Single Pack',
+        reason: `Coin & Ball Reveal: ${plan.label} — ${REVEAL_GAMES[plan.games[0]].label} countdown (${plan.days} days)`,
+        actorName: 'System',
+        balanceAfter,
+      });
     }
 
     res.json({
       success: true,
-      newPlusses: updated.plusses,
+      pack: plan.pack,
+      games: plan.games,
+      paid: revealCost,
       chargedCost: revealCost,
       listCost: plan.cost,
-      goldenRevealUntil: newUntil,
-      message: `Subscribed! Golden Coin Reveal active until ${new Date(newUntil).toLocaleString()} (${plan.days} days).`,
+      currency: plan.currency,
+      currencyLabel: plan.currencyLabel,
+      discountApplied: revealCost < plan.cost,
+      balance: balanceAfter,
+      newRp: updated.reputation_points,
+      newPlusses: updated.plusses,
+      days: plan.days,
+      revealUntil: newUntil,
+      expiries,
+      ballRevealUntil: updated.ballRevealUntil || 0,
+      goldenRevealUntil: updated.goldenRevealUntil || 0,
+      silverRevealUntil: updated.silverRevealUntil || 0,
+      colorRevealUntil: updated.colorRevealUntil || 0,
+      message: `Subscribed! ${plan.label} active until ${new Date(newUntil).toLocaleString()} (${plan.days} days). Paid ${revealCost} ${plan.currencyLabel}. Balance: ${balanceAfter} ${plan.currencyLabel}.`,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

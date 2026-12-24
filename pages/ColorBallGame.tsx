@@ -7,6 +7,7 @@ import { mongoService } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
 import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
+import RevealRadar, { hasRevealOf } from '../components/RevealRadar';
 
 // Phase 3 (Elite economy): the daily grab limit is the viewer's own —
 // 7/day for active Elite, 5/day for everyone else — read from the fresh
@@ -54,6 +55,9 @@ const ColorBallGame: React.FC = () => {
     return h >= 17 && h < 24;
   });
   const [forceExpiresAt, setForceExpiresAt] = useState<number | null>(null);
+  const [isElite, setIsElite] = useState(false);
+  const [hasReveal, setHasReveal] = useState(false);
+  const [nextSpawn, setNextSpawn] = useState<number | null>(null);
 
   const nextOpeningLabel = () => {
     const bdNow = getDhakaDate();
@@ -96,6 +100,8 @@ const ColorBallGame: React.FC = () => {
         setCurrentUser(u);
         checkMissionCompletion(u, 'play_game').catch(() => {});
         setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+        setIsElite(isPremiumActive(u));
+        setHasReveal(hasRevealOf(u, 'color_ball'));
         // Fresh server profile wins for the limit + today's count (an
         // expired Elite falls back to 5; the counter resets daily
         // server-side, so a stale lastDailyReset means 0 today).
@@ -103,6 +109,8 @@ const ColorBallGame: React.FC = () => {
           mongoService.getUser(u.id).then((fresh) => {
             if (!fresh) return;
             setDailyLimit(isPremiumActive(fresh) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+            setIsElite(isPremiumActive(fresh));
+            setHasReveal(hasRevealOf(fresh, 'color_ball'));
             const bd = getDhakaDate();
             const bdKey = `${bd.getFullYear()}-${String(bd.getMonth() + 1).padStart(2, '0')}-${String(bd.getDate()).padStart(2, '0')}`;
             setTodayCount(fresh.lastDailyReset === bdKey ? (fresh.dailyColorBalls || 0) : 0);
@@ -122,7 +130,9 @@ const ColorBallGame: React.FC = () => {
       const h = getDhakaDate().getHours();
       setIsOpen(h >= 17 && h < 24);
       setNow(new Date());
+      setNextSpawn(gameService.getNextSpawnTime('color'));
     }, 1000);
+    setNextSpawn(gameService.getNextSpawnTime('color'));
 
     const onDrop = (e: any) => { if (e.detail.type === 'color') { setIsActive(true); setForceExpiresAt(e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null); } };
     const onClaim = () => {
@@ -288,6 +298,15 @@ const ColorBallGame: React.FC = () => {
             {todayCount >= dailyLimit ? '⛔ Daily Limit Reached' : `${dailyLimit - todayCount} grab${dailyLimit - todayCount !== 1 ? 's' : ''} remaining today`}
           </p>
         </div>
+
+
+         {/* REVEAL RADAR — Elite-only Single/Combo Reveal Pack. */}
+         <RevealRadar
+           gameLabel="Color Ball" icon="🎨"
+           eventOpen={eventOpen} isActive={isActive} nextSpawn={nextSpawn}
+           isElite={isElite} hasReveal={hasReveal}
+           dropText="Drops every 10–15 min"
+         />
 
         {/* STATS ROW — Rank is hidden: no server rank exists for Color Ball
             (the old literal "#—" was a placeholder, never a real value). */}

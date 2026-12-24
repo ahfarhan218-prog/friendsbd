@@ -185,9 +185,13 @@ export const gameService = {
             forceExpiresAt: data.forceExpiresAt || null
           }));
 
+          // Reveal Pack: nextSpawnTime only arrives with an active
+          // entitlement (server-stripped otherwise) — clear any stale
+          // cached value so an expired subscription / logout can
+          // never keep showing the exact drop time.
           if (data.nextSpawnTime) {
             localStorage.setItem(nextKey, data.nextSpawnTime.toString());
-          } else if (data.active) {
+          } else {
             localStorage.removeItem(nextKey);
           }
 

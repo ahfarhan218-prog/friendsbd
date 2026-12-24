@@ -96,6 +96,9 @@ export interface User {
   lotto_active_until?: number;
   premiumExpiry?: number;
   goldenRevealUntil?: number;
+  silverRevealUntil?: number;
+  colorRevealUntil?: number;
+  ballRevealUntil?: number;
   premiumPlan?: string;
   userId?: number;
   ghostMode?: boolean;
