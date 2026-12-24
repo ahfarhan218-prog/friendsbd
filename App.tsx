@@ -5,6 +5,7 @@ import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useParam
 import { User } from './types';
 import { MOCK_USER, MOCK_FRIENDS, syncContextWithSession } from './constants';
 import { validateSession, clearLocalSession, invalidateSession } from './services/sessionService';
+import { QUIZ_SYSTEM_HIDDEN } from './utils/quizVisibility';
 
 // Chat removed 2026-12-16: Inbox is the only messaging surface.
 // Old /chat links land in the Inbox, keeping ?userId= so the thread opens.
@@ -29,6 +30,7 @@ import Achievements from './pages/Achievements';
 import Rewards from './pages/Rewards';
 import Tournament from './pages/Tournament';
 import Quiz from './pages/Quiz';
+import ManualQuiz from './pages/ManualQuiz';
 import AddNewQuizForm from './pages/AddNewQuizForm';
 import UniversalRewardForm from './pages/UniversalRewardForm';
 import ExecutiveApprovalDashboard from './pages/ExecutiveApprovalDashboard';
@@ -458,10 +460,12 @@ const AppContent: React.FC = () => {
           <Route path="/cricket-multiplayer" element={protect(<ErrorBoundary><CricketMultiplayer /></ErrorBoundary>)} />
           <Route path="/cricket-system-testing" element={protect(<ErrorBoundary><CricketSystemTesting /></ErrorBoundary>)} />
           <Route path="/tournament"        element={protect(<TournamentDashboard />)} />
-          <Route path="/quiz"              element={protect(<Quiz />)} />
-          <Route path="/quiz/new"          element={protect(<AddNewQuizForm />)} />
+          <Route path="/quiz"              element={QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps" replace /> : protect(<Quiz />)} />
+          {/* Manual Forum Quiz (2026-12-24): announcement board; old Quiz Board stays hidden above. */}
+          <Route path="/manual-quiz"       element={protect(<ManualQuiz />)} />
+          <Route path="/quiz/new"          element={QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps" replace /> : protect(<AddNewQuizForm />)} />
           {/* RP Reward System */}
-          <Route path="/rp/host"           element={protect(<RpHostDashboard />)} />
+          <Route path="/rp/host"           element={QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps" replace /> : protect(<RpHostDashboard />)} />
           <Route path="/rp/champions"      element={protect(<RpChampions />)} />
           <Route path="/rp/cosmetics"      element={protect(<RpCosmetics />)} />
           <Route path="/reward-form"       element={protect(<UniversalRewardForm />)} />

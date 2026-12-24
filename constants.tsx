@@ -1,5 +1,6 @@
 import React from 'react';
 import { User, Conversation, AppRoute } from './types';
+import { QUIZ_SYSTEM_HIDDEN } from './utils/quizVisibility';
 
 export const COLORS = {
   primary: '#2563eb',
@@ -166,7 +167,9 @@ export const APP_DRAWER_DATA = [
       { id: AppRoute.MISSIONS, name: 'Missions', icon: '🎯', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Re-added 2026-12-06: real quizzes exist now (RP Reward System, PR #61).
       // No hardcoded badge — Apps.tsx shows the real quiz count.
-      { id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      // Hidden 2026-12-24 (quizVisibility flag) — tile returns when unhidden.
+      ...(QUIZ_SYSTEM_HIDDEN ? [] : [{ id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' }]),
+      { id: 'manual-quiz', name: 'Quiz Announcement', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Achievements (2026-12-14): full list of 35 with progress;
       // profiles show unlocked only + View All to here.

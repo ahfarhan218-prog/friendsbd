@@ -19,6 +19,7 @@ const rewardApprovalSchema = new mongoose.Schema({
   // unique indexes below ($type 'string' excludes null/missing).
   forum_thread_id: { type: String, index: true },
   forum_thread_title: String, // topic title snapshot at grant time
+  manual_quiz_id: { type: String, index: true }, // Manual Forum Quiz batch link
   // Snapshot of the giver's role at grant time:
   // 'admin' | 'moderator' | 'host' (quiz host) | 'user'. Null/missing
   // on legacy rows created before this field existed.

@@ -14,6 +14,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { fetchModTools, ModTool } from '../services/modTools';
 import { StaffPinSelfService } from '../components/StaffPinManager';
 import { triggerToast } from '../components/NotificationToast';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 const ModTools: React.FC = () => {
   const navigate = useNavigate();
@@ -41,7 +42,7 @@ const ModTools: React.FC = () => {
       try {
         const list = await fetchModTools();
         if (!cancelled) {
-          setTools(list);
+          setTools(QUIZ_SYSTEM_HIDDEN ? list.filter((t: ModTool) => t.key !== 'quiz-question-review' && t.key !== 'live-quiz-manage') : list);
           setLoading(false);
         }
       } catch (err: any) {
