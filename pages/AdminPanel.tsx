@@ -77,6 +77,7 @@ import { rpService } from '../services/rpService';
 import SiteFeaturesAdminTabs, { SITE_FEATURE_ADMIN_TABS } from '../components/siteFeatures/AdminFeatureSections';
 import StaffPinManager from '../components/StaffPinManager';
 import DistrictConquestAdmin from '../components/DistrictConquestAdmin';
+import RulesAdmin from '../components/RulesAdmin';
 import { xpBadgeName } from '../utils/xpBadge';
 
 const ROLES = [
@@ -93,6 +94,7 @@ const TABS = [
   { id: 'users',      label: 'Users',      icon: '👥' },
   { id: 'deleterequests', label: 'Delete Requests', icon: '🗑️' },
   { id: 'support',    label: 'Support',    icon: '💬' },
+  { id: 'rules',      label: 'Rules',      icon: '📜' },
   { id: 'moderation', label: 'Moderation', icon: '🛡️' },
   { id: 'wallet',     label: 'Wallet & Economy', icon: '💰' },
   { id: 'broadcast',  label: 'Broadcast',  icon: '📡' },
@@ -2237,6 +2239,20 @@ const AdminPanel: React.FC = () => {
                     ))}
                     {usersList.length === 0 && <p className="text-center text-slate-500 text-sm py-4">No data</p>}
                   </div>
+                </Card>
+              </motion.div>
+            )}
+
+            {/* ── RULES MANAGER (Admin only; server requireAdmin + PIN) ── */}
+            {activeTab === 'rules' && isAdmin && (
+              <motion.div key="rules" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Card>
+                  <SectionTitle>📜 Rules Manager</SectionTitle>
+                  <p className="text-xs text-slate-500 font-medium mb-3">
+                    Edit the public Rules page (Site / Quiz / Winner, English + Bangla).
+                    Changes save to the server and show on /rules immediately. Every change is audit-logged.
+                  </p>
+                  <RulesAdmin />
                 </Card>
               </motion.div>
             )}

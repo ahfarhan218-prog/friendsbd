@@ -145,6 +145,7 @@ const Apps: React.FC = () => {
     'shop',
     'staff',
     'support',
+    'rules',
     'reminders',
     'bb-dashboard',
     'bb-editor',

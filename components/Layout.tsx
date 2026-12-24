@@ -100,6 +100,7 @@ const getPageLocationLabel = (pathname: string): string => {
   if (pathname === '/colorball') return 'Color Ball';
   if (pathname === '/shop') return 'Shop';
   if (pathname === '/support') return 'Support';
+  if (pathname === '/rules') return 'Rules';
   if (pathname === '/challenges') return 'Challenges';
   if (pathname === '/timeline') return 'Timeline';
   if (pathname === '/requests') return 'Requests';
@@ -572,6 +573,10 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
               as "Alerts" in the nav above — same /notifications
               destination. Kept the nav entry (it is also the mobile
               bottom-nav bell); the unread count moved onto it. */}
+          <button className={`sidebar-action-btn ${isActive('/rules') ? 'nav-item-active' : ''}`} onClick={() => navigate('/rules')} title={sidebarCollapsed ? 'Rules' : undefined}>
+            <span className="action-icon">📜</span>
+            {!sidebarCollapsed && <span className="action-label">Rules</span>}
+          </button>
           <button className="sidebar-action-btn" onClick={() => navigate('/settings')}>
             <span className="action-icon">⚙️</span>
             {!sidebarCollapsed && <span className="action-label">Settings</span>}

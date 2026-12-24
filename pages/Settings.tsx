@@ -745,6 +745,7 @@ const Settings: React.FC = () => {
           <SectionHead icon="💬" title="Help & Support" subtitle="Get help when you need it" />
           <div className="p-2 space-y-1">
             <RowButton icon="💬" title="Contact Support" desc="Get in touch with our team" onClick={() => setActiveModal('support')} />
+            <RowButton icon="📜" title="Rules" desc="Site, quiz and winner reward rules" onClick={() => navigate('/rules')} />
             <RowButton icon="ℹ️" title="About" desc="Version 1.0.0 - FriendsBD" onClick={() => setActiveModal('about')} />
           </div>
         </section>)}

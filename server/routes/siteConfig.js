@@ -32,7 +32,7 @@ async function loadSiteConfig() {
 // and Special Day overrides/claims (admin reads those via
 // GET /api/special-days). Stripped from every site-config response.
 function publicConfig(cfg) {
-  const { pushLastRun, specialDayOverrides, specialDayClaims, ...rest } = cfg || {};
+  const { pushLastRun, specialDayOverrides, specialDayClaims, rulesSeedVersion, ...rest } = cfg || {};
   return rest;
 }
 
