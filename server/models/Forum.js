@@ -25,6 +25,13 @@ const forumThreadSchema = new mongoose.Schema({
   isPinned: { type: Boolean, default: false },
   pinExpiry: Number,
   isLocked: { type: Boolean, default: false },
+  // Topic replies hide (2026-12-24): header toggle hides every reply
+  // from everyone except the topic creator (staff/admin moderation
+  // exception). The main topic content stays visible and members can
+  // still post while replies are hidden.
+  repliesHidden: { type: Boolean, default: false },
+  repliesHiddenBy: String,
+  repliesHiddenAt: Number,
   views: { type: Number, default: 0 },
   replyCount: { type: Number, default: 0 },
   lastActivity: { type: Number, index: true },
@@ -65,6 +72,11 @@ const forumPostSchema = new mongoose.Schema({
   timestamp: { type: Number, index: true },
   updated_at: Number,
   is_deleted: { type: Boolean, default: false },
+  // Topic post hide (2026-12-24): author/staff/admin can hide a post
+  // without deleting it; content is stripped server-side for others.
+  topicHidden: { type: Boolean, default: false },
+  hiddenBy: String,
+  hiddenAt: Number,
   editedBy: String,
   editedByAvatar: String,
   editedAt: Number,

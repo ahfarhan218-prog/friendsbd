@@ -230,6 +230,9 @@ export interface ForumThread {
   isPinned: boolean;
   pinExpiry?: number;
   isLocked: boolean;
+  repliesHidden?: boolean;
+  repliesHiddenBy?: string;
+  repliesHiddenAt?: number;
   views: number;
   replyCount: number;
   lastActivity: number;
@@ -258,6 +261,10 @@ export interface ForumPost {
   timestamp: number;
   updated_at?: number;
   is_deleted?: boolean;
+  topicHidden?: boolean;
+  _isHiddenFromViewer?: boolean;
+  hiddenBy?: string;
+  hiddenAt?: number;
   editedBy?: string;
   editedByAvatar?: string;
   editedAt?: number;

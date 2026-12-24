@@ -435,22 +435,22 @@ const ManualQuiz: React.FC = () => {
               <div className="mt-2">
                 <Row label="Topic ID">{quiz.topicId}</Row>
                 <Row label="Host">
-                  <span className="inline-flex items-center gap-1.5">
+                  <Link
+                    to={`/profile/${encodeURIComponent(quiz.hostUsername || quiz.hostId)}`}
+                    className="inline-flex items-center gap-1.5 font-black text-[#1e3a8a] hover:text-[#2563eb] hover:underline"
+                    aria-label={`View ${quiz.hostName}'s profile`}
+                  >
                     {quiz.hostAvatar && <img src={quiz.hostAvatar} alt="" className="w-5 h-5 rounded-full object-cover" />}
                     {quiz.hostName}
                     {quiz.hostRole && quiz.hostRole !== 'user' && (
                       <span className="px-1.5 py-0.5 rounded bg-[#dbeafe] text-[10px] font-black uppercase">{quiz.hostRole}</span>
                     )}
-                  </span>
+                  </Link>
                 </Row>
                 <Row label="Quiz Type">{quiz.quizType === 'live' ? 'Live' : 'Non-Live'}</Row>
                 <Row label="Start Time">{fmtTime(quiz.startAt)}</Row>
                 {quiz.status === 'upcoming' && (
-                  <>
-                    <Row label="Starts In"><span className="tabular-nums">{countdown(quiz.startAt, now)}</span></Row>
-                    <Row label="Host Push">{fmtTime(quiz.startAt - 10 * 60000)} (10m before)</Row>
-                    <Row label="Member Push">{fmtTime(quiz.startAt - 5 * 60000)} (5m before)</Row>
-                  </>
+                  <Row label="Starts In"><span className="tabular-nums">{countdown(quiz.startAt, now)}</span></Row>
                 )}
                 {quiz.status === 'running' && (
                   <Row label="Status">🟢 Running — reply in the topic now</Row>

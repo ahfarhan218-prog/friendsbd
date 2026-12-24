@@ -389,6 +389,20 @@ export const forumService = {
     }
   },
 
+  togglePostHidden: async (postId: string, hidden: boolean): Promise<{ success: boolean; topicHidden: boolean }> => {
+    return await apiFetch(`/forum/posts/${postId}/hide`, {
+      method: 'POST',
+      body: JSON.stringify({ hidden })
+    });
+  },
+
+  toggleThreadRepliesHidden: async (threadId: string, hidden: boolean): Promise<{ success: boolean; repliesHidden: boolean }> => {
+    return await apiFetch(`/forum/threads/${threadId}/replies-visibility`, {
+      method: 'POST',
+      body: JSON.stringify({ hidden })
+    });
+  },
+
   deletePost: async (threadId: string, postId: string): Promise<void> => {
     try {
       await apiFetch<void>(`/forum/posts/${postId}`, { method: 'DELETE' });

@@ -20,6 +20,11 @@ interface TopicOptionsPaneProps {
   onClose: () => void;
   /** Share-to-Shout: opens the shared sheet above this pane (z-10000). */
   onShare?: () => void;
+  /** Hide/Show replies toggle (topic creator + staff/admin only). */
+  onToggleRepliesHidden?: () => void | Promise<void>;
+  /** Manual Quiz Winner Selection (Admin / Staff Host, closed quiz only;
+   *  parent passes this only when the server says viewer may select). */
+  onWinnerSelection?: () => void;
   /** 🏆 Reward tab shows on EVERY topic (decoupled from the Quiz Board);
    *  the Give Reward button inside it is admin/moderator only. */
   canGiveReward?: boolean;
@@ -50,6 +55,8 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
   onQuote,
   onClose,
   onShare,
+  onToggleRepliesHidden,
+  onWinnerSelection,
   canGiveReward,
   onGiveReward,
   winnersRefreshKey,
@@ -300,6 +307,34 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     <ActionBtn
                       icon="📢" label="Share" color="indigo"
                       onClick={onShare}
+                    />
+                  )}
+                  {(isAuthor || isStaff) && onToggleRepliesHidden && (
+                    <ActionBtn
+                      icon={thread.repliesHidden ? '👁️' : '🙈'}
+                      label={thread.repliesHidden ? 'Show Replies' : 'Hide Replies'}
+                      color="indigo"
+                      onClick={() => onToggleRepliesHidden()}
+                    />
+                  )}
+                  {onWinnerSelection && (
+                    <ActionBtn
+                      icon="🏆" label="Winner Selection" color="amber"
+                      onClick={() => { onWinnerSelection(); onClose(); }}
+                    />
+                  )}
+                  {isStaff && (
+                    <ActionBtn
+                      icon="📌" label={thread.isPinned ? 'Unpin Topic' : 'Pin Topic'} color="amber"
+                      onClick={() => onUpdateThread({ isPinned: !thread.isPinned })}
+                    />
+                  )}
+                  {isStaff && (
+                    <ActionBtn
+                      icon={thread.isLocked ? '🔓' : '🔒'}
+                      label={thread.isLocked ? 'Unlock Topic' : 'Lock Topic'}
+                      color="rose"
+                      onClick={() => onUpdateThread({ isLocked: !thread.isLocked })}
                     />
                   )}
                   <ActionBtn

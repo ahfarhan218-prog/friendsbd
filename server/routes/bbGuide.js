@@ -31,7 +31,7 @@ const CATEGORIES = [
   { id: 'list', label: '📋 List & Table', tags: [
     T('List', '[list][*]One[*]Two[/list]', '[list=1] for numbered', '[list][*]ShahRiaR[*]Hasu[/list]'),
     T('Table', '[table]A|B[/table]', 'One row per line, | between cells', '[table]Name|Role\nShahRiaR|Admin\nHasu|Assistant[/table]'),
-    T('Divider', '[hr]', 'Horizontal line', 'ShahRiaR[hr]Hasu'),
+    T('Divider', '[hr]', 'Horizontal line — [hr/] also works', 'ShahRiaR[hr]Hasu'),
     T('Quote', '[quote=ShahRiaR]Text[/quote]', 'Quote block', '[quote=ShahRiaR]Hasu, welcome![/quote]'),
     T('Code', '[code]Text[/code]', 'Code block, no formatting inside', '[code][b]ShahRiaR[/b][/code]'),
     T('Spoiler', '[spoiler]Text[/spoiler]', 'Tap to reveal', '[spoiler]Hasu is here[/spoiler]'),
