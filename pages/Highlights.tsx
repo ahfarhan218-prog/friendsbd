@@ -547,24 +547,22 @@ const Highlights: React.FC = () => {
                           <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${m.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate sm:whitespace-normal sm:break-words text-sm font-black text-slate-900 flex items-center gap-1">
-                            <span className="truncate">{m.user.name}</span>
+                          <p className="break-words text-sm font-black text-slate-900 flex flex-wrap items-center gap-1 leading-tight">
+                            <span className="break-words">{m.user.name}</span>
                             <VerifiedTick tick={(m.user as any).verifiedTick} size={14} />
                             {m.user.isPremium && <span>👑</span>}
                           </p>
                           <p className="truncate text-[11px] font-bold text-slate-500 leading-tight">
                             {m.user.username ? `@${m.user.username}` : '—'} · {m.user.isBot ? 'Always online' : m.online ? '🟢 Online now' : `Active ${m.lastActiveTime ? dhakaTimeLabel(m.lastActiveTime) : 'today'}`}
                           </p>
-                          {m.lastPageLabel && (
-                            m.lastPageRoute ? (
-                              <button onClick={() => navigate(m.lastPageRoute!)} className="block max-w-full truncate whitespace-nowrap p-0 text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[11px] font-bold leading-tight transition-colors text-left">
-                                📄 Last page: {m.lastPageLabel} →
+                          {m.online ? (
+                            m.lastPageLabel && m.lastPageRoute && (
+                              <button onClick={() => navigate(m.lastPageRoute!)} className="block max-w-full break-words p-0 text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[11px] font-bold leading-tight transition-colors text-left">
+                                📄 {m.lastPageLabel} →
                               </button>
-                            ) : (
-                              <span className="block max-w-full truncate whitespace-nowrap p-0 text-slate-500 text-[11px] font-bold leading-tight">
-                                📄 Last page: {m.lastPageLabel}
-                              </span>
                             )
+                          ) : (
+                            <p className="text-[11px] font-bold leading-tight text-red-600">🔴 Offline</p>
                           )}
                         </div>
                         {!m.user.isBot && (

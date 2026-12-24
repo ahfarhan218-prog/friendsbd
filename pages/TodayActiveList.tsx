@@ -183,41 +183,39 @@ const TodayActiveList: React.FC = () => {
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-x-2 min-w-0">
-                      <span className="min-w-0 truncate sm:whitespace-normal sm:break-words text-[15px] font-black text-slate-900">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <span className="min-w-0 break-words text-[15px] font-black text-slate-900 leading-tight">
                         <EliteName user={user} name={user.name || user.username || '—'} className="text-[15px] font-black" />
                       </span>
                       {status && (
-                        <span className={`text-[11px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full border ${status.className}`}>
+                        <span className={`shrink-0 whitespace-nowrap text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full border ${status.className}`}>
                           {status.label}
                         </span>
                       )}
                     </div>
-                    <p className="truncate sm:whitespace-normal sm:break-words text-sm font-bold text-slate-500 leading-tight">
+                    <p className="break-words text-sm font-bold text-slate-500 leading-tight">
                       {user.username ? `@${user.username}` : '—'}
                     </p>
-                    <div className="min-w-0">
-                      {member.lastPageLabel && member.lastPageRoute ? (
+                    {member.online ? (
+                      member.lastPageLabel && member.lastPageRoute && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             navigate(member.lastPageRoute as string);
                           }}
-                          className="block max-w-full truncate whitespace-nowrap p-0 text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[13px] font-bold leading-tight transition-colors text-left"
+                          className="block max-w-full break-words p-0 text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[13px] font-bold leading-tight transition-colors text-left"
                           title={`Open ${member.lastPageLabel}`}
                         >
-                          📄 Last page: {member.lastPageLabel} →
+                          📄 {member.lastPageLabel} →
                         </button>
-                      ) : (
-                        <span className="block max-w-full truncate whitespace-nowrap p-0 text-slate-500 text-[13px] font-bold leading-tight">
-                          📄 Last page: {member.lastPageLabel || '—'}
-                        </span>
-                      )}
-                    </div>
+                      )
+                    ) : (
+                      <p className="text-[13px] font-bold leading-tight text-red-600">🔴 Offline</p>
+                    )}
                   </div>
 
                   <span
-                    className={`shrink-0 text-[13px] font-black px-2.5 py-1 rounded-full border ${
+                    className={`shrink-0 whitespace-nowrap text-[12px] font-black px-2 py-1 rounded-full border ${
                       member.online
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-slate-50 text-slate-500 border-slate-200'
