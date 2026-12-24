@@ -1,7 +1,9 @@
+// v6 (2026-12-24): bumped for the BBCode [rules]/[rule] shout tags so
+// phones drop caches from before that deploy and load the fresh bundle.
 // v5 (2026-12-16): bumped for the Two Friends logo (Option B) so phones
 // install the fresh service worker and drop old caches holding the old
 // logo/manifest. Push handlers below use the new icon + badge defaults.
-const CACHE = 'friends-bd-v5';
+const CACHE = 'friends-bd-v6';
 const STATIC_ASSETS = ['/', '/login', '/signup', '/welcome'];
 
 self.addEventListener('install', (e) => {

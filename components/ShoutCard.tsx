@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User } from '../types';
-import { parseMentions } from '../utils/textUtils';
+import { parseMentions, stripBBCode } from '../utils/textUtils';
 import { BBCodeParser } from './BBCodeParser';
 import Avatar from './Avatar';
 import { hasPermission } from '../services/permissions';
@@ -675,7 +675,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                                 {/* Quote reply (idea 10): context line above the reply. */}
                                 {reply.quote && (
                                   <p className="text-xs text-slate-500 border-l-2 border-blue-300 pl-2 mb-1 italic truncate">
-                                    Replying to: {reply.quote}
+                                    Replying to: {stripBBCode(reply.quote)}
                                   </p>
                                 )}
                                 {/* Smiley sticker reply (idea 12): a reply that is a
@@ -742,7 +742,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                 <div className="bg-white border border-blue-100 rounded-xl px-3 py-2">
                   <p className="text-xs text-slate-500 truncate">
                     <span className="font-black text-blue-600">↩️ Replying to {shout.user}:</span>{' '}
-                    {shout.content.slice(0, 120)}
+                    {stripBBCode(shout.content).slice(0, 120)}
                   </p>
                 </div>
 

@@ -2,6 +2,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
+/** One-line preview text: BBCode tags removed, inner text kept, so a
+    quote/reply preview never shows raw [rules]/[b] markup. Full content
+    renders through BBCodeParser instead. */
+export const stripBBCode = (text: string): string =>
+  (text || '').replace(/\[\/?[a-zA-Z]+(?:=[^\]]+)?\]/g, '').replace(/\s+/g, ' ').trim();
+
 /**
  * Parses text and converts @username into clickable Links
  */

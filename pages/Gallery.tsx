@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
@@ -386,7 +387,7 @@ const Gallery: React.FC = () => {
                     <Avatar src={c.authorAvatar} name={c.authorName} className="w-8 h-8 rounded-full object-cover border border-[#cfe0f5] shrink-0" textClassName="text-[11px]" />
                     <div className="bg-[#f0f7ff] rounded-2xl px-3 py-2 min-w-0">
                       <p className="text-xs font-black text-[#1e3a8a]">{c.authorName} <span className="text-slate-400 font-bold">· {timeAgo(c.at)}</span></p>
-                      <p className="text-sm text-slate-700 break-words">{c.text}</p>
+                      <div className="text-sm text-slate-700 break-words bbcode-render"><BBCodeParser rawText={c.text} /></div>
                     </div>
                   </div>
                 ))}

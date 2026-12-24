@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { memoriesApi, sfErr, MemoryItem } from '../services/siteFeatures';
@@ -68,7 +69,7 @@ const Memories: React.FC = () => {
               {item.kind === 'photo' && item.image && (
                 <img src={item.image} alt="Memory" className="w-full max-h-72 object-cover rounded-xl border border-[#cfe0f5] mb-2" loading="lazy" />
               )}
-              {item.text && <p className="text-sm text-slate-700 leading-relaxed break-words">{item.text}</p>}
+              {item.text && <div className="text-sm text-slate-700 leading-relaxed break-words bbcode-render"><BBCodeParser rawText={item.text} /></div>}
             </div>
           ))
         )}

@@ -4,6 +4,7 @@
 // shared/districtConquest.json and are drawn on Canvas 2D (Path2D), not SVG.
 // Mobile-first: map is the first screen, district actions open as a bottom
 // sheet, all tap targets >= 44px, no horizontal overflow at 360-430px.
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 // @ts-ignore - JSON module; Vite resolves it, tsconfig has no resolveJsonModule yet
@@ -1157,7 +1158,7 @@ function SquadTab({ state, me, busy, post }: Any) {
                 <Avatar src={c.avatar} name={c.name} size={32} />
                 <div style={{ background: String(c.userId) === String(me.id) ? '#dbeafe' : '#f1f5f9', borderRadius: 12, padding: '8px 12px', flex: 1 }}>
                   <div style={{ fontSize: 13, fontWeight: 800, color: NAVY }}>{c.name} <span style={{ color: '#94a3b8', fontWeight: 600 }}>{whenText(c.at)}</span></div>
-                  <div style={{ overflowWrap: 'anywhere' }}>{c.text}</div>
+                  <div style={{ overflowWrap: 'anywhere' }} className="bbcode-render"><BBCodeParser rawText={c.text} /></div>
                 </div>
               </div>
             ))}

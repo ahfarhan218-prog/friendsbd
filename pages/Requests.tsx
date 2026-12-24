@@ -1,3 +1,4 @@
+import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -109,7 +110,7 @@ const Requests: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <p className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest mb-1">{r.type === 'FRIEND_REQ' ? 'Friend Request' : 'System Request'}</p>
                 <h3 className="text-sm font-black text-slate-900 truncate">{r.senderName}</h3>
-                <p className="text-sm text-slate-500 font-bold uppercase truncate">{r.message}</p>
+                <p className="text-sm text-slate-500 font-bold uppercase truncate">{stripBBCode(r.message)}</p>
               </div>
               <div className="flex flex-col gap-2">
                 <button onClick={() => handleAction(r, true)} disabled={busyId === r.id} aria-label="Accept request" title="Accept" className="w-9 h-9 disabled:opacity-50 bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-900/30 flex items-center justify-center hover:bg-emerald-500 transition-all active:scale-90">✓</button>

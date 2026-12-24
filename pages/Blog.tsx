@@ -1,3 +1,4 @@
+import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
@@ -52,7 +53,7 @@ const Blog: React.FC = () => {
                   </div>
                 </div>
                 <h2 className="text-xl font-black text-[#1e3a8a] mb-2">{post.title}</h2>
-                <p className="text-sm text-slate-600 line-clamp-3">{post.excerpt}</p>
+                <p className="text-sm text-slate-600 line-clamp-3">{stripBBCode(post.excerpt)}</p>
                 {post.tags?.length > 0 && (
                   <div className="flex flex-wrap gap-2 mt-3">
                     {post.tags.map((tag: string) => (

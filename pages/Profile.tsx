@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link, useParams } from 'react-router-dom';
 import { ShoutEntry } from '../types';
@@ -700,7 +701,7 @@ const Profile: React.FC = () => {
                 </div>
               ) : (
                 <div className="mt-2">
-                  {profile.status && <p className="text-sm text-slate-700 font-medium">💭 {profile.status}</p>}
+                  {profile.status && <div className="text-sm text-slate-700 font-medium bbcode-render">💭 <BBCodeParser rawText={profile.status} /></div>}
                   {profile.mood && <p className="text-sm text-slate-500 mt-0.5">Mood: <span className="font-bold text-slate-700">{profile.mood}</span></p>}
                   {isBirthdayToday && <p className="text-sm font-black text-amber-700 mt-1">🎂 Happy Birthday! 🎉</p>}
                   {isOwnProfile && (

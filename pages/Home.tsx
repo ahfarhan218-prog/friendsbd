@@ -1,3 +1,4 @@
+import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -800,7 +801,7 @@ const Home: React.FC = () => {
             <div className="tpl-card-ticker bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
               <span className="tpl-card-ticker-tag text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">📢 News</span>
               <div className="flex-1 overflow-hidden">
-                <div className="whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">{announcement}</div>
+                <div className="whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">{stripBBCode(announcement)}</div>
               </div>
             </div>
           )}
@@ -1022,7 +1023,7 @@ const Home: React.FC = () => {
             <div className="bg-blue-50 border-b border-blue-100 px-3 py-2 flex items-center justify-between">
               <div className="min-w-0 flex-1 mr-2">
                 <span className="text-sm font-black uppercase tracking-widest text-blue-700">↩️ Reply to @{replyingTo.username || replyingTo.user.toLowerCase().replace(/\s+/g, '')}</span>
-                <p className="text-sm text-slate-600 truncate mt-0.5">{replyingTo.content}</p>
+                <p className="text-sm text-slate-600 truncate mt-0.5">{stripBBCode(replyingTo.content)}</p>
               </div>
               <button onClick={() => setReplyingTo(null)} className="text-xs sm:text-sm font-black text-slate-600 bg-white border border-blue-100 w-5 h-5 rounded-full flex items-center justify-center shrink-0">✕</button>
             </div>

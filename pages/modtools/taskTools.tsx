@@ -15,6 +15,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { btnDanger, btnGhost, btnPrimary, cardCls, fmtTime, inputCls, ToolDenied, ToolEmpty, ToolError, ToolLoading, ToolShell, useModList } from './common';
 import { modDelete, modGet, modPatch, modPost } from '../../services/modTools';
 import { formatSerialUserId } from '../../utils/serialUserId';
+import { BBCodeParser } from '../../components/BBCodeParser';
 
 export function ShoutModerationTool() {
   const [q, setQ] = useState('');
@@ -96,7 +97,7 @@ export function ShoutModerationTool() {
             <span className={`text-[11px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${s.status === 'pending' ? 'text-amber-700 bg-amber-50' : 'text-emerald-700 bg-emerald-50'}`}>{s.status === 'pending' ? 'Hidden' : 'Live'}</span>
             <span className="text-xs text-slate-400 font-medium ml-auto">{fmtTime(s.timestamp)}</span>
           </div>
-          <p className="text-sm font-bold text-slate-800 mt-2 break-words">{s.content}</p>
+          <div className="text-sm font-bold text-slate-800 mt-2 break-words bbcode-render"><BBCodeParser rawText={s.content} /></div>
           <p className="text-xs text-slate-500 font-medium mt-1">by {s.username ? `@${s.username}` : 'Unknown user'} · User ID {formatSerialUserId(s.authorSerialUserId)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             {s.status === 'pending'

@@ -1,3 +1,4 @@
+import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -449,7 +450,7 @@ const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose }) 
         <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mt-1">{letter.timestamp}</p>
       </div>
       <div className="text-sm text-slate-700 font-medium whitespace-pre-wrap leading-relaxed bg-[#f0f7ff] p-4 rounded-2xl border border-[#cfe0f5] break-words">
-        {letter.content}
+        <BBCodeParser rawText={letter.content} />
       </div>
     </div>
   </div>
@@ -1167,7 +1168,7 @@ const InboxInner: React.FC = () => {
                           <h4 className={`text-[15px] truncate mt-0.5 ${!letter.isRead ? 'font-black text-slate-900' : 'font-bold text-slate-800'}`}>
                             {letter.title}
                           </h4>
-                          <p className="text-sm text-slate-500 truncate mt-0.5">{letter.content}</p>
+                          <p className="text-sm text-slate-500 truncate mt-0.5">{stripBBCode(letter.content)}</p>
                         </div>
                       </button>
                     );

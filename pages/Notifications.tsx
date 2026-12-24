@@ -1,3 +1,4 @@
+import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
@@ -246,7 +247,7 @@ const NotificationsInner: React.FC = () => {
           </div>
           <p className="notif-message">
             <span className="notif-sender">{n.senderName}</span>{' '}
-            {n.message}
+            <BBCodeParser rawText={n.message} />
           </p>
           {/* Message type: show quick reply button */}
           {n.type === 'MESSAGE' && n.link && (
