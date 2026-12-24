@@ -66,7 +66,7 @@ const Home: React.FC = () => {
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
-  const [announcement, setAnnouncement] = useState('Welcome to FriendsBD! Join the Cricket Tournament today 🏏');
+  const [announcement, setAnnouncement] = useState('');
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isLockdown, setIsLockdown] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
@@ -242,6 +242,30 @@ const Home: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // NEWS ticker is controlled from Admin Panel -> Broadcast -> Site
+  // Announcement. The server computes announcementActive from the
+  // start/end window; inactive/empty announcements hide the ticker.
+  useEffect(() => {
+    let cancelled = false;
+    const loadAnnouncement = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/site-config`);
+        if (!res.ok) throw new Error(`site-config ${res.status}`);
+        const cfg = await res.json();
+        if (!cancelled) {
+          setAnnouncement(cfg?.announcementActive && typeof cfg.announcement === 'string'
+            ? cfg.announcement.trim()
+            : '');
+        }
+      } catch {
+        if (!cancelled) setAnnouncement('');
+      }
+    };
+    loadAnnouncement();
+    const timer = setInterval(loadAnnouncement, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, []);
+
   useEffect(() => {
     const savedSession = localStorage.getItem('user_session');
     if (savedSession) {
@@ -252,8 +276,6 @@ const Home: React.FC = () => {
       } catch (e) { console.error(e); }
     }
 
-    const savedAnn = localStorage.getItem('friends_bd_announcement');
-    if (savedAnn) setAnnouncement(savedAnn);
     setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
     setIsMaintenance(localStorage.getItem('friends_bd_maintenance') === 'true');
 
@@ -299,8 +321,6 @@ const Home: React.FC = () => {
     });
 
     const handleStorage = () => {
-      const ann = localStorage.getItem('friends_bd_announcement');
-      if (ann) setAnnouncement(ann);
       setIsLockdown(localStorage.getItem('friends_bd_lockdown') === 'true');
       setIsMaintenance(localStorage.getItem('friends_bd_maintenance') === 'true');
       const sess = localStorage.getItem('user_session');
