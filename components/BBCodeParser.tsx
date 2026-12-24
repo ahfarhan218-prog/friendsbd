@@ -4,6 +4,7 @@ import { mongoService } from '../services/mongoService';
 import { getSmileyByCode, useSmileys } from '../services/smileyService';
 import { SmileyImage } from './SmileyText';
 import { normalizeInternalLink, redactExternalLinks, resolveRuleSlug } from '../utils/linkPolicy';
+import { reorderReplyShoutContent } from '../utils/shoutReplyOrder';
 
 interface BBCodeParserProps {
   rawText: string;
@@ -779,7 +780,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
 
   return (
     <div key={smileyVersion} className="whitespace-pre-wrap leading-relaxed select-text break-words">
-      {renderRecursive(rawText)}
+      {renderRecursive(reorderReplyShoutContent(rawText || ''))}
       {/* Design A lightbox: full-size profile photo; backdrop / ✕ / Esc closes */}
       {lightboxSrc && (
         <div

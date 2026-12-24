@@ -31,6 +31,7 @@ import {
   buildOptimisticReply, appendReply, removeReply,
 } from '../utils/shoutFeedSync';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
+import { buildReplyShoutContent } from '../utils/shoutReplyOrder';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 // Template Shop (2026-12-10): Home title + main card variants.
 import { useTemplates } from '../components/TemplateContext';
@@ -40,7 +41,6 @@ import {
   scheduledShoutsApi, shopApi, sfErr, SiteBanner, FeaturedMember, BirthdayUser,
 } from '../services/siteFeatures';
 
-const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
 // Dhaka day-of-month (Asia/Dhaka): the birthday wish card shows only
 // members whose birthday is TODAY — the server's /users/birthdays list
@@ -113,6 +113,10 @@ const Home: React.FC = () => {
   // server stores eliteStyle=true only for active Elite authors — a
   // forged flag from anyone else is ignored server-side.
   const [eliteStyle, setEliteStyle] = useState(false);
+  // Compact composer: schedule/style inputs stay hidden behind icon
+  // pills and expand on tap, so the toolbar is one small row.
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [showStylePicker, setShowStylePicker] = useState(false);
   // Per-shout mute (idea 6): fetched once, passed down to ShoutCard.
   const [mutedShouts, setMutedShouts] = useState<string[]>([]);
 
@@ -480,7 +484,7 @@ const Home: React.FC = () => {
         : '';
       
       const contentWithReply = replyingTo
-        ? `@${targetUsername} [Reply to #${replyingTo.displayId}](/shouts?id=${replyingTo.id}) ${shoutText}`
+        ? buildReplyShoutContent(shoutText, targetUsername, replyingTo.displayId, replyingTo.id)
         : shoutText;
 
       const isQuiz = shoutType === 'quiz';
@@ -1120,7 +1124,7 @@ const Home: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center gap-2.5 px-3 pt-3.5">
+          <div className="flex items-center gap-2.5 px-3 pt-2.5">
             <Avatar src={activeUser.avatar} name={activeUser.name} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
@@ -1129,28 +1133,28 @@ const Home: React.FC = () => {
           </div>
 
           {['admin', 'moderator'].includes(activeUser.role || '') && (
-            <div className="flex gap-1.5 px-3 pt-2.5 pb-1 overflow-x-auto no-scrollbar">
-              <button type="button" onClick={() => setShoutType('normal')}
-                className={`px-2.5 py-1 rounded-lg text-sm font-black uppercase tracking-wider shrink-0 transition-all ${shoutType === 'normal' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'}`}>
-                📢 Normal
+            <div className="flex gap-1.5 px-3 pt-2 pb-0.5 overflow-x-auto no-scrollbar">
+              <button type="button" onClick={() => setShoutType('normal')} aria-label="Normal shout" aria-pressed={shoutType === 'normal'} title="Normal shout"
+                className={`w-8 h-8 rounded-lg text-base shrink-0 flex items-center justify-center transition-all ${shoutType === 'normal' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'}`}>
+                📢
               </button>
-              <button type="button" onClick={() => setShoutType('quiz')}
-                className={`px-2.5 py-1 rounded-lg text-sm font-black uppercase tracking-wider shrink-0 transition-all ${shoutType === 'quiz' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'}`}>
-                ❓ Quiz (3m)
+              <button type="button" onClick={() => setShoutType('quiz')} aria-label="Quiz shout (3 minutes)" aria-pressed={shoutType === 'quiz'} title="Quiz shout (3 minutes)"
+                className={`w-8 h-8 rounded-lg text-base shrink-0 flex items-center justify-center transition-all ${shoutType === 'quiz' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'}`}>
+                ❓
               </button>
             </div>
           )}
 
-          <div className="px-3 pt-2 pb-1.5">
+          <div className="px-3 pt-1.5 pb-1">
             <textarea ref={textareaRef} value={shoutText} onChange={e => setShoutText(e.target.value)} disabled={isLockdown || isRestricted}
-              placeholder={isLockdown ? '🔒 Posting is locked' : isRestricted ? '🔒 You are restricted from posting' : "What's on your mind?"} rows={3}
+              placeholder={isLockdown ? '🔒 Posting is locked' : isRestricted ? '🔒 You are restricted from posting' : "What's on your mind?"} rows={2}
               className="w-full bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 outline-none resize-none font-medium leading-normal" />
             <SmileySuggest beforeCaret={shoutText} onPick={(code) => setShoutText(prev => prev + `:${code}: `)} />
           </div>
 
           {showSmileyPicker && (
             <div className="px-3 pb-2">
-              <SmileyPicker onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
+              <SmileyPicker includeUnicodeEmojis onInsertText={(emoji) => setShoutText(prev => prev + emoji)} onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
             </div>
           )}
 
@@ -1161,59 +1165,72 @@ const Home: React.FC = () => {
             </div>
           )}
 
-          {/* Composer extras: anonymous (1/day), schedule, owned shout style */}
-          <div className="flex flex-wrap items-center gap-2 px-3 pb-1">
-            <button type="button" onClick={() => { setAnonMode(!anonMode); setScheduleAt(''); }}
-              disabled={isLockdown || isRestricted}
-              className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-wider transition-all ${anonMode ? 'bg-[#1e3a8a] text-white' : 'bg-blue-50 text-slate-600 hover:bg-blue-100'} disabled:opacity-40`}
-              title="Post anonymously — goes to moderation, max once a day">
-              🕵️ Anonymous {anonMode ? '· on' : ''}
+          {/* Compact composer toolbar: icon-only pills in one row.
+              Schedule / shout-style inputs expand on tap only. */}
+          <div className="flex items-center gap-1.5 px-3 py-2 border-t border-blue-100 flex-nowrap">
+            <button type="button" onClick={() => { setAnonMode(!anonMode); setScheduleAt(''); setShowSchedule(false); }}
+              disabled={isLockdown || isRestricted} aria-label="Anonymous shout" aria-pressed={anonMode}
+              className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base transition-all ${anonMode ? 'bg-[#1e3a8a] text-white' : 'bg-blue-50 hover:bg-blue-100'} disabled:opacity-40`}
+              title="Anonymous — needs approval, max 1/day">
+              🕵️
             </button>
-            <input type="datetime-local" value={scheduleAt} onChange={e => { setScheduleAt(e.target.value); setAnonMode(false); }}
-              disabled={isLockdown || isRestricted}
-              className="bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 min-h-[44px] text-xs font-bold text-slate-600 outline-none disabled:opacity-40"
-              title="Schedule this shout for later" />
+            <button type="button" onClick={() => setShowSchedule(v => !v)}
+              disabled={isLockdown || isRestricted} aria-label="Schedule shout" aria-expanded={showSchedule}
+              className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base transition-all ${scheduleAt || showSchedule ? 'bg-blue-600 text-white' : 'bg-blue-50 hover:bg-blue-100'} disabled:opacity-40`}
+              title={scheduleAt ? `Scheduled: ${new Date(scheduleAt).toLocaleString()}` : 'Schedule this shout for later'}>
+              📅
+            </button>
             {ownedStyles.length > 0 && (
-              <select value={selectedStyle} onChange={e => setSelectedStyle(e.target.value)}
-                disabled={isLockdown || isRestricted}
-                className="bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 min-h-[44px] text-xs font-bold text-slate-600 outline-none disabled:opacity-40"
+              <button type="button" onClick={() => setShowStylePicker(v => !v)}
+                disabled={isLockdown || isRestricted} aria-label="Shout style" aria-expanded={showStylePicker}
+                className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base transition-all ${selectedStyle || showStylePicker ? 'bg-blue-600 text-white' : 'bg-blue-50 hover:bg-blue-100'} disabled:opacity-40`}
                 title="Shout style (owned from the Profile Shop)">
-                <option value="">Default style</option>
-                {ownedStyles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+                🎨
+              </button>
             )}
-            {/* Elite shout style (Phase 4): gold border + crown — Elite only */}
             {isPremiumActive(activeUser) && (
               <button type="button" onClick={() => setEliteStyle(v => !v)}
-                disabled={isLockdown || isRestricted}
-                className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-black uppercase tracking-wider transition-all ${eliteStyle ? 'bg-amber-400 text-amber-950' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'} disabled:opacity-40`}
-                title="Post this shout with the gold Elite border and crown">
-                👑 Elite style {eliteStyle ? '· on' : ''}
+                disabled={isLockdown || isRestricted} aria-label="Elite style" aria-pressed={eliteStyle}
+                className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base transition-all ${eliteStyle ? 'bg-amber-400' : 'bg-amber-50 hover:bg-amber-100'} disabled:opacity-40`}
+                title="Elite style — gold border and crown">
+                👑
               </button>
             )}
-            {anonMode && <span className="text-xs text-slate-500 font-bold">Anonymous shouts need approval · max 1/day</span>}
+            <button onClick={() => !isLockdown && setShowSmileyPicker(v => !v)} disabled={isLockdown} title="Emoji picker" aria-label="Emoji picker"
+              className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base active:scale-90 transition-all ${showSmileyPicker ? 'bg-blue-600 text-white' : 'bg-blue-50 hover:bg-blue-100'}`}>
+              😊
+            </button>
+            <div className="flex-1 min-w-0" />
+            <button onClick={handleAddShout} disabled={!shoutText.trim() || isLockdown || isRestricted}
+              className="h-8 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black text-xs uppercase tracking-wider px-3.5 rounded-lg shrink-0 active:scale-95 transition-all disabled:opacity-30 shadow-md shadow-blue-600/20">
+              {editingShout ? 'Update' : 'SHOUT'}
+            </button>
           </div>
 
-          <div className="flex flex-col gap-2.5 px-3 pb-3 border-t border-blue-100 pt-2.5">
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="flex gap-1 overflow-x-auto py-0.5 no-scrollbar flex-1 max-w-[70%] sm:max-w-none">
-                <button onClick={() => !isLockdown && setShowSmileyPicker(v => !v)} disabled={isLockdown} title="Smiley picker"
-                  className={`w-11 h-11 min-w-11 aspect-square shrink-0 rounded-lg flex items-center justify-center text-lg active:scale-90 transition-all ${showSmileyPicker ? 'bg-blue-600 text-white' : 'bg-blue-50 hover:bg-blue-100'}`}>
-                  😊
-                </button>
-                {QUICK_EMOJIS.map(e => (
-                  <button key={e} onClick={() => !isLockdown && setShoutText(prev => prev + e)} disabled={isLockdown}
-                    className="w-11 h-11 min-w-11 aspect-square shrink-0 rounded-lg bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-sm active:scale-90 transition-all">
-                    {e}
-                  </button>
-                ))}
-              </div>
-              <button onClick={handleAddShout} disabled={!shoutText.trim() || isLockdown || isRestricted}
-                className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2 rounded-xl shrink-0 active:scale-95 transition-all disabled:opacity-30 shadow-md shadow-blue-600/20">
-                {editingShout ? 'Update' : 'Shout'}
-              </button>
+          {(showSchedule || showStylePicker || anonMode) && (
+            <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
+              {showSchedule && (
+                <>
+                  <input type="datetime-local" value={scheduleAt} onChange={e => { setScheduleAt(e.target.value); setAnonMode(false); }}
+                    disabled={isLockdown || isRestricted} aria-label="Schedule date and time"
+                    className="h-8 w-[190px] max-w-full bg-blue-50 border border-blue-100 rounded-lg px-2 text-xs font-bold text-slate-600 outline-none disabled:opacity-40" />
+                  {scheduleAt && (
+                    <button type="button" onClick={() => setScheduleAt('')} aria-label="Clear schedule"
+                      className="h-8 px-2 rounded-lg bg-rose-50 text-rose-600 text-xs font-black">✕ Clear</button>
+                  )}
+                </>
+              )}
+              {showStylePicker && ownedStyles.length > 0 && (
+                <select value={selectedStyle} onChange={e => setSelectedStyle(e.target.value)}
+                  disabled={isLockdown || isRestricted} aria-label="Shout style"
+                  className="h-8 max-w-[160px] bg-blue-50 border border-blue-100 rounded-lg px-2 text-xs font-bold text-slate-600 outline-none disabled:opacity-40">
+                  <option value="">Default style</option>
+                  {ownedStyles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              )}
+              {anonMode && <span className="text-[11px] text-slate-500 font-bold">🕵️ Anonymous — needs approval · max 1/day</span>}
             </div>
-          </div>
+          )}
         </motion.div>
 
         {/* Live Quiz card — live-now / next scheduled / daily quiz (hides itself when none). */}

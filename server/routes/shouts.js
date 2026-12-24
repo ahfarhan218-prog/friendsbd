@@ -27,6 +27,7 @@ const { resolvePaging } = require('../utils/shoutPaging');
 // toward a revealed shout target (best-effort hooks, never throw).
 const { recordMmcShoutCreated, recordMmcShoutDeleted } = require('../utils/magicMysteryCastle');
 const { dhakaWeekKey } = require('../utils/periodKeys');
+const { reorderReplyShoutContent } = require('../utils/shoutReplyOrder');
 // Chatgirl system shouts never enter Top Shout / Most Loved lists.
 function isSystemShout(s) { return !!s && (s.isSystem === true || s.userId === 'bot_chatgirl' || /^(dcshout_|sysshout_)/.test(String(s.id || ''))); }
 
@@ -209,6 +210,8 @@ async function enrichShoutElite(shouts) {
   const isAnon = (s) => s.userId === 'anonymous' || s.isAnonymous === true;
   return (shouts || []).map(s => ({
     ...s,
+    // Legacy reply shouts render content → @tag → Reply link too.
+    content: reorderReplyShoutContent(s.content),
     // Anonymous shout's real author id never leaves the server.
     anonAuthorId: undefined,
     isPremium: isAnon(s) ? false : (byId.has(s.userId) ? byId.get(s.userId).elite : !!s.isPremium),
@@ -271,6 +274,9 @@ router.get('/count', async (req, res) => {
 router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
   try {
     const body = req.body || {};
+    // Stored order is content → @tag → Reply link, even if an older
+    // client still posts the legacy tag/link-first format.
+    if (typeof body.content === 'string') body.content = reorderReplyShoutContent(body.content);
     const existing = body.id ? await Shout.findOne({ id: body.id }).lean() : null;
     const author = await User.findOne({ id: req.user.id }).lean();
     // Reply ids present before this save — a reply is "new" (and may
@@ -317,7 +323,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
     }
 
     const isOwnerOfExisting = !!existing && existing.userId === req.user.id;
-    const contentChanged = !existing || (typeof body.content === 'string' && body.content !== existing.content);
+    const contentChanged = !existing || (typeof body.content === 'string' && body.content !== reorderReplyShoutContent(existing.content));
     if (typeof body.content === 'string' && body.content.trim() && contentChanged && (!existing || isOwnerOfExisting || isAdmin)) {
       const result = await runFilter(body.content, 'shout');
       if (result && result.blocked) {
@@ -473,7 +479,7 @@ router.post('/', authenticateToken, blockWhenClosed, async (req, res) => {
       // reply vanished at the next poll, reappearing only after a
       // refresh. Content/owner/timestamp still 403 exactly as before.
       const otherProtectedChanged = ['content', 'userId', 'user', 'username', 'avatar', 'displayId', 'timestamp', 'isPremium', 'isQuiz', 'eliteStyle']
-        .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(existing[k]));
+        .some(k => body[k] !== undefined && JSON.stringify(body[k]) !== JSON.stringify(k === 'content' ? reorderReplyShoutContent(existing[k]) : existing[k]));
       if (otherProtectedChanged || (pinChanged && !canPin)) {
         return res.status(403).json({ error: 'Only the shout author or an admin can edit this shout.' });
       }
