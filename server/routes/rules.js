@@ -12,7 +12,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireAdmin, logAdminAction } = require('../middleware/admin');
 const { seedRules } = require('../utils/rulesSeed');
 
-const TABS = ['site', 'quiz', 'winner'];
+const TABS = ['site', 'quiz', 'winner', 'newbie'];
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const slugify = (v) => clean(v, 80).toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
@@ -21,14 +21,14 @@ const pub = (r) => ({
   id: r.id, slug: r.slug, tab: r.tab, category: r.category || 'General',
   icon: r.icon || '📜', titleEn: r.titleEn || '', titleBn: r.titleBn || '',
   bodyEn: r.bodyEn || '', bodyBn: r.bodyBn || '',
-  order: Number(r.order) || 0, active: r.active !== false,
+  order: Number(r.order) || 0, active: r.active !== false, link: r.link || '',
   updatedAt: r.updatedAt,
 });
 
 // Validate + normalise an admin payload. Returns { error } or { doc }.
 function validateRule(body, existing) {
   const tab = TABS.includes(body?.tab) ? body.tab : (existing?.tab || null);
-  if (!tab) return { error: 'Choose a valid tab (site, quiz or winner).' };
+  if (!tab) return { error: 'Choose a valid tab (site, quiz, winner or newbie).' };
   const titleEn = clean(body?.titleEn ?? existing?.titleEn, 160);
   const titleBn = clean(body?.titleBn ?? existing?.titleBn, 160);
   const bodyEn = clean(body?.bodyEn ?? existing?.bodyEn, 30000);
@@ -40,6 +40,10 @@ function validateRule(body, existing) {
   const slug = slugify(body?.slug ?? existing?.slug ?? titleEn)
     || existing?.slug
     || `rule-${Date.now().toString(36)}`;
+  const link = clean(body?.link ?? existing?.link, 160);
+  if (link && !/^\/[a-z0-9/_?=&%#.-]*$/i.test(link)) {
+    return { error: 'Link must be an internal FriendsBD path.' };
+  }
   const orderRaw = body?.order ?? existing?.order ?? 0;
   const order = Math.max(-100000, Math.min(100000, Math.round(Number(orderRaw) || 0)));
   return {
@@ -47,7 +51,7 @@ function validateRule(body, existing) {
       slug, tab,
       category: clean(body?.category ?? existing?.category, 60) || 'General',
       icon: clean(body?.icon ?? existing?.icon, 16) || '📜',
-      titleEn, titleBn, bodyEn, bodyBn, order,
+      titleEn, titleBn, bodyEn, bodyBn, order, link,
       active: body?.active === undefined ? (existing ? existing.active !== false : true) : body.active === true,
     },
   };
