@@ -37,9 +37,10 @@ interface Props {
   isElite: boolean;
   hasReveal: boolean;
   dropText: string; // e.g. 'Drops every 13–18 min'
+  variant?: 'card' | 'arena';
 }
 
-const RevealRadar: React.FC<Props> = ({ gameLabel, icon, eventOpen, isActive, nextSpawn, isElite, hasReveal, dropText }) => {
+const RevealRadar: React.FC<Props> = ({ gameLabel, icon, eventOpen, isActive, nextSpawn, isElite, hasReveal, dropText, variant = 'card' }) => {
   const navigate = useNavigate();
   const countdown = (() => {
     if (isActive) return null;
@@ -51,6 +52,40 @@ const RevealRadar: React.FC<Props> = ({ gameLabel, icon, eventOpen, isActive, ne
     }
     return 'Calculating...';
   })();
+
+  if (variant === 'arena') {
+    return (
+      <div className="relative z-10 mx-auto mt-3 w-full max-w-[330px] min-w-0 box-border rounded-2xl border border-white/25 bg-black/25 px-4 py-3 text-center shadow-[inset_0_1px_0_rgba(255,255,255,.18)] backdrop-blur-sm">
+        <p className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.22em] text-white/75 break-words">
+          📡 {hasReveal ? 'Next Drop In' : `${gameLabel} Drop Radar`} · 👑 Elite Only
+        </p>
+        {hasReveal && eventOpen ? (
+          <>
+            <p className="mt-1 text-3xl sm:text-4xl font-black tracking-[0.12em] text-white tabular-nums break-words" aria-live="off">
+              {isActive ? <span className="text-lg sm:text-xl tracking-normal text-amber-200 animate-pulse">{icon} ACTIVE NOW!</span> : countdown}
+            </p>
+            <p className="mt-1 text-xs font-bold text-white/70 break-words">{dropText}</p>
+          </>
+        ) : hasReveal ? (
+          <p className="mt-2 text-sm font-bold text-emerald-200 break-words">✅ Reveal active — countdown starts when the event opens.</p>
+        ) : (
+          <>
+            <p className="mt-1 text-3xl sm:text-4xl font-black tracking-[0.12em] text-white blur-[3.5px] select-none" aria-hidden="true">07:••</p>
+            <p className="mt-1 text-xs font-bold leading-relaxed text-white/75 break-words">
+              {isElite ? 'Subscribe to a Reveal Pack to see the exact countdown.' : 'Exact countdown is Elite only — get Elite, then subscribe.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(isElite ? '/subscribe' : '/shop')}
+              className="mt-2 min-h-[40px] max-w-full whitespace-normal break-words rounded-xl border border-amber-300/50 bg-amber-400/20 px-4 py-2 text-[11px] sm:text-xs font-black uppercase tracking-widest text-amber-100 transition-colors hover:bg-amber-400/30"
+            >
+              {isElite ? '🎁 Subscribe Reveal Pack' : '👑 Get Elite'}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-[#cfe0f5]">

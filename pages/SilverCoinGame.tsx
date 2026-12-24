@@ -220,6 +220,12 @@ const SilverCoinGame: React.FC = () => {
               </CoinArena>
             ) : isGameTime ? (
               <CoinArena game="silver" state="waiting" title="Scanning…" sub="Scanning local nodes…">
+                <RevealRadar variant="arena"
+                  gameLabel="Silver Coin" icon="🥈"
+                  eventOpen={isGameTime} isActive={isActive} nextSpawn={nextSpawn}
+                  isElite={isElite} hasReveal={hasReveal}
+                  dropText="Drops every 10–15 min"
+                />
                 <div className="relative z-10 flex flex-wrap justify-center gap-1.5 mt-4">
                   {[1, 2, 3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2] }} transition={{ repeat: Infinity, duration: 1.5, delay: i * 0.2 }} className="w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-[0_0_5px_#22d3ee]" />)}
                 </div>
@@ -259,13 +265,6 @@ const SilverCoinGame: React.FC = () => {
            </p>
          </div>
 
-         {/* REVEAL RADAR — Elite-only Single/Combo Reveal Pack. */}
-         <RevealRadar
-           gameLabel="Silver Coin" icon="🥈"
-           eventOpen={isGameTime} isActive={isActive} nextSpawn={nextSpawn}
-           isElite={isElite} hasReveal={hasReveal}
-           dropText="Drops every 10–15 min"
-         />
 
          {/* RECENT WINNERS */}
          <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-cyan-200 space-y-3 sm:space-y-6">
