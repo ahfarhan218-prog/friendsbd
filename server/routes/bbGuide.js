@@ -1,29 +1,63 @@
-// BBCode Guide (2026-12-24): staff/admin ONLY. The guide content —
-// including the short quiz-rule codes — lives server-side so normal
-// users never receive it in the frontend bundle. Member/guest direct
-// API calls get 401/403. The [rule]/[rules] tags themselves still
-// render for everyone (components/BBCodeParser.tsx) and the Rules
-// page stays public; only this reference guide is staff-only.
+// BBCode Guide (2026-12-24): normal BBCode tags are visible to every
+// logged-in member; the Rules tags (incl. short quiz-rule codes) are
+// staff/admin ONLY and are stripped server-side for members — they
+// never reach a member's browser. Examples use ShahRiaR / Hasu only.
 const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
-const { requireStaffRoleOnly } = require('../middleware/admin');
+const User = require('../models/User');
 
-const TAGS = [
-  { tag: '[b]Text[/b]', desc: 'Bold text', example: '[b]Bold Text[/b]' },
-  { tag: '[i]Text[/i]', desc: 'Italic text', example: '[i]Italic Text[/i]' },
-  { tag: '[u]Text[/u]', desc: 'Underline text', example: '[u]Underlined[/u]' },
-  { tag: '[center]Text[/center]', desc: 'Center align', example: '[center]Centered Content[/center]' },
-  { tag: '[quote]Text[/quote]', desc: 'Quote block', example: '[quote]Quoted Message[/quote]' },
-  { tag: '[rules]Text[/rules]', desc: 'FriendsBD Rules page — no URL needed', example: '[rules]📜 FriendsBD Rules[/rules]' },
-  { tag: '[rules=quiz]Text[/rules]', desc: 'Quiz Rules tab (site / quiz / winner)', example: '[rules=quiz]Quiz Rules[/rules]' },
-  { tag: '[rules=winner]Text[/rules]', desc: 'Winner & Rewards tab', example: '[rules=winner]Winner & Rewards[/rules]' },
-  { tag: '[rule=slug]Text[/rule]', desc: 'One specific rule by slug', example: '[rule=shout-rules]Shout Rules[/rule]' },
-  { tag: '[url=/path]Text[/url]', desc: 'FriendsBD internal link only', example: '[url=/rules]📜 FriendsBD Rules[/url]' },
-  { tag: '[img]URL[/img]', desc: 'Embed an image', example: '[img]https://picsum.photos/seed/bb/200/100[/img]' },
-  { tag: '[color=hex]Text[/color]', desc: 'Change text color', example: '[color=#2563eb]Purple Text[/color]' },
-  { tag: '[size=px]Text[/size]', desc: 'Change font size', example: '[size=18px]Large Text[/size]' },
+const T = (name, tag, desc, example) => ({ name, tag, desc, example });
+
+const CATEGORIES = [
+  { id: 'text', label: '✍️ Text', tags: [
+    T('Bold', '[b]Text[/b]', 'Bold text', '[b]ShahRiaR[/b]'),
+    T('Italic', '[i]Text[/i]', 'Italic text', '[i]Hasu[/i]'),
+    T('Underline', '[u]Text[/u]', 'Underline text', '[u]ShahRiaR[/u]'),
+    T('Strikethrough', '[s]Text[/s]', 'Crossed-out text', '[s]Hasu[/s]'),
+    T('Text Size', '[size=20]Text[/size]', 'Font size 8–48', '[size=20]ShahRiaR[/size]'),
+    T('Text Color', '[clr=red]Text[/clr]', 'Color name or hex', '[clr=#2563eb]Hasu[/clr]'),
+    T('Highlight', '[highlight]Text[/highlight]', 'Marker highlight', '[highlight]ShahRiaR[/highlight]'),
+    T('Center', '[center]Text[/center]', 'Center align', '[center][b]Hasu[/b][/center]'),
+    T('Left Align', '[left]Text[/left]', 'Left align', '[left]ShahRiaR[/left]'),
+    T('Right Align', '[right]Text[/right]', 'Right align', '[right]Hasu[/right]'),
+    T('Rainbow Text', '[rainbow]Text[/rainbow]', 'Animated rainbow', '[rainbow]ShahRiaR[/rainbow]'),
+    T('Glow Text', '[glow]Text[/glow]', 'Glowing text', '[glow=#2563eb]Hasu[/glow]'),
+    T('Shadow Text', '[shadow]Text[/shadow]', 'Text with shadow', '[shadow]ShahRiaR[/shadow]'),
+    T('Marquee', '[marquee]Text[/marquee]', 'Scrolling text', '[marquee]Welcome to FriendsBD — ShahRiaR & Hasu[/marquee]'),
+    T('Blink', '[blink]Text[/blink]', 'Soft blinking text', '[blink]Hasu[/blink]'),
+    T('Emoji', '[emoji]fire[/emoji]', 'smile laugh love fire star crown…', '[emoji]fire[/emoji] [emoji]crown[/emoji]'),
+  ]},
+  { id: 'list', label: '📋 List & Table', tags: [
+    T('List', '[list][*]One[*]Two[/list]', '[list=1] for numbered', '[list][*]ShahRiaR[*]Hasu[/list]'),
+    T('Table', '[table]A|B[/table]', 'One row per line, | between cells', '[table]Name|Role\nShahRiaR|Admin\nHasu|Assistant[/table]'),
+    T('Divider', '[hr]', 'Horizontal line', 'ShahRiaR[hr]Hasu'),
+    T('Quote', '[quote=ShahRiaR]Text[/quote]', 'Quote block', '[quote=ShahRiaR]Hasu, welcome![/quote]'),
+    T('Code', '[code]Text[/code]', 'Code block, no formatting inside', '[code][b]ShahRiaR[/b][/code]'),
+    T('Spoiler', '[spoiler]Text[/spoiler]', 'Tap to reveal', '[spoiler]Hasu is here[/spoiler]'),
+  ]},
+  { id: 'media', label: '🎬 Media', tags: [
+    T('Image', '[img]Image URL[/img]', 'Embed an image', '[img]/uploads/example.jpg[/img]'),
+    T('YouTube', '[youtube]Video ID[/youtube]', 'Embed a YouTube video', '[youtube=dQw4w9WgXcQ]ShahRiaR[/youtube]'),
+    T('Audio', '[audio]Audio URL[/audio]', 'Audio player', '[audio]/uploads/example.mp3[/audio]'),
+    T('Video', '[video]Video URL[/video]', 'Video player', '[video]/uploads/example.mp4[/video]'),
+  ]},
+  { id: 'friendsbd', label: '👥 FriendsBD', tags: [
+    T('Mention', '[mention]ShahRiaR[/mention]', 'Mention a member', '[mention]ShahRiaR[/mention] [mention]Hasu[/mention]'),
+    T('Profile Link', '[user]User Name[/user]', 'Name → profile link', '[user]ShahRiaR[/user] · [user]Hasu[/user]'),
+    T('All Members', '[fbdmember]', 'All members with profile links', '[fbdmember]'),
+    T('Topic Link', '[topic=123]Topic[/topic]', 'Link a forum topic', '[topic=1]ShahRiaR Topic[/topic]'),
+    T('Internal Link', '[url=/rules]Text[/url]', 'FriendsBD links only', '[url=/apps]Apps Center[/url]'),
+  ]},
 ];
+
+// Staff/admin only — stripped for members before the response is sent.
+const RULES_CATEGORY = { id: 'rules', label: '📜 Rules (Staff)', tags: [
+  T('Rules Link', '[rules]Text[/rules]', 'FriendsBD Rules page — no URL needed', '[rules]📜 FriendsBD Rules[/rules]'),
+  T('Quiz Rules Link', '[rules=quiz]Text[/rules]', 'Quiz Rules tab', '[rules=quiz]Quiz Rules[/rules]'),
+  T('Winner & Rewards', '[rules=winner]Text[/rules]', 'Winner tab', '[rules=winner]Winner & Rewards[/rules]'),
+  T('One Rule', '[rule=bnm]Text[/rule]', 'One specific rule, short code', '[rule=bnm]Break and Make Rules[/rule]'),
+]};
 
 const QUIZ_RULES = [
   ['BNM — Break and Make', '[rule=bnm]Break and Make Rules[/rule]'],
@@ -36,8 +70,22 @@ const QUIZ_RULES = [
   ['Winner & Rewards', '[rule=winner]Winner & Rewards[/rule]'],
 ];
 
-router.get('/', authenticateToken, requireStaffRoleOnly, (req, res) => {
-  res.json({ tags: TAGS, quizRules: QUIZ_RULES });
+router.get('/', authenticateToken, async (req, res) => {
+  try {
+    // Fresh DB role — never trust the JWT claim for staff content.
+    const dbUser = await User.findOne({ id: req.user.id }).select('role').lean();
+    const isStaff = !!dbUser && (dbUser.role === 'admin' || dbUser.role === 'moderator');
+    const categories = isStaff ? [...CATEGORIES, RULES_CATEGORY] : CATEGORIES;
+    res.json({
+      isStaff,
+      categories,
+      // Back-compat flat list for any older client.
+      tags: categories.flatMap((c) => c.tags),
+      quizRules: isStaff ? QUIZ_RULES : [],
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 module.exports = router;

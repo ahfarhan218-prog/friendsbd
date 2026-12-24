@@ -1,0 +1,55 @@
+// BBCode guide redesign + all tags harness (2026-12-24).
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..', '..');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+let pass = 0, fail = 0;
+const ok = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL', name); } };
+
+const parser = read('components/BBCodeParser.tsx');
+const guide = read('pages/BBCodeGuide.tsx');
+const api = read('server/routes/bbGuide.js');
+
+// Every requested tag has a parser handler.
+for (const tag of ['b', 'i', 'u', 's', 'size', 'clr', 'color', 'highlight', 'center', 'left',
+  'right', 'list', 'table', 'hr', 'quote', 'code', 'spoiler', 'img', 'youtube', 'audio',
+  'video', 'mention', 'topic', 'rules', 'rule', 'rainbow', 'glow', 'shadow', 'marquee',
+  'blink', 'emoji']) {
+  ok(`parser [${tag}]`, parser.includes(`[${tag}`) || parser.includes(`\\[${tag}`));
+}
+// [clr] is the color tag shown in the guide; [color] stays as alias.
+ok('guide shows clr', api.includes('[clr=red]Text[/clr]'));
+ok('guide no color tag shown', !api.includes('[color='));
+// [user]User Name[/user], not [user=username].
+ok('parser user by name', parser.includes('userNameMatch') && parser.includes('/profile/${encodeURIComponent(target)}'));
+ok('guide user by name', api.includes('[user]User Name[/user]') && !api.includes('[user='));
+// [fbdmember] + user's spelling [fbdmeber]: all members + profile links.
+ok('parser fbdmember', parser.includes("'[fbdmember]'") && parser.includes("'[fbdmeber]'") && parser.includes('FbdMemberList'));
+ok('fbdmember profile links', parser.includes('FriendsBD Members ({members.length})') && parser.includes('Show all'));
+ok('fbdmember excludes bots', parser.includes("startsWith('bot_')"));
+ok('guide fbdmember', api.includes('[fbdmember]'));
+ok('strip preview fbdmember', read('utils/textUtils.tsx').includes('FriendsBD Members'));
+// Examples: ShahRiaR / Hasu only — no Robin / Farhan in guide or API.
+ok('examples ShahRiaR Hasu', api.includes('ShahRiaR') && api.includes('Hasu'));
+ok('no Robin Farhan examples', !/Robin|Farhan/.test(api) && !/Robin|Farhan/.test(guide));
+// Visibility: members see normal tags; Rules staff/admin only, server-stripped.
+ok('api member categories', api.includes("id: 'text'") && api.includes("id: 'friendsbd'"));
+ok('api rules staff stripped', api.includes('RULES_CATEGORY') && api.includes('isStaff ? [...CATEGORIES, RULES_CATEGORY] : CATEGORIES')
+  && api.includes('quizRules: isStaff ? QUIZ_RULES : []'));
+ok('api fresh db role', api.includes("User.findOne({ id: req.user.id })") && api.includes("dbUser.role === 'moderator'"));
+ok('route member visible', !read('App.tsx').includes("allowedRoles={['admin', 'moderator']}><BBCodeGuide"));
+ok('apps tile member visible', !read('pages/Apps.tsx').includes("app.id !== 'bb-guide'"));
+ok('guide search tabs copy preview', guide.includes('Search BBCode') && guide.includes('setTab') && guide.includes('Copy') && guide.includes('Preview'));
+ok('guide staff section gated', guide.includes('isStaff && quizRules.length > 0'));
+// Safety: external links blocked, media exempt, size capped, color validated.
+const { findExternalLink } = require('../utils/linkPolicy');
+ok('external link blocked', !!findExternalLink('[url=https://google.com]x[/url]'));
+ok('audio media exempt', !findExternalLink('[audio]https://example.com/a.mp3[/audio]'));
+ok('video media exempt', !findExternalLink('[video]https://example.com/v.mp4[/video]'));
+ok('youtube plain exempt', !findExternalLink('[youtube]https://youtu.be/dQw4w9WgXcQ[/youtube]'));
+ok('size capped', parser.includes('Math.min(48'));
+ok('color validated', parser.includes('isSafeColor'));
+ok('code no recursive', parser.includes('whitespace-pre-wrap">{m[1]}</pre>'));
+
+console.log(`bbcodeGuideAll ${pass}/${pass + fail} pass`);
+process.exit(fail ? 1 : 0);

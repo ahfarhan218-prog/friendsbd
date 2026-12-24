@@ -80,13 +80,12 @@ for (const code of ['[rule=bnm]', '[rule=mir]', '[rule=dt]', '[rule=btb]', '[rul
 }
 ok('guide no google example', !guide.includes('google.com') && !guideApi.includes('google.com'));
 ok('guide external warning', guide.includes('External website links are blocked'));
-// Staff/admin only visibility (2026-12-24)
-ok('guide api staff gated', guideApi.includes('authenticateToken') && guideApi.includes('requireStaffRoleOnly'));
-ok('staff role fresh db 403', read('server/middleware/admin.js').includes("requireStaffRoleOnly") && read('server/middleware/admin.js').includes("user.role !== 'admin' && user.role !== 'moderator'"));
-ok('guide route role gated', read('App.tsx').includes('path="/bb-guide"') && read('App.tsx').includes("allowedRoles={['admin', 'moderator']}><BBCodeGuide"));
-ok('apps tile hidden non-staff', read('pages/Apps.tsx').includes("app.id !== 'bb-guide'"));
-ok('editor guide link staff only', read('pages/BBCodeEditor.tsx').includes("r === 'admin' || r === 'moderator'"));
-ok('guide fetches staff api', guide.includes('/bb-guide') && guide.includes('Staff only'));
+// Visibility (2026-12-24 update): normal tags for every member,
+// Rules section staff/admin only, stripped server-side for members.
+ok('guide api auth + fresh db staff check', guideApi.includes('authenticateToken') && guideApi.includes("dbUser.role === 'admin'") && guideApi.includes('quizRules: isStaff ? QUIZ_RULES : []'));
+ok('guide route member visible', read('App.tsx').includes('path="/bb-guide"') && !read('App.tsx').includes("allowedRoles={['admin', 'moderator']}><BBCodeGuide"));
+ok('apps tile member visible', !read('pages/Apps.tsx').includes("app.id !== 'bb-guide'"));
+ok('guide fetches api + staff section', guide.includes('/bb-guide') && guide.includes('Staff only'));
 ok('server mounts bb-guide', read('server/index.js').includes("'/api/bb-guide'"));
 ok('rules page still public route', !read('server/routes/rules.js').includes("router.get('/', authenticateToken"));
 ok('rules slug deep link', read('pages/Rules.tsx').includes("params.get('rule')"));

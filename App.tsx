@@ -547,7 +547,7 @@ const AppContent: React.FC = () => {
           {/* BBCode System Routes */}
           <Route path="/bb-dashboard"      element={protect(<BBCodeDashboard />)} />
           <Route path="/bb-editor"         element={protect(<BBCodeEditor />)} />
-          <Route path="/bb-guide"          element={<ProtectedRoute allowedRoles={['admin', 'moderator']}><BBCodeGuide /></ProtectedRoute>} />
+          <Route path="/bb-guide"          element={<ProtectedRoute><BBCodeGuide /></ProtectedRoute>} />
 
           {/* New Feature Routes */}
           <Route path="/marketplace"       element={protect(<Marketplace />)} />
