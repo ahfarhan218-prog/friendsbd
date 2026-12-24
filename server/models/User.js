@@ -240,7 +240,15 @@ const userSchema = new mongoose.Schema({
   lastDailyReset: String,
   lastWeeklyReset: String,
   favoriteChannels: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Channel' }],
+  // Coin & Ball Reveal (2026-12-24): Elite-only next-drop countdowns.
+  // Per-game Single Pack expiries + ballRevealUntil for the Combo
+  // Pack period; a game's effective expiry is max(own field,
+  // ballRevealUntil) (server/utils/revealSubscription.js). The old
+  // Golden-only paid time lives in goldenRevealUntil (Golden only).
   goldenRevealUntil: { type: Number, default: 0 },
+  silverRevealUntil: { type: Number, default: 0 },
+  colorRevealUntil: { type: Number, default: 0 },
+  ballRevealUntil: { type: Number, default: 0 },
   // ── Site features (2026-12-06) ──────────────────────────────────────
   dateOfBirth: Number, // epoch ms
   status: { type: String, maxlength: 120 }, // profile status line

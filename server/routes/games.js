@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Game = require('../models/Game');
 const User = require('../models/User');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, optionalAuth } = require('../middleware/auth');
+const { stripGameForViewer } = require('../utils/revealSubscription');
 const { requireAdmin, requirePermission, logAdminAction } = require('../middleware/admin');
 const { isForceOpen, forceOpenFields, clearedForceOpenFields } = require('../utils/coinForceOpen');
 
@@ -75,11 +76,31 @@ const initGames = async () => {
 };
 initGames().catch(err => console.error('❌ initGames failed:', err.message));
 
-// GET all games state
-router.get('/', async (req, res) => {
+// Coin & Ball Reveal (2026-12-24): the exact nextSpawnTime is paid
+// information, per game (Single Pack = that game only, Combo = all
+// three). Resolve the viewer from the optional token against the DB
+// (banned / revoked-token viewers get nothing) and strip
+// nextSpawnTime for everyone without that game's active entitlement
+// (Admin excepted for the Admin Panel coin controls).
+async function resolveRevealViewer(req) {
+  if (!req.user || !req.user.id) return null;
   try {
-    const games = await Game.find({}).lean();
-    res.json(games);
+    const viewer = await User.findOne({ id: req.user.id })
+      .select({ id: 1, role: 1, isBanned: 1, tokenVersion: 1, ballRevealUntil: 1, goldenRevealUntil: 1, silverRevealUntil: 1, colorRevealUntil: 1 })
+      .lean();
+    if (!viewer || viewer.isBanned) return null;
+    if ((req.user.tv ?? 0) !== (viewer.tokenVersion ?? 0)) return null;
+    return viewer;
+  } catch {
+    return null;
+  }
+}
+
+// GET all games state (nextSpawnTime stripped without reveal entitlement)
+router.get('/', optionalAuth, async (req, res) => {
+  try {
+    const [games, viewer] = await Promise.all([Game.find({}).lean(), resolveRevealViewer(req)]);
+    res.json(games.map((g) => stripGameForViewer(g, viewer)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -126,7 +147,7 @@ router.all('/castle/resolve', (req, res) => {
 });
 
 // GET single game state — auto-create if missing to prevent 404 FetchErrors
-router.get('/:gameId', async (req, res) => {
+router.get('/:gameId', optionalAuth, async (req, res) => {
   try {
     const { gameId } = req.params;
     if (!GAME_NAMES.includes(gameId)) {
@@ -137,7 +158,8 @@ router.get('/:gameId', async (req, res) => {
       { $setOnInsert: { id: gameId, ...DEFAULT_GAME_STATE } },
       { upsert: true, new: true }
     ).lean();
-    res.json(game);
+    const viewer = await resolveRevealViewer(req);
+    res.json(stripGameForViewer(game, viewer));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

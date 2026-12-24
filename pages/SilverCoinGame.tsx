@@ -7,6 +7,7 @@ import { mongoService } from '../services/mongoService';
 import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
 import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
+import RevealRadar, { hasRevealOf } from '../components/RevealRadar';
 
 // Phase 3 (Elite economy): the daily grab limit is the viewer's own —
 // 7/day for active Elite, 5/day for everyone else — read from the fresh
@@ -45,6 +46,9 @@ const SilverCoinGame: React.FC = () => {
   const [dailyLimit, setDailyLimit] = useState(DAILY_LIMIT_FREE);
   const [todayCount, setTodayCount] = useState(0);
   const [forceExpiresAt, setForceExpiresAt] = useState<number | null>(null);
+  const [isElite, setIsElite] = useState(false);
+  const [hasReveal, setHasReveal] = useState(false);
+  const [nextSpawn, setNextSpawn] = useState<number | null>(null);
 
   const bdNow = getDhakaDate();
   const hours = bdNow.getHours();
@@ -67,6 +71,8 @@ const SilverCoinGame: React.FC = () => {
         setCurrentUser(u);
         checkMissionCompletion(u, 'play_game').catch(() => {});
         setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+        setIsElite(isPremiumActive(u));
+        setHasReveal(hasRevealOf(u, 'silver_coin'));
         // Fresh server profile wins for the limit + today's count (an
         // expired Elite falls back to 5; the counter resets daily
         // server-side, so a stale lastDailyReset means 0 today).
@@ -74,6 +80,8 @@ const SilverCoinGame: React.FC = () => {
           mongoService.getUser(u.id).then((fresh) => {
             if (!fresh) return;
             setDailyLimit(isPremiumActive(fresh) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+            setIsElite(isPremiumActive(fresh));
+            setHasReveal(hasRevealOf(fresh, 'silver_coin'));
             const bd = getDhakaDate();
             const bdKey = `${bd.getFullYear()}-${String(bd.getMonth() + 1).padStart(2, '0')}-${String(bd.getDate()).padStart(2, '0')}`;
             setTodayCount(fresh.lastDailyReset === bdKey ? (fresh.dailySilverPoints || 0) : 0);
@@ -88,7 +96,8 @@ const SilverCoinGame: React.FC = () => {
     loadWinners();
 
     // Tick every second so the closed-state countdown stays live.
-    const clock = setInterval(() => setNow(new Date()), 1000);
+    const clock = setInterval(() => { setNow(new Date()); setNextSpawn(gameService.getNextSpawnTime('silver')); }, 1000);
+    setNextSpawn(gameService.getNextSpawnTime('silver'));
 
     const onDrop = (e: any) => { if (e.detail.type === 'silver') { setIsActive(true); setForceExpiresAt(e.detail.forceOpen && Number(e.detail.forceExpiresAt) > Date.now() ? Number(e.detail.forceExpiresAt) : null); } };
     const onClaim = () => {
@@ -249,6 +258,15 @@ const SilverCoinGame: React.FC = () => {
              {todayCount >= dailyLimit ? '⛔ Daily Limit Reached' : `${dailyLimit - todayCount} grab${dailyLimit - todayCount !== 1 ? 's' : ''} remaining today`}
            </p>
          </div>
+
+         {/* REVEAL RADAR — Elite-only Single/Combo Reveal Pack. */}
+         <RevealRadar
+           gameLabel="Silver Coin" icon="🥈"
+           eventOpen={isGameTime} isActive={isActive} nextSpawn={nextSpawn}
+           isElite={isElite} hasReveal={hasReveal}
+           dropText="Drops every 10–15 min"
+         />
+
          {/* RECENT WINNERS */}
          <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-cyan-200 space-y-3 sm:space-y-6">
             <div className="flex items-center justify-between">

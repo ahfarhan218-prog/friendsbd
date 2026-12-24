@@ -20,10 +20,41 @@ const KIND_META: Record<string, { label: string; icon: string }> = {
   shoutStyle: { label: 'Shout Styles', icon: '💬' },
 };
 
-const PLANS = [
-  { pkg: 1, cost: 30, days: 2, label: 'Package 1', badge: 'Budget' },
-  { pkg: 2, cost: 60, days: 5, label: 'Package 2', badge: 'Popular' },
+// Coin & Ball Reveal (2026-12-24): Elite-only next-drop countdowns.
+// Combo Pack (all 3 games) in RP: 3d = 5, 5d = 7, 7d = 10.
+// Single Pack (one game) in Plusses: 3d = 30, 5d = 45, 7d = 60.
+// Mirrors server REVEAL_PLANS / SINGLE_REVEAL_PLANS; Gold Tick
+// holders pay 50% off (ceil), computed server-side.
+type RevealPlan = {
+  id: string; pack: 'combo' | 'golden' | 'silver' | 'color';
+  cost: number; days: number; label: string; badge: string;
+  currency: 'reputation_points' | 'plusses'; currencyLabel: 'RP' | 'Plusses';
+  covers: string;
+};
+const COMBO_PLANS: RevealPlan[] = [
+  { id: 'combo-3', pack: 'combo', cost: 5, days: 3, label: 'Combo Pack 3 Days', badge: 'Budget', currency: 'reputation_points', currencyLabel: 'RP', covers: 'Golden + Silver + Color' },
+  { id: 'combo-5', pack: 'combo', cost: 7, days: 5, label: 'Combo Pack 5 Days', badge: 'Popular', currency: 'reputation_points', currencyLabel: 'RP', covers: 'Golden + Silver + Color' },
+  { id: 'combo-7', pack: 'combo', cost: 10, days: 7, label: 'Combo Pack 7 Days', badge: 'Best Value', currency: 'reputation_points', currencyLabel: 'RP', covers: 'Golden + Silver + Color' },
 ];
+const SINGLE_GAMES = [
+  { pack: 'golden' as const, gameId: 'golden_coin', icon: '🪙', label: 'Golden Coin', field: 'goldenRevealUntil' },
+  { pack: 'silver' as const, gameId: 'silver_coin', icon: '🥈', label: 'Silver Coin', field: 'silverRevealUntil' },
+  { pack: 'color' as const, gameId: 'color_ball', icon: '🎨', label: 'Color Ball', field: 'colorRevealUntil' },
+];
+const SINGLE_PLANS: RevealPlan[] = SINGLE_GAMES.flatMap((g) =>
+  [{ days: 3, cost: 30 }, { days: 5, cost: 45 }, { days: 7, cost: 60 }].map((d) => ({
+    id: `${g.pack}-${d.days}`, pack: g.pack, cost: d.cost, days: d.days,
+    label: `${g.label} ${d.days} Days`, badge: 'Single',
+    currency: 'plusses' as const, currencyLabel: 'Plusses' as const,
+    covers: `${g.icon} ${g.label} only`,
+  })),
+);
+const revealUntilOf = (u: any, field?: string) =>
+  field
+    ? Math.max(Number(u?.ballRevealUntil) || 0, Number(u?.[field]) || 0)
+    : Math.max(Number(u?.ballRevealUntil) || 0, ...SINGLE_GAMES.map((g) => Number(u?.[g.field]) || 0));
+const hasGoldTickOf = (u: any) => u?.verifiedBought?.type === 'gold' && Number(u?.verifiedBought?.expiresAt) > Date.now();
+const planPriceOf = (cost: number, u: any) => (hasGoldTickOf(u) ? Math.max(1, Math.ceil(cost / 2)) : cost);
 
 const Shop: React.FC = () => {
   const navigate = useNavigate();
@@ -36,8 +67,7 @@ const Shop: React.FC = () => {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [isSubscribing, setIsSubscribing] = useState<number | null>(null);
-  const [revealUntil, setRevealUntil] = useState(0);
+  const [isSubscribing, setIsSubscribing] = useState<string | null>(null);
   const [plusses, setPlusses] = useState(0);
   const [now, setNow] = useState(Date.now());
 
@@ -64,7 +94,6 @@ const Shop: React.FC = () => {
         const u = JSON.parse(saved);
         setActiveUser(u);
         setPlusses(u.plusses || 0);
-        setRevealUntil(u.goldenRevealUntil || 0);
         uid = u.id || null;
       } catch { /* corrupt session — server record below still loads */ }
     }
@@ -80,13 +109,10 @@ const Shop: React.FC = () => {
         if (!u) return;
         setActiveUser(u);
         setPlusses(u.plusses || 0);
-        setRevealUntil(u.goldenRevealUntil || 0);
       });
     }
     return () => { clearInterval(t); unsub?.(); };
   }, []);
-
-  const revealRemaining = Math.max(0, revealUntil - now);
 
   // WALLET AUDIT E17: refresh balances from the live server record
   // after a purchase, not from the frozen login session.
@@ -102,30 +128,32 @@ const Shop: React.FC = () => {
       if (u) {
         setActiveUser(u);
         setPlusses(u.plusses || 0);
-        setRevealUntil(u.goldenRevealUntil || 0);
       }
     } catch { /* keep the last known balances on failure */ }
   };
 
-  const handleSubscribe = async (pkg: number) => {
+  const handleSubscribe = async (plan: RevealPlan) => {
     if (!activeUser?.id) {
       triggerToast({ id: 'sub-no-auth-' + Date.now(), senderId: 'system', senderName: 'System', senderAvatar: '', type: 'SYSTEM', message: 'Please log in to subscribe.', timestamp: Date.now(), isRead: false } as any);
       return;
     }
-    setIsSubscribing(pkg);
+    setIsSubscribing(plan.id);
     try {
-      const plan = PLANS.find(p => p.pkg === pkg)!;
       const res = await fetch(`${API_BASE}/users/${activeUser.id}/subscribe-reveal`, {
         method: 'POST',
         headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pkg }),
+        body: JSON.stringify({ pack: plan.pack, days: plan.days }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to subscribe');
 
       const session = JSON.parse(localStorage.getItem('user_session') || '{}');
+      session.reputation_points = data.newRp;
       session.plusses = data.newPlusses;
+      session.ballRevealUntil = data.ballRevealUntil;
       session.goldenRevealUntil = data.goldenRevealUntil;
+      session.silverRevealUntil = data.silverRevealUntil;
+      session.colorRevealUntil = data.colorRevealUntil;
       localStorage.setItem('user_session', JSON.stringify(session));
       window.dispatchEvent(new Event('storage'));
       refreshSession();
@@ -209,6 +237,33 @@ const Shop: React.FC = () => {
   const apLabel = (item: ShopItem) => typeof payApPrice(item) === 'number' ? `${payApPrice(item)} AP` : '';
   const discountLabel = (item: ShopItem) => item.goldDiscount ? 'Gold Tick −50%' : 'Elite −10%';
 
+  const renderRevealPlan = (plan: RevealPlan) => {
+    const price = planPriceOf(plan.cost, activeUser);
+    const balance = Number(activeUser?.[plan.currency]) || 0;
+    const canAfford = balance >= price;
+    return (
+      <div key={plan.id} className={`relative rounded-2xl border p-5 transition-all ${canAfford ? 'bg-white border-[#cfe0f5] hover:border-amber-300' : 'bg-white border-[#cfe0f5] opacity-60'}`}>
+        <span className="absolute -top-2.5 right-4 text-[10px] font-black uppercase tracking-widest bg-amber-700 text-white px-3 py-1 rounded-full shadow-lg">{plan.badge}</span>
+        <div className="space-y-3">
+          <div>
+            <h3 className="font-black text-sm text-slate-900">{plan.label}</h3>
+            <p className="text-xs text-slate-500 font-medium">{plan.days} Days · {plan.covers}</p>
+          </div>
+          <div className="text-2xl font-black text-amber-700">{price.toLocaleString()} <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{plan.currencyLabel}</span>{price < plan.cost && <span className="text-xs font-bold text-emerald-700 ml-2"><span className="line-through text-slate-400">{plan.cost}</span> Gold Tick 50% off</span>}</div>
+          <button onClick={() => (isElite ? handleSubscribe(plan) : navigate('/subscribe'))} disabled={isSubscribing !== null || (isElite && !canAfford)}
+            className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-3 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md disabled:opacity-50 flex items-center justify-center gap-2">
+            {isSubscribing === plan.id ? (
+              <div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
+            ) : (
+              <>{isElite ? `🔔 Subscribe · ${price} ${plan.currencyLabel}` : '👑 Elite Only — Get Elite'}</>
+            )}
+          </button>
+          {isElite && !canAfford && <p className="text-[11px] font-bold text-red-600">Need {price} {plan.currencyLabel} · Balance {balance} {plan.currencyLabel}</p>}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 overflow-x-hidden">
       <style>{`
@@ -248,69 +303,74 @@ const Shop: React.FC = () => {
       </header>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
-        {/* GOLDEN COIN REVEAL SUBSCRIPTION (unchanged, server-backed) */}
+        {/* COIN & BALL REVEAL SUBSCRIPTIONS (Elite-only, server-backed) */}
         <div className="relative overflow-hidden rounded-[2rem] bg-white border border-amber-200 p-5 sm:p-7 shadow-sm">
           <div className="absolute -top-16 -right-16 w-48 h-48 bg-amber-100 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-blue-100 rounded-full blur-3xl pointer-events-none" />
 
-          <div className="relative z-10 space-y-5">
+          <div className="relative z-10 space-y-6">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div className="space-y-1">
                 <h2 className="text-base font-black text-amber-700 tracking-tight flex items-center gap-2">
-                  🪙 Golden Coin Reveal Service
+                  📡 Coin & Ball Reveal Packs
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed max-w-xl">
-                  See exactly when the next Golden Coin drops! A live countdown timer appears on the Golden Coin page so you never miss a grab.
+                  Elite-only exact next-drop countdown. Combo Pack (RP) covers all three — 🪙 Golden Coin, 🥈 Silver Coin and 🎨 Color Ball. Or pick a Single Pack (Plusses) for one game only.
                 </p>
               </div>
-              <div className="bg-blue-50 border border-amber-200 px-4 py-2 rounded-2xl flex items-center gap-2 shrink-0">
-                <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Plusses</span>
-                <span className="text-base font-black text-amber-700">{plusses.toLocaleString()}</span>
+              <div className="flex gap-2 shrink-0 flex-wrap">
+                <div className="bg-blue-50 border border-amber-200 px-4 py-2 rounded-2xl flex items-center gap-2">
+                  <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">RP Balance</span>
+                  <span className="text-base font-black text-amber-700">{(activeUser?.reputation_points || 0).toLocaleString()}</span>
+                </div>
+                <div className="bg-blue-50 border border-amber-200 px-4 py-2 rounded-2xl flex items-center gap-2">
+                  <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Plusses Balance</span>
+                  <span className="text-base font-black text-amber-700">{(activeUser?.plusses || 0).toLocaleString()}</span>
+                </div>
               </div>
             </div>
 
-            {revealRemaining > 0 && (
-              <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-4 flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">✅</span>
-                  <div>
-                    <p className="text-sm font-black text-emerald-700">Active Subscription</p>
-                    <p className="text-xs text-slate-600">Real-time countdown visible on the Golden Coin page</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Expires In</p>
-                  <p className="text-lg font-black text-emerald-700 tabular-nums tracking-widest">{formatDuration(revealRemaining)}</p>
+            {!isElite && (
+              <div className="bg-amber-50 rounded-xl border border-amber-200 p-3 flex items-center gap-2">
+                <span className="text-lg">👑</span>
+                <p className="text-xs font-bold text-amber-800">Elite only — non-Elite members cannot subscribe. Get Elite first, then pick a Combo or Single pack.</p>
+              </div>
+            )}
+
+            {SINGLE_GAMES.some((g) => revealUntilOf(activeUser, g.field) > now) && (
+              <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-4 space-y-2">
+                <p className="text-sm font-black text-emerald-700">✅ Active Reveal</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {SINGLE_GAMES.map((g) => {
+                    const until = revealUntilOf(activeUser, g.field);
+                    return (
+                      <div key={g.gameId} className="bg-white/70 rounded-lg border border-emerald-100 px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-700">{g.icon} {g.label}</span>
+                        <span className="text-xs font-black text-emerald-700 tabular-nums">{until > now ? formatDuration(until - now) : 'Not active'}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {PLANS.map(plan => {
-                const canAfford = plusses >= plan.cost;
-                return (
-                  <div key={plan.pkg} className={`relative rounded-2xl border p-5 transition-all ${canAfford ? 'bg-white border-[#cfe0f5] hover:border-amber-300' : 'bg-white border-[#cfe0f5] opacity-60'}`}>
-                    {plan.badge === 'Popular' && (
-                      <span className="absolute -top-2.5 right-4 text-[10px] font-black uppercase tracking-widest bg-amber-700 text-white px-3 py-1 rounded-full shadow-lg">Popular</span>
-                    )}
-                    <div className="space-y-3">
-                      <div>
-                        <h3 className="font-black text-sm text-slate-900">{plan.label}</h3>
-                        <p className="text-xs text-slate-500 font-medium">{plan.days} Days Subscription</p>
-                      </div>
-                      <div className="text-2xl font-black text-amber-700">{plan.cost.toLocaleString()} <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Plusses</span></div>
-                      <button onClick={() => handleSubscribe(plan.pkg)} disabled={isSubscribing !== null || !canAfford}
-                        className="w-full bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-black py-3 min-h-[44px] rounded-xl transition-all active:scale-95 shadow-md disabled:opacity-50 flex items-center justify-center gap-2">
-                        {isSubscribing === plan.pkg ? (
-                          <div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" />
-                        ) : (
-                          <>🔔 Subscribe · {plan.cost} Plusses</>
-                        )}
-                      </button>
-                    </div>
+            <div className="space-y-3">
+              <h3 className="text-sm font-black text-slate-900">🎁 Combo Pack <span className="text-xs font-bold text-slate-500">· all 3 games · pay with RP</span></h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {COMBO_PLANS.map(renderRevealPlan)}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <h3 className="text-sm font-black text-slate-900">🎯 Single Packs <span className="text-xs font-bold text-slate-500">· one game · pay with Plusses</span></h3>
+              {SINGLE_GAMES.map((g) => (
+                <div key={g.gameId} className="space-y-2">
+                  <p className="text-xs font-black uppercase tracking-widest text-slate-500">{g.icon} {g.label} Single</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {SINGLE_PLANS.filter((plan) => plan.pack === g.pack).map(renderRevealPlan)}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           </div>
         </div>

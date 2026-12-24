@@ -8,6 +8,7 @@ import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
 import { unlockAchievement } from '../utils/achievements';
 import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
+import RevealRadar, { hasRevealOf } from '../components/RevealRadar';
 
 // Phase 3 (Elite economy): the daily grab limit is the viewer's own —
 // 7/day for active Elite, 5/day for everyone else — read from the fresh
@@ -82,7 +83,7 @@ const GoldenCoinGame: React.FC = () => {
         checkMissionCompletion(u, 'play_game').catch(() => {});
         setIsPremium(isPremiumActive(u));
         setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
-        setHasReveal(!!(u.goldenRevealUntil && u.goldenRevealUntil > Date.now()));
+        setHasReveal(hasRevealOf(u, 'golden_coin'));
         refreshTodayGrabs(uid);
         // Fresh server profile wins over the session cache for the
         // Elite flag + grab limit (an expired Elite falls back to 5).
@@ -91,6 +92,7 @@ const GoldenCoinGame: React.FC = () => {
             if (!fresh) return;
             setIsPremium(isPremiumActive(fresh));
             setDailyLimit(isPremiumActive(fresh) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
+            setHasReveal(hasRevealOf(fresh, 'golden_coin'));
           }).catch(() => {});
         }
       }
@@ -165,7 +167,7 @@ const GoldenCoinGame: React.FC = () => {
         refreshTodayGrabs(u.id || '');
         setIsPremium(isPremiumActive(u));
         setDailyLimit(isPremiumActive(u) ? DAILY_LIMIT_ELITE : DAILY_LIMIT_FREE);
-        setHasReveal(!!(u.goldenRevealUntil && u.goldenRevealUntil > Date.now()));
+        setHasReveal(hasRevealOf(u, 'golden_coin'));
       }
       loadGrabbers();
     };
@@ -487,50 +489,15 @@ const GoldenCoinGame: React.FC = () => {
             </div>
          </div>
 
-         {/* REVEAL RADAR — shown in every state, as in the preview. When the
-             event is closed there is no live countdown, so everyone sees
-             the locked teaser (blurred "07:••") instead of nothing. */}
-         {(
-           <div className="bg-white/80 backdrop-blur-xl p-4 sm:p-6 rounded-[2.5rem] shadow-xl border border-[#cfe0f5]">
-              <h4 className="text-xs sm:text-sm font-black text-slate-500 uppercase tracking-widest mb-4 flex flex-wrap items-center gap-2">
-                 <span className="text-lg drop-shadow-[0_0_10px_rgba(37, 99, 235,0.2)]">📡</span> {isPremium || hasReveal ? 'Live Countdown' : 'Coin Drop Radar'}
-              </h4>
-              {eventOpen && (isPremium || hasReveal) ? (
-                 <div className="p-5 bg-amber-50 rounded-2xl border border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.15)] flex items-center justify-between">
-                    <div>
-                       <p className="text-xs sm:text-sm font-black uppercase text-amber-700/80 mb-1">Next Drop In</p>
-                       <p className="text-xl sm:text-2xl font-black tracking-widest text-slate-900 drop-shadow-md">
-                          {isActive ? (
-                            <span className="text-amber-700 font-bold animate-pulse text-sm">COIN ACTIVE NOW!</span>
-                          ) : nextSpawn && nextSpawn > Date.now() ? (() => {
-                            const diff = Math.floor((nextSpawn - Date.now()) / 1000);
-                            const m = Math.floor(diff / 60);
-                            const s = diff % 60;
-                            return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-                          })() : 'Calculating...'}
-                        </p>
-                        <p className="text-sm text-amber-700 mt-1">Drops every 13–18 min</p>
-                    </div>
-                    <div className="text-3xl animate-pulse drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">🎯</div>
-                 </div>
-              ) : (
-                 <div className="p-5 bg-blue-50 rounded-2xl border border-[#cfe0f5] text-center space-y-3">
-                    {/* Preview-style blurred countdown teaser: the timer is
-                        visible but unreadable without Premium / Reveal. */}
-                    <p className="text-2xl font-black tracking-widest text-slate-900 blur-[3.5px] select-none">07:••</p>
-                    <p className="text-sm font-bold text-slate-500">Next drop countdown is visible to Premium / Reveal subscribers.</p>
-                    <div className="flex flex-col sm:flex-row gap-2 justify-center">
-                      <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-5 py-2.5 rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
-                         🎁 Subscribe w/ Plusses
-                      </button>
-                      <button onClick={() => navigate('/subscribe')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-white bg-blue-600 px-5 py-2.5 rounded-xl hover:bg-blue-500 transition-colors shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-400">
-                         👑 Get Premium
-                      </button>
-                    </div>
-                 </div>
-              )}
-           </div>
-         )}
+         {/* REVEAL RADAR — Elite-only Single/Combo Reveal Pack.
+             Elite alone no longer reveals; the server strips
+             nextSpawnTime without this game's entitlement. */}
+         <RevealRadar
+           gameLabel="Golden Coin" icon="🪙"
+           eventOpen={eventOpen} isActive={isActive} nextSpawn={nextSpawn}
+           isElite={isPremium} hasReveal={hasReveal}
+           dropText="Drops every 13–18 min"
+         />
 
          {/* HOW IT WORKS */}
          <div className="bg-white rounded-[3rem] p-4 sm:p-8 relative overflow-hidden shadow-2xl border border-[#cfe0f5]">
@@ -543,7 +510,7 @@ const GoldenCoinGame: React.FC = () => {
                    { icon: '🎲', text: 'Coins drop randomly every 13–18 minutes' },
                    { icon: '🚀', text: `First user to tap GRAB wins +1 Coin & +${isPremium ? 20 : 10} AP${isPremium ? ' (Elite double AP)' : ''}` },
                    { icon: '🔒', text: `Max ${dailyLimit} grabs per user per day${isPremium ? ' (Elite: 7)' : ''}` },
-                   { icon: '👑', text: 'Premium & Reveal subscribers see the countdown timer' },
+                   { icon: '👑', text: 'Elite members with a Golden Single Pack or the Combo Pack see the countdown timer' },
                  ].map((item, i) => (
                    <div key={i} className="flex flex-wrap items-start gap-3">
                      <span className="text-lg shrink-0 drop-shadow-md">{item.icon}</span>
@@ -555,7 +522,7 @@ const GoldenCoinGame: React.FC = () => {
                   onClick={() => navigate('/shop')}
                   className="mt-4 w-full text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 hover:text-amber-700 transition-colors border border-amber-400/30 rounded-xl px-4 py-3 hover:bg-amber-400/10 shadow-[0_0_15px_rgba(251,191,36,0.1)]"
                 >
-                  🎁 Get Reveal Subscription — See Next Drop Time
+                  🎁 Get Reveal Pack — Single (Plusses) or Combo (RP)
                 </button>
             </div>
          </div>
