@@ -6,19 +6,19 @@ import { triggerToast } from './NotificationToast';
 // Admin Panel. Every call hits /api/rules/admin* — server requires DB
 // role 'admin' + Staff PIN unlock, so this UI is only a convenience;
 // a moderator/member direct API call still gets 403.
-type RuleTab = 'site' | 'quiz' | 'winner';
+type RuleTab = 'site' | 'quiz' | 'winner' | 'newbie';
 interface Rule {
   id: string; slug: string; tab: RuleTab; category: string; icon: string;
   titleEn: string; titleBn: string; bodyEn: string; bodyBn: string;
-  order: number; active: boolean; updatedAt?: number;
+  order: number; active: boolean; link?: string; updatedAt?: number;
 }
 
 const TAB_LABEL: Record<RuleTab, string> = {
-  site: '🏠 Site Rules', quiz: '🧠 Quiz Rules', winner: '🏆 Winner & Rewards',
+  site: '🏠 Site Rules', quiz: '🧠 Quiz Rules', winner: '🏆 Winner & Rewards', newbie: '🌱 Newbie Guide',
 };
 const EMPTY: Omit<Rule, 'id'> = {
   slug: '', tab: 'site', category: 'General', icon: '📜',
-  titleEn: '', titleBn: '', bodyEn: '', bodyBn: '', order: 0, active: true,
+  titleEn: '', titleBn: '', bodyEn: '', bodyBn: '', order: 0, active: true, link: '',
 };
 
 const toast = (msg: string) => triggerToast({
@@ -79,7 +79,7 @@ const RulesAdmin: React.FC = () => {
     setForm({
       slug: r.slug, tab: r.tab, category: r.category, icon: r.icon,
       titleEn: r.titleEn, titleBn: r.titleBn, bodyEn: r.bodyEn, bodyBn: r.bodyBn,
-      order: r.order, active: r.active,
+      order: r.order, active: r.active, link: r.link || '',
     });
   };
   const closeForm = () => { setEditing(null); setIsNew(false); setForm(EMPTY); };
@@ -223,6 +223,10 @@ const RulesAdmin: React.FC = () => {
             <div>
               <label className={labelCls}>Title (বাংলা)</label>
               <input value={form.titleBn} onChange={e => setForm({ ...form, titleBn: e.target.value })} className={inputCls} maxLength={160} />
+            </div>
+            <div>
+              <label className={labelCls}>Internal Link (guide card)</label>
+              <input value={form.link || ''} onChange={e => setForm({ ...form, link: e.target.value })} className={inputCls} placeholder="/apps" />
             </div>
             <div>
               <label className={labelCls}>Slug (URL id, unique)</label>

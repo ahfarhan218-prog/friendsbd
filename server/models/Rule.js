@@ -10,7 +10,7 @@ const ruleSchema = new mongoose.Schema({
   // Stable seed identity for the one-time seed; '' for admin-created.
   seedKey: { type: String, default: '', index: true },
   slug: { type: String, required: true, unique: true, index: true },
-  tab: { type: String, enum: ['site', 'quiz', 'winner'], required: true, index: true },
+  tab: { type: String, enum: ['site', 'quiz', 'winner', 'newbie'], required: true, index: true },
   category: { type: String, default: 'General' },
   icon: { type: String, default: '📜' },
   titleEn: { type: String, default: '' },
@@ -18,6 +18,8 @@ const ruleSchema = new mongoose.Schema({
   bodyEn: { type: String, default: '' },
   bodyBn: { type: String, default: '' },
   order: { type: Number, default: 0, index: true },
+  // Internal destination for guide cards; '' for plain rules.
+  link: { type: String, default: '' },
   active: { type: Boolean, default: true, index: true },
   createdAt: { type: Number, required: true },
   updatedAt: { type: Number, required: true },

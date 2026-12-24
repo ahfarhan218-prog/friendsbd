@@ -403,7 +403,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
     if (rulesMatch) {
       const tab = (rulesMatch[1] || '').trim().toLowerCase();
       const text = rulesMatch[2].trim() || '📜 FriendsBD Rules';
-      const to = ['site', 'quiz', 'winner'].includes(tab) ? `/rules?tab=${tab}` : '/rules';
+      const to = ['site', 'quiz', 'winner', 'newbie'].includes(tab) ? `/rules?tab=${tab}` : '/rules';
       return <Link key={index} to={to} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
     }
     const ruleMatch = token.match(/^\[rule=([^\]]+)\]([\s\S]*?)\[\/rule\]$/i);

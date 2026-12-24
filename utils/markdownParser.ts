@@ -48,7 +48,7 @@ export const parseMarkdown = (text: string): string => {
   html = html.replace(/\[quote=(.*?)\]([\s\S]*?)\[\/quote\]/gi, "<blockquote class='bg-[#090d16]/40 border-l-2 border-indigo-500 pl-3 py-1.5 rounded-r-xl italic text-slate-400 my-2'><span class='block text-[9px] font-black uppercase text-indigo-400 mb-1'>$1 wrote:</span>$2</blockquote>");
   
   // Rules BBCode — no URL needed
-  html = html.replace(/\[rules(?:=(site|quiz|winner))?\]([\s\S]*?)\[\/rules\]/gi, (_m, tab, label) => `<a href='#/rules${tab ? `?tab=${tab}` : ''}' class='text-purple-400 font-bold hover:underline'>${label || '📜 FriendsBD Rules'}</a>`);
+  html = html.replace(/\[rules(?:=(site|quiz|winner|newbie))?\]([\s\S]*?)\[\/rules\]/gi, (_m, tab, label) => `<a href='#/rules${tab ? `?tab=${tab}` : ''}' class='text-purple-400 font-bold hover:underline'>${label || '📜 FriendsBD Rules'}</a>`);
   html = html.replace(/\[rule=([a-z0-9-]+)\]([\s\S]*?)\[\/rule\]/gi, (_m, slug, label) => `<a href='#/rules?rule=${resolveRuleSlug(slug)}' class='text-purple-400 font-bold hover:underline'>${label || '📜 FriendsBD Rules'}</a>`);
   // URL BBCode — FriendsBD internal links only, external blocked
   html = html.replace(/\[url=(.*?)\]([\s\S]*?)\[\/url\]/gi, (_m, url, label) => {

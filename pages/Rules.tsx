@@ -1,28 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
 
 // FriendsBD Rules page (2026-12-24): Site / Quiz / Winner rules in
 // English + Bangla, admin-editable from Admin Panel → Rules. Content
 // comes from GET /api/rules (public, active rules only) — nothing is
 // hardcoded here, so an admin edit shows without a deploy.
-type RuleTab = 'site' | 'quiz' | 'winner';
+type RuleTab = 'site' | 'quiz' | 'winner' | 'newbie';
 type Lang = 'en' | 'bn';
 interface Rule {
   id: string; slug: string; tab: RuleTab; category: string; icon: string;
   titleEn: string; titleBn: string; bodyEn: string; bodyBn: string;
-  order: number; active: boolean; updatedAt?: number;
+  order: number; active: boolean; link?: string; updatedAt?: number;
 }
 
 const TABS: { id: RuleTab; icon: string; en: string; bn: string }[] = [
   { id: 'site', icon: '🏠', en: 'Site Rules', bn: 'সাইট নিয়ম' },
   { id: 'quiz', icon: '🧠', en: 'Quiz Rules', bn: 'কুইজ নিয়ম' },
   { id: 'winner', icon: '🏆', en: 'Winner & Rewards', bn: 'বিজয়ী ও রিওয়ার্ড' },
+  { id: 'newbie', icon: '🌱', en: 'Newbie Guide', bn: 'নতুনদের গাইড' },
 ];
 
 const Rules: React.FC = () => {
   const [params, setParams] = useSearchParams();
-  const initialTab = (['site', 'quiz', 'winner'].includes(params.get('tab') || '')
+  const initialTab = (['site', 'quiz', 'winner', 'newbie'].includes(params.get('tab') || '')
     ? params.get('tab') : 'site') as RuleTab;
   const [tab, setTab] = useState<RuleTab>(initialTab);
   const [lang, setLang] = useState<Lang>(() => {
@@ -102,11 +103,13 @@ const Rules: React.FC = () => {
         <header className="rounded-3xl p-5 sm:p-7 text-white shadow-lg bg-gradient-to-r from-[#1e3a8a] to-[#2563eb]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-black">📜 {lang === 'bn' ? 'FriendsBD নিয়মাবলী' : 'FriendsBD Rules'}</h1>
+              <h1 className="text-2xl sm:text-3xl font-black">{tab === 'newbie' ? '🌱' : '📜'} {tab === 'newbie'
+                ? (lang === 'bn' ? 'FriendsBD নতুনদের গাইড' : 'FriendsBD Newbie Guide')
+                : (lang === 'bn' ? 'FriendsBD নিয়মাবলী' : 'FriendsBD Rules')}</h1>
               <p className="text-sm text-blue-100 mt-1">
-                {lang === 'bn'
-                  ? 'সাইট, কুইজ ও বিজয়ী রিওয়ার্ডের সব নিয়ম এক জায়গায়।'
-                  : 'Site, quiz and winner reward rules — all in one place.'}
+                {tab === 'newbie'
+                  ? (lang === 'bn' ? 'প্রথম ধাপ, সব ফিচার, earn/spend ও সাহায্য — সহজ ভাষায়।' : 'First steps, every feature, earn/spend and help — in simple words.')
+                  : (lang === 'bn' ? 'সাইট, কুইজ ও বিজয়ী রিওয়ার্ডের সব নিয়ম এক জায়গায়।' : 'Site, quiz and winner reward rules — all in one place.')}
               </p>
             </div>
             <div className="flex shrink-0 rounded-full bg-white/15 p-1" role="group" aria-label="Language">
@@ -123,7 +126,7 @@ const Rules: React.FC = () => {
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder={lang === 'bn' ? '🔍 নিয়ম খুঁজুন…' : '🔍 Search rules…'}
+            placeholder={tab === 'newbie' ? (lang === 'bn' ? '🔍 গাইড খুঁজুন…' : '🔍 Search guide…') : (lang === 'bn' ? '🔍 নিয়ম খুঁজুন…' : '🔍 Search rules…')}
             aria-label={lang === 'bn' ? 'নিয়ম খুঁজুন' : 'Search rules'}
             className="mt-4 w-full rounded-2xl px-4 py-3 min-h-[48px] text-sm font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-white/40"
           />
@@ -195,7 +198,90 @@ const Rules: React.FC = () => {
           </div>
         )}
 
+
+        {loaded && !error && tab === 'newbie' && visible.length > 0 && (
+          <div className="space-y-5">
+            {!search.trim() && category === 'all' && (
+              <section className="bg-white border border-[#cfe0f5] rounded-3xl p-5 shadow-sm">
+                <h2 className="text-lg font-black text-[#1e3a8a]">🚀 {lang === 'bn' ? 'প্রথম ৫ ধাপ' : 'First 5 Steps'}</h2>
+                <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  {(lang === 'bn'
+                    ? ['Profile সাজান', 'Shout Rules পড়ুন', 'প্রথম shout দিন', 'Apps Center দেখুন', 'Quiz ও game চেষ্টা করুন']
+                    : ['Complete your profile', 'Read Shout Rules', 'Post your first shout', 'Explore Apps Center', 'Try a quiz and game']
+                  ).map((step, i) => (
+                    <li key={step} className="rounded-2xl bg-blue-50 p-4 text-sm font-black text-slate-700">
+                      <span className="mb-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#2563eb] text-white">{i + 1}</span>{step}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            <section>
+              <h2 className="mb-3 text-lg font-black text-[#1e3a8a]">🧭 {lang === 'bn' ? 'সব ফিচার' : 'All Features'}</h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {visible.filter(r => r.category !== 'FAQ').map(r => (
+                  <article key={r.id} id={`rule-${r.slug}`} className="flex flex-col rounded-3xl border border-[#cfe0f5] bg-white p-5 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-xl">{r.icon || '🌱'}</span>
+                      <span className="min-w-0">
+                        <h3 className="break-words text-base font-black text-[#1e3a8a]">{title(r)}</h3>
+                        <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">{r.category}</span>
+                      </span>
+                    </div>
+                    <p className="mt-3 flex-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600">{body(r)}</p>
+                    {r.link && /^\/[a-z0-9/_?=&%#.-]*$/i.test(r.link) && (
+                      <Link to={r.link} className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#2563eb] px-4 text-sm font-black text-white">
+                        {lang === 'bn' ? 'খুলুন →' : 'Open →'}
+                      </Link>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+            {visible.some(r => r.category === 'FAQ') && (
+              <section>
+                <h2 className="mb-3 text-lg font-black text-[#1e3a8a]">❓ FAQ</h2>
+                <div className="grid items-start gap-3 lg:grid-cols-2">
+                  {visible.filter(r => r.category === 'FAQ').map(r => {
+                    const open = openId === r.id;
+                    return (
+                      <article key={r.id} id={`rule-${r.slug}`} className="overflow-hidden rounded-2xl border border-[#cfe0f5] bg-white shadow-sm">
+                        <button onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}
+                          className="flex min-h-[56px] w-full items-center gap-3 p-4 text-left">
+                          <span className="flex-1 break-words text-sm font-black text-[#1e3a8a] sm:text-base">{title(r)}</span>
+                          <span className={`font-black text-[#2563eb] transition-transform ${open ? 'rotate-90' : ''}`}>›</span>
+                        </button>
+                        {open && (
+                          <div className="border-t border-blue-50 px-4 pb-5 pt-3 sm:px-5">
+                            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{body(r)}</p>
+                            {r.link && /^\/[a-z0-9/_?=&%#.-]*$/i.test(r.link) && (
+                              <Link to={r.link} className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-blue-50 px-4 text-sm font-black text-[#2563eb]">
+                                {lang === 'bn' ? 'খুলুন →' : 'Open →'}
+                              </Link>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+            <section className="rounded-3xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] p-5 text-white shadow-lg sm:flex sm:items-center sm:justify-between sm:gap-4">
+              <div>
+                <h2 className="text-lg font-black">🎧 {lang === 'bn' ? 'সাহায্য লাগবে?' : 'Need help?'}</h2>
+                <p className="mt-1 text-sm text-blue-100">{lang === 'bn' ? 'Support ticket খুলুন — Admin বা staff reply দেবেন।' : 'Open a Support ticket — Admin or staff will reply.'}</p>
+              </div>
+              <Link to="/support" className="mt-4 inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-white px-5 text-sm font-black text-[#1e3a8a] sm:mt-0">
+                {lang === 'bn' ? 'Support খুলুন' : 'Open Support'}
+              </Link>
+            </section>
+            <p className="text-center text-xs font-black uppercase tracking-widest text-[#2563eb]">✅ Approved by Admin</p>
+          </div>
+        )}
+
         {/* Accordion cards */}
+        {tab !== 'newbie' && (
         <div className="grid items-start gap-3 lg:grid-cols-2">
           {visible.map(r => {
             const open = openId === r.id;
@@ -224,6 +310,7 @@ const Rules: React.FC = () => {
             );
           })}
         </div>
+        )}
 
         <p className="text-center text-xs font-bold text-slate-400 pt-2">
           {lang === 'bn'

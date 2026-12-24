@@ -12,11 +12,17 @@ function check(name, cond) {
 
 // ── Seed catalog ──────────────────────────────────────────────────────
 const catalog = require('../data/rulesSeed.json');
-check('catalog has 34 rules', catalog.length === 34);
-check('tabs: 6 site / 27 quiz / 1 winner',
-  catalog.filter(r => r.tab === 'site').length === 6
+check('catalog has 68 rules/guide entries', catalog.length === 68);
+check('tabs: 5 site / 27 quiz / 1 winner / 35 newbie',
+  catalog.filter(r => r.tab === 'site').length === 5
   && catalog.filter(r => r.tab === 'quiz').length === 27
-  && catalog.filter(r => r.tab === 'winner').length === 1);
+  && catalog.filter(r => r.tab === 'winner').length === 1
+  && catalog.filter(r => r.tab === 'newbie').length === 35);
+check('newbie guide out of site, feature cards + FAQ internal links',
+  !catalog.some(r => r.tab === 'site' && r.slug === 'newbie-guide')
+  && catalog.filter(r => r.tab === 'newbie' && r.category !== 'FAQ').length === 30
+  && catalog.filter(r => r.tab === 'newbie' && r.category === 'FAQ').length === 5
+  && catalog.filter(r => r.tab === 'newbie').every(r => /^\/[a-z0-9/_?=&%#.-]*$/i.test(r.link || '')));
 check('seedKeys + slugs unique',
   new Set(catalog.map(r => r.seedKey)).size === catalog.length
   && new Set(catalog.map(r => r.slug)).size === catalog.length);
@@ -31,7 +37,7 @@ check('winner rewards RP only (no Plusses amounts)',
   && catalog.find(r => r.slug === 'winner-rewards').bodyEn.includes('RP only'));
 check('super owner seeded inactive (dated draft)',
   catalog.find(r => r.slug === 'super-owner').active === false);
-check('orders unique per tab', ['site', 'quiz', 'winner'].every(tab => {
+check('orders unique per tab', ['site', 'quiz', 'winner', 'newbie'].every(tab => {
   const orders = catalog.filter(r => r.tab === tab).map(r => r.order);
   return new Set(orders).size === orders.length;
 }));
@@ -59,13 +65,16 @@ check('name migration is token-only (admin text preserved)',
   && replaceQuizExampleNames('beat-the-bet', 'Team FTR vs Team BS')
     === 'Team Hasu vs Team Farhan'
   && replaceQuizExampleNames('shout-rules', 'Sabbir') === 'Sabbir');
-check('seed version 2 for name migration', RULES_SEED_VERSION === 2);
+check('seed version 3 for newbie tab migration', RULES_SEED_VERSION === 3);
 
 // ── Validation unit checks ────────────────────────────────────────────
 const { validateRule, slugify } = require('../routes/rules');
 check('slugify', slugify('Break and Make!') === 'break-and-make');
 check('valid rule passes', !!validateRule(
   { tab: 'quiz', titleEn: 'Test', bodyEn: 'Body' }, null).doc);
+check('newbie internal link passes, external rejected',
+  validateRule({ tab: 'newbie', titleEn: 'Apps', bodyEn: 'Body', link: '/apps' }, null).doc.link === '/apps'
+  && !!validateRule({ tab: 'newbie', titleEn: 'Apps', bodyEn: 'Body', link: 'https://example.com' }, null).error);
 check('bad tab rejected', !!validateRule(
   { tab: 'nope', titleEn: 'Test', bodyEn: 'Body' }, null).error);
 check('missing title/body rejected',
@@ -92,9 +101,11 @@ check('slug clash 409', route.includes('status(409)'));
 const seed = fs.readFileSync(path.join(root, 'server/utils/rulesSeed.js'), 'utf8');
 check('seed once via marker + setOnInsert',
   seed.includes('rulesSeedVersion') && seed.includes('$setOnInsert'));
-check('v2 migration seeded quiz/winner rows only, no reseed',
+check('v2/v3 migrations only, no full reseed',
   seed.includes('migrateQuizExampleNames()')
-  && seed.includes("seedKey: { $ne: '' }")
+  && seed.includes('migrateNewbieGuide()')
+  && seed.includes("seedKey: 'newbie-guide'")
+  && seed.includes("r.tab === 'newbie'")
   && seed.includes('version >= 1'));
 const index = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
 check('route mounted + startup seed',
@@ -105,8 +116,13 @@ check('seed marker stripped from public config', siteConfig.includes('rulesSeedV
 // ── Client wiring ─────────────────────────────────────────────────────
 const page = fs.readFileSync(path.join(root, 'pages/Rules.tsx'), 'utf8');
 check('page fetches public rules', page.includes('`${API_BASE}/rules`'));
-check('tabs site/quiz/winner + EN/BN toggle',
-  page.includes("'winner'") && page.includes('বাংলা') && page.includes('pickLang'));
+check('tabs site/quiz/winner/newbie + EN/BN toggle',
+  page.includes("'newbie'") && page.includes('Newbie Guide')
+  && page.includes('বাংলা') && page.includes('pickLang'));
+check('newbie first steps/cards/FAQ/support/approved',
+  page.includes('First 5 Steps') && page.includes('All Features')
+  && page.includes("r.category !== 'FAQ'") && page.includes('to="/support"')
+  && page.includes('✅ Approved by Admin'));
 check('search + category + accordion',
   page.includes('Search rules') && page.includes('categories') && page.includes('aria-expanded'));
 check('Approved by Admin under content', page.includes('✅ Approved by Admin'));
