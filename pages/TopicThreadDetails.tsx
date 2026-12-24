@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
-import { VerifiedTick } from '../components/VerifiedTick';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService, forumApiErrorMessage } from '../services/forumService';
@@ -10,7 +9,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
 import TopicOptionsPane from '../components/TopicOptionsPane';
 import ShareTopicSheet from '../components/ShareTopicSheet';
-import { deriveAuthorStatus, shouldShowPremiumChip } from '../utils/authorStatus';
+import { deriveAuthorStatus } from '../utils/authorStatus';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 
@@ -144,32 +143,18 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
             />
           </Link>
 
-          {/* Author info — demo: name + tick + time/# on row 1, badge pills row 2 */}
+          {/* Author info — name + actual status text + time/#, no badge pills */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <Link to={`/profile/${profileName}`} className="text-[14.5px] sm:text-[15px] font-extrabold text-[#12233f] hover:text-[#2563eb] hover:underline transition-colors cursor-pointer leading-tight">{post.authorName}</Link>
-              <VerifiedTick tick={post.authorVerifiedTick} />
-              <span className="text-xs text-[#5b6b84] whitespace-nowrap">{timeAgo(post.timestamp)} · #{index + 1}</span>
-              {post.updated_at && post.updated_at > post.timestamp && (
-                <span className="text-xs text-emerald-600 font-bold italic">· edited {timeAgo(post.updated_at)}</span>
+              {authorStatus && (
+                <span className="text-xs font-bold text-[#2563eb] whitespace-nowrap">{authorStatus.label}</span>
               )}
+              {post.topicHidden && (
+                <span className="text-xs font-bold text-slate-500 whitespace-nowrap">🙈 Hidden</span>
+              )}
+              <span className="text-xs text-[#5b6b84] whitespace-nowrap">{timeAgo(post.timestamp)} · #{index + 1}</span>
             </div>
-            {(authorStatus || shouldShowPremiumChip(authorStatus, post.authorIsPremium) || post.topicHidden || post.authorVerifiedTick) && (
-              <div className="flex items-center gap-[5px] flex-nowrap sm:flex-wrap mt-[3px] overflow-hidden">
-                {authorStatus && (
-                  <span className={`inline-flex items-center px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] ${authorStatus.family === 'admin' ? 'bg-gradient-to-r from-[#7c3aed] to-[#db2777] text-white' : authorStatus.family === 'premium' ? 'bg-[#e8f1fe] text-[#2563eb] border border-[#dbe7f5]' : authorStatus.family === 'member' ? 'bg-[#e8f1fe] text-[#5b6b84] border border-[#dbe7f5]' : authorStatus.className}`}>{authorStatus.label}</span>
-                )}
-                {shouldShowPremiumChip(authorStatus, post.authorIsPremium) && (
-                  <span className="inline-flex items-center px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] bg-[#e8f1fe] text-[#2563eb] border border-[#dbe7f5]">★ Premium</span>
-                )}
-                {post.topicHidden && (
-                  <span className="inline-flex items-center px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] bg-slate-100 text-slate-600 border border-slate-200">🙈 Hidden</span>
-                )}
-                {post.authorVerifiedTick && (
-                  <span className="inline-flex items-center gap-1 px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] bg-[#fff7e6] text-[#b45309] border border-[#f3ddae]">✔ Verified</span>
-                )}
-              </div>
-            )}
           </div>
 
           {/* Actions menu */}
@@ -611,6 +596,7 @@ const TopicThreadDetails: React.FC = () => {
             <span className="inline-flex items-center gap-[5px]" title="Replies" aria-label={`${replies.length} replies`}>💬 <b className="text-[#12233f] font-bold">{replies.length}</b></span>
             <span className="inline-flex items-center gap-[5px]" title="Views" aria-label={`${thread.views || 0} views`}>👁 <b className="text-[#12233f] font-bold">{thread.views || 0}</b></span>
             <span className="inline-flex items-center gap-[5px]" title="Unique posters" aria-label={`${uniquePosters.length} unique posters`}>👤 <b className="text-[#12233f] font-bold">{uniquePosters.length}</b></span>
+            <span className="inline-flex items-center gap-[5px]" title="Topic ID" aria-label={`Topic ID ${thread.id}`}>🆔 <b className="text-[#12233f] font-bold">{thread.id}</b></span>
             {(thread.tags || []).map(tag => (
               <span key={tag} className="inline-flex items-center px-2 py-[1px] rounded-full text-[11px] font-bold border border-[#dbe7f5] bg-[#e8f1fe] text-[#1e3a8a]">#{tag}</span>
             ))}
@@ -650,12 +636,7 @@ const TopicThreadDetails: React.FC = () => {
           )}
 
           {thread.repliesHidden && (
-            <div className="bg-white border border-dashed border-[#dbe7f5] rounded-xl px-3.5 py-[9px] flex items-center gap-2 text-[13px] text-[#5b6b84]">
-              <span className="shrink-0">🙈</span>
-              <span>{canSeeHiddenReplies
-                ? '👁 Creator view. Posts are hidden for everyone else, but you can see them.'
-                : 'Posts hidden. Only the main topic content is visible — you can still post a reply, but posts stay hidden until the creator shows them.'}</span>
-            </div>
+            <p className="px-1 text-[11px] font-bold text-[#5b6b84]">🙈 Hidden post</p>
           )}
 
           {/* Replies */}
