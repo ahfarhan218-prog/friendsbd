@@ -5,7 +5,7 @@ import { VerifiedTick } from '../components/VerifiedTick';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService, forumApiErrorMessage } from '../services/forumService';
-import { mongoService } from '../services/mongoService';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
 import TopicOptionsPane from '../components/TopicOptionsPane';
@@ -361,6 +361,20 @@ const TopicThreadDetails: React.FC = () => {
   // Decoupled from the Quiz Board: every topic has a 🏆 Reward tab and
   // winners are picked only from this topic's repliers.
   const [showRewardModal, setShowRewardModal] = useState(false);
+  // Manual Forum Quiz (2026-12-24): if this topic hosts a quiz, show
+  // its status; Winner Selection button only when the server says this
+  // viewer may select (Admin, or Staff Host of this topic) and the
+  // quiz is closed. Normal host/member never see the button.
+  const [manualQuiz, setManualQuiz] = useState<any>(null);
+  useEffect(() => {
+    if (!threadId) return;
+    let active = true;
+    fetch(`${API_BASE}/manual-quizzes/by-topic/${encodeURIComponent(threadId)}`, { headers: getAuthHeaders() })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (active) setManualQuiz(data?.quiz || null); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [threadId]);
 
   const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'moderator';
 
@@ -647,6 +661,23 @@ const TopicThreadDetails: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Manual Quiz banner */}
+        {manualQuiz && (
+          <div className="bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 shadow-lg shadow-blue-200/50">
+            <span className="text-lg shrink-0">🧠</span>
+            <div className="flex-1 min-w-[160px]">
+              <p className="text-sm font-black">{manualQuiz.quizCode} · {manualQuiz.quizType === 'live' ? 'Live' : 'Non-Live'} Quiz — {manualQuiz.status === 'running' ? '🟢 Running' : manualQuiz.status === 'upcoming' ? '⏳ Upcoming' : '🔒 Closed'}</p>
+              <p className="text-xs text-blue-100 font-medium">Host: {manualQuiz.hostName}{manualQuiz.rewardStatus && manualQuiz.rewardStatus !== 'none' ? ` · Reward: ${manualQuiz.rewardStatus}` : ''}</p>
+            </div>
+            <button onClick={() => navigate(`/manual-quiz?tab=${manualQuiz.status}`)}
+              className="px-3 py-2 rounded-xl bg-white/15 text-white text-sm font-black">📋 Announcement</button>
+            {manualQuiz.canSelectWinners && (manualQuiz.rewardStatus === 'none' || manualQuiz.rewardStatus === 'rejected') && (
+              <button onClick={() => navigate(`/manual-quiz?tab=closed&winners=${manualQuiz.id}`)}
+                className="px-3 py-2 rounded-xl bg-white text-[#1e3a8a] text-sm font-black">🏆 Winner Selection</button>
+            )}
+          </div>
+        )}
 
         {/* Locked banner */}
         {thread.isLocked && (

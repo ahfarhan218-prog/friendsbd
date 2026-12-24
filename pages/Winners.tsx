@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { API_BASE } from '../services/mongoService';
 import Avatar from '../components/Avatar';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 // Winners Circle (Apps partial C): quiz / forum-topic / lotto tabs from
 // the global GET /rewards/winners endpoint — approved placement
@@ -11,7 +12,7 @@ import Avatar from '../components/Avatar';
 type WinnerSource = 'quiz' | 'forum' | 'lotto';
 
 const TABS: { key: WinnerSource; label: string; icon: string; empty: string }[] = [
-  { key: 'quiz', label: 'Quiz', icon: '🧠', empty: 'No quiz winners yet' },
+  ...(QUIZ_SYSTEM_HIDDEN ? [] : [{ key: 'quiz' as WinnerSource, label: 'Quiz', icon: '🧠', empty: 'No quiz winners yet' }]),
   { key: 'forum', label: 'Forum', icon: '💬', empty: 'No forum topic winners yet' },
   { key: 'lotto', label: 'Lotto', icon: '✨', empty: 'No lotto winners yet' },
 ];
@@ -20,7 +21,7 @@ const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3
 
 const Winners: React.FC = () => {
   const navigate = useNavigate();
-  const [source, setSource] = useState<WinnerSource>('quiz');
+  const [source, setSource] = useState<WinnerSource>(QUIZ_SYSTEM_HIDDEN ? 'forum' : 'quiz');
   const [winners, setWinners] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

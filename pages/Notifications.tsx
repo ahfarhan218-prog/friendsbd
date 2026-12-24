@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
 import { mongoService } from '../services/mongoService';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
@@ -187,7 +188,7 @@ const NotificationsInner: React.FC = () => {
   }, []);
 
   // ── Derived (server already filtered/searched/paged) ──
-  const filtered = notifications;
+  const filtered = QUIZ_SYSTEM_HIDDEN ? notifications.filter(n => !(n.link || '').startsWith('/quiz')) : notifications;
   const unreadCount = overall.unread;
   const mentionsCount = overall.mentions;
   const filterCounts: Record<string, number> = {

@@ -6,6 +6,7 @@ import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService
 import { shoutNotifApi } from '../services/siteFeatures';
 import { countOnline, isUserOnline } from '../services/presence';
 import { NumberSkeleton } from '../components/LoadingSkeleton';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 const Apps: React.FC = () => {
   const navigate = useNavigate();
@@ -78,8 +79,10 @@ const Apps: React.FC = () => {
         if (tRes.ok) { const t = await tRes.json(); setForumCount(Array.isArray(t) ? t.length : 0); }
       } catch {}
       try {
+        if (!QUIZ_SYSTEM_HIDDEN) {
         const qRes = await fetch(`${API_BASE}/quizzes`, { headers: getAuthHeaders() });
         if (qRes.ok) { const q = await qRes.json(); setQuizCount(Array.isArray(q) ? q.length : 0); }
+        }
       } catch {}
       try {
         const loved = await shoutNotifApi.reactionLeaderboard('week');
@@ -120,7 +123,8 @@ const Apps: React.FC = () => {
     'rewards',
     'missions',
     // Re-added 2026-12-06: real quizzes exist now (RP Reward System, PR #61).
-    'quiz',
+    ...(QUIZ_SYSTEM_HIDDEN ? [] : ['quiz']),
+    'manual-quiz',
     'winners',
     // Audit C (2026-12-05): 'premium' REMOVED — there is no /premium route
     // in App.tsx, so it would 404. Do NOT re-add it: the old

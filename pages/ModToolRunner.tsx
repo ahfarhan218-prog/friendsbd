@@ -18,6 +18,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { fetchModTools, ModTool } from '../services/modTools';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import { ToolDenied, ToolLoading, ToolShell } from './modtools/common';
 import { ModQueueTool, ReportDashboardTool, DuelDisputeTool, ChallengeDisputeTool } from './modtools/queueTools';
 import { BannedListTool, WarningSystemTool, BulkActionTool, MemberJoinApprovalTool, OnlineMembersTool } from './modtools/userTools';
@@ -101,7 +102,7 @@ const ModToolRunner: React.FC = () => {
     );
   }
 
-  const permitted = tools.find((t) => t.key === toolKey);
+  const permitted = (QUIZ_SYSTEM_HIDDEN && (toolKey === 'quiz-question-review' || toolKey === 'live-quiz-manage')) ? undefined : tools.find((t) => t.key === toolKey);
   if (!permitted) {
     return (
       <ToolShell title="Moderator Tools" subtitle="The tools you have permission to use — nothing else is listed here.">

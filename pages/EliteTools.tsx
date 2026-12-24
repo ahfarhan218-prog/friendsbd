@@ -6,6 +6,7 @@ import { shopApi, ShopItem, visitorsApi, eliteApi, profileApi, Visitor, EliteSta
 import { useFeatureFlag } from '../services/featureFlags';
 import { EliteName, EliteBadge, PROFILE_THEMES, PROFILE_THEME_IDS, ProfileThemeId, isVideoCoverUrl } from '../components/EliteIdentity';
 import { triggerToast } from '../components/NotificationToast';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 // Templates now live on their own page (/templates, 2026-12-10) —
 // this page links to it instead of embedding the shop.
 import Avatar from '../components/Avatar';
@@ -124,12 +125,12 @@ const EXISTING_TOOLS: ToolDef[] = [
 // above; nothing is coming soon right now.
 const NEW_TOOLS: ToolDef[] = [];
 
-const ALL_TOOLS: ToolDef[] = [...EXISTING_TOOLS, ...NEW_TOOLS];
+const ALL_TOOLS: ToolDef[] = [...EXISTING_TOOLS, ...NEW_TOOLS].filter(t => !(QUIZ_SYSTEM_HIDDEN && t.id === 'elite-quiz'));
 
 // Filter chips — every count is derived from the lists above.
 const CATEGORIES: { id: string; label: string }[] = [
   { id: 'all', label: `All (${ALL_TOOLS.length})` },
-  { id: 'existing', label: `Live now (${EXISTING_TOOLS.length})` },
+  { id: 'existing', label: `Live now (${ALL_TOOLS.length})` },
   { id: 'new', label: `Coming soon (${NEW_TOOLS.length})` },
   { id: 'coin', label: '🪙 Coin & Games' },
   { id: 'profile', label: '🎨 Profile & Style' },
@@ -1361,7 +1362,7 @@ const EliteTools: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { value: String(ALL_TOOLS.length), label: 'Total tools' },
-            { value: String(EXISTING_TOOLS.length), label: 'Live now' },
+            { value: String(ALL_TOOLS.length), label: 'Live now' },
             { value: String(NEW_TOOLS.length), label: 'Coming soon' },
             { value: `${dailyGrabLimit}/day`, label: 'Coin grabs today' },
           ].map((s) => (

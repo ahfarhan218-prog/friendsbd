@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { rpService, RpChallenge } from '../services/rpService';
 import { triggerToast } from '../components/NotificationToast';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 const Challenges: React.FC = () => {
   const navigate = useNavigate();
@@ -138,8 +139,8 @@ const Challenges: React.FC = () => {
       </header>
 
       <div className="px-5 -mt-6 space-y-4 pb-12 sm:pb-24">
-        {/* ── RP: Challenge a friend to a quiz ─────────────────────── */}
-        <div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-3">
+        {/* ── RP: Challenge a friend to a quiz (hidden with Quiz System) ── */}
+        {!QUIZ_SYSTEM_HIDDEN && (<div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-3">
           <h3 className="font-black text-slate-800 text-sm">⚔️ Challenge a Friend to a Quiz</h3>
           <p className="text-xs text-slate-500 font-medium">Pick a friend and a quiz — play together and both of you earn bonus RP.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -178,9 +179,9 @@ const Challenges: React.FC = () => {
             {sendingChallenge ? 'Sending…' : '⚔️ Send Challenge'}
           </button>
           {challengeDone && <p className="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">{challengeDone}</p>}
-        </div>
+        </div>)}
 
-        {myChallenges.length > 0 && (
+        {!QUIZ_SYSTEM_HIDDEN && myChallenges.length > 0 && (
           <div className="bg-white p-4 sm:p-6 rounded-[2rem] shadow-sm border border-[#cfe0f5] space-y-2">
             <h3 className="font-black text-slate-800 text-sm">My Challenges</h3>
             {myChallenges.map(c => (

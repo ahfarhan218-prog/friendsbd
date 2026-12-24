@@ -183,6 +183,7 @@ app.use('/api/system-matches', require('./routes/systemMatch'));
 app.use('/api/upload',         require('./routes/upload'));
 app.use('/api/conference',     require('./routes/conference'));
 app.use('/api/quizzes',        require('./routes/quizzes'));
+app.use('/api/manual-quizzes', require('./routes/manualQuizzes'));
 app.use('/api/lotto',          require('./routes/lotto'));
 app.use('/api/reports',        require('./routes/reports'));
 app.use('/api/marketplace',    require('./routes/marketplace'));
@@ -748,6 +749,13 @@ if (require.main === module) {
   // an expired trial can never act even between interval runs.
   const { demoteExpiredTrials } = require('./utils/trialModerator');
   setInterval(() => demoteExpiredTrials().catch((e) => console.warn('Trial demotion error:', e.message)), 5 * 60 * 1000);
+
+  // ── Manual Forum Quiz watcher (60s) ─────────────────────────────────
+  // Host push T-10, member push T-5, Running push, auto-close + topic
+  // lock at end time. Routes also sync lazily, so a slept backend
+  // converges on the next request. Best-effort; never throws.
+  try { require('./utils/manualQuiz').startManualQuizWatcher(60000); }
+  catch (e) { console.warn('Manual quiz watcher failed to start (non-fatal):', e.message); }
 
   // ── Magic Mystery Castle expiry (60s) ───────────────────────────────
   // Incomplete sessions expire at 20:00 Asia/Dhaka. The routes also

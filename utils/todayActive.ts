@@ -1,5 +1,6 @@
 import type { User } from '../types';
 import { isBotUser, isUserOnline, parseLastActiveTime, presenceState, type PresenceState } from '../services/presence';
+import { QUIZ_SYSTEM_HIDDEN } from './quizVisibility';
 
 // Today Active List (2026-12-13).
 //
@@ -115,8 +116,8 @@ const PAGE_ROUTES: Record<string, string> = {
   rewards: '/rewards',
   'daily missions': '/missions',
   missions: '/missions',
-  'quiz area': '/quiz',
-  quiz: '/quiz',
+  'quiz area': QUIZ_SYSTEM_HIDDEN ? '/apps' : '/quiz',
+  quiz: QUIZ_SYSTEM_HIDDEN ? '/apps' : '/quiz',
   marketplace: '/marketplace',
   inventory: '/inventory',
   blog: '/blog',

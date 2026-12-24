@@ -5,6 +5,7 @@ import { User } from '../types';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { checkMissionCompletion } from '../utils/missions';
 import { triggerToast } from '../components/NotificationToast';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 // Economy B: this page used to show a fake weekly tab (hardcoded
 // progress), fake achievement badges, a hardcoded 3-day streak, fake
@@ -55,7 +56,7 @@ const DailyMissions: React.FC = () => {
       if (!res.ok) throw new Error('load failed');
       const data = await res.json();
       setDaily(Array.isArray(data.daily) ? data.daily : []);
-      setWeekly(Array.isArray(data.weekly) ? data.weekly : []);
+      setWeekly((Array.isArray(data.weekly) ? data.weekly : []).filter((m: Mission) => !(QUIZ_SYSTEM_HIDDEN && m.id === 'w_quiz')));
     } catch {
       setNotice('Could not load missions. Pull to retry by reopening this page.');
     } finally {

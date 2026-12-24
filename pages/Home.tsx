@@ -23,6 +23,7 @@ import HomeProfileCard from '../components/HomeProfileCard';
 import { NumberSkeleton } from '../components/LoadingSkeleton';
 import { rpService, RpLeaderboardEntry, RpFeedItem, positionMedal, positionLabel } from '../services/rpService';
 import HomeQuizCard from '../components/HomeQuizCard';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import SpecialDayBanner from '../components/SpecialDayBanner';
 import FriendsBDLogo from '../components/FriendsBDLogo';
 import { getReactionEmoji } from '../utils/shoutReactions';
@@ -1254,7 +1255,7 @@ const Home: React.FC = () => {
         </motion.div>
 
         {/* Live Quiz card — live-now / next scheduled / daily quiz (hides itself when none). */}
-        <HomeQuizCard userId={activeUser?.id} />
+        {!QUIZ_SYSTEM_HIDDEN && <HomeQuizCard userId={activeUser?.id} />}
 
         <div className="w-full">
           <div className="flex items-center gap-1.5 mb-2.5 px-1">

@@ -10,6 +10,7 @@ import { triggerToast } from './NotificationToast';
 import { mongoService } from '../services/mongoService';
 import GlobalSearch from './GlobalSearch';
 import { countOnline } from '../services/presence';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
 import InboxCircularPopup from './InboxCircularPopup';
@@ -257,6 +258,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   // the instant part for users online now. Respects the device-local
   // "Quiz & games" toggle in Settings (default on).
   useEffect(() => {
+    if (QUIZ_SYSTEM_HIDDEN) return;
     if (!user.id) return;
     const socket = getSocket();
     if (!socket) return;

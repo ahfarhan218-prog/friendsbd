@@ -5,6 +5,7 @@ import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { shopApi, sfErr } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
 import { xpBadgeForPoints } from '../utils/xpBadge';
+import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 const Rewards: React.FC = () => {
   const navigate = useNavigate();
@@ -84,7 +85,7 @@ const Rewards: React.FC = () => {
     { id: 'forum-thread', label: 'Forum Thread', desc: 'Start a new topic', rate: '+15 AP · +1 XP', icon: '💬', color: 'bg-green-500/10 text-green-600', route: '/forum' },
     { id: 'forum-reply', label: 'Forum Reply', desc: 'Reply to a topic', rate: '+2 AP · +1 XP', icon: '↩️', color: 'bg-teal-500/10 text-teal-600', route: '/forum' },
     { id: 'online', label: 'Stay Online', desc: 'Per full hour, up to 12 hours a day', rate: '+5 XP/hr', icon: '🟢', color: 'bg-emerald-500/10 text-emerald-600', route: '/home' },
-    { id: 'quiz-rp', label: 'Quiz & Topic Winners', desc: 'RP is granted manually by the host/admin for each placement', rate: 'RP', icon: '🧠', color: 'bg-amber-500/10 text-amber-600', route: '/quiz' },
+    ...(QUIZ_SYSTEM_HIDDEN ? [{ id: 'topic-rp', label: 'Topic Winners', desc: 'RP is granted manually by the host/admin for each placement', rate: 'RP', icon: '🏆', color: 'bg-amber-500/10 text-amber-600', route: '/winners' }] : [{ id: 'quiz-rp', label: 'Quiz & Topic Winners', desc: 'RP is granted manually by the host/admin for each placement', rate: 'RP', icon: '🧠', color: 'bg-amber-500/10 text-amber-600', route: '/quiz' }]),
   ];
 
   // Wallet audit M7 (2026-12-10): the Redeem Shop is REMOVED. Its four

@@ -1,0 +1,91 @@
+// Manual Forum Quiz harness (2026-12-24): status derivation, Winner
+// Selection visibility, final-info gating, tab order, push timing,
+// reward Pending -> Given -> Done wiring. Pure unit + source checks,
+// no DB / network.
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..', '..');
+let pass = 0, fail = 0;
+function check(name, cond) {
+  if (cond) { pass++; console.log('  ok -', name); }
+  else { fail++; console.log('  FAIL -', name); }
+}
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+const { quizStatus, canSelectWinners, canManageQuiz, serializeQuiz } = require('../utils/manualQuiz');
+const now = 1_800_000_000_000;
+const base = {
+  id: 'mq_1', serial: 7, topicId: 'T-1', topicTitle: 'Friday Quiz',
+  hostId: 'host1', hostName: 'Host', hostRole: 'moderator',
+  addedById: 'mod1', quizType: 'live',
+  startAt: now + 3600000, endAt: now + 7200000, rewardPool: 120,
+  rulesLink: '/rules?tab=quiz', rewardStatus: 'none', winners: [],
+};
+check('upcoming before start', quizStatus(base, now) === 'upcoming');
+check('running between start and end', quizStatus(base, now + 3600000) === 'running');
+check('closed at end time', quizStatus(base, now + 7200000) === 'closed');
+check('closed stamp wins over clock', quizStatus({ ...base, closedAt: now }, now) === 'closed');
+check('cancelled stamp wins', quizStatus({ ...base, cancelledAt: now }, now + 3600000) === 'cancelled');
+
+const admin = { id: 'admin1', role: 'admin' };
+const staffHost = { id: 'host1', role: 'moderator' };
+const otherMod = { id: 'mod2', role: 'moderator' };
+const normalHost = { id: 'host1', role: 'user' };
+const member = { id: 'u9', role: 'user' };
+check('admin selects winners on any quiz', canSelectWinners(admin, base) === true);
+check('staff host selects winners on own topic', canSelectWinners(staffHost, base) === true);
+check('other moderator cannot select winners', canSelectWinners(otherMod, base) === false);
+check('normal-user host cannot select winners', canSelectWinners(normalHost, base) === false);
+check('member cannot select winners', canSelectWinners(member, base) === false);
+check('adder moderator can manage, member cannot',
+  canManageQuiz({ id: 'mod1', role: 'moderator' }, base) === true && canManageQuiz(member, base) === false);
+
+const upcoming = serializeQuiz(base, admin, null, now);
+check('upcoming card hides final info',
+  upcoming.endAt === undefined && upcoming.participants === undefined && upcoming.rewardPool === undefined);
+check('quiz code serial padded', upcoming.quizCode === 'Q-007');
+const closed = serializeQuiz({ ...base, closedAt: now + 7200000 }, staffHost, 36, now + 7200000);
+check('closed card shows final info',
+  closed.endAt === base.endAt && closed.participants === 36 && closed.rewardPool === 120);
+check('winner button flag only closed + permitted',
+  closed.canSelectWinners === true
+  && serializeQuiz(base, staffHost, null, now).canSelectWinners === false
+  && serializeQuiz({ ...base, closedAt: now }, member, 3, now).canSelectWinners === false);
+
+const page = read('pages/ManualQuiz.tsx');
+const tabOrder = ['running', 'upcoming', 'closed', 'all'].map(t => page.indexOf(`id: '${t}'`));
+check('tabs Running Upcoming Closed All in order',
+  tabOrder.every((v, i) => v >= 0 && (i === 0 || v > tabOrder[i - 1])));
+check('site palette only navy/blue header',
+  page.includes('from-[#1e3a8a] to-[#2563eb]') && page.includes('bg-[#f0f7ff]'));
+check('list rows topic/host/type/start + push rows',
+  ['Topic ID', 'Host', 'Quiz Type', 'Start Time', 'Host Push', 'Member Push'].every(s => page.includes(s)));
+check('final info labels present', ['End Time', 'Time Left', 'Participants', 'Reward Pool'].every(s => page.includes(s)));
+check('type Live / Non-Live only', page.includes("value=\"live\"") && page.includes("value=\"non-live\""));
+check('auto title + host readonly', page.includes('Topic Title (auto)') && page.includes('Host (auto'));
+check('staff PIN gate wraps add + winner forms', (page.match(/<StaffPinGate>/g) || []).length >= 2);
+
+const route = read('server/routes/manualQuizzes.js');
+check('add quiz staff PIN gated', route.includes("router.post('/', authenticateToken, requireAdminOrMod"));
+check('duplicate topic blocked', route.includes('already has a quiz'));
+check('serial counter atomic', route.includes('ManualQuizCounter.findOneAndUpdate'));
+check('reward request pending, approve given, publish done',
+  route.includes("rewardStatus: 'pending'") && route.includes("rewardStatus: 'given'") && route.includes("rewardStatus: 'done'"));
+check('pool cap enforced', route.includes('over the reward pool'));
+check('participants only winners', route.includes('Every winner must be a participant'));
+check('chatgirl result shout deduped', route.includes('manual-quiz-result:'));
+const util = read('server/utils/manualQuiz.js');
+check('push host T-10 member T-5 started',
+  util.includes('startAt - 10 * MIN') && util.includes('startAt - 5 * MIN') && util.includes('Quiz is Running'));
+check('auto close locks topic', util.includes('isLocked: true'));
+check('push claims atomic flags', util.includes('claimFlag'));
+const app = read('App.tsx');
+check('manual route added, old quiz still hidden',
+  app.includes('path="/manual-quiz"') && app.includes('QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps"'));
+const topic = read('pages/TopicThreadDetails.tsx');
+check('topic winner button server-flag gated',
+  topic.includes('manualQuiz.canSelectWinners') && topic.includes('Winner Selection'));
+check('apps tile present', read('constants.tsx').includes("id: 'manual-quiz'") && read('pages/Apps.tsx').includes("'manual-quiz'"));
+
+console.log(`\nmanualQuiz: ${pass}/${pass + fail} pass`);
+process.exit(fail ? 1 : 0);
