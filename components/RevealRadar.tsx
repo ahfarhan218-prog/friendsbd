@@ -87,11 +87,11 @@ const RevealRadar: React.FC<Props> = ({ gameLabel, icon, eventOpen, isActive, ne
           </p>
           <div className="flex flex-col sm:flex-row gap-2 justify-center">
             {isElite ? (
-              <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-5 py-2.5 min-h-[44px] rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
+              <button onClick={() => navigate('/subscribe')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-5 py-2.5 min-h-[44px] rounded-xl hover:bg-amber-500/20 transition-colors border border-amber-500/30">
                 🎁 Subscribe Reveal Pack
               </button>
             ) : (
-              <button onClick={() => navigate('/subscribe')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-white bg-blue-600 px-5 py-2.5 min-h-[44px] rounded-xl hover:bg-blue-500 transition-colors shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-400">
+              <button onClick={() => navigate('/shop')} className="text-xs sm:text-sm font-black uppercase tracking-widest text-white bg-blue-600 px-5 py-2.5 min-h-[44px] rounded-xl hover:bg-blue-500 transition-colors shadow-[0_0_15px_rgba(37, 99, 235,0.4)] border border-blue-400">
                 👑 Get Elite
               </button>
             )}

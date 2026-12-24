@@ -34,7 +34,7 @@ const Templates: React.FC = () => {
               ) : (
                 <>
                   <span className="text-xs font-black px-3 py-1.5 rounded-full bg-white/10 border border-white/30">NOT ELITE YET</span>
-                  <button onClick={() => navigate('/subscribe')} className="text-xs font-black px-3 py-1.5 rounded-full bg-amber-400 text-amber-900 hover:bg-amber-300">Subscribe — 30 days ৳50 or 20 RP</button>
+                  <button onClick={() => navigate('/shop')} className="text-xs font-black px-3 py-1.5 rounded-full bg-amber-400 text-amber-900 hover:bg-amber-300">Subscribe — 30 days ৳50 or 20 RP</button>
                 </>
               )}
             </div>

@@ -37,7 +37,7 @@ const { isForceOpen, clearedForceOpenFields } = require('../utils/coinForceOpen'
 // RP/AP/Plusses/XP/online-time, attached to profile + list payloads.
 const { computeUserRanks, attachUserRank, rankMapForAllUsers } = require('../utils/userRank');
 const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
-const { REVEAL_GAMES, resolveRevealPlan, effectiveRevealUntil, revealPrice } = require('../utils/revealSubscription');
+const { REVEAL_GAMES, resolveRevealPlan, effectiveRevealUntil, overlappingActiveReveal, revealPrice } = require('../utils/revealSubscription');
 const { recordRewardHistory } = require('../utils/rewardHistory');
 const Photo = require('../models/Photo');
 const AccountDeleteRequest = require('../models/AccountDeleteRequest');
@@ -2351,11 +2351,11 @@ router.get('/:userId/audit', authenticateToken, async (req, res) => {
 //  - Single Pack (one game), Plusses: 3d/30, 5d/45, 7d/60 each.
 //    Body { pack: 'golden'|'silver'|'color', days }.
 // Gold Tick 50% off (ceil) on both. Non-Elite gets 403 — UI lock
-// alone is never trusted. Buying extends each covered game's expiry
-// from max(own field, combo field, now) inside the same atomic
-// write that charges, so overlapping Single + Combo time is never
-// wasted, concurrent subscribes each add their full days, and the
-// $gte guard can never overdraw RP/Plusses. No auto-renew.
+// alone is never trusted. While a Reveal is active, any pack that
+// overlaps an active game is blocked (409 REVEAL_ACTIVE) until that
+// expiry — no stacking/extension. The atomic write re-checks the
+// overlap in its filter, so concurrent buys cannot both land, and
+// the $gte guard can never overdraw RP/Plusses. No auto-renew.
 router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => {
   try {
     if (req.params.userId !== req.user.id) {
@@ -2373,6 +2373,18 @@ router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => 
       return res.status(403).json({
         error: 'Coin & Ball Reveal packs are Elite only. Get Elite first, then subscribe.',
         code: 'ELITE_ONLY',
+      });
+    }
+
+    const now0 = Date.now();
+    const overlap = overlappingActiveReveal(user, plan, now0);
+    if (overlap) {
+      const untilText = new Date(overlap.until).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return res.status(409).json({
+        error: `${overlap.games.map((g) => g.label).join(', ')} Reveal is already active until ${untilText}. You can buy again after it expires.`,
+        code: 'REVEAL_ACTIVE',
+        activeUntil: overlap.until,
+        games: overlap.games,
       });
     }
 
@@ -2401,12 +2413,31 @@ router.post('/:userId/subscribe-reveal', authenticateToken, async (req, res) => 
         $add: [{ $max: [{ $ifNull: ['$ballRevealUntil', 0] }, now] }, extendMs],
       };
     }
+    // Atomic overlap guard: every covered game's own field AND the
+    // Combo field must be expired/absent at write time, so two
+    // concurrent buys of overlapping packs cannot both land.
+    const expiredOrAbsent = (field) => ({ $or: [{ [field]: { $exists: false } }, { [field]: null }, { [field]: { $lte: now } }] });
     const updated = await User.findOneAndUpdate(
-      { id: req.params.userId, [plan.currency]: { $gte: revealCost } },
+      {
+        id: req.params.userId,
+        [plan.currency]: { $gte: revealCost },
+        $and: [expiredOrAbsent('ballRevealUntil'), ...plan.games.map((g) => expiredOrAbsent(REVEAL_GAMES[g].field))],
+      },
       [{ $set: setFields }],
       { new: true }
     ).lean();
     if (!updated) {
+      const fresh = await User.findOne({ id: req.params.userId }).lean();
+      const raced = fresh && overlappingActiveReveal(fresh, plan, Date.now());
+      if (raced) {
+        const untilText = new Date(raced.until).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return res.status(409).json({
+          error: `${raced.games.map((g) => g.label).join(', ')} Reveal is already active until ${untilText}. You can buy again after it expires.`,
+          code: 'REVEAL_ACTIVE',
+          activeUntil: raced.until,
+          games: raced.games,
+        });
+      }
       return res.status(400).json({ error: `Insufficient ${plan.currencyLabel}. You need ${revealCost} ${plan.currencyLabel}.` });
     }
     const balanceAfter = Number(updated[plan.currency]) || 0;

@@ -129,8 +129,8 @@ const Apps: React.FC = () => {
     // it must stay unrouted until the purchase flow is a real verified
     // one. WALLET AUDIT F3 (2026-12-10): Premium.tsx was DELETED.
     // Subscribe (2026-12-09): the real server-verified flow lives at
-    // /subscribe now; /premium redirects there, and the GoldenCoinGame
-    // link points at /subscribe.
+    // /subscribe now. 2026-12-24 swap: Reveal packs are on /subscribe,
+    // the Elite pack is in the Shop (/premium redirects to /shop).
     'subscribe',
     // Elite Tools (Phase 1, 2026-12-09): /elite-tools route in App.tsx.
     'elite-tools',
