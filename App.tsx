@@ -575,8 +575,9 @@ const AppContent: React.FC = () => {
           <Route path="/top_member"   element={<Navigate to="/top-members" replace />} />
           {/* Subscribe (2026-12-09): the old /premium page simulated its
               purchase in localStorage, so it was never routed. It now
-              redirects to the real server-verified /subscribe page. */}
-          <Route path="/premium"      element={<Navigate to="/subscribe" replace />} />
+              redirects to the Shop, where the Elite pack lives now
+              (2026-12-24 swap: Reveal packs are on /subscribe). */}
+          <Route path="/premium"      element={<Navigate to="/shop" replace />} />
           {/* Most Loved tile (2026-12-07): opens the Ranks page scrolled
               straight to the "Most Loved This Week" section — the tile id
               'most-loved' has no page of its own, so it redirects here. */}

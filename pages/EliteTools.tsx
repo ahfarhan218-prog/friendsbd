@@ -369,7 +369,7 @@ const EliteTools: React.FC = () => {
   const handleGhostToggle = useCallback(async (field: 'ghostMode' | 'hiddenVisit', value: boolean) => {
     if (!userId || savingGhost) return;
     if (!isElite) {
-      navigate('/subscribe');
+      navigate('/shop');
       return;
     }
     setSavingGhost(true);
@@ -600,7 +600,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">A private chat room only for Elite members — non-Elite members cannot join, read or post in it.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -626,7 +626,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite-only quizzes with bigger RP prizes — non-Elite members cannot see them, join them or see the answers.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -644,7 +644,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Duels only for Elite members, with bigger prizes — both duelists must be Elite.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -662,7 +662,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite shouts stand out with a gold border and crown in the feed.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -678,7 +678,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">A special smiley set only for Elite members — it never appears in the picker for anyone else.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -703,7 +703,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">A separate Elite ranking with a Hall of Fame — active Elite members only.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -738,7 +738,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Try new features and games before everyone else — Elite members get them first.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -762,7 +762,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Reports and appeals from Elite members are reviewed first by moderators.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -788,7 +788,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Subscribe to a Golden Single Pack (Plusses) or the Combo Pack (RP) to see the exact next Golden drop.</p>
-              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe Reveal Pack</button>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe Reveal Pack</button>
             </>
           );
         }
@@ -796,7 +796,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite members see the exact next Golden Coin drop before it happens.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -813,7 +813,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">A live countdown to the next drop, with a Golden Single or Combo Reveal Pack.</p>
-              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe Reveal Pack</button>
+              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe Reveal Pack</button>
             </>
           );
         }
@@ -821,7 +821,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">A live countdown to the next drop, only for Elite members.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -840,7 +840,7 @@ const EliteTools: React.FC = () => {
                 ? `👑 Elite Active${daysLeft !== null ? ` · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left (until ${premiumExpiry ? formatDate(premiumExpiry) : ''})` : ' · no expiry date on file'}. Your crown badge shows on your profile.`
                 : 'You are not Elite yet — no crown badge on your profile.'}
             </p>
-            <button onClick={() => navigate(isElite ? '/profile' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'View my profile' : 'Subscribe to unlock'}</button>
+            <button onClick={() => navigate(isElite ? '/profile' : '/shop')} className="pf-btn pf-btn-primary w-full">{isElite ? 'View my profile' : 'Subscribe to unlock'}</button>
           </>
         );
       case 'leaderboard':
@@ -848,7 +848,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite members get their leaderboard rank highlighted in gold.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -883,7 +883,7 @@ const EliteTools: React.FC = () => {
                 <>You grab {DAILY_GRAB_LIMIT_FREE} coins a day. <span className="font-black text-amber-700">Elite members grab {DAILY_GRAB_LIMIT_ELITE} a day</span> — the server enforces it on every claim.</>
               )}
             </p>
-            <button onClick={() => navigate(isElite ? '/coin-game' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open coin games' : 'Subscribe to unlock'}</button>
+            <button onClick={() => navigate(isElite ? '/coin-game' : '/shop')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open coin games' : 'Subscribe to unlock'}</button>
           </>
         );
       case 'double-bonus':
@@ -896,7 +896,7 @@ const EliteTools: React.FC = () => {
                 <>Spins pay +10 silver, +50 points, +5 golden or a 500-point jackpot. <span className="font-black text-amber-700">Elite members get double numeric prizes (×2) on every spin.</span></>
               )}
             </p>
-            <button onClick={() => navigate(isElite ? '/spin' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Spin the wheel' : 'Subscribe to unlock'}</button>
+            <button onClick={() => navigate(isElite ? '/spin' : '/shop')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Spin the wheel' : 'Subscribe to unlock'}</button>
           </>
         );
       case 'shop-discount':
@@ -909,7 +909,7 @@ const EliteTools: React.FC = () => {
                 <>Elite members save 10% on everything in the Shop — the server charges 90% of the list price on every purchase.</>
               )}
             </p>
-            <button onClick={() => navigate(isElite ? '/shop' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open the Shop' : 'Subscribe to unlock'}</button>
+            <button onClick={() => navigate(isElite ? '/shop' : '/shop')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open the Shop' : 'Subscribe to unlock'}</button>
           </>
         );
       case 'frame-shop': {
@@ -933,7 +933,7 @@ const EliteTools: React.FC = () => {
             <p className="text-xs text-slate-500">
               {isElite ? 'Elite-only frames, bought with RP in the Shop (your 10% Elite discount applies). Equip them from the Premium Avatar Frame card or the Shop.' : 'Three Elite-only frames — Crown (400 RP), Phoenix (600 RP), Diamond (1000 RP) — for active Elite members.'}
             </p>
-            <button onClick={() => navigate(isElite ? '/shop' : '/subscribe')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open the frame shop' : 'Subscribe to unlock'}</button>
+            <button onClick={() => navigate(isElite ? '/shop' : '/shop')} className="pf-btn pf-btn-primary w-full">{isElite ? 'Open the frame shop' : 'Subscribe to unlock'}</button>
           </>
         );
       }
@@ -942,7 +942,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite members claim a free gift every month: +5 Golden Coins and +50 RP, once per calendar month.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -967,7 +967,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">One year of continuous Elite earns a special badge and a gift: +10 Golden Coins, +100 RP and the Elite Anniversary badge.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1037,7 +1037,7 @@ const EliteTools: React.FC = () => {
                 {customStatus ? `Your status: “${customStatus}”` : 'Elite members edit their status right here.'}
                 {' '}You can also set a status in Settings today.
               </p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1063,7 +1063,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Appear offline while browsing and visit profiles anonymously — Elite only.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1112,7 +1112,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Smiley upload is server-gated to Admin, Moderator and active Elite members.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1162,7 +1162,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Exclusive Elite profile colours — your profile header and accents in Ocean, Midnight, Sunset or Royal.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1195,7 +1195,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Elite names glow in the leaderboard, the members list, shouts, comments and reactions.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1214,7 +1214,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Set a short video as your profile cover — mp4 or webm, up to 5 MB. Elite only.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1246,7 +1246,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Your crown badge shows next to your name on shouts, comments and reactions — not just your profile.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1265,7 +1265,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">See who visited your profile. Ghost-mode visits are never recorded, and visitors are only ever shown to you.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1297,7 +1297,7 @@ const EliteTools: React.FC = () => {
           return (
             <>
               <p className="text-sm text-slate-500 leading-relaxed flex-1">Your inbox lists your latest 50 conversations and you can upload 20 files a day. Elite raises both: 200 conversations and 50 uploads a day.</p>
-              <button onClick={() => navigate('/subscribe')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
+              <button onClick={() => navigate('/shop')} className="pf-btn pf-btn-primary w-full">Subscribe to unlock</button>
             </>
           );
         }
@@ -1344,7 +1344,7 @@ const EliteTools: React.FC = () => {
               ) : (
                 <>
                   <span className="text-xs font-black px-3 py-1.5 rounded-full bg-white/10 border border-white/30">NOT ELITE YET</span>
-                  <button onClick={() => navigate('/subscribe')} className="text-xs font-black px-3 py-1.5 rounded-full bg-amber-400 text-amber-900 hover:bg-amber-300">Subscribe — 30 days ৳50 or 20 RP</button>
+                  <button onClick={() => navigate('/shop')} className="text-xs font-black px-3 py-1.5 rounded-full bg-amber-400 text-amber-900 hover:bg-amber-300">Subscribe — 30 days ৳50 or 20 RP</button>
                 </>
               )}
               {(me?.userId !== undefined && me?.userId !== null) && (
@@ -1389,7 +1389,7 @@ const EliteTools: React.FC = () => {
               <p className="text-[11px] font-black tracking-widest text-amber-300">NEXT DROP COUNTDOWN</p>
             </div>
           ) : (
-            <button onClick={() => navigate(isElite ? '/shop' : '/subscribe')} className="font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300 shrink-0">{isElite ? 'Subscribe Reveal Pack' : 'Subscribe to unlock'}</button>
+            <button onClick={() => navigate(isElite ? '/subscribe' : '/shop')} className="font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300 shrink-0">{isElite ? 'Subscribe Reveal Pack' : 'Subscribe to unlock'}</button>
           )}
         </div>
 
@@ -1454,7 +1454,7 @@ const EliteTools: React.FC = () => {
                   <>
                     <p className="text-sm text-slate-500 leading-relaxed flex-1">{tool.desc}</p>
                     {!isElite ? (
-                      <button onClick={() => navigate('/subscribe')} className="pf-btn w-full bg-amber-100 border border-amber-300 text-amber-800 hover:bg-amber-200">Subscribe to unlock</button>
+                      <button onClick={() => navigate('/shop')} className="pf-btn w-full bg-amber-100 border border-amber-300 text-amber-800 hover:bg-amber-200">Subscribe to unlock</button>
                     ) : (
                       <button disabled className="pf-btn w-full bg-slate-100 border border-slate-200 text-slate-500 cursor-not-allowed">Coming soon</button>
                     )}
@@ -1466,12 +1466,12 @@ const EliteTools: React.FC = () => {
           </div>
         )}
 
-        {/* Subscribe strip for non-Elite — real prices, same as Subscribe */}
+        {/* Subscribe strip for non-Elite — real prices, same as Shop */}
         {!isElite && (
           <div className="bg-white border border-amber-300 rounded-2xl p-5 shadow-sm">
             <h2 className="text-lg font-black text-[#1e3a8a]">Get Elite to unlock these tools</h2>
             <p className="text-sm text-slate-500 mt-1">30 days — ৳50 or 20 RP · 60 days — ৳80 or 35 RP · 90 days — ৳100 or 50 RP. Pay with Taka wallet or Reputation Points.</p>
-            <button onClick={() => navigate('/subscribe')} className="mt-3 font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300">See Elite plans →</button>
+            <button onClick={() => navigate('/shop')} className="mt-3 font-black text-sm px-5 py-3 rounded-xl bg-amber-400 text-amber-900 hover:bg-amber-300">See Elite plans →</button>
           </div>
         )}
       </div>

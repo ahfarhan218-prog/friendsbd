@@ -7,7 +7,7 @@
 //      3 days = 30, 5 days = 45, 7 days = 60 Plusses (each game)
 // Gold Tick holders keep the existing site-wide 50% discount (ceil)
 // on both: combo 3/4/5 RP, single 15/23/30 Plusses. Mirror the
-// prices in pages/Shop.tsx; the server is the price authority.
+// prices in components/RevealPacks.tsx; server is price authority.
 //
 // Entitlements are PER GAME: goldenRevealUntil / silverRevealUntil /
 // colorRevealUntil, plus ballRevealUntil for the Combo period. A
@@ -16,10 +16,12 @@
 // three. The old Golden-only paid time lives in goldenRevealUntil
 // and keeps revealing Golden only until it runs out (its holder
 // cannot buy/renew without Elite — server 403). Elite alone reveals
-// nothing — Elite must subscribe. Buying extends that game's expiry
-// from max(own field, combo field, now), so overlapping Single +
-// Combo time is never wasted; a Combo extends every game by its
-// full days. No auto-renew.
+// nothing — Elite must subscribe. While a Reveal is active, buying
+// another pack that overlaps any active game is BLOCKED until that
+// expiry (2026-12-24): an active Golden Single blocks Golden Single
+// and Combo, an active Combo blocks everything, but a non-overlapping
+// Single (e.g. Silver while Golden is active) can still be bought.
+// No stacking/extension, no auto-renew.
 //
 // The exact nextSpawnTime is server-stripped from game payloads per
 // game for everyone without that game's active entitlement (Admin
@@ -127,6 +129,22 @@ function stripGameForViewer(game, user, now = Date.now()) {
   return { ...game, nextSpawnTime: null };
 }
 
+/**
+ * Overlapping active Reveal for a plan, or null when the plan can be
+ * bought now. A plan overlaps when any game it covers already has an
+ * effective expiry in the future (own Single field or Combo field).
+ * `until` is the latest overlapping expiry — the moment every
+ * overlapping game has expired and buying is allowed again.
+ */
+function overlappingActiveReveal(user, plan, now = Date.now()) {
+  if (!user || !plan || !Array.isArray(plan.games)) return null;
+  const games = plan.games
+    .map((gameId) => ({ gameId, label: REVEAL_GAMES[gameId]?.label || gameId, until: effectiveRevealUntil(user, gameId) }))
+    .filter((g) => g.until > now);
+  if (!games.length) return null;
+  return { games, until: Math.max(...games.map((g) => g.until)) };
+}
+
 /** Charged price for a plan (Gold Tick 50% off, rounded up). */
 function revealPrice(plan, user, now = Date.now()) {
   return goldDiscountedPrice(plan.cost, user, now);
@@ -143,6 +161,7 @@ module.exports = {
   hasRevealEntitlement,
   canSeeNextSpawn,
   stripGameForViewer,
+  overlappingActiveReveal,
   revealPrice,
   isPremiumActive,
 };

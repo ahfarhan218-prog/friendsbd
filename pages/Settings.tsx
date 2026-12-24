@@ -611,8 +611,8 @@ const Settings: React.FC = () => {
           <div className="p-4 sm:p-5 space-y-5">
             <ToggleRow label="Public Profile" desc="Allow others to view your profile" value={publicProfile} onChange={(v) => { setPublicProfile(v); savePreferences('publicProfile', v); }} />
             <ToggleRow label="Show Online Status" desc="Let others see when you're active" value={showOnlineStatus} onChange={handleShowOnlineChange} />
-            <ToggleRow label="Ghost Mode" desc="Hide which page you are visiting — online/offline/idle still shows" value={ghostMode} onChange={handleGhostChange} locked={!isElite} onLocked={() => navigate('/subscribe')} />
-            <ToggleRow label="Hidden Visits" desc="Don't show profile visits — saved right away" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); persistProfileFlag({ hiddenVisit: v }); }} locked={!isElite} onLocked={() => navigate('/subscribe')} />
+            <ToggleRow label="Ghost Mode" desc="Hide which page you are visiting — online/offline/idle still shows" value={ghostMode} onChange={handleGhostChange} locked={!isElite} onLocked={() => navigate('/shop')} />
+            <ToggleRow label="Hidden Visits" desc="Don't show profile visits — saved right away" value={hiddenVisit} onChange={(v) => { setHiddenVisit(v); persistProfileFlag({ hiddenVisit: v }); }} locked={!isElite} onLocked={() => navigate('/shop')} />
             <button onClick={() => setActiveModal('sessions')} className="w-full bg-white p-4 rounded-xl flex justify-between items-center border border-[#cfe0f5] hover:bg-blue-50/50 transition-colors">
               <div className="text-left"><p className="text-sm font-black text-slate-700">Sessions</p><p className="text-xs sm:text-sm text-slate-500">Manage active sessions</p></div>
               <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>

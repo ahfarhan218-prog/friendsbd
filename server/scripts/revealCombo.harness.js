@@ -8,7 +8,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8')
 const {
   REVEAL_PLANS, SINGLE_REVEAL_PLANS, resolveRevealPlan,
   effectiveRevealUntil, hasRevealEntitlement, canSeeNextSpawn,
-  stripGameForViewer, revealPrice,
+  stripGameForViewer, overlappingActiveReveal, revealPrice,
 } = require('../utils/revealSubscription');
 
 const now = Date.now();
@@ -60,12 +60,25 @@ ok('strip keeps silver for silver subscriber', stripGameForViewer(silverGame, { 
 ok('strip keeps silver for combo subscriber', stripGameForViewer(silverGame, comboUser, now).nextSpawnTime === silverGame.nextSpawnTime);
 ok('strip does not mutate original', silverGame.nextSpawnTime === now + 60000);
 
+// Active-overlap block (2026-12-24): any active Reveal blocks buying
+// an overlapping pack until expiry; non-overlapping Single allowed.
+const day = 86400000;
+ok('active golden single blocks golden single', overlappingActiveReveal(goldenOnly, SINGLE_REVEAL_PLANS['golden-3'], now)?.until === now + 100000);
+ok('active golden single blocks combo', overlappingActiveReveal(goldenOnly, REVEAL_PLANS[1], now) !== null);
+ok('active golden single allows silver single', overlappingActiveReveal(goldenOnly, SINGLE_REVEAL_PLANS['silver-3'], now) === null);
+ok('active golden single allows color single', overlappingActiveReveal(goldenOnly, SINGLE_REVEAL_PLANS['color-7'], now) === null);
+ok('active combo blocks every pack', [REVEAL_PLANS[1], SINGLE_REVEAL_PLANS['golden-3'], SINGLE_REVEAL_PLANS['silver-5'], SINGLE_REVEAL_PLANS['color-7']].every((pl) => overlappingActiveReveal(comboUser, pl, now) !== null));
+ok('combo blocked until latest overlapping expiry', overlappingActiveReveal({ silverRevealUntil: now + day, colorRevealUntil: now + 5 * day }, REVEAL_PLANS[2], now)?.until === now + 5 * day);
+ok('expired reveal blocks nothing', overlappingActiveReveal({ goldenRevealUntil: now - 1, ballRevealUntil: now - 1 }, REVEAL_PLANS[1], now) === null);
+ok('no reveal blocks nothing', overlappingActiveReveal({}, SINGLE_REVEAL_PLANS['golden-3'], now) === null);
+
 // Route wiring
 const users = read('server/routes/users.js');
 ok('subscribe route Elite-only 403', users.includes("code: 'ELITE_ONLY'") && users.includes('if (!isPremiumActive(user))'));
 ok('subscribe resolves combo + single plans', users.includes('resolveRevealPlan(req.body'));
 ok('subscribe charges plan currency atomically', users.includes('[plan.currency]: { $gte: revealCost }') && users.includes('$subtract'));
-ok('subscribe extends each covered game from max(own, combo, now)', users.includes('extendFrom(REVEAL_GAMES[gameId].field)') && users.includes("'$ballRevealUntil'"));
+ok('subscribe blocks overlapping active reveal 409', users.includes("code: 'REVEAL_ACTIVE'") && users.includes('overlappingActiveReveal(user, plan, now0)'));
+ok('subscribe atomic overlap guard in write filter', users.includes('expiredOrAbsent') && users.includes("expiredOrAbsent('ballRevealUntil')"));
 ok('combo sets combo field', users.includes("if (plan.pack === 'combo')") && users.includes('setFields.ballRevealUntil'));
 ok('RP history for combo', users.includes("sourceType: 'reveal_combo'"));
 ok('Plusses history for single', users.includes("sourceType: 'reveal_single'") && users.includes("currency: 'plusses'"));
@@ -79,14 +92,26 @@ const games = read('server/routes/games.js');
 ok('games viewer selects all reveal fields', games.includes('silverRevealUntil: 1') && games.includes('colorRevealUntil: 1'));
 ok('games payload strips per game', games.includes('stripGameForViewer(g, viewer)') && games.includes('stripGameForViewer(game, viewer)'));
 
-// Shop UI
-const shop = read('pages/Shop.tsx');
-ok('Shop combo mirror 5/7/10 RP', shop.includes("cost: 5, days: 3") && shop.includes("cost: 7, days: 5") && shop.includes("cost: 10, days: 7") && shop.includes("currencyLabel: 'RP'"));
-ok('Shop single mirror 30/45/60 Plusses', shop.includes('{ days: 3, cost: 30 }') && shop.includes('{ days: 5, cost: 45 }') && shop.includes('{ days: 7, cost: 60 }') && shop.includes("currencyLabel: 'Plusses'"));
-ok('Shop shows Combo + Single sections', shop.includes('Combo Pack') && shop.includes('Single Packs'));
-ok('Shop shows RP + Plusses balances', shop.includes('RP Balance') && shop.includes('Plusses Balance'));
-ok('Shop non-Elite locked', shop.includes('Elite Only'));
-ok('Shop posts pack + days', shop.includes('JSON.stringify({ pack: plan.pack, days: plan.days })'));
+// Reveal UI — Subscribe page (2026-12-24 swap: Reveal packs moved
+// from Profile Shop to Subscribe; Elite pack moved to Shop)
+const shop = read('components/RevealPacks.tsx');
+ok('Reveal combo mirror 5/7/10 RP', shop.includes("cost: 5, days: 3") && shop.includes("cost: 7, days: 5") && shop.includes("cost: 10, days: 7") && shop.includes("currencyLabel: 'RP'"));
+ok('Reveal single mirror 30/45/60 Plusses', shop.includes('{ days: 3, cost: 30 }') && shop.includes('{ days: 5, cost: 45 }') && shop.includes('{ days: 7, cost: 60 }') && shop.includes("currencyLabel: 'Plusses'"));
+ok('Reveal shows Combo + Single sections', shop.includes('Combo Pack') && shop.includes('Single Packs'));
+ok('Reveal shows RP + Plusses balances', shop.includes('RP Balance') && shop.includes('Plusses Balance'));
+ok('Reveal non-Elite locked to Shop', shop.includes('Elite Only') && shop.includes("navigate('/shop')"));
+ok('Reveal posts pack + days', shop.includes('JSON.stringify({ pack: plan.pack, days: plan.days })'));
+ok('Reveal active pack disabled with expiry date', shop.includes('isBlocked') && shop.includes('Active until') && shop.includes('you can buy again after'));
+const subscribePage = read('pages/Subscribe.tsx');
+const shopPage = read('pages/Shop.tsx');
+const elitePack = read('components/ElitePack.tsx');
+ok('Subscribe page renders RevealPacks, no Elite plans', subscribePage.includes('<RevealPacks') && !subscribePage.includes('TAKA_TIERS'));
+ok('Shop renders ElitePack, no Reveal plans', shopPage.includes('<ElitePack') && !shopPage.includes('COMBO_PLANS') && !shopPage.includes('subscribe-reveal'));
+ok('ElitePack keeps Taka/RP purchase endpoints', elitePack.includes('/elite/upgrade-via-wallet') && elitePack.includes('/elite/upgrade-via-rp') && elitePack.includes('TAKA_TIERS'));
+ok('Cross links Shop<->Subscribe', shopPage.includes("navigate('/subscribe')") && subscribePage.includes("navigate('/shop')"));
+ok('Reveal CTA goes Subscribe, Elite CTA goes Shop', read('components/RevealRadar.tsx').includes("navigate('/subscribe')") && read('components/RevealRadar.tsx').includes("navigate('/shop')") && read('pages/GoldenCoinGame.tsx').includes("navigate('/subscribe')"));
+ok('EliteTools reveal CTA Subscribe, unlock CTA Shop', read('pages/EliteTools.tsx').includes("navigate('/subscribe')} className=\"pf-btn pf-btn-primary w-full\">Subscribe Reveal Pack") && !read('pages/EliteTools.tsx').includes("navigate('/subscribe')} className=\"pf-btn pf-btn-primary w-full\">Subscribe to unlock"));
+ok('/premium redirects to Shop elite pack', read('App.tsx').includes('path="/premium"') && read('App.tsx').includes('Navigate to="/shop"'));
 
 // Game pages use per-game entitlement
 ok('Golden page golden entitlement', read('pages/GoldenCoinGame.tsx').includes("hasRevealOf(u, 'golden_coin')"));

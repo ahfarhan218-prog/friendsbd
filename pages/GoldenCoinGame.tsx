@@ -519,7 +519,7 @@ const GoldenCoinGame: React.FC = () => {
                  ))}
                </div>
                 <button
-                  onClick={() => navigate('/shop')}
+                  onClick={() => navigate('/subscribe')}
                   className="mt-4 w-full text-xs sm:text-sm font-black uppercase tracking-widest text-amber-700 hover:text-amber-700 transition-colors border border-amber-400/30 rounded-xl px-4 py-3 hover:bg-amber-400/10 shadow-[0_0_15px_rgba(251,191,36,0.1)]"
                 >
                   🎁 Get Reveal Pack — Single (Plusses) or Combo (RP)
