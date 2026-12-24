@@ -1,0 +1,12 @@
+const fs=require('fs');let p=0,f=0;const t=(n,c)=>{c?p++:(f++,console.log('FAIL',n))};
+const home=fs.readFileSync('pages/Home.tsx','utf8');
+const section=home.slice(home.indexOf('🏆 Hall of Fame</h3>'),home.indexOf('rewardCardsVisible && monthlyChampion'));
+t('mobile snap carousel',section.includes('flex overflow-x-auto snap-x snap-mandatory'));
+t('one card visible mobile',section.includes('basis-full shrink-0 snap-center'));
+t('pc three cards',section.includes('sm:grid sm:grid-cols-3')&&section.includes('sm:basis-auto'));
+t('top 3 only',section.includes('hallOfFame.slice(0, 3)'));
+t('dots mobile only',section.includes('flex sm:hidden')&&section.includes('Hall of Fame card selector'));
+t('dot tap scrolls',section.includes("el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })"));
+t('swipe updates dot',section.includes('Math.round(el.scrollLeft / el.clientWidth)'));
+t('profile link kept',section.includes('navigate(`/profile/${h.userId}`)'));
+console.log(`hallFameSwipe ${p}/${p+f}`);process.exit(f?1:0);
