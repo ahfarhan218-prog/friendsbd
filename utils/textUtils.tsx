@@ -9,6 +9,8 @@ import { reorderReplyShoutContent } from './shoutReplyOrder';
 export const stripBBCode = (text: string): string =>
   reorderReplyShoutContent(text || '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\[(?:refresh|refreshqz)\]([^[]*?)\[\/(?:refresh|refreshqz)\]/gi, '$1')
+    .replace(/\[(?:refresh|refreshqz)\]/gi, '🔄 Refresh')
     .replace(/\[fbdme(?:m)?ber\]/gi, 'Member')
     .replace(/\[\/?[a-zA-Z]+(?:=[^\]]+)?\]/g, '')
     .replace(/\s+/g, ' ')
