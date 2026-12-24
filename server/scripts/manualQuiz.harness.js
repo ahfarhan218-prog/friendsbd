@@ -65,6 +65,13 @@ check('type Live / Non-Live only', page.includes("value=\"live\"") && page.inclu
 check('auto title + host readonly', page.includes('Topic Title (auto)') && page.includes('Host (auto'));
 check('add modal above bottom nav + sticky footer', (page.match(/z-\[120\]/g)||[]).length===2 && (page.match(/sticky bottom-0/g)||[]).length===2 && page.includes('100dvh'));
 check('staff PIN gate wraps add + winner forms', (page.match(/<StaffPinGate>/g) || []).length >= 2);
+check('no stale reward-pool setter crashes Add Quiz click', !page.includes('setRewardPool'));
+check('header Add Quiz opens form', page.includes('onClick={openAdd}') && page.includes('setShowForm(true)'));
+check('submit clickable + auto topic check, not silently disabled',
+  page.includes('disabled={formBusy}') && page.includes('const found = await doLookup(topicId)')
+  && !page.includes('disabled={formBusy || (!editing && !lookup?.topic)}'));
+check('add buttons styled gradient + icon circle',
+  page.includes('from-white via-[#dbeafe] to-white') && page.includes('via-[#2563eb] to-[#0ea5e9]'));
 
 const route = read('server/routes/manualQuizzes.js');
 const util = read('server/utils/manualQuiz.js');

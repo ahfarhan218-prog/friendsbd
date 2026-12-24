@@ -138,7 +138,7 @@ const ManualQuiz: React.FC = () => {
 
   const openAdd = () => {
     setEditing(null); setTopicId(''); setLookup(null); setLookupError('');
-    setQuizType('non-live'); setRewardPool('120'); setRulesLink('/rules?tab=quiz');
+    setQuizType('non-live'); setRulesLink('/rules?tab=quiz');
     setStartLocal(toLocalInput(Date.now() + 60 * 60000));
     setEndLocal(toLocalInput(Date.now() + 3 * 60 * 60000));
     setShowForm(true);
@@ -155,23 +155,39 @@ const ManualQuiz: React.FC = () => {
 
   const doLookup = async (id: string) => {
     const clean = id.trim();
-    if (!clean) { setLookup(null); return; }
+    if (!clean) { setLookup(null); return null; }
     try {
       const data = await api(`/manual-quizzes/topic-lookup/${encodeURIComponent(clean)}`);
       setLookup(data); setLookupError('');
+      return data;
     } catch (e: any) {
       setLookup(null); setLookupError(e?.message || 'Topic not found.');
+      return null;
     }
   };
 
   const submitForm = async () => {
     if (formBusy) return;
+    const startAt = new Date(startLocal).getTime();
+    const endAt = new Date(endLocal).getTime();
+    if (!topicId.trim()) { toast('❌ Enter the forum Topic ID first.'); return; }
+    if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) {
+      toast('❌ End time must be after the start time.');
+      return;
+    }
     setFormBusy(true);
     try {
+      // Auto-check the topic on submit too, so the button never sits
+      // silently disabled waiting for a separate Find tap.
+      if (!editing && String(lookup?.topic?.topicId ?? '') !== topicId.trim()) {
+        const found = await doLookup(topicId);
+        if (!found?.topic) { toast('❌ Topic not found. Check the Topic ID.'); return; }
+        if (found.alreadyAdded) { toast('❌ This topic already has a quiz.'); return; }
+      }
       const body = {
         topicId: topicId.trim(), quizType,
-        startAt: new Date(startLocal).getTime(),
-        endAt: new Date(endLocal).getTime(),
+        startAt,
+        endAt,
         rulesLink,
       };
       if (editing) {
@@ -275,13 +291,13 @@ const ManualQuiz: React.FC = () => {
         <div className="flex gap-2 mt-1">
           <input
             value={topicId} disabled={!!editing}
-            onChange={e => setTopicId(e.target.value)}
+            onChange={e => { setTopicId(e.target.value); setLookup(null); setLookupError(''); }}
             onBlur={e => doLookup(e.target.value)}
             placeholder="Forum Topic ID"
             className="flex-1 min-w-0 rounded-xl border border-[#cfe0f5] bg-[#f0f7ff] px-3 py-2.5 text-sm font-bold text-[#1e3a8a] outline-none focus:border-[#2563eb] disabled:opacity-60"
           />
           {!editing && (
-            <button type="button" onClick={() => doLookup(topicId)} className="px-3 rounded-xl bg-[#2563eb] text-white text-sm font-black">Find</button>
+            <button type="button" onClick={() => doLookup(topicId)} className="shrink-0 px-4 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white text-sm font-black shadow-md shadow-blue-200 ring-1 ring-blue-300/60 transition hover:brightness-110 active:scale-95">🔎 Find</button>
           )}
         </div>
         {lookupError && <p className="text-xs font-bold text-red-600 mt-1">{lookupError}</p>}
@@ -326,10 +342,17 @@ const ManualQuiz: React.FC = () => {
         🔔 Host push 10 minutes before · all members push 5 minutes before · Running push at start.
       </p>
       <div className="sticky bottom-0 -mx-5 px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-[#e3eefb]">
-        <button type="button" disabled={formBusy || (!editing && !lookup?.topic)}
-          onClick={submitForm}
-          className="w-full py-3 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white font-black text-sm disabled:opacity-50">
-          {formBusy ? 'Saving…' : editing ? '💾 Save Changes' : '➕ Add Quiz'}
+        {!editing && !lookup?.topic && (
+          <p className="text-center text-[11px] font-bold text-slate-400 pb-2">Enter a Topic ID and tap Add Quiz — title and host are checked automatically.</p>
+        )}
+        <button type="button" disabled={formBusy}
+          onClick={submitForm} aria-label={editing ? 'Save quiz changes' : 'Add Quiz'}
+          className="group relative w-full min-h-[54px] overflow-hidden rounded-2xl bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-[#0ea5e9] text-white font-black text-base shadow-lg shadow-blue-300/70 ring-1 ring-blue-400/50 transition duration-200 hover:shadow-xl hover:shadow-blue-300 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:active:scale-100">
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/15" aria-hidden="true" />
+          <span className="relative flex items-center justify-center gap-2.5">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-white text-lg leading-none text-[#2563eb] shadow-inner transition group-hover:rotate-90" aria-hidden="true">{editing ? '💾' : '+'}</span>
+            {formBusy ? 'Saving…' : editing ? 'Save Changes' : 'Add Quiz'}
+          </span>
         </button>
       </div>
     </div>
@@ -355,8 +378,12 @@ const ManualQuiz: React.FC = () => {
               ))}
             </div>
             {isStaff && (
-              <button onClick={openAdd} className="px-4 py-2.5 rounded-xl bg-white text-[#1e3a8a] font-black text-sm shadow">
-                ➕ Add Quiz
+              <button type="button" onClick={openAdd} aria-label="Add Quiz"
+                className="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-white via-[#dbeafe] to-white px-4 py-2.5 text-sm font-black text-[#1e3a8a] shadow-lg shadow-blue-950/25 ring-1 ring-white/80 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 active:scale-95">
+                <span className="flex items-center gap-2">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-gradient-to-br from-[#1e3a8a] to-[#2563eb] text-base leading-none text-white shadow transition group-hover:rotate-90" aria-hidden="true">+</span>
+                  Add Quiz
+                </span>
               </button>
             )}
           </div>
