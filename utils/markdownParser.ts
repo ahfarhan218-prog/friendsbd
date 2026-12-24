@@ -41,6 +41,10 @@ export const parseMarkdown = (text: string): string => {
   html = html.replace(/\[i\]([\s\S]*?)\[\/i\]/gi, "<em>$1</em>");
   html = html.replace(/\[u\]([\s\S]*?)\[\/u\]/gi, "<u>$1</u>");
   html = html.replace(/\[center\]([\s\S]*?)\[\/center\]/gi, "<div class='text-center w-full'>$1</div>");
+  // Divider + quiz refresh variants ([hr/], [refresh/] legacy forms)
+  html = html.replace(/\[\s*hr\s*\]\s*\[\s*\/hr\s*\]|\[\s*\/?\s*hr\s*\/?\s*\]/gi, "<hr class='my-3 border-[#cfe0f5]' />");
+  html = html.replace(/\[\s*(?:refresh|refreshqz)\s*\]([^[]*?)\[\s*\/(?:refresh|refreshqz)\s*\]/gi, (_m, label) => `<span class='inline-flex items-center gap-1.5 px-3.5 py-1.5 my-1 rounded-full text-white text-xs font-black' style='background:linear-gradient(135deg,#1e3a8a,#2563eb)'>🔄 ${label.trim() || 'Refresh'}</span>`);
+  html = html.replace(/\[\s*(?:refresh|refreshqz)\s*\/?\s*\]/gi, "<span class='inline-flex items-center gap-1.5 px-3.5 py-1.5 my-1 rounded-full text-white text-xs font-black' style='background:linear-gradient(135deg,#1e3a8a,#2563eb)'>🔄 Refresh</span>");
   html = html.replace(/\[big\]([\s\S]*?)\[\/big\]/gi, "<span class='text-base font-black text-white tracking-tight leading-tight block my-3'>$1</span>");
   
   // BBCode Quote (with optional author)

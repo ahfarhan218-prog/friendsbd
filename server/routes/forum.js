@@ -111,6 +111,19 @@ async function canModerateThread(req, thread) {
   if (thread.authorId === req.user.id) return true;
   return isModerator(req.user.id);
 }
+// Topic replies hide (2026-12-24): while repliesHidden is on, only the
+// topic creator can see replies (staff/admin keep a moderation view).
+// Everyone else receives only the main topic content from the server —
+// reply rows are omitted entirely, never sent and hidden client-side.
+async function canSeeHiddenReplies(req, thread) {
+  if (!thread?.repliesHidden) return true;
+  if (req.user?.id && thread.authorId === req.user.id) return true;
+  return isStaffDb(req.user?.id);
+}
+function threadForViewer(thread, canSeeReplies) {
+  if (!thread?.repliesHidden || canSeeReplies) return thread;
+  return { ...thread, replyCount: 0, lastPostAuthor: '' };
+}
 
 // H-4: tiny in-memory per-user per-minute rate limiter for creation
 // endpoints (thread/post creation). Timestamps older than 60 s are dropped.
@@ -335,7 +348,8 @@ router.get('/threads', optionalAuth, async (req, res) => {
     if (req.query.categoryId) filter.categoryId = req.query.categoryId;
     if (req.query.type) filter.type = req.query.type;
     const threads = await ForumThread.find(filter).lean();
-    res.json(threads);
+    const staffViewer = await isStaffDb(req.user?.id);
+    res.json(threads.map(t => threadForViewer(t, !t.repliesHidden || staffViewer || t.authorId === req.user?.id)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -352,7 +366,7 @@ router.get('/threads/:threadId', optionalAuth, async (req, res) => {
       const isAdmin = requester && requester.role === 'admin';
       if (!isAuthor && !isAdmin) return res.status(404).json({ error: 'Thread not found' });
     }
-    res.json(thread);
+    res.json(threadForViewer(thread, await canSeeHiddenReplies(req, thread)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -611,6 +625,28 @@ router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
   }
 });
 
+// Header hide/show toggle: hide every reply in this topic while the
+// main topic content stays visible and posting stays open. Only the
+// topic creator or DB staff/admin may toggle it.
+router.post('/threads/:threadId/replies-visibility', authenticateToken, async (req, res) => {
+  try {
+    if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
+    const thread = await ForumThread.findOne({ id: req.params.threadId }).lean();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (thread.authorId !== req.user.id && !(await isStaffDb(req.user.id))) {
+      return res.status(403).json({ error: 'Only the topic creator, staff, or admin can hide replies.' });
+    }
+    const hidden = req.body?.hidden === true;
+    await ForumThread.findOneAndUpdate(
+      { id: thread.id },
+      { $set: { repliesHidden: hidden, repliesHiddenBy: hidden ? req.user.id : '', repliesHiddenAt: hidden ? Date.now() : 0 } }
+    );
+    res.json({ success: true, repliesHidden: hidden });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.delete('/threads/:threadId', authenticateToken, async (req, res) => {
   try {
     if (!(await requireStaffForThread(req, res, req.params.threadId))) return;
@@ -786,10 +822,12 @@ router.get('/posts', optionalAuth, async (req, res) => {
     if (!(await requireStaffForThread(req, res, req.query.threadId))) return;
     const requesterId = req.user ? req.user.id : null;
     let isAdmin = false;
+    let isStaffViewer = false;
     let requester = null;
     if (req.user) {
       requester = await User.findOne({ id: req.user.id }).lean();
       isAdmin = !!requester && requester.role === 'admin';
+      isStaffViewer = !!requester && isStaffRole(requester.role);
     }
     // Profile Activity Posts are Only Me (2026-12-24): an author-scoped
     // read (?authorId=) is served only to the owner or an admin (fresh
@@ -812,11 +850,42 @@ router.get('/posts', optionalAuth, async (req, res) => {
 
     const posts = await ForumPost.find(filter).sort({ timestamp: 1 }).lean();
 
+    // Topic-level replies hide: for every hidden-replies topic in this
+    // read, non-creator/non-staff viewers get only the main (first,
+    // non-system) post. Reply rows are omitted server-side on thread,
+    // bulk and profile reads alike, so API/console cannot reveal them.
+    const postThreadIds = [...new Set(posts.map(p => p.threadId).filter(Boolean))];
+    const hiddenThreads = postThreadIds.length
+      ? await ForumThread.find({ id: { $in: postThreadIds }, repliesHidden: true }).lean()
+      : [];
+    const hiddenThreadById = new Map(hiddenThreads.map(t => [t.id, t]));
+    const mainPostIdByThread = new Map();
+    if (hiddenThreads.length) {
+      const hiddenThreadPosts = await ForumPost.find({ threadId: { $in: hiddenThreads.map(t => t.id) } })
+        .sort({ timestamp: 1 }).lean().select('id threadId timestamp isSystemPost');
+      for (const hp of hiddenThreadPosts) {
+        if (!hp.isSystemPost && !mainPostIdByThread.has(hp.threadId)) {
+          mainPostIdByThread.set(hp.threadId, hp.id);
+        }
+      }
+    }
+
     const filtered = posts.map(p => {
+      const hiddenThread = hiddenThreadById.get(p.threadId);
+      if (hiddenThread && p.id !== mainPostIdByThread.get(p.threadId)
+        && !(requesterId && (hiddenThread.authorId === requesterId || isStaffViewer))) {
+        return null;
+      }
       // Pending (held for moderation) posts are hidden from everyone
       // except the author and admins.
       if (p.status === 'pending' && !(requesterId && (p.authorId === requesterId || isAdmin))) {
         return null;
+      }
+      // Topic-hidden post: only its author or staff/admin receive the
+      // content. Everyone else gets a compact placeholder with the
+      // content and reactions stripped server-side.
+      if (p.topicHidden && !(requesterId && (p.authorId === requesterId || isStaffViewer))) {
+        return { ...p, content: '', reactions: {}, userReactions: {}, likedBy: [], _isHiddenFromViewer: true };
       }
       if (!p.isHidden) return p;
       // Hidden post: reveal content only to the author or an admin (host).
@@ -1067,6 +1136,32 @@ router.patch('/posts/:postId', authenticateToken, async (req, res) => {
   }
 });
 
+// ── TOPIC POST HIDE ──────────────────────────────────
+// Hide/unhide one topic post without deleting it. Only the post
+// author or DB staff/admin may toggle; GET /posts strips the content
+// for every other viewer while topicHidden is true.
+router.post('/posts/:postId/hide', authenticateToken, async (req, res) => {
+  try {
+    const post = await ForumPost.findOne({ id: req.params.postId }).lean();
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!(await requireStaffForThread(req, res, post.threadId))) return;
+    if (post.isSystemPost || post.is_deleted) {
+      return res.status(400).json({ error: 'This post cannot be hidden.' });
+    }
+    if (post.authorId !== req.user.id && !(await isStaffDb(req.user.id))) {
+      return res.status(403).json({ error: 'Only the post author, staff, or admin can hide this post.' });
+    }
+    const hidden = req.body?.hidden === true;
+    await ForumPost.findOneAndUpdate(
+      { id: post.id },
+      { $set: { topicHidden: hidden, hiddenBy: hidden ? req.user.id : '', hiddenAt: hidden ? Date.now() : 0 } }
+    );
+    res.json({ success: true, topicHidden: hidden });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.delete('/posts/:postId', authenticateToken, async (req, res) => {
   try {
     // H-1: only the post author, an admin, or a moderator with the Power
@@ -1137,6 +1232,13 @@ router.post('/posts/:postId/reactions', authenticateToken, async (req, res) => {
     const post = await ForumPost.findOne({ id: req.params.postId }).lean();
     if (!post) return res.status(404).json({ error: 'Post not found' });
     if (!(await requireStaffForThread(req, res, post.threadId))) return;
+    const reactionThread = await ForumThread.findOne({ id: post.threadId }).lean();
+    if (reactionThread?.repliesHidden && !(await canSeeHiddenReplies(req, reactionThread))) {
+      const mainPost = await ForumPost.findOne({ threadId: post.threadId, isSystemPost: { $ne: true } }).sort({ timestamp: 1 }).lean();
+      if (!mainPost || mainPost.id !== post.id) {
+        return res.status(403).json({ error: 'Replies are hidden in this topic.' });
+      }
+    }
 
     const userReactions = post.userReactions instanceof Map
       ? Object.fromEntries(post.userReactions)

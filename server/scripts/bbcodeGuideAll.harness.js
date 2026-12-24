@@ -71,6 +71,37 @@ ok('parser refreshqz', parser.includes('RefreshQzButton') && parser.includes('fb
 ok('topic refresh listener', read('pages/TopicThreadDetails.tsx').includes("addEventListener('fbd:refresh-quiz'"));
 ok('guide refreshqz staff', api.indexOf('[refresh]') > api.indexOf('RULES_CATEGORY'));
 ok('strip preview refreshqz', read('utils/textUtils.tsx').includes('🔄 Refresh'));
+// Variants (2026-12-24 screenshot): [hr/] and [refresh] rendered raw in a
+// forum quiz topic. Tokenize with the parser's real TAG_REGEX.
+{
+  const line = parser.split('\n').find((l) => l.includes('const TAG_REGEX'));
+  const tagRe = eval(line.slice(line.indexOf('= /') + 2).trim().replace(/;$/, ''));
+  const tokens = (text) => {
+    const out = []; let rest = text;
+    while (rest) {
+      const m = rest.match(tagRe);
+      if (!m) { out.push(rest); break; }
+      if (m.index > 0) out.push(rest.slice(0, m.index));
+      out.push(m[0]); rest = rest.slice(m.index + m[0].length);
+    }
+    return out;
+  };
+  for (const v of ['[hr]', '[hr/]', '[hr /]', '[/hr]', '[HR/]', '[hr][/hr]',
+    '[refresh]', '[refresh/]', '[refresh /]', '[refreshqz]', '[refreshqz/]',
+    '[ refresh ]', '[refresh]Tap[/refresh]']) {
+    ok(`token variant ${v}`, tokens(v).length === 1 && tokens(v)[0] === v);
+  }
+  // Screenshot topic: [hr/] nested in [b], [refresh] standalone after list.
+  const topic = '[b][center]Rules[/center][hr/][/b]\n[clr=black][b]1. Gap[/b][/clr]\n\n[refresh]';
+  const toks = tokens(topic);
+  ok('screenshot refresh token', toks.includes('[refresh]'));
+  ok('screenshot bold token', toks[0] === '[b][center]Rules[/center][hr/][/b]');
+  ok('nested hr variant token', tokens('[center]Rules[/center][hr/]').includes('[hr/]'));
+  ok('parser hr variant handler', parser.includes('Divider variants'));
+  ok('strip hr refresh variants', read('utils/textUtils.tsx').includes('hr\\s*\\]\\s*\\[\\s*\\/hr')
+    && read('pages/Inbox.tsx').includes('🔄 Refresh')
+    && read('utils/markdownParser.ts').includes('Divider + quiz refresh variants'));
+}
 
 console.log(`bbcodeGuideAll ${pass}/${pass + fail} pass`);
 process.exit(fail ? 1 : 0);

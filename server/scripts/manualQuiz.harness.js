@@ -58,8 +58,11 @@ check('tabs Running Upcoming Closed All in order',
   tabOrder.every((v, i) => v >= 0 && (i === 0 || v > tabOrder[i - 1])));
 check('site palette only navy/blue header',
   page.includes('from-[#1e3a8a] to-[#2563eb]') && page.includes('bg-[#f0f7ff]'));
-check('list rows topic/host/type/start + push rows',
-  ['Topic ID', 'Host', 'Quiz Type', 'Start Time', 'Host Push', 'Member Push'].every(s => page.includes(s)));
+check('list rows topic/host/type/start, no push rows on card',
+  ['Topic ID', 'Host', 'Quiz Type', 'Start Time'].every(s => page.includes(s))
+  && !page.includes('label="Host Push"') && !page.includes('label="Member Push"'));
+check('host name clickable to profile',
+  page.includes('encodeURIComponent(quiz.hostUsername || quiz.hostId)'));
 check('final info labels present', ['End Time', 'Time Left', 'Participants'].every(s => page.includes(s)));
 check('type Live / Non-Live only', page.includes("value=\"live\"") && page.includes("value=\"non-live\""));
 check('auto title + host readonly', page.includes('Topic Title (auto)') && page.includes('Host (auto'));
@@ -91,8 +94,10 @@ const app = read('App.tsx');
 check('manual route added, old quiz still hidden',
   app.includes('path="/manual-quiz"') && app.includes('QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps"'));
 const topic = read('pages/TopicThreadDetails.tsx');
-check('topic winner button server-flag gated',
-  topic.includes('manualQuiz.canSelectWinners') && topic.includes('Winner Selection'));
+check('topic winner button server-flag gated in 3-dot menu, no quiz banner',
+  topic.includes('manualQuiz?.canSelectWinners') && topic.includes('onWinnerSelection=')
+  && !topic.includes('manualQuiz.quizCode') && !topic.includes('Host: {manualQuiz.hostName}')
+  && read('components/TopicOptionsPane.tsx').includes('label="Winner Selection"'));
 check('apps tile present', read('constants.tsx').includes("id: 'manual-quiz'") && read('pages/Apps.tsx').includes("'manual-quiz'"));
 
 console.log(`\nmanualQuiz: ${pass}/${pass + fail} pass`);

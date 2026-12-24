@@ -77,6 +77,16 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
     );
   }
 
+  if (post.topicHidden && post._isHiddenFromViewer) {
+    return (
+      <div className="forum-card bg-white/70 px-3 py-2.5 flex items-center gap-2.5">
+        <span className="text-base shrink-0">🙈</span>
+        <p className="text-xs sm:text-sm text-slate-600 italic font-medium">This post is hidden.</p>
+        <span className="ml-auto text-xs text-slate-400 font-bold">#{index + 1}</span>
+      </div>
+    );
+  }
+
   if (post.isSystemPost) {
     let editedBy = 'Someone', editedByAvatar = '', editTime = post.timestamp;
     if (post.content.startsWith('__EDIT_LOG__:')) {
@@ -116,20 +126,20 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
       transition={{ duration: 0.25, delay: Math.min(index * 0.05, 0.3) }}
       className={`${
         isMainPost
-        ? 'forum-card rounded-[2.5rem] ring-1 ring-blue-500/10 relative overflow-hidden'
+        ? 'forum-card rounded-2xl ring-1 ring-blue-500/10 relative overflow-hidden'
         : 'forum-card relative overflow-hidden ml-0 md:ml-8 mt-2'
       }`}
     >
-      {isMainPost && <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-sky-400" />}
-      <div className={`${isMainPost ? 'p-4 sm:p-6 md:p-8' : 'p-5'}`}>
+      {isMainPost && <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-sky-400" />}
+      <div className="p-3 sm:p-4">
         {/* Post header */}
-        <div className="flex flex-wrap items-start gap-4 mb-4">
+        <div className="flex items-start gap-2.5 mb-2.5">
           {/* Avatar */}
           <Link to={`/profile/${profileName}`} className="relative shrink-0 block cursor-pointer transition-transform hover:scale-105 active:scale-95">
             <img
               src={post.authorAvatar || 'https://picsum.photos/seed/anon/200'}
               alt={post.authorName}
-              className="forum-avatar-ring w-11 h-11"
+              className="forum-avatar-ring w-9 h-9"
               onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
             />
           </Link>
@@ -144,6 +154,9 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
               )}
               {shouldShowPremiumChip(authorStatus, post.authorIsPremium) && (
                 <span className="forum-badge bg-blue-500/15 border-blue-500/30 text-blue-700">⭐ Premium</span>
+              )}
+              {post.topicHidden && (
+                <span className="forum-badge bg-slate-500/15 border-slate-500/30 text-slate-700">🙈 Hidden</span>
               )}
               {post.authorVerifiedTick && (
                 <span className={`forum-badge inline-flex items-center gap-1 ${post.authorVerifiedTick === 'gold' ? 'bg-amber-500/15 border-amber-500/30 text-amber-700' : 'bg-blue-500/15 border-blue-500/30 text-blue-700'}`}>
@@ -178,7 +191,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
         </div>
 
         {/* Post body */}
-        <div className="pl-0 sm:pl-14 space-y-3">
+        <div className="space-y-2">
           <div className="text-sm text-slate-700 leading-relaxed font-normal prose-sm max-w-none">
             <BBCodeParser rawText={post.content} />
           </div>
@@ -275,12 +288,6 @@ const TopicThreadDetails: React.FC = () => {
   const [showShare, setShowShare] = useState(false);
   const [winnersRefreshKey, setWinnersRefreshKey] = useState(0);
   const [sending, setSending] = useState(false);
-  const [relatedThreads, setRelatedThreads] = useState<ForumThread[]>([]);
-  // Breadcrumb category (2026-12-13): the header shows the topic title
-  // exactly once (the big title); the breadcrumb shows the category
-  // name instead of repeating the title. Thread data carries only
-  // categoryId, so resolve the name from the categories list.
-  const [breadcrumbCategory, setBreadcrumbCategory] = useState<{ name: string; slug: string } | null>(null);
 
   // Edit post state
   const [editingPost, setEditingPost] = useState<ForumPost | null>(null);
@@ -341,33 +348,15 @@ const TopicThreadDetails: React.FC = () => {
     }).catch(() => {});
   }, [threadId]);
 
-  // Load related threads
-  useEffect(() => {
-    if (!threadId) return;
-    forumService.fetchRelatedThreads(threadId).then(setRelatedThreads).catch(() => {});
-  }, [threadId]);
-
-  // Resolve breadcrumb category name from thread.categoryId (id or slug).
-  const threadCategoryId = thread?.categoryId;
-  useEffect(() => {
-    if (!threadCategoryId) { setBreadcrumbCategory(null); return; }
-    let active = true;
-    forumService.fetchCategories().then((categories) => {
-      if (!active) return;
-      const cat = (categories || []).find((c: any) => c.id === threadCategoryId || c.slug === threadCategoryId);
-      setBreadcrumbCategory(cat ? { name: cat.name, slug: cat.slug || cat.id } : null);
-    }).catch(() => { if (active) setBreadcrumbCategory(null); });
-    return () => { active = false; };
-  }, [threadCategoryId]);
-
   // ── RP Reward System: forum topic reward ──────────────────────────────
   // Decoupled from the Quiz Board: every topic has a 🏆 Reward tab and
   // winners are picked only from this topic's repliers.
   const [showRewardModal, setShowRewardModal] = useState(false);
-  // Manual Forum Quiz (2026-12-24): if this topic hosts a quiz, show
-  // its status; Winner Selection button only when the server says this
-  // viewer may select (Admin, or Staff Host of this topic) and the
-  // quiz is closed. Normal host/member never see the button.
+  // Manual Forum Quiz (2026-12-24): no quiz banner on the topic page —
+  // only the header green dot marks an announcement quiz topic, and
+  // Winner Selection lives in the 3-dot menu, passed only when the
+  // server says this viewer may select (Admin, or Staff Host) and the
+  // quiz is closed. Normal host/member never see it.
   const [manualQuiz, setManualQuiz] = useState<any>(null);
   useEffect(() => {
     if (!threadId) return;
@@ -393,7 +382,7 @@ const TopicThreadDetails: React.FC = () => {
   const repliers = (() => {
     const byAuthor = new Map<string, { userId: string; username: string; avatar?: string; replyCount: number }>();
     for (const reply of replies) {
-      if (reply.is_deleted || reply.isSystemPost || !reply.authorId) continue;
+      if (reply.is_deleted || reply.topicHidden || reply.isSystemPost || !reply.authorId) continue;
       const existing = byAuthor.get(reply.authorId);
       if (existing) {
         existing.replyCount += 1;
@@ -504,6 +493,19 @@ const TopicThreadDetails: React.FC = () => {
     }
   };
 
+  const handleToggleRepliesHidden = async () => {
+    if (!thread) return;
+    const hidden = !thread.repliesHidden;
+    try {
+      await forumService.toggleThreadRepliesHidden(thread.id, hidden);
+      setThread(prev => prev ? { ...prev, repliesHidden: hidden } : prev);
+      triggerToast({ id: 'replies-hide-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: hidden ? '🙈 Replies hidden. Members can still post.' : '👁️ Replies visible again.', timestamp: Date.now(), isRead: false } as any);
+      await loadData(true);
+    } catch (err) {
+      alert(hidden ? 'Failed to hide replies.' : 'Failed to show replies.');
+    }
+  };
+
   const handleReact = async (postId: string, emoji: string) => {
     if (!currentUser) return;
     try {
@@ -558,16 +560,18 @@ const TopicThreadDetails: React.FC = () => {
   );
 
   const uniquePosters = Array.from(new Set(posts.map(p => p.authorName)));
+  const isTopicCreator = !!currentUser && currentUser.id === thread.authorId;
+  const canSeeHiddenReplies = isTopicCreator || isStaff;
 
   return (
-    <div className="forum-shell pb-4 sm:pb-32">
+    <div className="forum-shell pb-3 sm:pb-24">
       {/* Ambient glows */}
       <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
 
       {/* STICKY HEADER */}
-      <header className="sticky top-0 z-40 p-4 w-full max-w-4xl mx-auto px-4 sm:px-6">
-        <div className="forum-header px-5 py-3 flex flex-wrap items-center gap-3">
+      <header className="sticky top-0 z-40 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-2">
+        <div className="forum-header px-3 py-2 flex items-center gap-2">
           <button
             onClick={() => navigate(-1)}
             className="forum-icon-btn p-2 shrink-0"
@@ -577,54 +581,19 @@ const TopicThreadDetails: React.FC = () => {
             </svg>
           </button>
 
-          <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-              <span className="text-sm text-blue-600 font-black uppercase tracking-widest cursor-pointer hover:text-blue-700" onClick={() => navigate('/forum')}>Forums</span>
-              {breadcrumbCategory && (
-                <>
-                  <span className="text-slate-700 text-sm">›</span>
-                  <span className="text-sm text-slate-500 font-bold truncate cursor-pointer hover:text-blue-700" onClick={() => navigate(`/forum/cat/${breadcrumbCategory.slug}`)}>{breadcrumbCategory.name}</span>
-                </>
-              )}
-            </div>
-            <h1 className="text-sm font-black text-slate-900 truncate leading-snug">{thread.title}</h1>
+          <div className="flex-1 min-w-0 flex items-center gap-1.5">
+            {manualQuiz && (
+              <span
+                className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 animate-pulse"
+                title="In Quiz Announcement"
+                aria-label="In Quiz Announcement"
+              />
+            )}
+            <h1 className="text-xs sm:text-[13px] font-extrabold text-slate-900 truncate leading-snug">{thread.title}</h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Thread status badges */}
-            {thread.isPinned && <span className="text-amber-600 text-base" title="Pinned">📌</span>}
-            {thread.isLocked && <span className="text-rose-600 text-base" title="Locked">🔒</span>}
-
-            {/* Staff controls */}
-            {isStaff && (
-              <div className="flex flex-wrap items-center gap-1">
-                <button
-                  onClick={() => handleUpdateThread({ isPinned: !thread.isPinned })}
-                  className={`px-2.5 py-1.5 rounded-xl text-sm font-black uppercase border transition-all ${thread.isPinned ? 'bg-amber-500/20 border-amber-500/40 text-amber-600 hover:bg-amber-500/10' : 'bg-slate-100 border-[#cfe0f5] text-slate-500 hover:text-amber-600 hover:border-amber-500/30'}`}
-                  title={thread.isPinned ? 'Unpin' : 'Pin'}
-                >
-                  {thread.isPinned ? '📌 Pinned' : '📌 Pin'}
-                </button>
-                <button
-                  onClick={() => handleUpdateThread({ isLocked: !thread.isLocked })}
-                  className={`px-2.5 py-1.5 rounded-xl text-sm font-black uppercase border transition-all ${thread.isLocked ? 'bg-rose-500/20 border-rose-500/40 text-rose-600' : 'bg-slate-100 border-[#cfe0f5] text-slate-500 hover:text-rose-600 hover:border-rose-500/30'}`}
-                  title={thread.isLocked ? 'Unlock' : 'Lock'}
-                >
-                  {thread.isLocked ? '🔒 Locked' : '🔒 Lock'}
-                </button>
-              </div>
-            )}
-
-            {currentUser && (
-              <button
-                onClick={() => setShowShare(true)}
-                className="forum-btn-ghost px-3 py-1.5 text-xs sm:text-sm normal-case tracking-normal"
-                title="Share this topic as a shout"
-              >
-                🔗 Share
-              </button>
-            )}
-
+            {/* Lock / Pin / Share / Hide live in the 3-dot Topic Options menu. */}
             <button
               onClick={() => setShowOptions(true)}
               className="forum-icon-btn p-2"
@@ -637,10 +606,10 @@ const TopicThreadDetails: React.FC = () => {
         </div>
       </header>
 
-      <main className="w-full max-w-4xl mx-auto px-4 sm:px-6 mt-4 space-y-4">
+      <main className="w-full max-w-4xl mx-auto px-3 sm:px-6 mt-2 space-y-2.5">
 
         {/* Thread meta info bar */}
-        <div className="forum-card px-5 py-3 flex flex-wrap items-center gap-4">
+        <div className="px-1 py-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-500 text-sm">💬</span>
             <span className="text-sm font-bold text-slate-900">{replies.length}</span>
@@ -665,26 +634,9 @@ const TopicThreadDetails: React.FC = () => {
           )}
         </div>
 
-        {/* Manual Quiz banner */}
-        {manualQuiz && (
-          <div className="bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 shadow-lg shadow-blue-200/50">
-            <span className="text-lg shrink-0">🧠</span>
-            <div className="flex-1 min-w-[160px]">
-              <p className="text-sm font-black">{manualQuiz.quizCode} · {manualQuiz.quizType === 'live' ? 'Live' : 'Non-Live'} Quiz — {manualQuiz.status === 'running' ? '🟢 Running' : manualQuiz.status === 'upcoming' ? '⏳ Upcoming' : '🔒 Closed'}</p>
-              <p className="text-xs text-blue-100 font-medium">Host: {manualQuiz.hostName}{manualQuiz.rewardStatus && manualQuiz.rewardStatus !== 'none' ? ` · Reward: ${manualQuiz.rewardStatus}` : ''}</p>
-            </div>
-            <button onClick={() => navigate(`/manual-quiz?tab=${manualQuiz.status}`)}
-              className="px-3 py-2 rounded-xl bg-white/15 text-white text-sm font-black">📋 Announcement</button>
-            {manualQuiz.canSelectWinners && (manualQuiz.rewardStatus === 'none' || manualQuiz.rewardStatus === 'rejected') && (
-              <button onClick={() => navigate(`/manual-quiz?tab=closed&winners=${manualQuiz.id}`)}
-                className="px-3 py-2 rounded-xl bg-white text-[#1e3a8a] text-sm font-black">🏆 Winner Selection</button>
-            )}
-          </div>
-        )}
-
         {/* Locked banner */}
         {thread.isLocked && (
-          <div className="bg-gradient-to-r from-rose-50 to-white border border-rose-200 rounded-3xl px-5 py-3 flex flex-wrap items-center gap-3 shadow-[0_14px_38px_-22px_rgba(225,29,72,0.5)]">
+          <div className="bg-gradient-to-r from-rose-50 to-white border border-rose-200 rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2">
             <span className="text-rose-600 text-lg shrink-0">🔒</span>
             <div>
               <p className="text-sm font-black text-rose-600">Topic Locked</p>
@@ -694,7 +646,7 @@ const TopicThreadDetails: React.FC = () => {
         )}
 
         {/* POSTS */}
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {/* Jump controls */}
           <div className="flex items-center justify-end px-2">
             <div className="flex flex-wrap gap-2">
@@ -717,8 +669,17 @@ const TopicThreadDetails: React.FC = () => {
             />
           )}
 
+          {thread.repliesHidden && (
+            <div className="forum-card px-3 py-2 flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-600">
+              <span className="shrink-0">🙈</span>
+              <span>{canSeeHiddenReplies
+                ? 'Replies are hidden from members. You can still see them here.'
+                : 'Replies are hidden. You can still post below.'}</span>
+            </div>
+          )}
+
           {/* Replies */}
-          {replies.map((reply, i) => (
+          {(!thread.repliesHidden || canSeeHiddenReplies) && replies.map((reply, i) => (
             <PostCard
               key={reply.id}
               post={reply} index={i + 1} isMainPost={false}
@@ -730,7 +691,7 @@ const TopicThreadDetails: React.FC = () => {
           ))}
 
           {/* Reply box */}
-          <div ref={replyRef} className="forum-card p-4 sm:p-6 relative overflow-hidden focus-within:ring-4 focus-within:ring-blue-500/15 focus-within:border-[#93b8ec] transition-all">
+          <div ref={replyRef} className="forum-card p-3 sm:p-4 relative overflow-hidden focus-within:ring-4 focus-within:ring-blue-500/15 focus-within:border-[#93b8ec] transition-all">
             <div className="absolute top-0 right-0 w-40 h-40 bg-blue-500/5 blur-[50px] pointer-events-none" />
             {thread.isLocked && !isStaff ? (
               <div className="text-center py-4">
@@ -755,7 +716,7 @@ const TopicThreadDetails: React.FC = () => {
                   onChange={e => setReplyContent(e.target.value)}
                   disabled={sending}
                   placeholder="Write your reply... Markdown formatting supported: **bold**, *italic*, > quote, `code`"
-                  rows={5}
+                  rows={3}
                   className="forum-input px-4 py-3.5 text-sm font-normal resize-none placeholder-slate-500 leading-relaxed"
                 />
                 <SmileySuggest beforeCaret={replyContent} onPick={(code) => setReplyContent(prev => prev + `:${code}: `)} />
@@ -797,38 +758,6 @@ const TopicThreadDetails: React.FC = () => {
           </div>
         </div>
 
-        {/* Related threads */}
-        {relatedThreads.length > 0 && (
-          <section className="space-y-3">
-            <h3 className="text-sm font-black text-slate-500 uppercase tracking-widest px-1">Related Topics</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {relatedThreads.map(t => (
-                <div
-                  key={t.id}
-                  onClick={() => navigate(`/forum/thread/${t.id}`)}
-                  className="forum-card-hover p-4 cursor-pointer group flex flex-wrap items-center gap-3"
-                >
-                  <span className="text-lg shrink-0">{t.isLocked ? '🔒' : t.isPinned ? '📌' : '💬'}</span>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors truncate">{t.title}</h4>
-                    <p className="text-sm text-slate-500 font-bold mt-0.5">{t.replyCount || 0} replies</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Unique posters footer */}
-        <div className="forum-card bg-white/70 px-5 py-3">
-          <span className="text-xs sm:text-sm text-slate-500 font-bold uppercase tracking-widest mr-2">Posters:</span>
-          {uniquePosters.map((name, i) => (
-            <React.Fragment key={name}>
-              <span className="text-xs sm:text-sm text-blue-600 font-bold cursor-pointer hover:text-blue-700 transition-colors">@{name}</span>
-              {i < uniquePosters.length - 1 && <span className="text-slate-700 mx-1">·</span>}
-            </React.Fragment>
-          ))}
-        </div>
       </main>
 
       {/* EDIT POST MODAL */}
@@ -906,14 +835,16 @@ const TopicThreadDetails: React.FC = () => {
           onQuote={() => mainPost && handleQuote(mainPost)}
           onClose={() => setShowOptions(false)}
           onShare={() => setShowShare(true)}
+          onToggleRepliesHidden={handleToggleRepliesHidden}
+          onWinnerSelection={manualQuiz?.canSelectWinners && (manualQuiz.rewardStatus === 'none' || manualQuiz.rewardStatus === 'rejected') ? () => navigate(`/manual-quiz?tab=closed&winners=${manualQuiz.id}`) : undefined}
           canGiveReward={canGiveReward}
           onGiveReward={() => setShowRewardModal(true)}
           winnersRefreshKey={winnersRefreshKey}
         />
       )}
 
-      {/* Share-to-Shout sheet — one shared sheet/handler for the header
-          Share button and the Topic Options General tab Share action;
+      {/* Share-to-Shout sheet — one shared sheet/handler for the Topic Options
+          General tab Share action;
           sits above the pane (z-10000 > z-9999). */}
       {showShare && currentUser && (
         <ShareTopicSheet

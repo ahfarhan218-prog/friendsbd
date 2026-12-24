@@ -47,7 +47,7 @@ async function topicParticipants(topicId) {
   const posts = await ForumPost.find({ threadId: topicId }).sort({ timestamp: 1 }).lean();
   const byAuthor = new Map();
   for (const post of posts.slice(1)) {
-    if (!post.authorId || post.is_deleted === true || post.status === 'pending' || post.isSystemPost === true) continue;
+    if (!post.authorId || post.is_deleted === true || post.topicHidden === true || post.status === 'pending' || post.isSystemPost === true) continue;
     const existing = byAuthor.get(post.authorId);
     if (existing) existing.replyCount += 1;
     else byAuthor.set(post.authorId, {
