@@ -5,7 +5,7 @@ import { API_BASE } from '../services/mongoService';
 // H-6: the reset-password page did not exist at all — emailed reset links
 // had nowhere to go. This page reads the token from the hash route
 // (/#/reset-password?token=…) and posts it to POST /auth/reset-password.
-const MIN_PASSWORD_LENGTH = 10;
+const MIN_PASSWORD_LENGTH = 6;
 
 // HashRouter keeps the query string inside window.location.hash, so
 // useSearchParams usually already sees it — but parse the hash directly

@@ -24,8 +24,8 @@ const { effectiveTick } = require('../utils/verifiedTick');
 const { revokeStaffPinUnlock } = require('../utils/staffPin');
 
 const SALT_ROUNDS = 12;
-// M-3: minimum password length raised from 6 to 10 characters.
-const MIN_PASSWORD_LENGTH = 10;
+// Minimum password length is 6 characters (matches the registration UI).
+const MIN_PASSWORD_LENGTH = 6;
 // C-1: reset / verification tokens are crypto.randomBytes(32).toString('hex')
 // — exactly 64 lowercase hex chars. Anything else is rejected before it
 // ever reaches a Mongoose query, so an object like {"$ne": null} can never

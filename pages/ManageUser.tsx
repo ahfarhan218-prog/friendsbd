@@ -25,7 +25,7 @@ import { xpBadgeName } from '../utils/xpBadge';
 //   - force-logout (POST /users/:id/force-logout) — bumps tokenVersion,
 //     so it actually revokes the user's sessions (H-2)
 //   - change-password (POST /users/:id/change-password) — admin sets the
-//     user's password (bcrypt, min 10 chars, tokenVersion bump, audit log)
+//     user's password (bcrypt, min 6 chars, tokenVersion bump, audit log)
 //   - appeals / reports (GET + PATCH) for the History tab
 // Nothing here only changes local state: a button that cannot call the
 // server does not exist on this page.
@@ -508,8 +508,8 @@ const AdminUserManagement: React.FC = () => {
   // shared Action Reason is required (audit log).
   const changeUserPassword = async () => {
     if (!requireReason()) return;
-    if (newPassword.length < 10) {
-      toastErr('New password must be at least 10 characters.');
+    if (newPassword.length < 6) {
+      toastErr('New password must be at least 6 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -926,7 +926,7 @@ const AdminUserManagement: React.FC = () => {
                       type="password"
                       value={newPassword}
                       onChange={(e) => { setNewPassword(e.target.value); setConfirmChangePassword(false); }}
-                      placeholder="At least 10 characters"
+                      placeholder="At least 6 characters"
                       autoComplete="new-password"
                       className="mt-1 w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-blue-500 rounded-xl px-4 py-3 text-base text-slate-900 placeholder-slate-400/60 outline-none font-medium"
                     />

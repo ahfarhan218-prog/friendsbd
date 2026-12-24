@@ -49,9 +49,9 @@ const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationToke
 'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks'];
 
 // Password rules shared with the self-service routes (server/routes/auth.js):
-// bcryptjs, 12 salt rounds, minimum 10 characters (M-3).
+// bcryptjs, 12 salt rounds, minimum 6 characters.
 const SALT_ROUNDS = 12;
-const MIN_PASSWORD_LENGTH = 10;
+const MIN_PASSWORD_LENGTH = 6;
 
 // Achievements (2026-12-14): monster counters derived from the owned
 // collection (sum of counts; Legendary by rarity) so profile +
@@ -1943,7 +1943,7 @@ router.post('/:userId/force-logout', authenticateToken, async (req, res) => {
 // for this before — admin-update's allow-list must never contain
 // passwordHash (C-3), so this is a dedicated route, not an allow-list
 // addition. { newPassword, reason }.
-//   - bcryptjs, 12 salt rounds, minimum 10 characters — the same rules
+//   - bcryptjs, 12 salt rounds, minimum 6 characters — the same rules
 //     as registration / reset / self-service change (auth.js).
 //   - H-2: tokenVersion is bumped, so the user's old sessions (all
 //     devices) are revoked immediately; any pending reset token is cleared.
