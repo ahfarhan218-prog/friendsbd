@@ -1050,12 +1050,17 @@ const Profile: React.FC = () => {
               onOpenActivityTab={openActivityTab}
               onShareProfile={shareProfile}
             />
-          </div>
-        </div>
 
-        {/* PC lower profile: full 1232px width, two columns. Mobile
-            keeps the same single-column order. */}
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+            {/* Lower profile sections live INSIDE the right column
+                (2026-12-24 gap fix): they used to sit in a full-width
+                grid below the flex row, so on PC they only started
+                after the tall left column (identity + achievements +
+                About Me) ended, leaving a huge empty area under the
+                right column. Inside the right column they fill that
+                space beside the left column. Mobile order is
+                unchanged: identity, About, overview, wallet,
+                categories, then these sections. */}
+            <div className="grid items-start gap-5 lg:grid-cols-2">
             <div ref={activityRef} className="min-w-0 lg:col-span-2"><ProfileActivity itemsByTab={activityItems} tab={activitySubTab} setTab={setActivitySubTab} isOwn={!!isOwnProfile} canViewPosts={canViewPosts} premiumActive={premiumActive} visitorsLoading={visitorsLoading} /></div>
 
             {/* Received gifts (47 site features) */}
@@ -1142,6 +1147,8 @@ const Profile: React.FC = () => {
             <div className="pf-card p-5">
               <PublicRewardHistoryTab profileUserId={profile.id} />
             </div>
+            </div>
+          </div>
         </div>
       </div>
       <style>{`
