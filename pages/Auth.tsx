@@ -153,8 +153,8 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           setLoading(false);
           return;
         }
-        if (password.length < 10) {
-          setErrorMsg('Password must be at least 10 characters.');
+        if (password.length < 6) {
+          setErrorMsg('Password must be at least 6 characters.');
           setLoading(false);
           return;
         }
