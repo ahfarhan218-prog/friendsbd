@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumCategory, ForumThread, User } from '../types';
-import { forumService } from '../services/forumService';
+import { forumService, forumApiErrorMessage } from '../services/forumService';
 import { triggerToast } from '../components/NotificationToast';
 
 type SortMode = 'newest' | 'oldest' | 'mostReplies' | 'pinned';
@@ -113,6 +113,10 @@ const TopicListView: React.FC = () => {
   const handleCreateTopic = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newContent.trim() || !currentUser) return;
+    if (!category?.id) {
+      triggerToast({ id: 'nt-cat-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '❌ Category is still loading. Please wait a moment and try again.', timestamp: Date.now(), isRead: false } as any);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -159,7 +163,7 @@ const TopicListView: React.FC = () => {
       setTimeout(fetchThreads, 500);
     } catch (err) {
       console.error('Failed to create topic:', err);
-      triggerToast({ id: 'nt-fail-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '❌ Could not create topic.', timestamp: Date.now(), isRead: false } as any);
+      triggerToast({ id: 'nt-fail-' + Date.now(), senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: `❌ Could not create topic: ${forumApiErrorMessage(err)}`, timestamp: Date.now(), isRead: false } as any);
     } finally {
       setIsSubmitting(false);
     }

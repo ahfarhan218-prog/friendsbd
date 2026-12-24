@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ForumThread, ForumPost, User, ForumCategory } from '../types';
-import { forumService } from '../services/forumService';
+import { forumService, forumApiErrorMessage } from '../services/forumService';
 import { mongoService } from '../services/mongoService';
 import { unlockAchievement } from '../utils/achievements';
 import { triggerToast } from '../components/NotificationToast';
@@ -178,7 +178,7 @@ const ForumCreateThread: React.FC = () => {
       navigate(`/forum/thread/${resp.threadId || threadId}`);
     } catch (err: any) {
       console.error('Failed to create topic:', err);
-      setError(err.message || 'Failed to create topic. Please try again.');
+      setError(forumApiErrorMessage(err) || 'Failed to create topic. Please try again.');
     } finally {
       setLoading(false);
     }
