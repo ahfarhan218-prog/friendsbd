@@ -613,7 +613,7 @@ const ShoutHistory: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-24 font-inter text-slate-900 overflow-x-hidden">
-      <div className="max-w-4xl mx-auto px-4 pt-4 sm:pt-6 flex flex-col gap-4">
+      <div className="mx-auto flex w-full max-w-[1232px] flex-col gap-4 px-4 pt-4 sm:pt-6 lg:px-0">
 
         {/* ── New header: clean white card (replaces the navy gradient hero) ── */}
         <header className="bg-white border border-[#cfe0f5] rounded-3xl p-5 sm:p-6 shadow-sm">

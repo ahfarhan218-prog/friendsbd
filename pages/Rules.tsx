@@ -97,7 +97,7 @@ const Rules: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-24 sm:pb-10">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 space-y-4">
+      <div className="mx-auto w-full max-w-[1232px] space-y-4 px-4 pt-5 sm:px-6 lg:px-0">
         {/* Hero */}
         <header className="rounded-3xl p-5 sm:p-7 text-white shadow-lg bg-gradient-to-r from-[#1e3a8a] to-[#2563eb]">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -196,7 +196,7 @@ const Rules: React.FC = () => {
         )}
 
         {/* Accordion cards */}
-        <div className="space-y-3">
+        <div className="grid items-start gap-3 lg:grid-cols-2">
           {visible.map(r => {
             const open = openId === r.id;
             return (

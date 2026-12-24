@@ -347,8 +347,16 @@ const UserProfile: React.FC = () => {
             setProfile(safeProfileData);
             setNotFound(false);
             try {
+              // Profile Activity Posts Only Me (2026-12-24): fetch only
+              // for owner/admin viewer; server 403s everyone else anyway.
+              let viewer: any = null;
+              try { viewer = JSON.parse(localStorage.getItem('user_session') || 'null'); } catch {}
+              const viewerCanPosts = !!viewer && (viewer.id === userData.id || viewer.role === 'admin');
               const [shoutsRes, usersRes, actRes, threadsRes, postsRes] = await Promise.all([
-                fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`, { headers: getAuthHeaders() }), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
+                fetch(`${API_BASE}/shouts`), fetch(`${API_BASE}/users`, { headers: getAuthHeaders() }), fetch(`${API_BASE}/activities`), fetch(`${API_BASE}/forum/threads`),
+                viewerCanPosts
+                  ? fetch(`${API_BASE}/forum/posts?authorId=${encodeURIComponent(userData.id)}`, { headers: getAuthHeaders() })
+                  : Promise.resolve(null)
               ]);
               if (shoutsRes.ok) { const shoutsData = await shoutsRes.json(); setShouts(safeList(shoutsData, normalizeShout).filter((s: any) => !s.isSystem && (s.userId === userData.id || s.username === userData.username))); }
               // Round 2: the raw /users list feeds `currentUser` — the
@@ -357,7 +365,7 @@ const UserProfile: React.FC = () => {
               // every record (role/musicStatus/following included).
               if (usersRes.ok) { const usersData = await usersRes.json(); setAllUsers(safeList(usersData, normalizeProfile)); }
               if (threadsRes.ok) { const threadsData = await threadsRes.json(); setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === userData.id)); }
-              if (postsRes.ok) { const postsData = await postsRes.json(); setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === userData.id && !p.is_deleted)); }
+              if (postsRes && postsRes.ok) { const postsData = await postsRes.json(); setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === userData.id && !p.is_deleted)); } else { setUserPosts([]); }
               const vmRes = await fetch(`${API_BASE}/visitor-messages/${userData.id}`);
               if (vmRes.ok) { const vmData = await vmRes.json(); setVisitorMessages(safeList(vmData, normalizeVisitorMessage)); }
             } catch (e) { console.warn('Failed related fetches'); }
@@ -443,6 +451,8 @@ const UserProfile: React.FC = () => {
   // — the stored id, but only while the owner is active Elite.
   const profileTheme = effectiveProfileTheme(profile);
   const isOwnProfile = viewerSession?.id === profile?.id;
+  // Posts Only Me: owner or admin viewer (moderator/member: no tab/count).
+  const canViewPosts = !!isOwnProfile || viewerRecord?.role === 'admin';
 
   const roleMeta = ROLE_META[profile.role || 'user'] || ROLE_META.user;
   const earned = unlockedAchievements(profile);
@@ -555,7 +565,7 @@ const UserProfile: React.FC = () => {
         onChangeCover={() => coverInputRef.current?.click()}
       />
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 -mt-20 relative z-10">
+      <div className="relative z-10 mx-auto -mt-20 w-full max-w-[1232px] px-4 sm:px-6 lg:px-0">
         <div className="flex flex-col lg:flex-row gap-6">
 
           {/* Left Column */}
@@ -906,7 +916,7 @@ const UserProfile: React.FC = () => {
                   // 2026-12-09 cleanup: display-only tiles — no onClick,
                   // no tab-switching; the Activity tabs below do that.
                   { icon: '🧵', label: 'Topics', value: userThreads.length, color: '#2563eb' },
-                  { icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' },
+                  ...(canViewPosts ? [{ icon: '💬', label: 'Posts', value: userPosts.length, color: '#60a5fa' }] : []),
                   { icon: '📣', label: 'Shouts', value: shouts.length, color: '#34d399' },
                   { icon: '🏆', label: 'Achievements', value: earned.length, color: '#fbbf24' },
                 ].map((s, i) => (
@@ -973,14 +983,14 @@ const UserProfile: React.FC = () => {
               isOwner={!!isOwnProfile}
               counts={{
                 topics: userThreads.length,
-                posts: userPosts.length,
+                posts: canViewPosts ? userPosts.length : undefined,
                 shouts: shouts.length,
                 friends: Array.isArray(profile.following) ? profile.following.length : (typeof profile.followingCount === 'number' ? profile.followingCount : undefined),
                 badges: earned.length,
                 guestbook: visitorMessages.length,
               }}
               shouts={shouts}
-              posts={userPosts}
+              posts={canViewPosts ? userPosts : []}
               onOpenShout={(id) => setShowShoutModal(id)}
               onOpenGuestbook={openGuestbook}
               onShareProfile={shareProfile}
@@ -1011,7 +1021,7 @@ const UserProfile: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap gap-1.5 mb-4 overflow-x-auto pb-1">
-                {(['topics', 'posts', 'shouts'] as const).map(tab => (
+                {(['topics', 'posts', 'shouts'] as const).filter(tab => tab !== 'posts' || canViewPosts).map(tab => (
                   <button key={tab} onClick={() => setActivitySubTab(tab)}
                     className={`px-4 py-2 rounded-xl text-sm font-black transition-all tracking-wider ${activitySubTab === tab
                       ? 'bg-gradient-to-r from-blue-600 to-blue-600 text-white shadow-lg shadow-blue-900/40 scale-105'
@@ -1046,7 +1056,7 @@ const UserProfile: React.FC = () => {
                   </div>
               )}
 
-              {activitySubTab === 'posts' && (
+              {activitySubTab === 'posts' && canViewPosts && (
                 userPosts.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No posts yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
                     {[...userPosts].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(p => {

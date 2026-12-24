@@ -498,7 +498,7 @@ const Settings: React.FC = () => {
         </div>
       )}
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-4">
+      <div className="mx-auto w-full max-w-[1232px] space-y-4 px-4 pt-5 sm:px-6 lg:px-0">
         {/* Header — clean white card (same pattern as Members / Shouts / Apps) */}
         <header className="st-card p-5 sm:p-6 animate-fade-in">
           <div className="flex items-start gap-4">

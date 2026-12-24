@@ -57,7 +57,7 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
   const safeIndex = Math.min(index, slides.length - 1);
 
   return (
-    <div className="relative overflow-hidden h-[180px] sm:h-[230px]">
+    <div className="relative h-[180px] overflow-hidden bg-gradient lg:rounded-3xl-to-br from-[#172f6e] via-[#1e3a8a] to-[#0ea5e9] shadow-lg sm:h-[230px]">
       {slides.map((src, i) => {
         // Slide 1 is the member's own cover: a <video> when it is an
         // Elite animated cover, an <img> otherwise.
@@ -82,18 +82,19 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
             alt={i === 0 && coverPhoto ? 'Cover photo' : `Cover photo ${i + 1}`}
             className="absolute inset-0 h-full w-full object-cover transition-opacity"
             style={{ opacity: i === safeIndex ? 1 : 0, transitionDuration: '0.9s' }}
+            onError={(e) => { const el = e.currentTarget; if (!el.src.endsWith(DEFAULT_COVERS[0])) el.src = DEFAULT_COVERS[0]; else el.style.display = 'none'; }}
           />
         );
       })}
       {/* dark gradient shade (template) */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent pointer-events-none" />
       <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-        <button onClick={onBack} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">← Back</button>
-        <button onClick={onShare} className="px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all">{shareCopied ? '✓ Copied!' : '🔗 Share'}</button>
+        <button onClick={onBack} className="px-3 py-2 rounded-xl bg-slate-950/55 text-white text-sm font-bold border border-white/50 shadow-lg backdrop-blur hover:bg-slate-950/70 transition-all">← Back</button>
+        <button onClick={onShare} className="px-3 py-2 rounded-xl bg-slate-950/55 text-white text-sm font-bold border border-white/50 shadow-lg backdrop-blur hover:bg-slate-950/70 transition-all">{shareCopied ? '✓ Copied!' : '🔗 Share'}</button>
       </div>
       {isOwner && (
         <button onClick={onChangeCover} disabled={coverUploading}
-          className="absolute top-16 right-4 px-3 py-2 rounded-xl bg-white/20 backdrop-blur text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-all disabled:opacity-50">
+          className="absolute top-16 right-4 px-3 py-2 rounded-xl bg-slate-950/55 text-white text-sm font-bold border border-white/50 shadow-lg backdrop-blur hover:bg-slate-950/70 transition-all disabled:opacity-50">
           {coverUploading ? 'Uploading…' : '🖼️ Change Cover'}
         </button>
       )}
@@ -103,7 +104,7 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
           <button key={i} aria-label={`Cover ${i + 1}`} onClick={() => setIndex(i)}
             className={`h-2 rounded-full transition-all ${i === safeIndex ? 'w-[22px] bg-white' : 'w-2 bg-white/50 hover:bg-white/70'}`} />
         ))}
-        <span className="ml-1 text-xs font-bold text-white/90">📷 {safeIndex + 1} / {slides.length}</span>
+        <span className="ml-1 rounded-full bg-slate-950/55 px-2 py-0.5 text-xs font-bold text-white shadow">📷 {safeIndex + 1} / {slides.length}</span>
       </div>
     </div>
   );

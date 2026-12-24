@@ -23,12 +23,15 @@ ok('guide no color tag shown', !api.includes('[color='));
 // [user]User Name[/user], not [user=username].
 ok('parser user by name', parser.includes('userNameMatch') && parser.includes('/profile/${encodeURIComponent(target)}'));
 ok('guide user by name', api.includes('[user]User Name[/user]') && !api.includes('[user='));
-// [fbdmember] + user's spelling [fbdmeber]: all members + profile links.
-ok('parser fbdmember', parser.includes("'[fbdmember]'") && parser.includes("'[fbdmeber]'") && parser.includes('FbdMemberList'));
-ok('fbdmember profile links', parser.includes('FriendsBD Members ({members.length})') && parser.includes('Show all'));
-ok('fbdmember excludes bots', parser.includes("startsWith('bot_')"));
-ok('guide fbdmember', api.includes('[fbdmember]'));
-ok('strip preview fbdmember', read('utils/textUtils.tsx').includes('FriendsBD Members'));
+// [fbdmember] + user's spelling [fbdmeber]: viewer own name + profile
+// link only — never an all-members list (2026-12-24 user rule).
+ok('parser fbdmember', parser.includes("'[fbdmember]'") && parser.includes("'[fbdmeber]'") && parser.includes('FbdMemberViewer'));
+ok('fbdmember viewer only', parser.includes('user={currentUser}') && !parser.includes('FbdMemberList') && !parser.includes('Show all'));
+ok('guide fbdmember viewer', api.includes('Viewer sees own name with profile link'));
+ok('strip preview fbdmember', read('utils/textUtils.tsx').includes("'Member'"));
+// Internal Link guide entry is staff/admin only, server-stripped.
+ok('internal link staff only', api.indexOf("T('Internal Link'") > api.indexOf('RULES_CATEGORY')
+  && api.split('RULES_CATEGORY')[0].indexOf('[url=') === -1);
 // Examples: ShahRiaR / Hasu only — no Robin / Farhan in guide or API.
 ok('examples ShahRiaR Hasu', api.includes('ShahRiaR') && api.includes('Hasu'));
 ok('no Robin Farhan examples', !/Robin|Farhan/.test(api) && !/Robin|Farhan/.test(guide));
@@ -42,7 +45,7 @@ ok('apps tile member visible', !read('pages/Apps.tsx').includes("app.id !== 'bb-
 ok('guide search tabs copy preview', guide.includes('Tag khujo') && guide.includes('setTab') && guide.includes('Copy') && guide.includes('Preview'));
 // Header matches the approved demo inner hero verbatim: 140deg navy
 // gradient, watermark brackets, green/amber pills, eyebrow,
-// mono-bracket title, subtitle, in-hero search; tabs sticky below.
+// mono-bracket title, subtitle, in-hero search; tabs below header.
 ok('guide demo header', guide.includes('linear-gradient(140deg,#0f2560 0%,#1e3a8a 46%,#2563eb 100%)')
   && guide.includes('👥 All Members') && guide.includes('🔒 Rules: Staff Only')
   && guide.includes('FriendsBD · BBCode Guide')
@@ -50,7 +53,7 @@ ok('guide demo header', guide.includes('linear-gradient(140deg,#0f2560 0%,#1e3a8
   && guide.includes('Tag khujo… jemon: rule, color, bold')
   && guide.includes('fontSize: 150') && guide.includes('fontSize: 64')
   && guide.indexOf('setTab(c.id)') > guide.indexOf('</header>')
-  && guide.includes('sticky top-0'));
+  && !guide.includes('sticky top-0'));
 ok('guide staff section gated', guide.includes('isStaff && quizRules.length > 0'));
 // Safety: external links blocked, media exempt, size capped, color validated.
 const { findExternalLink } = require('../utils/linkPolicy');

@@ -14,37 +14,15 @@ interface BBCodeParserProps {
 }
 
 
-// [fbdmember] / [fbdmeber]: every member, name + profile link, for
-// whoever is viewing. Data comes from the same cached /users poller
-// mentions use; bots/system accounts are excluded. Long lists start
-// collapsed to the first 50 with a Show-all button.
-const FbdMemberList: React.FC<{ users: any[] }> = ({ users }) => {
-  const [showAll, setShowAll] = useState(false);
-  const members = (users || [])
-    .filter((u) => u && u.id && !String(u.id).startsWith('bot_') && u.role !== 'bot' && !u.isBot && !u.isSystem)
-    .slice()
-    .sort((a, b) => String(a.name || a.username || '').localeCompare(String(b.name || b.username || '')));
-  if (!members.length) return <span className="font-bold text-slate-500">👥 FriendsBD Members</span>;
-  const visible = showAll ? members : members.slice(0, 50);
+// [fbdmember] / [fbdmeber]: the VIEWER's own name as a profile link
+// (2026-12-24 user rule) — never an all-members list. Each person who
+// sees the content sees their own name, linked to their own profile.
+const FbdMemberViewer: React.FC<{ user: any }> = ({ user }) => {
+  const name = user?.name || user?.username;
+  if (!name) return <span className="font-extrabold text-blue-700">Guest</span>;
   return (
-    <span className="block my-3 rounded-2xl border border-[#cfe0f5] bg-[#f0f7ff]/60 p-3">
-      <span className="block text-xs font-black uppercase tracking-widest text-[#1e3a8a] mb-2">👥 FriendsBD Members ({members.length})</span>
-      <span className="flex flex-wrap gap-1.5">
-        {visible.map((u) => (
-          <Link key={u.id} to={`/profile/${encodeURIComponent(u.username || u.id)}`}
-            className="inline-flex items-center gap-1.5 bg-white border border-[#cfe0f5] rounded-full pl-1 pr-2.5 py-1 text-xs font-bold text-blue-700 hover:underline">
-            {u.avatar ? <img src={u.avatar} alt="" className="w-5 h-5 rounded-full object-cover" /> : null}
-            {u.name || u.username}
-          </Link>
-        ))}
-      </span>
-      {members.length > 50 && (
-        <button type="button" onClick={() => setShowAll(!showAll)}
-          className="mt-2 text-xs font-black text-[#2563eb] hover:underline">
-          {showAll ? 'Show less' : `Show all ${members.length} members`}
-        </button>
-      )}
-    </span>
+    <Link to={`/profile/${encodeURIComponent(user.username || user.id)}`}
+      className="font-extrabold text-blue-600 hover:underline transition-colors">{name}</Link>
   );
 };
 
@@ -137,7 +115,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
     const lower = token.toLowerCase();
 
     if (lower === '[fbdmember]' || lower === '[fbdmeber]') {
-      return <FbdMemberList key={index} users={allUsers} />;
+      return <FbdMemberViewer key={index} user={currentUser} />;
     }
 
     // [user]User Name[/user] — profile link by name/username (no =id).

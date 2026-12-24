@@ -409,7 +409,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     return () => { cancelled = true; };
   }, [user.id, user.role]);
 
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) => location.pathname === path || (path !== '/home' && location.pathname.startsWith(`${path}/`));
 
   // Tools placement Option A (2026-12-23): the Home Elite banner and
   // Moderator Tools card are gone. Elite shows only for active Elite
@@ -456,7 +456,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
             </div>
             <div className="user-info">
               <div className="user-name-row">
-                <span className="user-name">{user.name}</span>
+                <span className="user-name" title={user.name}>{user.name}</span>
                 <VerifiedTick tick={(user as any).verifiedTick} />
               </div>
               <span className="user-username">@{user.username}</span>
@@ -577,7 +577,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
             <span className="action-icon">📜</span>
             {!sidebarCollapsed && <span className="action-label">Rules</span>}
           </button>
-          <button className="sidebar-action-btn" onClick={() => navigate('/settings')}>
+          <button className={`sidebar-action-btn ${isActive('/settings') ? 'nav-item-active' : ''}`} onClick={() => navigate('/settings')} title={sidebarCollapsed ? 'Settings' : undefined}>
             <span className="action-icon">⚙️</span>
             {!sidebarCollapsed && <span className="action-label">Settings</span>}
           </button>
@@ -596,7 +596,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           {/* FIX-20: one global search on every page (members, shouts,
               forum topics). It lives here, above the page content, so it
               is reachable on desktop and mobile without a separate route. */}
-          <div className="px-4 sm:px-6 pt-4 flex items-start gap-2">
+          <div className="relative z-30 mx-auto flex w-full max-w-[1232px] items-start gap-2 px-4 pt-4 sm:px-6 lg:px-0 lg:pb-4">
             <div className="flex-1 min-w-0">
               <GlobalSearch />
             </div>
@@ -782,7 +782,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         /* User card */
         .sidebar-user-card {
-          display: flex; align-items: center; gap: 10px;
+          display: flex; align-items: center; gap: 8px;
           background: #eff6ff; border: 1px solid #dbeafe;
           border-radius: 16px; padding: 10px 12px; margin-bottom: 1.5rem;
           cursor: pointer; transition: all 0.2s; flex-shrink: 0;
@@ -794,7 +794,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         .user-online-dot { position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
         .user-info { flex: 1; min-width: 0; }
         .user-name-row { display: flex; align-items: center; gap: 4px; }
-        .user-name { font-size: 0.72rem; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .user-name { font-size: 0.78rem; line-height: 1.2; font-weight: 800; color: #0f172a; overflow-wrap: anywhere; }
         .user-username { font-size: 0.6rem; font-weight: 600; color: #2563eb; }
         .admin-badge { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; font-size: 0.55rem; font-weight: 900; padding: 2px 7px; border-radius: 6px; flex-shrink: 0; letter-spacing: 0.05em; }
 

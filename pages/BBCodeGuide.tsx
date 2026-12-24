@@ -74,7 +74,7 @@ const BBCodeGuide: React.FC = () => {
           Badge/subtitle scope follows the final rule: all Rules
           BBCode is staff/admin only. */}
       <header
-        className="relative overflow-hidden text-white"
+        className="relative mx-auto w-full max-w-[1232px] overflow-hidden text-white lg:rounded-3xl shadow-lg"
         style={{ background: 'linear-gradient(140deg,#0f2560 0%,#1e3a8a 46%,#2563eb 100%)' }}
       >
         <div aria-hidden="true" className="pointer-events-none absolute select-none font-mono font-black leading-none" style={{ right: -18, top: -34, fontSize: 150, color: 'rgba(255,255,255,.09)', transform: 'rotate(10deg)' }}>[ ]</div>
@@ -84,6 +84,9 @@ const BBCodeGuide: React.FC = () => {
             <span className="rounded-full px-[11px] py-1.5 text-[11px] font-extrabold uppercase shadow-[0_6px_14px_rgba(0,0,0,.25)]" style={{ background: 'linear-gradient(135deg,#047857,#10b981)', letterSpacing: '.07em' }}>👥 All Members</span>
             <span className="rounded-full px-[11px] py-1.5 text-[11px] font-extrabold uppercase shadow-[0_6px_14px_rgba(0,0,0,.25)]" style={{ background: 'linear-gradient(135deg,#b45309,#f59e0b)', letterSpacing: '.07em' }}>🔒 Rules: Staff Only</span>
             <span className="text-[11px] font-extrabold uppercase text-[#bfdbfe]" style={{ letterSpacing: '.14em' }}>FriendsBD · BBCode Guide</span>
+            {state === 'loading'
+              ? <span aria-label="Loading tag count" className="h-6 w-28 animate-pulse rounded-full bg-white/25" />
+              : state === 'ok' && <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase">{categories.reduce((n, c) => n + (c.tags?.length || 0), 0)} tags · {categories.length} categories</span>}
           </div>
 
           <h2 className="mt-3 mb-1.5 text-[30px] sm:text-[38px] font-black leading-tight" style={{ letterSpacing: '-.02em' }}>
@@ -108,8 +111,8 @@ const BBCodeGuide: React.FC = () => {
       </header>
 
       {state === 'ok' && (
-        <div className="sticky top-0 z-20 border-b border-[#cfe0f5]/70 backdrop-blur" style={{ background: 'rgba(240,247,255,.92)' }}>
-          <div className="mx-auto flex w-full max-w-5xl gap-2 overflow-x-auto px-4 py-3 sm:px-5">
+        <div className="relative z-10 mt-4">
+          <div className="mx-auto flex w-full max-w-[1232px] gap-2 overflow-x-auto px-4 py-1 sm:px-5 lg:px-0">
             {[{ id: 'all', label: '✨ All' }, ...categories].map((c: any) => (
               <button key={c.id} onClick={() => setTab(c.id)}
                 className={`min-h-[44px] shrink-0 rounded-full px-4 py-2.5 text-xs font-black transition-all sm:text-sm ${tab === c.id ? 'bg-[#2563eb] text-white shadow-lg shadow-blue-900/25' : 'border border-[#cfe0f5] bg-white text-[#1e3a8a]'}`}>
@@ -120,7 +123,7 @@ const BBCodeGuide: React.FC = () => {
         </div>
       )}
 
-      <div className="px-4 sm:px-5 mt-4 sm:mt-6 space-y-4 sm:space-y-6 max-w-5xl mx-auto w-full">
+      <div className="mx-auto mt-4 w-full max-w-[1232px] space-y-4 px-4 sm:mt-6 sm:space-y-6 sm:px-5 lg:px-0">
         {state === 'loading' && (
           <div className="space-y-3" aria-label="Loading guide">
             {[0, 1, 2].map((i) => <div key={i} className="bg-white rounded-[2rem] border border-[#cfe0f5] p-6 animate-pulse"><div className="h-4 bg-blue-100 rounded w-1/3 mb-3" /><div className="h-4 bg-blue-50 rounded w-2/3" /></div>)}
@@ -182,9 +185,11 @@ const BBCodeGuide: React.FC = () => {
             </div>
           )}
 
-          <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-4 sm:p-5 text-sm font-bold text-amber-800">
-            🚫 External website links are blocked to stop spam. Only FriendsBD internal links work.
-          </div>
+          {isStaff && (
+            <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-4 sm:p-5 text-sm font-bold text-amber-800">
+              🚫 External website links are blocked to stop spam. Only FriendsBD internal links work.
+            </div>
+          )}
 
           <button onClick={() => navigate('/bb-editor')} className="w-full bg-[#2563eb] text-white font-black py-4 rounded-2xl text-xs sm:text-sm uppercase tracking-widest shadow-xl active:scale-[0.99] transition-all">
             Try Editor Now 🚀
