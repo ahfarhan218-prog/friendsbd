@@ -219,7 +219,6 @@ function serializeQuiz(quiz, viewer, participantsCount, now = Date.now()) {
       endAt: quiz.endAt,
       closedAt: quiz.closedAt || quiz.endAt,
       participants: participantsCount != null ? participantsCount : null,
-      rewardPool: quiz.rewardPool || 0,
     } : {}),
   };
 }

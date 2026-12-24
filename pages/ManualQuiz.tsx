@@ -7,7 +7,7 @@ import StaffPinGate from '../components/StaffPinGate';
 // Manual Forum Quiz (2026-12-24): announcement board for forum-topic
 // quizzes. Tabs Running · Upcoming · Closed · All, last quiz first,
 // compact list cards in the site navy/blue palette. Final info (End
-// Time / Time left / Participants / Reward Pool) shows only after a
+// Time / Time left / Participants) shows only after a
 // quiz closes. Winner Selection is Admin / Staff-Host only — the
 // server enforces it; this page only mirrors the flags it returns.
 type Tab = 'running' | 'upcoming' | 'closed' | 'all';
@@ -22,7 +22,7 @@ interface Quiz {
   status: 'running' | 'upcoming' | 'closed' | 'cancelled'; startAt: number;
   rulesLink: string; rewardStatus: string; winners: Winner[];
   canManage: boolean; canSelectWinners: boolean; isAdmin: boolean;
-  endAt?: number; closedAt?: number; participants?: number | null; rewardPool?: number;
+  endAt?: number; closedAt?: number; participants?: number | null;
 }
 interface Participant { userId: string; name: string; username?: string; avatar?: string; replyCount: number; role?: string }
 
@@ -95,7 +95,6 @@ const ManualQuiz: React.FC = () => {
   const [quizType, setQuizType] = useState<'live' | 'non-live'>('non-live');
   const [startLocal, setStartLocal] = useState(() => toLocalInput(Date.now() + 60 * 60000));
   const [endLocal, setEndLocal] = useState(() => toLocalInput(Date.now() + 3 * 60 * 60000));
-  const [rewardPool, setRewardPool] = useState('120');
   const [rulesLink, setRulesLink] = useState('/rules?tab=quiz');
   const [formBusy, setFormBusy] = useState(false);
 
@@ -148,7 +147,7 @@ const ManualQuiz: React.FC = () => {
     setEditing(quiz); setTopicId(quiz.topicId);
     setLookup({ topic: { topicId: quiz.topicId, title: quiz.topicTitle, host: { name: quiz.hostName, role: quiz.hostRole } } });
     setLookupError(''); setQuizType(quiz.quizType);
-    setRewardPool(String(quiz.rewardPool ?? 120)); setRulesLink(quiz.rulesLink);
+    setRulesLink(quiz.rulesLink);
     setStartLocal(toLocalInput(quiz.startAt));
     setEndLocal(toLocalInput(Date.now() + 3 * 60 * 60000));
     setShowForm(true);
@@ -173,7 +172,7 @@ const ManualQuiz: React.FC = () => {
         topicId: topicId.trim(), quizType,
         startAt: new Date(startLocal).getTime(),
         endAt: new Date(endLocal).getTime(),
-        rewardPool: Number(rewardPool) || 0, rulesLink,
+        rulesLink,
       };
       if (editing) {
         await api(`/manual-quizzes/${editing.id}`, { method: 'PATCH', body: JSON.stringify(body) });
@@ -308,11 +307,6 @@ const ManualQuiz: React.FC = () => {
           </select>
         </div>
         <div>
-          <label className="text-[11px] font-black uppercase tracking-wide text-slate-400">Reward Pool (RP)</label>
-          <input type="number" min={0} max={5000} value={rewardPool} onChange={e => setRewardPool(e.target.value)}
-            className="w-full mt-1 rounded-xl border border-[#cfe0f5] bg-[#f0f7ff] px-3 py-2.5 text-sm font-bold text-[#1e3a8a] outline-none" />
-        </div>
-        <div>
           <label className="text-[11px] font-black uppercase tracking-wide text-slate-400">Start Date &amp; Time</label>
           <input type="datetime-local" value={startLocal} onChange={e => setStartLocal(e.target.value)}
             className="w-full mt-1 rounded-xl border border-[#cfe0f5] bg-[#f0f7ff] px-3 py-2.5 text-sm font-bold text-[#1e3a8a] outline-none" />
@@ -331,11 +325,13 @@ const ManualQuiz: React.FC = () => {
       <p className="text-xs font-medium text-slate-500">
         🔔 Host push 10 minutes before · all members push 5 minutes before · Running push at start.
       </p>
-      <button type="button" disabled={formBusy || (!editing && !lookup?.topic)}
-        onClick={submitForm}
-        className="w-full py-3 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white font-black text-sm disabled:opacity-50">
-        {formBusy ? 'Saving…' : editing ? 'Save Changes' : 'Publish Quiz Announcement'}
-      </button>
+      <div className="sticky bottom-0 -mx-5 px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-[#e3eefb]">
+        <button type="button" disabled={formBusy || (!editing && !lookup?.topic)}
+          onClick={submitForm}
+          className="w-full py-3 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white font-black text-sm disabled:opacity-50">
+          {formBusy ? 'Saving…' : editing ? '💾 Save Changes' : '➕ Add Quiz'}
+        </button>
+      </div>
     </div>
   );
 
@@ -437,7 +433,6 @@ const ManualQuiz: React.FC = () => {
                     <Row label="End Time">{fmtTime(quiz.endAt)}</Row>
                     <Row label="Time Left"><span className="tabular-nums">00:00:00</span></Row>
                     <Row label="Participants">{quiz.participants ?? '—'}</Row>
-                    <Row label="Reward Pool">{quiz.rewardPool ?? 0} RP</Row>
                   </>
                 )}
               </div>
@@ -499,8 +494,8 @@ const ManualQuiz: React.FC = () => {
 
       {/* Add / Edit modal (Staff PIN gated) */}
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-[#1e3a8a]/50 flex items-end sm:items-center justify-center p-3" onClick={() => setShowForm(false)}>
-          <div className="bg-white rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto p-5" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[120] bg-[#1e3a8a]/50 flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={() => setShowForm(false)}>
+          <div className="bg-white rounded-3xl w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto p-5 pb-3" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-black text-[#1e3a8a] text-lg">{editing ? `✏️ Edit ${editing.quizCode}` : '➕ Add Quiz'}</h2>
               <button onClick={() => setShowForm(false)} className="w-9 h-9 rounded-xl bg-[#eff6ff] text-[#1e3a8a] font-black">✕</button>
@@ -512,15 +507,15 @@ const ManualQuiz: React.FC = () => {
 
       {/* Winner Selection modal */}
       {winnerQuiz && (
-        <div className="fixed inset-0 z-50 bg-[#1e3a8a]/50 flex items-end sm:items-center justify-center p-3" onClick={() => setWinnerQuiz(null)}>
-          <div className="bg-white rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto p-5" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[120] bg-[#1e3a8a]/50 flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={() => setWinnerQuiz(null)}>
+          <div className="bg-white rounded-3xl w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto p-5 pb-3" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-1">
               <h2 className="font-black text-[#1e3a8a] text-lg">🏆 Winner Selection</h2>
               <button onClick={() => setWinnerQuiz(null)} className="w-9 h-9 rounded-xl bg-[#eff6ff] text-[#1e3a8a] font-black">✕</button>
             </div>
             <p className="text-sm font-bold text-slate-500">{winnerQuiz.quizCode} · {winnerQuiz.topicTitle}</p>
             <p className="text-xs font-medium text-slate-500 mb-3">
-              Participants: {participants.length} · Reward Pool: {winnerQuiz.rewardPool ?? 0} RP · Request korle status Pending hobe, Admin approve korle RP Given hobe.
+              Participants: {participants.length} · Request korle status Pending hobe, Admin approve korle RP Given hobe.
             </p>
             <StaffPinGate>
               <div className="space-y-3">
@@ -556,10 +551,12 @@ const ManualQuiz: React.FC = () => {
                 {participants.length === 0 && (
                   <p className="text-sm font-bold text-slate-500">No participants replied in this topic yet.</p>
                 )}
+                <div className="sticky bottom-0 -mx-5 px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-[#e3eefb]">
                 <button disabled={winnerBusy} onClick={submitWinners}
                   className="w-full py-3 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white font-black text-sm disabled:opacity-50">
                   {winnerBusy ? 'Sending…' : '📩 Send Reward Request (Pending)'}
                 </button>
+                </div>
               </div>
             </StaffPinGate>
           </div>

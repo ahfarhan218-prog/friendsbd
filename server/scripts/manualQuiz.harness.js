@@ -18,7 +18,7 @@ const base = {
   id: 'mq_1', serial: 7, topicId: 'T-1', topicTitle: 'Friday Quiz',
   hostId: 'host1', hostName: 'Host', hostRole: 'moderator',
   addedById: 'mod1', quizType: 'live',
-  startAt: now + 3600000, endAt: now + 7200000, rewardPool: 120,
+  startAt: now + 3600000, endAt: now + 7200000,
   rulesLink: '/rules?tab=quiz', rewardStatus: 'none', winners: [],
 };
 check('upcoming before start', quizStatus(base, now) === 'upcoming');
@@ -42,11 +42,11 @@ check('adder moderator can manage, member cannot',
 
 const upcoming = serializeQuiz(base, admin, null, now);
 check('upcoming card hides final info',
-  upcoming.endAt === undefined && upcoming.participants === undefined && upcoming.rewardPool === undefined);
+  upcoming.endAt === undefined && upcoming.participants === undefined);
 check('quiz code serial padded', upcoming.quizCode === 'Q-007');
 const closed = serializeQuiz({ ...base, closedAt: now + 7200000 }, staffHost, 36, now + 7200000);
 check('closed card shows final info',
-  closed.endAt === base.endAt && closed.participants === 36 && closed.rewardPool === 120);
+  closed.endAt === base.endAt && closed.participants === 36 && closed.rewardPool === undefined);
 check('winner button flag only closed + permitted',
   closed.canSelectWinners === true
   && serializeQuiz(base, staffHost, null, now).canSelectWinners === false
@@ -60,21 +60,22 @@ check('site palette only navy/blue header',
   page.includes('from-[#1e3a8a] to-[#2563eb]') && page.includes('bg-[#f0f7ff]'));
 check('list rows topic/host/type/start + push rows',
   ['Topic ID', 'Host', 'Quiz Type', 'Start Time', 'Host Push', 'Member Push'].every(s => page.includes(s)));
-check('final info labels present', ['End Time', 'Time Left', 'Participants', 'Reward Pool'].every(s => page.includes(s)));
+check('final info labels present', ['End Time', 'Time Left', 'Participants'].every(s => page.includes(s)));
 check('type Live / Non-Live only', page.includes("value=\"live\"") && page.includes("value=\"non-live\""));
 check('auto title + host readonly', page.includes('Topic Title (auto)') && page.includes('Host (auto'));
+check('add modal above bottom nav + sticky footer', (page.match(/z-\[120\]/g)||[]).length===2 && (page.match(/sticky bottom-0/g)||[]).length===2 && page.includes('100dvh'));
 check('staff PIN gate wraps add + winner forms', (page.match(/<StaffPinGate>/g) || []).length >= 2);
 
 const route = read('server/routes/manualQuizzes.js');
+const util = read('server/utils/manualQuiz.js');
 check('add quiz staff PIN gated', route.includes("router.post('/', authenticateToken, requireAdminOrMod"));
 check('duplicate topic blocked', route.includes('already has a quiz'));
 check('serial counter atomic', route.includes('ManualQuizCounter.findOneAndUpdate'));
 check('reward request pending, approve given, publish done',
   route.includes("rewardStatus: 'pending'") && route.includes("rewardStatus: 'given'") && route.includes("rewardStatus: 'done'"));
-check('pool cap enforced', route.includes('over the reward pool'));
+check('no reward pool field/display/cap', !page.includes('Reward Pool') && !route.includes('rewardPool') && !util.includes('rewardPool'));
 check('participants only winners', route.includes('Every winner must be a participant'));
 check('chatgirl result shout deduped', route.includes('manual-quiz-result:'));
-const util = read('server/utils/manualQuiz.js');
 check('push host T-10 member T-5 started',
   util.includes('startAt - 10 * MIN') && util.includes('startAt - 5 * MIN') && util.includes('Quiz is Running'));
 check('auto close locks topic', util.includes('isLocked: true'));

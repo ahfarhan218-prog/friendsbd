@@ -144,8 +144,6 @@ router.post('/', authenticateToken, requireAdminOrMod, async (req, res) => {
     const scheduleError = validateSchedule(startAt, endAt);
     if (scheduleError) return res.status(400).json({ error: scheduleError });
     if (endAt <= Date.now()) return res.status(400).json({ error: 'End time must be in the future.' });
-    const rewardPool = Math.round(Number(req.body.rewardPool) || 0);
-    if (rewardPool < 0 || rewardPool > 5000) return res.status(400).json({ error: 'Reward pool must be 0–5000 RP.' });
     const rulesLink = trunc(String(req.body.rulesLink || '/rules?tab=quiz'), 300);
     if (!rp.isValidInAppLink(rulesLink)) return res.status(400).json({ error: 'Rules link must be an in-app path.' });
 
@@ -177,7 +175,7 @@ router.post('/', authenticateToken, requireAdminOrMod, async (req, res) => {
       hostRole: host?.role || 'user',
       addedById: req.adminUser.id,
       addedByName: req.adminUser.name || req.adminUser.username || '',
-      quizType, startAt, endAt, rewardPool, rulesLink,
+      quizType, startAt, endAt, rulesLink,
       rewardStatus: 'none', winners: [],
       createdAt: now, updatedAt: now,
     };
@@ -188,7 +186,7 @@ router.post('/', authenticateToken, requireAdminOrMod, async (req, res) => {
     await logAdminAction({
       byId: req.adminUser.id, byName: doc.addedByName,
       action: 'Manual Quiz Added', targetId: saved.id, targetType: 'manual-quiz',
-      details: `Q-${String(saved.serial).padStart(3, '0')} topic ${topicId} "${doc.topicTitle}" host ${doc.hostName} type ${quizType} pool ${rewardPool} RP`,
+      details: `Q-${String(saved.serial).padStart(3, '0')} topic ${topicId} "${doc.topicTitle}" host ${doc.hostName} type ${quizType}`,
     });
     await syncManualQuizzes();
     const fresh = await ManualQuiz.findOne({ id: saved.id }).lean();
@@ -231,13 +229,11 @@ router.patch('/:id', authenticateToken, requireAdminOrMod, async (req, res) => {
     const scheduleError = validateSchedule(startAt, endAt);
     if (scheduleError) return res.status(400).json({ error: scheduleError });
     const quizType = req.body.quizType === 'live' || req.body.quizType === 'non-live' ? req.body.quizType : quiz.quizType;
-    const rewardPool = req.body.rewardPool !== undefined ? Math.round(Number(req.body.rewardPool) || 0) : quiz.rewardPool;
-    if (rewardPool < 0 || rewardPool > 5000) return res.status(400).json({ error: 'Reward pool must be 0–5000 RP.' });
     const rulesLink = req.body.rulesLink !== undefined ? trunc(String(req.body.rulesLink), 300) : quiz.rulesLink;
     if (!rp.isValidInAppLink(rulesLink)) return res.status(400).json({ error: 'Rules link must be an in-app path.' });
     const updated = await ManualQuiz.findOneAndUpdate(
       { id: quiz.id, cancelledAt: { $exists: false } },
-      { $set: { startAt, endAt, quizType, rewardPool, rulesLink, updatedAt: now } },
+      { $set: { startAt, endAt, quizType, rulesLink, updatedAt: now } },
       { new: true }
     ).lean();
     await logAdminAction({
@@ -303,7 +299,6 @@ router.get('/:id/winner-selection', authenticateToken, requireAdminOrMod, async 
       success: true,
       quiz: serializeQuiz(quiz, req.adminUser, participants.length),
       participants,
-      rewardPool: quiz.rewardPool || 0,
       rewardStatus: quiz.rewardStatus || 'none',
       winners: quiz.winners || [],
     });
@@ -362,9 +357,6 @@ router.post('/:id/reward-request', authenticateToken, requireAdminOrMod, async (
         position, userId, name: p.name, username: p.username, avatar: p.avatar,
         rpAmount, plussesAmount, approvalId: newApprovalId(), status: 'Pending',
       });
-    }
-    if ((quiz.rewardPool || 0) > 0 && totalRp > quiz.rewardPool) {
-      return res.status(400).json({ error: `Total RP ${totalRp} is over the reward pool ${quiz.rewardPool} RP.` });
     }
     // Claim the request slot atomically — a double submit cannot create
     // two reward batches.
