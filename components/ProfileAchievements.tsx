@@ -27,7 +27,7 @@ export const AchievementCard: React.FC<{
         {a.icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block break-words leading-tight">{a.label}</span>
+        <span className="block text-[13px] leading-tight [overflow-wrap:normal]">{a.label}</span>
         {showProgress && (
           <span className="block text-xs font-semibold text-slate-500 mt-0.5 break-words">
             {a.desc}
