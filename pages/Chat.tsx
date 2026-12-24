@@ -15,6 +15,7 @@ import {
 } from '../utils/e2eEncryption';
 import { getConvId } from '../utils/convId';
 import { BBCodeParser } from '../components/BBCodeParser';
+import { PresenceDot } from '../components/PresenceDot';
 
 interface Message {
   id: string;
@@ -436,9 +437,7 @@ const Chat: React.FC = () => {
                             className="w-12 h-12 rounded-xl object-cover border border-[#cfe0f5] shadow-md"
                             alt=""
                           />
-                          {targetUser?.isOnline && (
-                            <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#f0f7ff] rounded-full" />
-                          )}
+                          {targetUser && <PresenceDot user={targetUser} />}
                         </>
                       )}
                       {isUnread && (
@@ -503,9 +502,7 @@ const Chat: React.FC = () => {
                           className="w-10 h-10 rounded-lg object-cover border border-[#cfe0f5]"
                           alt=""
                         />
-                        {activeChat.participants[0].isOnline && (
-                          <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-400 border-2 border-[#f0f7ff] rounded-full animate-pulse" />
-                        )}
+                        <PresenceDot user={activeChat.participants[0]} className="w-3 h-3" />
                       </>
                     )}
                   </div>

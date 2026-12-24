@@ -240,7 +240,7 @@ const SilverCoinGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-4 -mt-4 space-y-3 relative z-10 max-w-lg mx-auto">
          {/* TODAY'S GRABS — Phase 3: pip count is the viewer's own daily
              limit (7 for active Elite, 5 otherwise) from the server
              profile; filled pips are today's server-confirmed grabs. */}
@@ -267,7 +267,7 @@ const SilverCoinGame: React.FC = () => {
 
 
          {/* RECENT WINNERS */}
-         <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-cyan-200 space-y-3 sm:space-y-6">
+         <div className="bg-white/90 backdrop-blur-xl p-4 sm:p-8 rounded-[3rem] shadow-xl border border-cyan-200 space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-black text-slate-900 uppercase tracking-tighter italic mb-2">Recent Silver Hunters</h4>
               <span className="text-xs font-bold text-slate-500 bg-cyan-50 px-2 py-1 rounded-full">{winners.length} claims</span>

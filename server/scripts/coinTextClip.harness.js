@@ -7,7 +7,7 @@ const color=fs.readFileSync('pages/ColorBallGame.tsx','utf8');
 t('arena full width capped',arena.includes('width:100%;max-width:512px;min-width:0;box-sizing:border-box'));
 t('sub wraps centered padded',arena.includes('width:100%;max-width:min(38ch,100%);padding:0 8px')&&arena.includes('white-space:normal;overflow-wrap:anywhere;text-wrap:balance'));
 t('title wraps',arena.includes('.coin-arena h3{')&&arena.includes('max-width:100%;padding:0 6px'));
-t('mobile padding/font',arena.includes('@media(max-width:480px){.coin-arena{padding:20px 14px}'));
+t('mobile padding/font',arena.includes('@media(max-width:480px){.coin-arena{padding:12px 10px}'));
 t('reward chip wraps',arena.includes('.ca-reward-chip{')&&arena.includes('flex-wrap:wrap;max-width:100%'));
 t('schedule pill wraps',arena.includes('.ca-schedule-pill{')&&arena.includes('max-width:100%;box-sizing:border-box'));
 t('arena radar variant',radar.includes("variant?: 'card' | 'arena'")&&radar.includes("if (variant === 'arena')"));

@@ -3,7 +3,7 @@ import React from 'react';
 // Shared dark-arena hero for the three coin games — ported from the
 // coin-games-redesign-preview artifact (index.html, `.arena` + theme
 // tokens). One visual system for Golden Coin, Silver Rush and Color Ball:
-// per-game dark gradients, radar rings, pulse rings, sparkles, a 172px
+// per-game dark gradients, radar rings, pulse rings, sparkles, a 112px
 // ridged branded coin / rainbow ball, LIVE NOW status pill and schedule
 // pill. The arena stays visible in every state (live / waiting / closed);
 // closed shows the OPENS IN countdown, waiting shows the scanline.
@@ -41,12 +41,12 @@ const THEMES: Record<ArenaGame, React.CSSProperties> = {
 // Ported verbatim (class names prefixed `ca-`) from the preview artifact.
 const ARENA_CSS = `
 .coin-arena{
-  position:relative;overflow:hidden;border-radius:30px;text-align:center;color:#fff;
+  position:relative;overflow:hidden;border-radius:24px;text-align:center;color:#fff;
   width:100%;max-width:512px;min-width:0;box-sizing:border-box;
   background:
     radial-gradient(420px 260px at 50% 30%, var(--glow) 0%, transparent 62%),
     linear-gradient(180deg,var(--arena2),var(--arena1));
-  padding:22px 18px;
+  padding:14px 14px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 24px 44px -22px rgba(19,41,79,.65);
 }
 .coin-arena::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.5) 1px,transparent 1.4px);background-size:46px 46px;opacity:.16;pointer-events:none}
@@ -55,24 +55,24 @@ const ARENA_CSS = `
 .ca-status-pill .ca-dot.wait{background:#f59e0b}
 .ca-status-pill .ca-dot.closed{background:#94a3b8;animation:none}
 @keyframes ca-ping{0%{box-shadow:0 0 0 0 rgba(34,197,94,.7)}70%{box-shadow:0 0 0 7px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
-.ca-coin-zone{position:relative;height:236px;display:grid;place-items:center;margin-top:6px}
+.ca-coin-zone{position:relative;height:148px;display:grid;place-items:center;margin-top:6px}
 .ca-ring{position:absolute;border-radius:50%;border:1.5px solid rgba(255,255,255,.22)}
-.ca-ring.r1{width:208px;height:208px}
-.ca-ring.r2{width:262px;height:262px;border-style:dashed;opacity:.65;animation:ca-spin 26s linear infinite}
-.ca-ring.r3{width:316px;height:316px;opacity:.35}
+.ca-ring.r1{width:136px;height:136px}
+.ca-ring.r2{width:168px;height:168px;border-style:dashed;opacity:.65;animation:ca-spin 26s linear infinite}
+.ca-ring.r3{width:208px;height:208px;opacity:.35}
 .ca-ring.r2::after{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 12px #fff}
 @keyframes ca-spin{to{transform:rotate(360deg)}}
-.ca-pulse-ring{position:absolute;width:208px;height:208px;border-radius:50%;border:2px solid var(--glow);opacity:0}
+.ca-pulse-ring{position:absolute;width:136px;height:136px;border-radius:50%;border:2px solid var(--glow);opacity:0}
 .coin-arena.is-live .ca-pulse-ring{animation:ca-expand 2.2s ease-out infinite}
 .coin-arena.is-live .ca-pulse-ring.p2{animation-delay:1.1s}
 @keyframes ca-expand{0%{transform:scale(.82);opacity:.9}100%{transform:scale(1.45);opacity:0}}
-.ca-shadow-ellipse{position:absolute;bottom:14px;width:150px;height:22px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.5),transparent 70%)}
-.ca-coin{position:relative;z-index:2;width:172px;height:172px;border-radius:50%;animation:ca-floaty 3.4s ease-in-out infinite;transition:filter .4s}
+.ca-shadow-ellipse{position:absolute;bottom:6px;width:100px;height:16px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.5),transparent 70%)}
+.ca-coin{position:relative;z-index:2;width:112px;height:112px;border-radius:50%;animation:ca-floaty 3.4s ease-in-out infinite;transition:filter .4s}
 @keyframes ca-floaty{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-11px) rotate(2deg)}}
 .ca-coin .ca-ridges{position:absolute;inset:0;border-radius:50%}
 .coin-arena[data-game="gold"] .ca-ridges{background:repeating-conic-gradient(from 0deg,#92400e 0 5deg,#fbbf24 5deg 10deg)}
 .coin-arena[data-game="silver"] .ca-ridges{background:repeating-conic-gradient(from 0deg,#64748b 0 5deg,#e2e8f0 5deg 10deg)}
-.ca-coin .ca-face{position:absolute;inset:11px;border-radius:50%;display:grid;place-items:center;overflow:hidden;
+.ca-coin .ca-face{position:absolute;inset:7px;border-radius:50%;display:grid;place-items:center;overflow:hidden;
   box-shadow:inset 0 -14px 24px rgba(0,0,0,.22),inset 0 12px 20px rgba(255,255,255,.55)}
 .coin-arena[data-game="gold"] .ca-face{background:radial-gradient(circle at 34% 28%,#fef3c7,#fbbf24 48%,#d97706 82%,#b45309)}
 .coin-arena[data-game="silver"] .ca-face{background:radial-gradient(circle at 34% 28%,#ffffff,#dbe7f3 48%,#94a9c4 82%,#64748b)}
@@ -80,12 +80,13 @@ const ARENA_CSS = `
 .ca-coin .ca-face::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.6) 50%,transparent 58%);transform:translateX(-70%);animation:ca-shine 3.8s ease-in-out infinite}
 @keyframes ca-shine{0%,55%{transform:translateX(-70%)}85%,100%{transform:translateX(70%)}}
 .ca-coin .ca-symbol{position:relative;z-index:1;display:grid;place-items:center;gap:2px}
+.ca-coin .ca-symbol svg{width:40px;height:40px}
 .ca-coin .ca-brand{font-family:inherit;font-size:10.5px;font-weight:800;letter-spacing:.3em;text-indent:.3em}
 .coin-arena[data-game="gold"] .ca-brand{color:#7c2d12}
 .coin-arena[data-game="silver"] .ca-brand{color:#334155}
 .coin-arena[data-game="color"] .ca-brand{color:#fff}
 .ca-ball .ca-brand{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;letter-spacing:.3em;text-indent:.3em;text-shadow:0 2px 10px rgba(0,0,0,.6)}
-.ca-ball{position:relative;z-index:2;width:172px;height:172px;border-radius:50%;animation:ca-floaty 3.4s ease-in-out infinite;transition:filter .4s;
+.ca-ball{position:relative;z-index:2;width:112px;height:112px;border-radius:50%;animation:ca-floaty 3.4s ease-in-out infinite;transition:filter .4s;
   background:conic-gradient(from 215deg,#f43f5e 0 16%,#f97316 16% 33%,#facc15 33% 50%,#22c55e 50% 66%,#0ea5e9 66% 83%,#8b5cf6 83% 100%);
   box-shadow:inset -22px -26px 44px rgba(0,0,0,.35),inset 14px 16px 30px rgba(255,255,255,.35),0 26px 40px -18px rgba(0,0,0,.55)}
 .ca-ball::before{content:"";position:absolute;left:16%;top:9%;width:46%;height:30%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,255,255,.95),transparent 70%);transform:rotate(-24deg)}
@@ -101,12 +102,12 @@ const ARENA_CSS = `
 .ca-scanline{position:absolute;left:8%;right:8%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--accent2),transparent);box-shadow:0 0 16px var(--glow);z-index:4;display:none}
 .coin-arena.is-waiting .ca-scanline{display:block;animation:ca-scan 2.6s ease-in-out infinite}
 @keyframes ca-scan{0%,100%{top:16%}50%{top:82%}}
-.coin-arena h3{position:relative;z-index:3;margin:2px auto 6px;max-width:100%;padding:0 6px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;font-size:26px;font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;text-shadow:0 4px 18px rgba(0,0,0,.45)}
-.coin-arena .ca-sub{position:relative;z-index:3;margin:0 auto;width:100%;max-width:min(38ch,100%);padding:0 8px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;color:rgba(255,255,255,.85);font-weight:600;font-size:14px;line-height:1.55}
-.ca-reward-chip{position:relative;z-index:3;display:inline-flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;margin-top:13px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 15px;font-weight:800;font-size:13.5px}
-.ca-countdown{position:relative;z-index:3;font-size:34px;font-weight:800;letter-spacing:.08em;margin-top:10px;font-variant-numeric:tabular-nums;text-shadow:0 4px 18px rgba(0,0,0,.45)}
+.coin-arena h3{position:relative;z-index:3;margin:2px auto 6px;max-width:100%;padding:0 6px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;font-size:20px;font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;text-shadow:0 4px 18px rgba(0,0,0,.45)}
+.coin-arena .ca-sub{position:relative;z-index:3;margin:0 auto;width:100%;max-width:min(38ch,100%);padding:0 8px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;color:rgba(255,255,255,.85);font-weight:600;font-size:12.5px;line-height:1.45}
+.ca-reward-chip{position:relative;z-index:3;display:inline-flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;margin-top:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 12px;font-weight:800;font-size:12px}
+.ca-countdown{position:relative;z-index:3;font-size:24px;font-weight:800;letter-spacing:.08em;margin-top:10px;font-variant-numeric:tabular-nums;text-shadow:0 4px 18px rgba(0,0,0,.45)}
 .ca-countdown-label{position:relative;z-index:3;margin-top:14px;font-size:11.5px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;opacity:.75}
-.ca-grab{position:relative;z-index:3;width:100%;margin-top:18px;border:0;border-radius:18px;padding:17px 16px;
+.ca-grab{position:relative;z-index:3;width:100%;margin-top:12px;border:0;border-radius:18px;padding:12px 14px;
   font-size:15.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#fff;overflow:hidden;cursor:pointer;
   background:linear-gradient(92deg,var(--accent),var(--accent2));box-shadow:0 16px 30px -12px var(--glow),inset 0 1px 0 rgba(255,255,255,.5);
   transition:transform .15s,opacity .2s}
@@ -115,9 +116,9 @@ const ARENA_CSS = `
 .ca-grab[disabled]{background:rgba(255,255,255,.16);color:rgba(255,255,255,.75);box-shadow:none;cursor:default}
 .ca-grab[disabled]::after{display:none}
 .ca-schedule-pill{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;gap:8px;background:#fff;border:1px solid #cfe0f5;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:800;color:#33507e;box-shadow:0 6px 14px -10px rgba(30,58,138,.5)}
-.ca-initial-avatar{width:36px;height:36px;flex:none;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:16px;position:relative}
+.ca-initial-avatar{width:32px;height:32px;flex:none;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:16px;position:relative}
 .ca-initial-avatar-dot{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2.5px solid #fff}
-@media(max-width:480px){.coin-arena{padding:20px 14px}.coin-arena h3{font-size:23px}.coin-arena .ca-sub{font-size:13.5px;padding:0 4px}}
+@media(max-width:480px){.coin-arena{padding:12px 10px}.coin-arena h3{font-size:18px}.coin-arena .ca-sub{font-size:13.5px;padding:0 4px}}
 @media(prefers-reduced-motion:reduce){
   .coin-arena *, .coin-arena *::before, .coin-arena *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }

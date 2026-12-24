@@ -379,7 +379,7 @@ const Conference: React.FC = () => {
                   <div key={mid} className="flex items-center gap-3 px-4 sm:px-5 py-3">
                     <div className="relative shrink-0">
                       <img src={mUser?.avatar || ''} className="w-9 h-9 rounded-xl border border-[#cfe0f5] object-cover" alt="" />
-                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${online ? 'bg-emerald-400' : 'bg-slate-300'}`} />
+                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${presence === 'online' ? 'bg-emerald-400' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-black text-sm text-slate-900 break-words">{mUser?.name || 'Member'}{mid === activeUser.id ? ' (You)' : ''}</p>

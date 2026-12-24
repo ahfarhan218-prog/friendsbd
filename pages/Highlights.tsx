@@ -544,7 +544,7 @@ const Highlights: React.FC = () => {
                       <div key={m.user.id} className="p-3.5 rounded-3xl bg-[#f0f7ff] border border-[#cfe0f5] flex items-center gap-3">
                         <div className="relative shrink-0">
                           <img src={m.user.avatar} className="w-11 h-11 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
-                          <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${m.presence === 'online' ? 'bg-emerald-500 animate-pulse' : m.presence === 'idle' ? 'bg-amber-400' : 'bg-slate-400'}`} />
+                          <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${m.presence === 'online' ? 'bg-emerald-500 animate-pulse' : m.presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} />
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-black text-slate-900 flex flex-wrap items-center gap-1 leading-tight">

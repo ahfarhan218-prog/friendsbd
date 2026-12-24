@@ -133,7 +133,7 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
           <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`}
             className={`w-[88px] h-[88px] rounded-full object-cover ring-2 ring-offset-2 ring-offset-white ${presence === 'online' ? 'ring-emerald-400' : presence === 'idle' ? 'ring-amber-400' : 'ring-slate-200'}`} alt=""
             onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${u.id}/100`; }} />
-          <span className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-slate-400'}`}
+          <span className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`}
             style={presence === 'online' ? { animation: 'pulse-dot 2s infinite' } : {}} />
         </div>
         <div className="min-w-0 w-full mt-3">

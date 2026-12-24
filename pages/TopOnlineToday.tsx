@@ -84,7 +84,7 @@ const TopOnlineToday: React.FC = () => {
                     </span>
                     <span className="relative shrink-0">
                       <img src={row.user.avatar} className="w-11 h-11 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
-                      <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${row.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                      <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${row.online ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-black text-slate-900 flex items-center gap-1">

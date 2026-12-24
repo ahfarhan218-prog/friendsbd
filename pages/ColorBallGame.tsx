@@ -280,7 +280,7 @@ const ColorBallGame: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-5 -mt-6 space-y-3 sm:space-y-6 relative z-10 max-w-lg mx-auto">
+      <div className="px-4 -mt-4 space-y-3 relative z-10 max-w-lg mx-auto">
         {/* TODAY'S GRABS — Phase 3: pip count is the viewer's own daily
             limit (7 for active Elite, 5 otherwise) from the server
             profile; filled pips are today's server-confirmed grabs. */}
