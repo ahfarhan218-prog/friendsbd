@@ -47,9 +47,8 @@ const RefreshQzButton: React.FC<{ label?: string }> = ({ label }) => {
   return (
     <button type="button" onClick={onClick} disabled={spinning}
       aria-label="Refresh quiz topic"
-      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 my-1 rounded-full text-white text-xs sm:text-sm font-black shadow-md shadow-blue-600/25 active:scale-95 transition-all disabled:opacity-80"
-      style={{ background: 'linear-gradient(135deg,#1e3a8a,#2563eb)' }}>
-      <span className={spinning ? 'inline-block animate-spin' : 'inline-block'}>🔄</span>
+      className="inline-flex items-center gap-[7px] mt-3 min-h-[40px] px-[18px] py-2 rounded-full bg-[#2563eb] text-white font-extrabold text-sm active:scale-[0.98] transition-all disabled:opacity-80">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={spinning ? 'animate-spin' : ''}><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
       {label?.trim() || 'Refresh'}
     </button>
   );

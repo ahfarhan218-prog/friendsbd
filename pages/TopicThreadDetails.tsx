@@ -47,7 +47,9 @@ interface PostCardProps {
 
 const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUser, isStaff, onQuote, onEdit, onDelete, onReact }) => {
   const [showReactions, setShowReactions] = useState(false);
+  const [showPostMenu, setShowPostMenu] = useState(false);
   const reactionRef = useRef<HTMLDivElement>(null);
+  const postMenuRef = useRef<HTMLDivElement>(null);
 
   const userReacted = currentUser ? (post.userReactions?.[currentUser.id] || null) : null;
   const totalReactions = Object.values(post.reactions || {}).reduce((a: number, b) => a + (Number(b) || 0), 0);
@@ -62,6 +64,9 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
     const handleClick = (e: MouseEvent) => {
       if (reactionRef.current && !reactionRef.current.contains(e.target as Node)) {
         setShowReactions(false);
+      }
+      if (postMenuRef.current && !postMenuRef.current.contains(e.target as Node)) {
+        setShowPostMenu(false);
       }
     };
     document.addEventListener('mousedown', handleClick);
@@ -124,75 +129,87 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(index * 0.05, 0.3) }}
-      className={`${
-        isMainPost
-        ? 'forum-card rounded-2xl ring-1 ring-blue-500/10 relative overflow-hidden'
-        : 'forum-card relative overflow-hidden ml-0 md:ml-8 mt-2'
-      }`}
+      className="bg-white border border-[#dbe7f5] rounded-[14px] shadow-[0_1px_3px_rgba(30,58,138,0.08),0_4px_14px_rgba(30,58,138,0.06)] relative"
     >
-      {isMainPost && <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-sky-400" />}
-      <div className="p-3 sm:p-4">
+      <div className="px-3 py-[11px] sm:px-3.5 sm:py-3">
         {/* Post header */}
-        <div className="flex items-start gap-2.5 mb-2.5">
+        <div className="flex items-center gap-2 sm:gap-[9px]">
           {/* Avatar */}
           <Link to={`/profile/${profileName}`} className="relative shrink-0 block cursor-pointer transition-transform hover:scale-105 active:scale-95">
             <img
               src={post.authorAvatar || 'https://picsum.photos/seed/anon/200'}
               alt={post.authorName}
-              className="forum-avatar-ring w-9 h-9"
+              className="w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-full object-cover"
               onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
             />
           </Link>
 
-          {/* Author info */}
+          {/* Author info — demo: name + tick + time/# on row 1, badge pills row 2 */}
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Link to={`/profile/${profileName}`} className="text-sm font-black text-slate-900 hover:text-[#2563eb] hover:underline transition-colors cursor-pointer">{post.authorName}</Link>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Link to={`/profile/${profileName}`} className="text-[14.5px] sm:text-[15px] font-extrabold text-[#12233f] hover:text-[#2563eb] hover:underline transition-colors cursor-pointer leading-tight">{post.authorName}</Link>
               <VerifiedTick tick={post.authorVerifiedTick} />
-              {authorStatus && (
-                <span className={`forum-badge ${authorStatus.className}`}>{authorStatus.label}</span>
-              )}
-              {shouldShowPremiumChip(authorStatus, post.authorIsPremium) && (
-                <span className="forum-badge bg-blue-500/15 border-blue-500/30 text-blue-700">⭐ Premium</span>
-              )}
-              {post.topicHidden && (
-                <span className="forum-badge bg-slate-500/15 border-slate-500/30 text-slate-700">🙈 Hidden</span>
-              )}
-              {post.authorVerifiedTick && (
-                <span className={`forum-badge inline-flex items-center gap-1 ${post.authorVerifiedTick === 'gold' ? 'bg-amber-500/15 border-amber-500/30 text-amber-700' : 'bg-blue-500/15 border-blue-500/30 text-blue-700'}`}>
-                  <VerifiedTick tick={post.authorVerifiedTick} size={12} /> Verified
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 mt-0.5">
-              <span className="text-xs sm:text-sm text-slate-500 font-medium">{timeAgo(post.timestamp)}</span>
+              <span className="text-xs text-[#5b6b84] whitespace-nowrap">{timeAgo(post.timestamp)} · #{index + 1}</span>
               {post.updated_at && post.updated_at > post.timestamp && (
-                <span className="text-sm text-emerald-600 font-bold italic">· edited {timeAgo(post.updated_at)}</span>
+                <span className="text-xs text-emerald-600 font-bold italic">· edited {timeAgo(post.updated_at)}</span>
               )}
-              <span className="text-xs sm:text-sm text-slate-600">#{index + 1}</span>
             </div>
+            {(authorStatus || shouldShowPremiumChip(authorStatus, post.authorIsPremium) || post.topicHidden || post.authorVerifiedTick) && (
+              <div className="flex items-center gap-[5px] flex-nowrap sm:flex-wrap mt-[3px] overflow-hidden">
+                {authorStatus && (
+                  <span className={`inline-flex items-center px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] ${authorStatus.family === 'admin' ? 'bg-gradient-to-r from-[#7c3aed] to-[#db2777] text-white' : authorStatus.family === 'premium' ? 'bg-[#e8f1fe] text-[#2563eb] border border-[#dbe7f5]' : authorStatus.family === 'member' ? 'bg-[#e8f1fe] text-[#5b6b84] border border-[#dbe7f5]' : authorStatus.className}`}>{authorStatus.label}</span>
+                )}
+                {shouldShowPremiumChip(authorStatus, post.authorIsPremium) && (
+                  <span className="inline-flex items-center px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] bg-[#e8f1fe] text-[#2563eb] border border-[#dbe7f5]">★ Premium</span>
+                )}
+                {post.topicHidden && (
+                  <span className="inline-flex items-center px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] bg-slate-100 text-slate-600 border border-slate-200">🙈 Hidden</span>
+                )}
+                {post.authorVerifiedTick && (
+                  <span className="inline-flex items-center gap-1 px-2 py-[2px] text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-[0.04em] rounded-full whitespace-nowrap leading-[1.5] bg-[#fff7e6] text-[#b45309] border border-[#f3ddae]">✔ Verified</span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Actions menu */}
-          <div className="flex flex-wrap items-center gap-1 shrink-0">
+          <div className="flex items-center gap-[2px] shrink-0">
             {canEdit && (
               <button onClick={() => onEdit(post)}
-                className="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-600 flex items-center justify-center text-sm transition-all"
-                title="Edit post"
-              >✏️</button>
+                className="hidden sm:inline-flex w-[38px] h-[38px] rounded-[9px] hover:bg-[#e8f1fe] text-[#5b6b84] hover:text-[#1e3a8a] items-center justify-center transition-all"
+                title="Edit post" aria-label="Edit post"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5z"/></svg>
+              </button>
             )}
-            {canDelete && (
-              <button onClick={() => onDelete(post)}
-                className="w-9 h-9 rounded-lg hover:bg-rose-500/10 text-slate-500 hover:text-rose-600 flex items-center justify-center text-sm transition-all"
-                title="Delete post"
-              >🗑️</button>
-            )}
+            <div className="relative" ref={postMenuRef}>
+              <button onClick={() => setShowPostMenu(v => !v)}
+                className="inline-flex w-9 h-9 sm:w-[38px] sm:h-[38px] rounded-[9px] hover:bg-[#e8f1fe] text-[#5b6b84] hover:text-[#1e3a8a] items-center justify-center transition-all"
+                title="Post options" aria-label="Post options" aria-haspopup="menu"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>
+              </button>
+              {showPostMenu && (
+                <div className="absolute right-0 top-full mt-1 z-30 min-w-[190px] bg-white border border-[#dbe7f5] rounded-xl shadow-[0_12px_32px_rgba(18,35,63,0.22)] p-[5px]">
+                  <button onClick={() => { setShowPostMenu(false); onQuote(post); }} className="flex items-center gap-2.5 w-full min-h-[42px] px-3 rounded-lg text-sm font-semibold text-left hover:bg-[#e8f1fe]">💬 Quote</button>
+                  {canEdit && (
+                    <button onClick={() => { setShowPostMenu(false); onEdit(post); }} className="flex sm:hidden items-center gap-2.5 w-full min-h-[42px] px-3 rounded-lg text-sm font-semibold text-left hover:bg-[#e8f1fe]">✏️ Edit post</button>
+                  )}
+                  {canDelete && (
+                    <>
+                      <div className="h-px bg-[#dbe7f5] my-1 mx-1.5" />
+                      <button onClick={() => { setShowPostMenu(false); onDelete(post); }} className="flex items-center gap-2.5 w-full min-h-[42px] px-3 rounded-lg text-sm font-semibold text-left text-rose-600 hover:bg-rose-50">🗑️ Delete post</button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Post body */}
-        <div className="space-y-2">
-          <div className="text-sm text-slate-700 leading-relaxed font-normal prose-sm max-w-none">
+        <div className="mt-2">
+          <div className="text-[15px] text-[#12233f] leading-[1.45] font-normal max-w-none">
             <BBCodeParser rawText={post.content} />
           </div>
 
@@ -205,14 +222,14 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
           )}
 
           {/* Reactions & actions row */}
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-[#dbe7f5]">
             {/* Reactions display */}
             <div className="flex items-center gap-2 flex-wrap">
               {Object.entries(post.reactions || {}).filter(([, count]) => Number(count) > 0).map(([emoji, count]) => (
                 <button
                   key={emoji}
                   onClick={() => currentUser && onReact(post.id, emoji)}
-                  className={`forum-pill-btn normal-case tracking-normal text-sm ${
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-[5px] border rounded-full font-bold text-[13.5px] ${
                     userReacted === emoji
                       ? 'bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] border-transparent text-white shadow-[0_10px_22px_-10px_rgba(37,99,235,0.8)]'
                       : 'bg-[#f0f7ff] border-[#cfe0f5] text-slate-600 hover:border-[#93b8ec] hover:bg-white'
@@ -227,9 +244,9 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
               <div className="relative" ref={reactionRef}>
                 <button
                   onClick={() => setShowReactions(!showReactions)}
-                  className="forum-pill-btn normal-case tracking-normal text-sm bg-white border-[#cfe0f5] text-slate-500 hover:text-[#1e3a8a] hover:border-[#93b8ec]"
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-[5px] border rounded-full font-bold text-[13.5px] ${userReacted ? 'bg-[#fff7e6] border-[#f3ddae] text-[#b45309]' : 'bg-white border-[#dbe7f5] text-[#12233f]'}`}
                 >
-                  {userReacted || '😊'} <span className="text-sm">+</span>
+                  <span aria-hidden="true">{userReacted || '😊'}</span> <span>{totalReactions}</span>
                 </button>
 
                 <AnimatePresence>
@@ -257,12 +274,12 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
             {/* Quote button */}
             <button
               onClick={() => onQuote(post)}
-              className="forum-pill-btn text-xs sm:text-sm text-slate-500 hover:text-[#2563eb] hover:bg-[#f0f7ff] border-transparent hover:border-[#cfe0f5]"
+              className="ml-auto inline-flex items-center gap-1.5 min-h-[38px] px-2 text-[12.5px] font-extrabold tracking-[0.05em] text-[#5b6b84] hover:text-[#2563eb] uppercase"
             >
               <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M3 10h11M3 6h11M3 14h5m5 4l3-3-3-3" />
               </svg>
-              Quote
+              QUOTE
             </button>
           </div>
         </div>
@@ -564,74 +581,42 @@ const TopicThreadDetails: React.FC = () => {
   const canSeeHiddenReplies = isTopicCreator || isStaff;
 
   return (
-    <div className="forum-shell pb-3 sm:pb-24">
-      {/* Ambient glows */}
-      <div className="absolute top-0 right-0 w-full max-w-sm h-96 bg-blue-600/5 rounded-full blur-[120px] pointer-events-none" />
+    <div className="min-h-screen bg-[#f0f7ff] text-[#12233f] font-sans antialiased relative overflow-x-hidden pb-3 sm:pb-24">
       <div className="absolute bottom-20 left-0 w-full max-w-[20rem] sm:w-80 h-80 bg-blue-600/4 rounded-full blur-[100px] pointer-events-none" />
 
-      {/* STICKY HEADER */}
-      <header className="sticky top-0 z-40 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-2">
-        <div className="forum-header px-3 py-2 flex items-center gap-2">
-          <button
-            onClick={() => navigate(-1)}
-            className="forum-icon-btn p-2 shrink-0"
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-          </button>
-
-          <div className="flex-1 min-w-0 flex items-center gap-1.5">
+      <main className="w-full max-w-[880px] mx-auto px-3 sm:px-5 pt-2.5 sm:pt-[18px]">
+        {/* Demo topic-head card: back + green dot + title + 3-dot, stats inside */}
+        <header className="bg-white border border-[#dbe7f5] rounded-[14px] shadow-[0_1px_3px_rgba(30,58,138,0.08),0_4px_14px_rgba(30,58,138,0.06)] px-3 py-[9px]">
+          <div className="flex items-center gap-1.5">
+            <button onClick={() => navigate(-1)} aria-label="Back to forum"
+              className="inline-flex items-center justify-center w-8 h-9 shrink-0 -ml-1.5 rounded-[9px] text-[#1e3a8a] hover:bg-[#e8f1fe]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
             {manualQuiz && (
-              <span
-                className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 animate-pulse"
-                title="In Quiz Announcement"
-                aria-label="In Quiz Announcement"
-              />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#22c55e] shrink-0 shadow-[0_0_0_3px_rgba(34,197,94,0.20)]"
+                title="Announcement topic" aria-label="Announcement topic" role="img" />
             )}
-            <h1 className="text-xs sm:text-[13px] font-extrabold text-slate-900 truncate leading-snug">{thread.title}</h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Lock / Pin / Share / Hide live in the 3-dot Topic Options menu. */}
-            <button
-              onClick={() => setShowOptions(true)}
-              className="forum-icon-btn p-2"
-            >
-              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-              </svg>
+            <h1 className="flex-1 min-w-0 text-[15px] sm:text-[17px] leading-[1.25] font-extrabold text-[#12233f] whitespace-nowrap overflow-hidden text-ellipsis">{thread.title}</h1>
+            <button onClick={() => setShowOptions(true)} aria-label="Topic options" aria-haspopup="menu"
+              className="inline-flex items-center justify-center min-w-9 h-9 px-2 shrink-0 border border-[#dbe7f5] rounded-[10px] bg-white text-[#12233f] hover:bg-[#e8f1fe]">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>
             </button>
           </div>
-        </div>
-      </header>
+          <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-1.5 text-[12.5px] text-[#5b6b84]">
+            <span className="inline-flex items-center gap-[5px]">💬 <b className="text-[#12233f] font-bold">{replies.length}</b>&nbsp;replies</span>
+            <span className="inline-flex items-center gap-[5px]">👁 <b className="text-[#12233f] font-bold">{thread.views || 0}</b>&nbsp;views</span>
+            <span className="inline-flex items-center gap-[5px]">👤 <b className="text-[#12233f] font-bold">{uniquePosters.length}</b>&nbsp;unique posters</span>
+            {(thread.tags || []).map(tag => (
+              <span key={tag} className="inline-flex items-center px-2 py-[1px] rounded-full text-[11px] font-bold border border-[#dbe7f5] bg-[#e8f1fe] text-[#1e3a8a]">#{tag}</span>
+            ))}
+          </div>
+        </header>
 
-      <main className="w-full max-w-4xl mx-auto px-3 sm:px-6 mt-2 space-y-2.5">
-
-        {/* Thread meta info bar */}
-        <div className="px-1 py-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-slate-500 text-sm">💬</span>
-            <span className="text-sm font-bold text-slate-900">{replies.length}</span>
-            <span className="text-xs sm:text-sm text-slate-500 font-bold">replies</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-slate-500 text-sm">👁️</span>
-            <span className="text-sm font-bold text-slate-900">{thread.views || 0}</span>
-            <span className="text-xs sm:text-sm text-slate-500 font-bold">views</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-slate-500 text-sm">👤</span>
-            <span className="text-sm font-bold text-slate-900">{uniquePosters.length}</span>
-            <span className="text-xs sm:text-sm text-slate-500 font-bold">unique posters</span>
-          </div>
-          {(thread.tags || []).length > 0 && (
-            <div className="flex items-center gap-1.5 flex-wrap ml-auto">
-              {thread.tags!.map(tag => (
-                <span key={tag} className="forum-chip">#{tag}</span>
-              ))}
-            </div>
-          )}
+        <div className="flex justify-end gap-[18px] px-1 pt-1.5 pb-0.5">
+          <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="min-h-9 px-1 py-0.5 text-[12.5px] font-extrabold tracking-[0.05em] text-[#2563eb]">↑ FIRST</button>
+          <button onClick={() => replyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            className="min-h-9 px-1 py-0.5 text-[12.5px] font-extrabold tracking-[0.05em] text-[#2563eb]">↓ REPLY</button>
         </div>
 
         {/* Locked banner */}
@@ -647,16 +632,6 @@ const TopicThreadDetails: React.FC = () => {
 
         {/* POSTS */}
         <div className="space-y-2.5">
-          {/* Jump controls */}
-          <div className="flex items-center justify-end px-2">
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                className="text-sm font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest transition-colors">↑ First</button>
-              <span className="text-slate-700">·</span>
-              <button onClick={() => replyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                className="text-sm font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest transition-colors">↓ Reply</button>
-            </div>
-          </div>
 
           {/* Main post */}
           {mainPost && (
@@ -670,11 +645,11 @@ const TopicThreadDetails: React.FC = () => {
           )}
 
           {thread.repliesHidden && (
-            <div className="forum-card px-3 py-2 flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-600">
+            <div className="bg-white border border-dashed border-[#dbe7f5] rounded-xl px-3.5 py-[9px] flex items-center gap-2 text-[13px] text-[#5b6b84]">
               <span className="shrink-0">🙈</span>
               <span>{canSeeHiddenReplies
-                ? 'Replies are hidden from members. You can still see them here.'
-                : 'Replies are hidden. You can still post below.'}</span>
+                ? '👁 Creator view. Posts are hidden for everyone else, but you can see them.'
+                : 'Posts hidden. Only the main topic content is visible — you can still post a reply, but posts stay hidden until the creator shows them.'}</span>
             </div>
           )}
 
@@ -691,23 +666,22 @@ const TopicThreadDetails: React.FC = () => {
           ))}
 
           {/* Reply box */}
-          <div ref={replyRef} className="forum-card p-3 sm:p-4 relative overflow-hidden focus-within:ring-4 focus-within:ring-blue-500/15 focus-within:border-[#93b8ec] transition-all">
-            <div className="absolute top-0 right-0 w-40 h-40 bg-blue-500/5 blur-[50px] pointer-events-none" />
+          <div ref={replyRef} className="bg-white border border-[#dbe7f5] rounded-[14px] shadow-[0_1px_3px_rgba(30,58,138,0.08),0_4px_14px_rgba(30,58,138,0.06)] px-3 py-2.5 relative focus-within:ring-2 focus-within:ring-[#2563eb]/40 transition-all">
             {thread.isLocked && !isStaff ? (
               <div className="text-center py-4">
                 <p className="text-sm text-slate-500 font-bold">🔒 This topic is locked. New replies are disabled.</p>
               </div>
             ) : currentUser ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-3 mb-3">
+              <div>
+                <div className="flex items-center gap-[9px]">
                   <img
                     src={currentUser.avatar || 'https://picsum.photos/seed/anon/200'}
                     alt={currentUser.username}
-                    className="forum-avatar-ring w-9 h-9 shrink-0"
+                    className="w-8 h-8 rounded-full object-cover shrink-0"
                   />
                   <div>
-                    <span className="text-sm font-black text-slate-900">{currentUser.username}</span>
-                    <p className="text-sm text-slate-500 font-bold">Leave a reply</p>
+                    <span className="block text-sm font-bold text-[#12233f] leading-tight">{currentUser.username}</span>
+                    <span className="block text-xs text-[#5b6b84] font-medium">Leave a reply</span>
                   </div>
                 </div>
                 <textarea
@@ -717,32 +691,32 @@ const TopicThreadDetails: React.FC = () => {
                   disabled={sending}
                   placeholder="Write your reply... Markdown formatting supported: **bold**, *italic*, > quote, `code`"
                   rows={3}
-                  className="forum-input px-4 py-3.5 text-sm font-normal resize-none placeholder-slate-500 leading-relaxed"
+                  className="w-full mt-2 border border-[#dbe7f5] rounded-xl bg-[#f0f7ff] text-[#12233f] px-3 py-2.5 text-[15px] font-normal resize-y min-h-[44px] max-h-[180px] placeholder-slate-500 outline-none focus:outline-2 focus:outline-[#2563eb]"
                 />
                 <SmileySuggest beforeCaret={replyContent} onPick={(code) => setReplyContent(prev => prev + `:${code}: `)} />
                 {showSmileyPicker && (
                   <SmileyPicker onInsert={(code) => setReplyContent(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
                 )}
-                <div className="flex items-center justify-between">
-                  <span className="text-xs sm:text-sm text-slate-600 font-bold">{replyContent.length} chars</span>
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 mt-2">
+                  <span className="text-[12.5px] text-[#5b6b84]">{replyContent.length} chars</span>
+                  <div className="flex items-center gap-2 ml-auto">
                     <button
                       type="button"
                       onClick={() => setShowSmileyPicker(v => !v)}
                       disabled={sending}
                       title="Smiley picker"
-                      className={`w-10 h-10 rounded-2xl flex items-center justify-center text-lg active:scale-90 transition-all ${showSmileyPicker ? 'bg-[#2563eb] text-white' : 'bg-[#f0f7ff] hover:bg-blue-100'}`}
+                      className={`w-[38px] h-[38px] rounded-full flex items-center justify-center text-[17px] active:scale-90 transition-all ${showSmileyPicker ? 'bg-[#2563eb] text-white' : 'bg-[#e8f1fe] hover:bg-blue-100'}`}
                     >
                       😊
                     </button>
                   <button
                     onClick={handleSendReply}
                     disabled={sending || !replyContent.trim()}
-                    className="forum-btn-primary px-3 sm:px-6 py-2.5 text-sm"
+                    className="min-h-[42px] px-5 py-[9px] rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-extrabold text-[13.5px] tracking-[0.03em] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
                   >
                     {sending ? (
                       <><div className="w-3.5 h-3.5 border-2 border-[#cfe0f5] border-t-white rounded-full animate-spin" /> Posting...</>
-                    ) : '💬 Post Reply'}
+                    ) : 'POST REPLY'}
                   </button>
                   </div>
                 </div>
