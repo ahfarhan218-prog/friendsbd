@@ -98,9 +98,10 @@ new Function('module', 'exports', permJs)(permMod, permMod.exports);
 const { canSeeAdminPanelGear, ADMIN_PANEL_POWER_KEYS } = permMod.exports;
 const expectedKeys = ['analytics.view', 'game.manage', 'wordfilter.manage', 'appeal.review',
   'report.review', 'shout.delete', 'deposit.approve', 'reward.approve', 'balance.adjust',
-  'announcement.post', 'forum.thread.delete', 'forum.post.delete', 'siteconfig.manage'];
+  'announcement.post', 'forum.thread.delete', 'forum.post.delete', 'siteconfig.manage',
+  'support.review'];
 ok(JSON.stringify([...ADMIN_PANEL_POWER_KEYS].sort()) === JSON.stringify([...expectedKeys].sort()),
-  'panel power keys = the 13 TAB_POWER keys');
+  'panel power keys = the 14 TAB_POWER keys (Rules tab is admin-only, adds none)');
 ok(canSeeAdminPanelGear({ role: 'admin' }) === true, 'admin -> gear shows');
 ok(canSeeAdminPanelGear({ role: 'admin', permissions: [] }) === true, 'admin no ticks -> gear shows');
 for (const key of expectedKeys) {

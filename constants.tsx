@@ -210,6 +210,7 @@ export const APP_DRAWER_DATA = [
     apps: [
       { id: 'staff', name: 'Staff Panel', icon: '🛡️', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SUPPORT, name: 'Support', icon: '🎧', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'rules', name: 'Rules', icon: '📜', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.REMINDERS, name: 'Reminders', icon: '⏰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.BB_DASHBOARD, name: 'BB Dashboard', icon: '📊', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.BB_EDITOR, name: 'BB Editor', icon: '📝', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },

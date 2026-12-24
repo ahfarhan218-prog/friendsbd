@@ -225,6 +225,7 @@ app.use('/api/special-days',     require('./routes/specialDays'));
 app.use('/api/word-filters',     require('./routes/wordFilters'));
 app.use('/api/appeals',          require('./routes/appeals'));
 app.use('/api/support',          require('./routes/support'));
+app.use('/api/rules',            require('./routes/rules'));
 app.use('/api/admin',            require('./routes/admin'));
 // ── Site features (2026-12-06) ──────────────────────────────────────
 app.use('/api/mod-queue',        require('./routes/modQueue'));
@@ -659,6 +660,11 @@ if (require.main === module) {
   setTimeout(() => require('./routes/marketplace').seedOfficialMarketplaceItems()
     .then((r) => { if (r && r.seeded) console.log(`🏪 Marketplace official catalog seeded: ${r.seeded} items (${r.total} official rows)`); })
     .catch((e) => console.warn('Marketplace seed error:', e.message)), 9000);
+  // Rules page: one-time catalog seed (marker in SiteConfig, so admin
+  // edits/deletes survive restarts). GET /api/rules also seeds lazily.
+  setTimeout(() => require('./utils/rulesSeed').seedRules()
+    .then((r) => { if (r && r.seeded) console.log(`📜 Rules catalog seeded: ${r.seeded} rules`); })
+    .catch((e) => console.warn('Rules seed error:', e.message)), 9500);
 
   // Clear STALE presence flags on (re)start (2026-12-01: offline users
   // showed as online). After a restart/redeploy no socket is connected,

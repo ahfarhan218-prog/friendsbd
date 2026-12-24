@@ -55,6 +55,11 @@ const siteConfigSchema = new mongoose.Schema({
   // public GET /api/site-config strips them (routes/siteConfig.js).
   specialDayOverrides: { type: mongoose.Schema.Types.Mixed, default: {} },
   specialDayClaims: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // ── Rules page seed marker (2026-12-24) ─────────────────────────────
+  // rulesSeedVersion: set to 1 after the one-time rules catalog seed
+  // (utils/rulesSeed.js) so admin edits/deletes are never re-seeded.
+  // Internal: the public GET /api/site-config strips it.
+  rulesSeedVersion: { type: Number, default: 0 },
 }, { _id: false });
 
 module.exports = mongoose.model('SiteConfig', siteConfigSchema);

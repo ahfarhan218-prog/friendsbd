@@ -97,6 +97,7 @@ export const ADMIN_PANEL_TAB_POWER: Record<string, string[]> = {
   users: [],
   deleterequests: [], // Admin only: account delete requests
   support: ['support.review'],
+  rules: [], // Admin only: Rules page manager (server requireAdmin + Staff PIN)
   moderation: ['wordfilter.manage', 'appeal.review', 'report.review', 'shout.delete'],
   wallet: ['deposit.approve', 'reward.approve', 'balance.adjust'],
   broadcast: ['announcement.post'],

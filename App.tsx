@@ -38,6 +38,7 @@ import SiteStatsDashboard from './pages/SiteStatsDashboard';
 import Statistics from './pages/Statistics';
 import StatsList from './pages/StatsList';
 import Support from './pages/Support';
+import Rules from './pages/Rules';
 import EliteUpgradeDashboard from './pages/EliteUpgradeDashboard';
 import Subscribe from './pages/Subscribe';
 import EliteTools from './pages/EliteTools';
@@ -470,6 +471,7 @@ const AppContent: React.FC = () => {
           <Route path="/stats/:type"       element={protect(<StatsList />)} />
           <Route path="/live-tv"           element={protect(<LiveTVDashboard />)} />
           <Route path="/support"           element={protect(<Support />)} />
+          <Route path="/rules"             element={protect(<Rules />)} />
           <Route path="/elite-upgrade"     element={protect(<EliteUpgradeDashboard />)} />
           <Route path="/subscribe"         element={protect(<Subscribe />)} />
           <Route path="/elite-tools"       element={protect(<EliteTools />)} />
