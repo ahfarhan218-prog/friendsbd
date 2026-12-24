@@ -151,6 +151,8 @@ const Home: React.FC = () => {
   // ── RP Reward System: Hall of Fame, Monthly Champion, Reward Feed ──────
   // All best-effort: a failed RP load must never break Home.
   const [hallOfFame, setHallOfFame] = useState<RpLeaderboardEntry[]>([]);
+  const [hallFameIdx, setHallFameIdx] = useState(0);
+  const hallFameScrollRef = useRef<HTMLDivElement>(null);
   const [monthlyChampion, setMonthlyChampion] = useState<any | null>(null);
   const [rpFeed, setRpFeed] = useState<RpFeedItem[]>([]);
   const [rpSeason, setRpSeason] = useState<any | null>(null);
@@ -944,10 +946,18 @@ const Home: React.FC = () => {
                   <h3 className="text-sm font-black text-slate-900 uppercase tracking-[0.2em]">🏆 Hall of Fame</h3>
                   <button onClick={() => navigate('/ranks')} className="text-sm font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider">Ranks →</button>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                {/* Mobile: one Hall of Fame card at a time, swipe for the
+                    other two (snap carousel + dots). PC: all 3 in a row. */}
+                <div ref={hallFameScrollRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    if (el.clientWidth > 0) setHallFameIdx(Math.max(0, Math.min(2, Math.round(el.scrollLeft / el.clientWidth))));
+                  }}
+                  className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar sm:grid sm:grid-cols-3 sm:gap-2 sm:overflow-visible"
+                  aria-label="Hall of Fame top 3">
                   {hallOfFame.slice(0, 3).map((h, i) => (
                     <button key={h.userId} onClick={() => navigate(`/profile/${h.userId}`)}
-                      className="p-3 text-center bg-[#f0f7ff] border border-[#cfe0f5] hover:border-blue-300 rounded-xl min-w-0">
+                      className="p-3 text-center bg-[#f0f7ff] border border-[#cfe0f5] hover:border-blue-300 rounded-xl min-w-0 basis-full shrink-0 snap-center sm:basis-auto">
                       <span className="text-xl block">{i === 0 ? '👑' : positionMedal(i + 1)}</span>
                       <Avatar src={h.avatar} name={h.username} className="w-10 h-10 rounded-full mx-auto border border-blue-200 my-1.5 object-cover" />
                       <p className="text-xs sm:text-sm font-black text-slate-900 truncate">{h.username}</p>
@@ -955,6 +965,20 @@ const Home: React.FC = () => {
                     </button>
                   ))}
                 </div>
+                {hallOfFame.length > 1 && (
+                  <div className="flex sm:hidden items-center justify-center gap-1.5 mt-2.5" aria-label="Hall of Fame card selector">
+                    {hallOfFame.slice(0, 3).map((h, i) => (
+                      <button key={h.userId} type="button" aria-label={`Show Hall of Fame card ${i + 1}`}
+                        aria-current={hallFameIdx === i}
+                        onClick={() => {
+                          setHallFameIdx(i);
+                          const el = hallFameScrollRef.current;
+                          if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+                        }}
+                        className={`h-2 rounded-full transition-all ${hallFameIdx === i ? 'w-6 bg-blue-600' : 'w-2 bg-blue-200'}`} />
+                    ))}
+                  </div>
+                )}
                 {rpSeason && (
                   <p className="text-xs text-slate-500 font-bold mt-3 text-center">
                     🗓️ {rpSeason.name || 'Current Season'}{rpSeason.endsAt ? ` · ends ${new Date(rpSeason.endsAt).toLocaleDateString()}` : ''}
