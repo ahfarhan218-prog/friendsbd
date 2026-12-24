@@ -9,4 +9,8 @@ t('dots mobile only',section.includes('flex sm:hidden')&&section.includes('Hall 
 t('dot tap scrolls',section.includes("el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })"));
 t('swipe updates dot',section.includes('Math.round(el.scrollLeft / el.clientWidth)'));
 t('profile link kept',section.includes('navigate(`/profile/${h.userId}`)'));
+t('compact horizontal card',section.includes('px-2.5 py-2 flex items-center gap-2 text-left'));
+t('compact avatar',section.includes('w-9 h-9 rounded-full shrink-0'));
+t('no tall stacked card',!section.includes('p-3 text-center')&&!section.includes('text-xl block')&&!section.includes('w-10 h-10'));
+t('compact section spacing',section.includes('mt-1.5')&&section.includes('leading-tight'));
 console.log(`hallFameSwipe ${p}/${p+f}`);process.exit(f?1:0);
