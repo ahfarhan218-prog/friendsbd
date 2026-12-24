@@ -18,6 +18,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { apTransactionService } from '../services/apTransactionService';
 import { useLoadTimeout } from '../utils/loadTimeout';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
+import { buildReplyShoutContent } from '../utils/shoutReplyOrder';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 import { clampPage, pageWindow } from '../utils/shoutPaging';
 
@@ -47,7 +48,6 @@ import { clampPage, pageWindow } from '../utils/shoutPaging';
 //     content text (#0f172a) and menu-above-card behaviour (z-50 lift,
 //     fixed in PR #5) are kept exactly as they were.
 
-const QUICK_EMOJIS = ['🔥', '💯', '🇧🇩', '🏏', '😂', '❤️', '👀', '✨'];
 
 type FilterId = 'all' | 'mine' | 'pinned' | 'quiz';
 
@@ -328,7 +328,7 @@ const ShoutHistory: React.FC = () => {
         : '';
 
       const contentWithReply = replyingTo
-        ? `@${targetUsername} [Reply to #${replyingTo.displayId}](/shouts?id=${replyingTo.id}) ${shoutText}`
+        ? buildReplyShoutContent(shoutText, targetUsername, replyingTo.displayId, replyingTo.id)
         : shoutText;
 
       const isQuiz = shoutType === 'quiz';
@@ -768,7 +768,7 @@ const ShoutHistory: React.FC = () => {
 
           {showSmileyPicker && (
             <div className="px-4 pb-3">
-              <SmileyPicker onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
+              <SmileyPicker includeUnicodeEmojis onInsertText={(emoji) => setShoutText(prev => prev + emoji)} onInsert={(code) => setShoutText(prev => prev + `:${code}: `)} onClose={() => setShowSmileyPicker(false)} />
             </div>
           )}
 
@@ -777,21 +777,11 @@ const ShoutHistory: React.FC = () => {
               <button
                 onClick={() => !isLockdown && setShowSmileyPicker(v => !v)}
                 disabled={isLockdown}
-                title="Smiley picker"
+                title="Emoji picker" aria-label="Emoji picker"
                 className={`w-8 h-8 min-w-8 aspect-square shrink-0 rounded-xl flex items-center justify-center text-base active:scale-90 transition-all disabled:opacity-30 ${showSmileyPicker ? 'bg-[#2563eb] text-white' : 'bg-[#eff6ff] hover:bg-[#dbeafe]'}`}
               >
                 😊
               </button>
-              {QUICK_EMOJIS.map(e => (
-                <button
-                  key={e}
-                  onClick={() => !isLockdown && setShoutText(prev => prev + e)}
-                  disabled={isLockdown}
-                  className="w-8 h-8 min-w-8 aspect-square shrink-0 rounded-xl bg-[#eff6ff] hover:bg-[#dbeafe] flex items-center justify-center text-sm active:scale-90 transition-all disabled:opacity-30"
-                >
-                  {e}
-                </button>
-              ))}
             </div>
             <button
               onClick={handleAddShout}
@@ -801,7 +791,7 @@ const ShoutHistory: React.FC = () => {
               <svg width="16" height="16" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
               </svg>
-              {editingShout ? 'Update' : 'Shout'}
+              {editingShout ? 'Update' : 'SHOUT'}
             </button>
           </div>
         </motion.div>
