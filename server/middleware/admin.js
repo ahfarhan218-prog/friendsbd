@@ -77,6 +77,23 @@ async function requireAdminOrMod(req, res, next) {
   }
 }
 
+// Staff role WITHOUT the PIN gate — read-only staff reference material
+// (BBCode guide, 2026-12-24: visible only to staff/admin, normal users
+// must not see it). Fresh DB role check, never the JWT claim. Not for
+// tool actions — those keep requireAdmin/requireAdminOrMod + PIN.
+async function requireStaffRoleOnly(req, res, next) {
+  try {
+    const user = await User.findOne({ id: req.user.id }).lean();
+    if (!user || (user.role !== 'admin' && user.role !== 'moderator')) {
+      return res.status(403).json({ error: 'Staff access required.' });
+    }
+    req.adminUser = user;
+    next();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
 // Best-effort audit write: admin actions must be logged, but a logging
 // failure must never turn a successful admin action into a 500.
 async function logAdminAction({ byId, byName, action, targetId, targetType, details }) {
@@ -260,4 +277,4 @@ function requirePermission(key) {
   };
 }
 
-module.exports = { requireAdmin, requireAdminRoleOnly, requireAdminOrMod, requirePermission, requireModTool, hasModTool, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };
+module.exports = { requireAdmin, requireAdminRoleOnly, requireAdminOrMod, requireStaffRoleOnly, requirePermission, requireModTool, hasModTool, hasPermission, PERMISSION_KEYS, PERMISSION_GROUPS, logAdminAction, notifyUser, logId };

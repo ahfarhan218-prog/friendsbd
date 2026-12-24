@@ -3,6 +3,8 @@
  * Supports headers, bold, italic, blockquotes, inline/block code, links, images, highlights, @mentions,
  * and all legacy BBCode formats.
  */
+import { normalizeInternalLink, redactExternalLinks, resolveRuleSlug } from './linkPolicy';
+
 export const parseMarkdown = (text: string): string => {
   if (!text) return "";
 
@@ -45,8 +47,14 @@ export const parseMarkdown = (text: string): string => {
   html = html.replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, "<blockquote class='bg-[#090d16]/40 border-l-2 border-indigo-500 pl-3 py-1.5 rounded-r-xl italic text-slate-400 my-2'>$1</blockquote>");
   html = html.replace(/\[quote=(.*?)\]([\s\S]*?)\[\/quote\]/gi, "<blockquote class='bg-[#090d16]/40 border-l-2 border-indigo-500 pl-3 py-1.5 rounded-r-xl italic text-slate-400 my-2'><span class='block text-[9px] font-black uppercase text-indigo-400 mb-1'>$1 wrote:</span>$2</blockquote>");
   
-  // URL and Image BBCode
-  html = html.replace(/\[url=(.*?)\]([\s\S]*?)\[\/url\]/gi, "<a href='$1' target='_blank' rel='noopener noreferrer' class='text-purple-400 font-bold hover:underline transition-all inline-flex items-center gap-1 bg-purple-500/10 px-2 py-0.5 rounded-lg border border-purple-500/20'>🔗 $2</a>");
+  // Rules BBCode — no URL needed
+  html = html.replace(/\[rules(?:=(site|quiz|winner))?\]([\s\S]*?)\[\/rules\]/gi, (_m, tab, label) => `<a href='#/rules${tab ? `?tab=${tab}` : ''}' class='text-purple-400 font-bold hover:underline'>${label || '📜 FriendsBD Rules'}</a>`);
+  html = html.replace(/\[rule=([a-z0-9-]+)\]([\s\S]*?)\[\/rule\]/gi, (_m, slug, label) => `<a href='#/rules?rule=${resolveRuleSlug(slug)}' class='text-purple-400 font-bold hover:underline'>${label || '📜 FriendsBD Rules'}</a>`);
+  // URL BBCode — FriendsBD internal links only, external blocked
+  html = html.replace(/\[url=(.*?)\]([\s\S]*?)\[\/url\]/gi, (_m, url, label) => {
+    const internal = normalizeInternalLink(String(url).trim());
+    return internal ? `<a href='#${internal}' class='text-purple-400 font-bold hover:underline'>🔗 ${label}</a>` : redactExternalLinks(label);
+  });
   html = html.replace(/\[img\]([\s\S]*?)\[\/img\]/gi, "<img src='$1' alt='BBCode image' class='max-w-full rounded-2xl border border-[#1f293d] my-3 shadow-lg' />");
   
   // Framed Photo BBCode (sphoto)
@@ -87,7 +95,10 @@ export const parseMarkdown = (text: string): string => {
   html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, "<img src='$2' alt='$1' class='max-w-full rounded-2xl border border-[#1f293d] my-3 shadow-lg' />");
 
   // Links ([label](url))
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "<a href='$2' target='_blank' rel='noopener noreferrer' class='text-purple-400 font-bold hover:underline transition-all inline-flex items-center gap-1 bg-purple-500/10 px-2 py-0.5 rounded-lg border border-purple-500/20'>🔗 $1</a>");
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, url) => {
+    const internal = normalizeInternalLink(String(url).trim());
+    return internal ? `<a href='#${internal}' class='text-purple-400 font-bold hover:underline'>🔗 ${label}</a>` : redactExternalLinks(label);
+  });
 
   // Mentions (@username)
   html = html.replace(/(?<!\w)@(\w+)/g, "<a href='#/profile/$1' class='text-indigo-400 font-bold hover:underline decoration-2 transition-all'>@$1</a>");
