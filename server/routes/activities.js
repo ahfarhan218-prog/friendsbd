@@ -1,4 +1,5 @@
 const express = require('express');
+const { recordXpEarned } = require('../utils/xp');
 const router = express.Router();
 const Activity = require('../models/Activity');
 const User = require('../models/User');
@@ -117,7 +118,7 @@ router.post('/', authenticateToken, async (req, res) => {
       const credited = await User.findOneAndUpdate(filter, update);
       pointsAwarded = !!credited;
       // Level-up browser push (fire-and-forget; only on a real increase).
-      if (pointsAwarded) {
+      if (pointsAwarded) { await recordXpEarned(user.id, 1);
         maybeNotifyLevelUp(user.id, user.points || 0, (user.points || 0) + 1).catch(() => {});
       }
     }

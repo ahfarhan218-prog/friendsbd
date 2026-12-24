@@ -220,7 +220,7 @@ router.get('/stats', authenticateToken, requirePermission('analytics.view'), asy
 // same PUBLIC_FIELDS allow-list as routes/users.js.
 router.get('/export/users', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt'];
+    const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'isPremium', 'isOnline', 'bio', 'fromCountry', 'country', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt'];
     const users = await User.find({}).lean();
     const exported = users.map(u => {
       const out = {};

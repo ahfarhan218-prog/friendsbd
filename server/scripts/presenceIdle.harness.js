@@ -1,0 +1,15 @@
+const fs=require('fs');const {presenceState,isOnlineNow}=require('../utils/presence');let n=0,f=0;const t=(name,ok)=>{n++;if(!ok){f++;console.log('FAIL',name)}};const now=100000000;
+t('59s online',presenceState({lastInteractionAt:now-59000},null,now)==='online');
+t('60s idle',presenceState({lastInteractionAt:now-60000},null,now)==='idle');
+t('2m idle even offline flag',presenceState({isOnline:false,lastInteractionAt:now-120000},null,now)==='idle');
+t('30m idle',presenceState({lastInteractionAt:now-30*60000},null,now)==='idle');
+t('30m+ offline',presenceState({lastInteractionAt:now-30*60000-1},null,now)==='offline');
+t('idle counts present',isOnlineNow({lastInteractionAt:now-120000},null,now));
+t('chatgirl always',presenceState({isBot:true},null,now)==='online');
+t('fallback lastActive',presenceState({lastActiveTime:now-120000},null,now)==='idle');
+const today=fs.readFileSync('pages/TodayActiveList.tsx','utf8'),hl=fs.readFileSync('pages/Highlights.tsx','utf8'),mem=fs.readFileSync('pages/CommunityMembers.tsx','utf8'),layout=fs.readFileSync('components/Layout.tsx','utf8');
+t('today idle page link',today.includes("member.presence !== 'offline'")&&today.includes('🟡 Idle')===false);
+t('highlights idle',hl.includes('🟡 Idle'));
+t('members idle',mem.includes('🟡 Idle'));
+t('heartbeat interaction only',layout.includes('activeInteraction')===false&&layout.includes('lastActivityRef.current < 60_000'));
+console.log(`presenceIdle ${n-f}/${n}`);process.exit(f?1:0);

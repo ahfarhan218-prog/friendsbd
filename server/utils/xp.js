@@ -31,14 +31,28 @@
 
 const User = require('../models/User');
 const { maybeNotifyLevelUp } = require('./pushSender');
+const { dhakaDay } = require('./periodKeys');
 
 const ONLINE_XP_PER_HOUR = 5;
 const FORUM_POST_XP = 1;
 
 // Pipeline $set fragment granting `amount` XP. Merge into the caller's
 // atomic $set stage so XP can never diverge from the grant it rides.
+function todayXpSet(amount, now = Date.now()) {
+  const day = dhakaDay(now);
+  return {
+    todayXp: { $cond: [{ $eq: ['$todayXpDate', day] }, { $add: [{ $ifNull: ['$todayXp', 0] }, amount] }, amount] },
+    todayXpDate: day,
+  };
+}
 function xpGrantSet(amount) {
-  return { points: { $add: [{ $ifNull: ['$points', 0] }, amount] } };
+  return { points: { $add: [{ $ifNull: ['$points', 0] }, amount] }, ...todayXpSet(amount) };
+}
+// For direct $inc points grants that cannot merge a pipeline fragment.
+async function recordXpEarned(userId, amount, now = Date.now()) {
+  if (!userId || !Number.isFinite(amount) || amount <= 0) return;
+  try { await User.updateOne({ id: userId }, [{ $set: todayXpSet(amount, now) }]); }
+  catch (e) { console.error('[xp] todayXp record failed', userId, e.message); }
 }
 
 // Fire the existing level-up push for a grant that just landed.
@@ -65,6 +79,7 @@ async function reverseXp({ userId, amount }) {
     const updated = await User.findOneAndUpdate({ id: userId }, [{
       $set: {
         points: { $max: [{ $add: [{ $ifNull: ['$points', 0] }, -amount] }, 0] },
+        todayXp: { $cond: [{ $eq: ['$todayXpDate', dhakaDay()] }, { $max: [{ $add: [{ $ifNull: ['$todayXp', 0] }, -amount] }, 0] }, { $ifNull: ['$todayXp', 0] }] },
       },
     }], { new: true }).lean();
     if (!updated) return { reversed: false, reason: 'user-not-found' };
@@ -79,6 +94,8 @@ module.exports = {
   ONLINE_XP_PER_HOUR,
   FORUM_POST_XP,
   xpGrantSet,
+  todayXpSet,
+  recordXpEarned,
   notifyLevelUpAfterGrant,
   reverseXp,
 };

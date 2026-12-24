@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { isUserOnline, lastSeenLabel, idleTimeLabel, isBotUser } from '../services/presence';
+import { isUserOnline, lastSeenLabel, idleTimeLabel, isBotUser, presenceState } from '../services/presence';
 
 // Profile Design (2026-12-07) — "Last Show" box.
 // Four rows, all from real server data, nothing invented:
@@ -50,11 +50,14 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
-  const online = isUserOnline(profile, now);
+  const presence = presenceState(profile, now);
+  const online = presence !== 'offline';
   const onlineLabel = isBotUser(profile)
     ? 'Always online'
-    : online
+    : presence === 'online'
       ? 'Online now'
+      : presence === 'idle'
+        ? '🟡 Idle'
       : (lastSeenLabel(profile, now) || 'Offline');
   // Last page the user is on — the `currentLocation` page label (string).
   // Coerce defensively: a non-string stored value must never reach the
@@ -80,8 +83,8 @@ export const ProfileLastShow: React.FC<{ profile: any }> = ({ profile }) => {
         <div className="flex items-center gap-2.5">
           <span className="text-base shrink-0">👁️</span>
           <span className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider w-28 shrink-0 whitespace-nowrap">Last Seen</span>
-          <span className={`flex-1 min-w-0 text-right truncate font-medium ${online ? 'text-emerald-700' : 'text-slate-600'}`}>
-            {online && <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse mr-1.5" />}
+          <span className={`flex-1 min-w-0 text-right truncate font-medium ${presence === 'online' ? 'text-emerald-700' : presence === 'idle' ? 'text-amber-700' : 'text-slate-600'}`}>
+            {online && <span className={`inline-block w-2 h-2 rounded-full mr-1.5 ${presence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500 animate-pulse'}`} />}
             {onlineLabel}
           </span>
         </div>

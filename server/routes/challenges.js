@@ -22,6 +22,7 @@
 // write — concurrent claims cannot double-pay. A deterministic-id
 // WalletTransaction row records each credit.
 const express = require('express');
+const { recordXpEarned } = require('../utils/xp');
 const router = express.Router();
 const User = require('../models/User');
 const Shout = require('../models/Shout');
@@ -139,6 +140,7 @@ router.post('/:id/claim', authenticateToken, async (req, res) => {
       },
       { upsert: true, setDefaultsOnInsert: true }
     ).catch(() => {});
+    await recordXpEarned(req.user.id, challenge.reward, now);
     res.json({
       success: true, granted: true, reward: challenge.reward,
       rewardType: 'points', points: updated.points,

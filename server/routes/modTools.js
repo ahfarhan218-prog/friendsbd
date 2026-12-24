@@ -22,6 +22,7 @@ const router = express.Router();
 const Shout = require('../models/Shout');
 const { ForumThread, ForumPost } = require('../models/Forum');
 const User = require('../models/User');
+const { presenceState } = require('../utils/presence');
 const AdminLog = require('../models/AdminLog');
 const ModQueue = require('../models/ModQueue');
 const RpChallenge = require('../models/RpChallenge');
@@ -133,7 +134,8 @@ router.get('/online-members', authenticateToken, requireModTool('online-members'
     const users = await User.find({
       $or: [
         { isOnline: true },
-        { ghostMode: true, lastActiveTime: { $gte: now - 5 * 60 * 1000 } },
+        { lastInteractionAt: { $gte: now - 30 * 60 * 1000 } },
+        { lastActiveTime: { $gte: now - 30 * 60 * 1000 } },
         ...(socketIds.length ? [{ id: { $in: socketIds } }] : []),
       ],
     }).limit(200).lean();
@@ -143,10 +145,10 @@ router.get('/online-members', authenticateToken, requireModTool('online-members'
       if (!u || !u.id || seen.has(u.id)) continue;
       seen.add(u.id);
       const ghost = u.ghostMode === true;
-      const online = ghost ? (Number(u.lastActiveTime || 0) >= now - 5 * 60 * 1000) : (u.isOnline === true || socketIds.includes(u.id));
-      if (!online && !ghost) continue;
-      if (ghost && Number(u.lastActiveTime || 0) < now - 5 * 60 * 1000) continue;
-      out.push({ id: u.id, name: u.name || u.username || '', username: u.username || '', avatar: u.avatar || '', role: u.role || 'user', isOnline: online, ghost, lastActiveTime: u.lastActiveTime || null });
+      const presence = presenceState(u, new Set(socketIds), now);
+      const online = presence !== 'offline';
+      if (!online) continue;
+      out.push({ id: u.id, name: u.name || u.username || '', username: u.username || '', avatar: u.avatar || '', role: u.role || 'user', isOnline: online, presence, ghost, lastActiveTime: u.lastActiveTime || null });
     }
     out.sort((a, b) => Number(a.ghost) - Number(b.ghost) || (b.lastActiveTime || 0) - (a.lastActiveTime || 0));
     res.json({ members: out });

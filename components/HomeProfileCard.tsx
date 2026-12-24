@@ -84,7 +84,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
   // 2026-12-23 for no hourly progress line on the Home card.
   const onlineLabel = formatOnlineTime(onlineSeconds);
 
-  const xp = user.points || 0;
+  const xp = user.todayXpDate === today ? (user.todayXp || 0) : 0;
   const isElite = !!user.isPremium;
   const isVerified = !!user.isVerified;
   const compact = d === 'compact-slim';
@@ -176,11 +176,11 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
         };
   const stats = (
     <div className="hpc-stats hpc-pills" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', flex: '0 1 auto', minWidth: 0, maxWidth: '100%', marginLeft: 'auto', boxSizing: 'border-box' }}>
-      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.xp }} title="XP" aria-label={loading ? 'XP loading' : `${xp} XP`}>
+      <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.xp }} title="Today XP" aria-label={loading ? 'Today XP loading' : `${xp} XP today`}>
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden style={{ flexShrink: 0 }}>
           <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill={d === 'royal-navy' ? '#93c5fd' : '#2563eb'} />
         </svg>
-        <span className="hpc-pill-value">{loading ? <NumberSkeleton className="h-3.5 w-8" label="Loading XP" /> : xp}</span>
+        <span className="hpc-pill-value">{loading ? <NumberSkeleton className="h-3.5 w-8" label="Loading today XP" /> : xp}</span>
       </span>
       <span className="hpc-pill" style={{ ...pillBase, ...pillThemes.ap }} title="Today AP" aria-label={loading ? 'Today AP loading' : `${todayAp} AP today`}>
         <span aria-hidden style={{ flexShrink: 0 }}>⚡</span>

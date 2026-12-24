@@ -156,6 +156,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   // Query-only changes (tabs/filters) do not reset. Chat-style pages
   // keep their own inner message scrollers, untouched by this.
   useEffect(() => {
+    lastActivityRef.current = Date.now();
     if (contentRef.current) contentRef.current.scrollTop = 0;
     window.scrollTo(0, 0);
   }, [location.pathname]);
@@ -211,7 +212,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           // updateUser call PATCHed { lastActiveTime, isOnline } too,
           // but the PATCH allow-list (C-3 / H-9) silently drops both —
           // only currentLocation (allow-listed) still goes via PATCH.
-          mongoService.heartbeat(user.id);
+          mongoService.heartbeat(user.id, document.visibilityState === 'visible' && Date.now() - lastActivityRef.current < 60_000);
           mongoService.updateUser(user.id, {
             currentLocation: currentLoc
           });

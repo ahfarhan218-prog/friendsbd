@@ -175,9 +175,9 @@ const TodayActiveList: React.FC = () => {
                       className="w-12 h-12 rounded-2xl object-cover border border-[#cfe0f5]"
                     />
                     <span
-                      title={member.online ? 'Online' : 'Offline'}
+                      title={member.presence === 'online' ? 'Online' : member.presence === 'idle' ? 'Idle' : 'Offline'}
                       className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${
-                        member.online ? 'bg-emerald-500' : 'bg-slate-400'
+                        member.presence === 'online' ? 'bg-emerald-500' : member.presence === 'idle' ? 'bg-amber-400' : 'bg-slate-400'
                       }`}
                     />
                   </div>
@@ -196,7 +196,7 @@ const TodayActiveList: React.FC = () => {
                     <p className="break-words text-sm font-bold text-slate-500 leading-tight">
                       {user.username ? `@${user.username}` : '—'}
                     </p>
-                    {member.online ? (
+                    {member.presence !== 'offline' ? (
                       member.lastPageLabel && member.lastPageRoute && (
                         <button
                           onClick={(e) => {
@@ -216,8 +216,10 @@ const TodayActiveList: React.FC = () => {
 
                   <span
                     className={`shrink-0 whitespace-nowrap text-[12px] font-black px-2 py-1 rounded-full border ${
-                      member.online
+                      member.presence === 'online'
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : member.presence === 'idle'
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
                         : 'bg-slate-50 text-slate-500 border-slate-200'
                     }`}
                   >

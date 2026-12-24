@@ -132,6 +132,7 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
     plusses: { $add: [{ $ifNull: ['$plusses', 0] }, plusses] },
     total_plusses: { $add: [{ $ifNull: ['$total_plusses', 0] }, plusses] },
     points: { $add: [{ $ifNull: ['$points', 0] }, xp] },
+    todayXp: { $cond: [{ $eq: ['$todayXpDate', st.day] }, { $add: [{ $ifNull: ['$todayXp', 0] }, xp] }, xp] }, todayXpDate: st.day,
     onlineHourGrantDay: st.day, onlineHourGrantsToday: eligible, lastOnlineHourGrantAt: now,
     hourlyRewardChatgirlPending: { $concatArrays: [{ $ifNull: ['$hourlyRewardChatgirlPending', []] }, [pendingEntry]] },
   } }], { new: true }).lean();
@@ -163,7 +164,7 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
 // once), then pay any newly eligible buckets incl. migration catch-up
 // for todayOnlineTime earned before this fix. Client-sent seconds/date
 // are never read.
-async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false } = {}) {
+async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false, activeInteraction = false } = {}) {
   const user = await User.findOne({ id: userId }).lean();
   if (!user) return null;
   const day = dhakaDay(now);
@@ -180,6 +181,7 @@ async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false
       totalOnlineTime: { $add: [{ $ifNull: ['$totalOnlineTime', 0] }, credit] },
       lastOnlineDate: day, lastOnlineHeartbeatAt: now,
       lastActiveTime: now, isOnline: !offline,
+      ...(activeInteraction && !offline ? { lastInteractionAt: now } : {}),
     } }],
     { new: true },
   ).lean();

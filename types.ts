@@ -44,6 +44,8 @@ export interface User {
   fromCountry?: string;
   currentLocation?: string;
   lastActiveTime?: number;
+  lastInteractionAt?: number;
+  presenceState?: 'online' | 'idle' | 'offline';
   // Fake-ID detection (2026-12-09): account creation time (epoch ms),
   // returned by the server for users — drives the NEW badge (created
   // within 7 days) on member cards and profile headers.
@@ -65,6 +67,8 @@ export interface User {
   // active template choices per slot (server-resolved).
   todayAp?: number;
   todayApDate?: string;
+  todayXp?: number;
+  todayXpDate?: string;
   dailyPoints?: number; // XP earned today (Asia/Dhaka day)
   uiTemplates?: { sidebar?: string; mobileNav?: string; homeTitle?: string; homeCard?: string; homeProfileCard?: string };
   dailyStreakCount?: number;
@@ -331,6 +335,7 @@ export interface ShoutReply {
   // (shared rule: bot online, ghost offline, socket/fresh heartbeat).
   // null = anonymous reply — no indicator shown.
   authorOnline?: boolean | null;
+  authorPresence?: 'online' | 'idle' | 'offline' | null;
   authorVerifiedTick?: 'blue' | 'gold' | null;
 }
 
@@ -371,6 +376,7 @@ export interface ShoutEntry {
   // offline, socket/fresh heartbeat). null = anonymous shout — the
   // indicator is suppressed so presence cannot leak identity.
   authorOnline?: boolean | null;
+  authorPresence?: 'online' | 'idle' | 'offline' | null;
   authorVerifiedTick?: 'blue' | 'gold' | null;
   // Special Day auto-wish (2026-12-16): server-set only on the official
   // auto shout (OFFICIAL badge); specialDayId is the catalog day id.

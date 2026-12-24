@@ -110,6 +110,7 @@ const userSchema = new mongoose.Schema({
   work: String,
   currentLocation: String,
   lastActiveTime: Number,
+  lastInteractionAt: Number,
   bio: String,
   customStatus: String,
   ghostMode: { type: Boolean, default: false },
@@ -176,6 +177,9 @@ const userSchema = new mongoose.Schema({
   // Dhaka YYYY-MM-DD the counter belongs to.
   todayAp: { type: Number, default: 0 },
   todayApDate: String,
+  // Today XP: XP earned today (Asia/Dhaka), server/utils/xp.js.
+  todayXp: { type: Number, default: 0 },
+  todayXpDate: String,
   last_archive_created_at: mongoose.Schema.Types.Mixed,
   subscriptionStatus: {
     type: { type: String },
