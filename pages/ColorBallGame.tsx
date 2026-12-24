@@ -247,7 +247,7 @@ const ColorBallGame: React.FC = () => {
           </Link>
         </div>
 
-        <div className="relative z-10 flex flex-col items-center max-w-lg mx-auto">
+        <div className="relative z-10 flex w-full flex-col items-center max-w-lg mx-auto">
           <SchedulePill label="Daily 5:00 PM – 12:00 AM BDT" />
           {/* AUDIT-D: the closed branch must come FIRST. The old order
               (`isActive` first) let a live ball show "BALL DETECTED!"
@@ -266,6 +266,12 @@ const ColorBallGame: React.FC = () => {
             </CoinArena>
           ) : (
             <CoinArena game="color" state="waiting" title="Awaiting Color…" sub="A new ball drops every 10–15 minutes.">
+              <RevealRadar variant="arena"
+                gameLabel="Color Ball" icon="🎨"
+                eventOpen={eventOpen} isActive={isActive} nextSpawn={nextSpawn}
+                isElite={isElite} hasReveal={hasReveal}
+                dropText="Drops every 10–15 min"
+              />
               <div className="relative z-10 flex flex-wrap justify-center gap-1.5 mt-4">
                 {[1, 2, 3].map(i => <motion.div key={i} animate={{ opacity: [0.2, 1, 0.2], scale: [0.8, 1.2, 0.8] }} transition={{ repeat: Infinity, duration: 1.5, delay: i * 0.3 }} className="w-2 h-2 bg-blue-400 rounded-full shadow-[0_0_8px_#f43f5e]" />)}
               </div>
@@ -299,14 +305,6 @@ const ColorBallGame: React.FC = () => {
           </p>
         </div>
 
-
-         {/* REVEAL RADAR — Elite-only Single/Combo Reveal Pack. */}
-         <RevealRadar
-           gameLabel="Color Ball" icon="🎨"
-           eventOpen={eventOpen} isActive={isActive} nextSpawn={nextSpawn}
-           isElite={isElite} hasReveal={hasReveal}
-           dropText="Drops every 10–15 min"
-         />
 
         {/* STATS ROW — Rank is hidden: no server rank exists for Color Ball
             (the old literal "#—" was a placeholder, never a real value). */}

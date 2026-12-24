@@ -407,6 +407,12 @@ const GoldenCoinGame: React.FC = () => {
                title="Scanning…"
                sub={status === 'SEARCHING' ? 'Scanning community nodes...' : 'No coin available right now.'}
              >
+               <RevealRadar variant="arena"
+                 gameLabel="Golden Coin" icon="🪙"
+                 eventOpen={eventOpen} isActive={isActive} nextSpawn={nextSpawn}
+                 isElite={isPremium} hasReveal={hasReveal}
+                 dropText="Drops every 13–18 min"
+               />
                <button
                  type="button"
                  onClick={startSearch}
@@ -489,15 +495,6 @@ const GoldenCoinGame: React.FC = () => {
             </div>
          </div>
 
-         {/* REVEAL RADAR — Elite-only Single/Combo Reveal Pack.
-             Elite alone no longer reveals; the server strips
-             nextSpawnTime without this game's entitlement. */}
-         <RevealRadar
-           gameLabel="Golden Coin" icon="🪙"
-           eventOpen={eventOpen} isActive={isActive} nextSpawn={nextSpawn}
-           isElite={isPremium} hasReveal={hasReveal}
-           dropText="Drops every 13–18 min"
-         />
 
          {/* HOW IT WORKS */}
          <div className="bg-white rounded-[3rem] p-4 sm:p-8 relative overflow-hidden shadow-2xl border border-[#cfe0f5]">

@@ -42,6 +42,7 @@ const THEMES: Record<ArenaGame, React.CSSProperties> = {
 const ARENA_CSS = `
 .coin-arena{
   position:relative;overflow:hidden;border-radius:30px;text-align:center;color:#fff;
+  width:100%;max-width:512px;min-width:0;box-sizing:border-box;
   background:
     radial-gradient(420px 260px at 50% 30%, var(--glow) 0%, transparent 62%),
     linear-gradient(180deg,var(--arena2),var(--arena1));
@@ -49,7 +50,7 @@ const ARENA_CSS = `
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 24px 44px -22px rgba(19,41,79,.65);
 }
 .coin-arena::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.5) 1px,transparent 1.4px);background-size:46px 46px;opacity:.16;pointer-events:none}
-.ca-status-pill{position:relative;z-index:3;display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);padding:7px 13px;border-radius:999px;backdrop-filter:blur(4px)}
+.ca-status-pill{position:relative;z-index:3;display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box;text-align:center;overflow-wrap:anywhere;gap:8px;font-size:11.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);padding:7px 13px;border-radius:999px;backdrop-filter:blur(4px)}
 .ca-status-pill .ca-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;animation:ca-ping 1.6s infinite}
 .ca-status-pill .ca-dot.wait{background:#f59e0b}
 .ca-status-pill .ca-dot.closed{background:#94a3b8;animation:none}
@@ -100,9 +101,9 @@ const ARENA_CSS = `
 .ca-scanline{position:absolute;left:8%;right:8%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--accent2),transparent);box-shadow:0 0 16px var(--glow);z-index:4;display:none}
 .coin-arena.is-waiting .ca-scanline{display:block;animation:ca-scan 2.6s ease-in-out infinite}
 @keyframes ca-scan{0%,100%{top:16%}50%{top:82%}}
-.coin-arena h3{position:relative;z-index:3;margin:2px 0 6px;font-size:26px;font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;text-shadow:0 4px 18px rgba(0,0,0,.45)}
-.coin-arena .ca-sub{position:relative;z-index:3;margin:0 auto;max-width:38ch;color:rgba(255,255,255,.85);font-weight:600;font-size:14px;line-height:1.55}
-.ca-reward-chip{position:relative;z-index:3;display:inline-flex;gap:8px;align-items:center;margin-top:13px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 15px;font-weight:800;font-size:13.5px}
+.coin-arena h3{position:relative;z-index:3;margin:2px auto 6px;max-width:100%;padding:0 6px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;font-size:26px;font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;text-shadow:0 4px 18px rgba(0,0,0,.45)}
+.coin-arena .ca-sub{position:relative;z-index:3;margin:0 auto;width:100%;max-width:min(38ch,100%);padding:0 8px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;color:rgba(255,255,255,.85);font-weight:600;font-size:14px;line-height:1.55}
+.ca-reward-chip{position:relative;z-index:3;display:inline-flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;margin-top:13px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 15px;font-weight:800;font-size:13.5px}
 .ca-countdown{position:relative;z-index:3;font-size:34px;font-weight:800;letter-spacing:.08em;margin-top:10px;font-variant-numeric:tabular-nums;text-shadow:0 4px 18px rgba(0,0,0,.45)}
 .ca-countdown-label{position:relative;z-index:3;margin-top:14px;font-size:11.5px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;opacity:.75}
 .ca-grab{position:relative;z-index:3;width:100%;margin-top:18px;border:0;border-radius:18px;padding:17px 16px;
@@ -113,9 +114,10 @@ const ARENA_CSS = `
 .ca-grab:active{transform:scale(.98)}
 .ca-grab[disabled]{background:rgba(255,255,255,.16);color:rgba(255,255,255,.75);box-shadow:none;cursor:default}
 .ca-grab[disabled]::after{display:none}
-.ca-schedule-pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid #cfe0f5;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:800;color:#33507e;box-shadow:0 6px 14px -10px rgba(30,58,138,.5)}
+.ca-schedule-pill{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;gap:8px;background:#fff;border:1px solid #cfe0f5;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:800;color:#33507e;box-shadow:0 6px 14px -10px rgba(30,58,138,.5)}
 .ca-initial-avatar{width:36px;height:36px;flex:none;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:16px;position:relative}
 .ca-initial-avatar-dot{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2.5px solid #fff}
+@media(max-width:480px){.coin-arena{padding:20px 14px}.coin-arena h3{font-size:23px}.coin-arena .ca-sub{font-size:13.5px;padding:0 4px}}
 @media(prefers-reduced-motion:reduce){
   .coin-arena *, .coin-arena *::before, .coin-arena *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
