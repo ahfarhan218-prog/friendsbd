@@ -68,6 +68,8 @@ export function sanitizeForCache(value: any): any {
 }
 
 export function isCacheablePath(path: string): boolean {
+  // Author-scoped profile posts are Only Me/admin — never cached.
+  if (/[?&]authorId=/.test(String(path || ''))) return false;
   const clean = String(path || '').split('?')[0];
   if (NEVER_CACHE.some((p) => clean === p || clean.startsWith(`${p}/`))) return false;
   if (CACHEABLE_EXACT.has(clean)) return true;

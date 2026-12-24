@@ -71,6 +71,8 @@ const Profile: React.FC = () => {
   const session = JSON.parse(localStorage.getItem('user_session') || 'null');
   const targetUid = id || (session ? session.id : null);
   const isOwnProfile = session && (targetUid === session.id || targetUid === session.username);
+  // Profile Activity Posts Only Me (2026-12-24): owner, or admin viewer.
+  const canViewPosts = !!isOwnProfile || session?.role === 'admin';
 
   const [profile, setProfile] = useState<any>(null);
   const [shouts, setShouts] = useState<ShoutEntry[]>([]);
@@ -325,14 +327,19 @@ const Profile: React.FC = () => {
         // One-off fetch for forum data (no listeners in mongoService)
         if (active) {
           try {
+            const viewerCanPosts = isOwnProfile || session?.role === 'admin';
             const [threadsRes, postsRes] = await Promise.all([
-              fetch(`${API_BASE}/forum/threads`), fetch(`${API_BASE}/forum/posts`)
+              fetch(`${API_BASE}/forum/threads`),
+              // Author-scoped + authed: server 403s non-owner/non-admin.
+              viewerCanPosts
+                ? fetch(`${API_BASE}/forum/posts?authorId=${encodeURIComponent(targetUid)}`, { headers: getAuthHeaders() })
+                : Promise.resolve(null)
             ]);
             if (threadsRes.ok) {
               const threadsData = await threadsRes.json();
               if (active) { setAllForumThreads(safeList(threadsData, normalizeThread)); setUserThreads(safeList(threadsData, normalizeThread).filter((t: any) => t.authorId === targetUid)); }
             }
-            if (postsRes.ok) {
+            if (postsRes && postsRes.ok) {
               const postsData = await postsRes.json();
               if (active) { setUserPosts(safeList(postsData, normalizePost).filter((p: any) => p.authorId === targetUid && !p.is_deleted)); }
             }
@@ -498,6 +505,7 @@ const Profile: React.FC = () => {
   // (activityRef / achievementsRef are declared with the other refs at the
   // top of the component — Rules of Hooks, see above.)
   const openActivityTab = (tab: ActivityTab) => {
+    if (tab === 'posts' && !canViewPosts) return;
     setActivitySubTab(tab);
     activityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -505,7 +513,7 @@ const Profile: React.FC = () => {
   const clean=(x:any)=>String(x||'').replace(/\[.*?\]/g,'').trim();
   const activityItems: Record<ActivityTab, ActivityItem[]> = {
     topics:[...userThreads].map((t:any)=>({id:String(t.id),tab:'topics',title:t.title||'Topic',timestamp:t.createdAt||0,href:`/forum/thread/${t.id}`,icon:'🧵',replies:t.replyCount||0,views:t.viewCount||0,pinned:!!t.isPinned})),
-    posts:[...userPosts].map((x:any)=>{const th=allForumThreads.find((t:any)=>t.id===x.threadId);return{id:String(x.id),tab:'posts',title:th?th.title:`Thread #${x.threadId}`,subtitle:clean(x.content),timestamp:x.timestamp||0,href:`/forum/thread/${x.threadId}`,icon:'💬',likes:Object.keys(x.userReactions||{}).length}}),
+    posts:canViewPosts?[...userPosts].map((x:any)=>{const th=allForumThreads.find((t:any)=>t.id===x.threadId);return{id:String(x.id),tab:'posts',title:th?th.title:`Thread #${x.threadId}`,subtitle:clean(x.content),timestamp:x.timestamp||0,href:`/forum/thread/${x.threadId}`,icon:'💬',likes:Object.keys(x.userReactions||{}).length}}):[],
     shouts:[...shouts].map((x:any)=>({id:String(x.id),tab:'shouts',title:clean(x.content)||'Shout',timestamp:x.timestamp||0,icon:'📣',likes:Object.keys(x.userReactions||{}).length,replies:(x.replies||[]).length,pinned:!!x.isPinned})),
     visitors:isOwnProfile?visitors.map((v:any,i:number)=>({id:`${v.userId}-${i}`,tab:'visitors',title:v.hidden?'🕵️ Hidden visitor':(v.name||v.username||'Visitor'),subtitle:v.hidden?'Ghost-mode visit':`@${v.username||''}`,timestamp:v.visitedAt||0,href:v.hidden?undefined:`/profile/${v.username||v.userId}`,icon:'👀',avatar:v.avatar,username:v.username,hidden:!!v.hidden})):[],
   };
@@ -588,7 +596,7 @@ const Profile: React.FC = () => {
         onChangeCover={() => coverInputRef.current?.click()}
       />
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 -mt-16 relative z-10">
+      <div className="relative z-10 mx-auto -mt-16 w-full max-w-[1232px] px-4 sm:px-6 lg:px-0">
         <div className="flex flex-col lg:flex-row gap-6">
 
           {/* Left Column */}
@@ -1029,7 +1037,7 @@ const Profile: React.FC = () => {
               isOwner={!!isOwnProfile}
               counts={{
                 topics: userThreads.length,
-                posts: userPosts.length,
+                posts: canViewPosts ? userPosts.length : undefined,
                 shouts: shouts.length,
                 visitors: visitors.length,
                 friends: profile.following?.length || 0,
@@ -1037,13 +1045,18 @@ const Profile: React.FC = () => {
                 guestbook: visitors.length,
               }}
               shouts={shouts}
-              posts={userPosts}
+              posts={canViewPosts ? userPosts : []}
               onOpenShout={(id) => setShowShoutModal(id)}
               onOpenActivityTab={openActivityTab}
               onShareProfile={shareProfile}
             />
+          </div>
+        </div>
 
-            <div ref={activityRef}><ProfileActivity itemsByTab={activityItems} tab={activitySubTab} setTab={setActivitySubTab} isOwn={!!isOwnProfile} premiumActive={premiumActive} visitorsLoading={visitorsLoading} /></div>
+        {/* PC lower profile: full 1232px width, two columns. Mobile
+            keeps the same single-column order. */}
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+            <div ref={activityRef} className="min-w-0 lg:col-span-2"><ProfileActivity itemsByTab={activityItems} tab={activitySubTab} setTab={setActivitySubTab} isOwn={!!isOwnProfile} canViewPosts={canViewPosts} premiumActive={premiumActive} visitorsLoading={visitorsLoading} /></div>
 
             {/* Received gifts (47 site features) */}
             <div className="pf-card p-5">
@@ -1117,7 +1130,7 @@ const Profile: React.FC = () => {
                 so isStaff here is the viewer's own role; the server still
                 enforces admin/mod and 403s anyone else). */}
             {isStaff && (
-              <LinkedAccountsSection profileId={profile.id} profileName={profile.name} isAdmin={role === 'admin'} />
+              <div className="min-w-0 lg:col-span-2"><LinkedAccountsSection profileId={profile.id} profileName={profile.name} isAdmin={role === 'admin'} /></div>
             )}
 
             {/* Admin Control Panel card removed from profile
@@ -1125,14 +1138,11 @@ const Profile: React.FC = () => {
                 (sidebar / Admin Panel page / 🛡️ Manage link). */}
 
             {/* All Reward History (owner; admin can view others with Staff PIN) + public RP history */}
-            <AllRewardHistory />
+            <div className="min-w-0"><AllRewardHistory /></div>
             <div className="pf-card p-5">
               <PublicRewardHistoryTab profileUserId={profile.id} />
             </div>
-          </div>
         </div>
-
-
       </div>
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 3px; }

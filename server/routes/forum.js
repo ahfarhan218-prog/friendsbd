@@ -784,13 +784,30 @@ router.post('/threads/:threadId/reveal-over', authenticateToken, async (req, res
 router.get('/posts', optionalAuth, async (req, res) => {
   try {
     if (!(await requireStaffForThread(req, res, req.query.threadId))) return;
-    // Bulk read (no threadId) never carries staff posts.
-    const filter = req.query.threadId ? { threadId: req.query.threadId } : { threadId: { $ne: STAFF_THREAD_ID } };
     const requesterId = req.user ? req.user.id : null;
     let isAdmin = false;
+    let requester = null;
     if (req.user) {
-      const requester = await User.findOne({ id: req.user.id }).lean();
+      requester = await User.findOne({ id: req.user.id }).lean();
       isAdmin = !!requester && requester.role === 'admin';
+    }
+    // Profile Activity Posts are Only Me (2026-12-24): an author-scoped
+    // read (?authorId=) is served only to the owner or an admin (fresh
+    // DB role — moderators/members/guests get 403, no data, no count).
+    // The plain forum read (thread view / bulk) is unchanged: posts stay
+    // visible inside their threads; only the profile list is private.
+    let filter;
+    if (req.query.authorId) {
+      const author = await User.findOne({ $or: [{ id: req.query.authorId }, { username: req.query.authorId }] }).lean();
+      const authorId = author ? author.id : req.query.authorId;
+      const isOwner = !!requesterId && (requesterId === authorId || (requester && author && requester.username === author.username));
+      if (!isOwner && !isAdmin) {
+        return res.status(403).json({ error: 'Profile posts are private.' });
+      }
+      filter = { authorId, threadId: { $ne: STAFF_THREAD_ID } };
+    } else {
+      // Bulk read (no threadId) never carries staff posts.
+      filter = req.query.threadId ? { threadId: req.query.threadId } : { threadId: { $ne: STAFF_THREAD_ID } };
     }
 
     const posts = await ForumPost.find(filter).sort({ timestamp: 1 }).lean();

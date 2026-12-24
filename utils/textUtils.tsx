@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
     quote/reply preview never shows raw [rules]/[b] markup. Full content
     renders through BBCodeParser instead. */
 export const stripBBCode = (text: string): string =>
-  (text || '').replace(/\[fbdme(?:m)?ber\]/gi, 'FriendsBD Members').replace(/\[\/?[a-zA-Z]+(?:=[^\]]+)?\]/g, '').replace(/\s+/g, ' ').trim();
+  (text || '').replace(/\[fbdme(?:m)?ber\]/gi, 'Member').replace(/\[\/?[a-zA-Z]+(?:=[^\]]+)?\]/g, '').replace(/\s+/g, ' ').trim();
 
 /**
  * Parses text and converts @username into clickable Links

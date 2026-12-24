@@ -45,14 +45,14 @@ const CATEGORIES = [
   { id: 'friendsbd', label: '👥 FriendsBD', tags: [
     T('Mention', '[mention]ShahRiaR[/mention]', 'Mention a member', '[mention]ShahRiaR[/mention] [mention]Hasu[/mention]'),
     T('Profile Link', '[user]User Name[/user]', 'Name → profile link', '[user]ShahRiaR[/user] · [user]Hasu[/user]'),
-    T('All Members', '[fbdmember]', 'All members with profile links', '[fbdmember]'),
+    T('Viewer Name', '[fbdmember]', 'Viewer sees own name with profile link', 'Hello [fbdmember]!'),
     T('Topic Link', '[topic=123]Topic[/topic]', 'Link a forum topic', '[topic=1]ShahRiaR Topic[/topic]'),
-    T('Internal Link', '[url=/rules]Text[/url]', 'FriendsBD links only', '[url=/apps]Apps Center[/url]'),
   ]},
 ];
 
 // Staff/admin only — stripped for members before the response is sent.
-const RULES_CATEGORY = { id: 'rules', label: '📜 Rules (Staff)', tags: [
+const RULES_CATEGORY = { id: 'rules', label: '📜 Rules & Links (Staff)', tags: [
+  T('Internal Link', '[url=/apps]Text[/url]', 'FriendsBD internal links only — staff only', '[url=/apps]ShahRiaR · Apps Center[/url]'),
   T('Rules Link', '[rules]Text[/rules]', 'FriendsBD Rules page — no URL needed', '[rules]📜 FriendsBD Rules[/rules]'),
   T('Quiz Rules Link', '[rules=quiz]Text[/rules]', 'Quiz Rules tab', '[rules=quiz]Quiz Rules[/rules]'),
   T('Winner & Rewards', '[rules=winner]Text[/rules]', 'Winner tab', '[rules=winner]Winner & Rewards[/rules]'),

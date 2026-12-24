@@ -731,7 +731,7 @@ const Home: React.FC = () => {
         <div aria-hidden className="absolute w-[90px] h-[90px] rounded-full bg-white/[0.07] left-[34%] -bottom-[62px] pointer-events-none" />
         <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#f0f7ff] to-transparent" />
 
-        <div className="relative z-10 max-w-5xl mx-auto">
+        <div className="relative z-10 mx-auto w-full max-w-[1232px]">
           <div className="flex items-center justify-between mb-5">
             {/* Brand bar: Two Friends logo (Option B) + FriendsBD (BD gold) + tagline */}
             <div className="flex items-center gap-[9px] sm:gap-[11px] min-w-0">
@@ -816,7 +816,7 @@ const Home: React.FC = () => {
         </div>
       </header>
 
-      <div className="px-3 sm:px-4 -mt-6 space-y-4 relative z-10 max-w-5xl mx-auto w-full">
+      <div className="relative z-10 mx-auto -mt-6 w-full max-w-[1232px] space-y-4 px-3 sm:px-4 lg:px-0">
         {/* Special Day banner (2026-12-16): full Asia/Dhaka day on a
             Bangladesh important day, auto-hidden at date change.
             Renders null otherwise, so no empty gap is left. */}
