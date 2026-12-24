@@ -4,6 +4,7 @@ const fs = require('fs');
 const page = fs.readFileSync('pages/Highlights.tsx', 'utf8');
 const home = fs.readFileSync('pages/Home.tsx', 'utf8');
 const app = fs.readFileSync('App.tsx', 'utf8');
+const today = fs.readFileSync('pages/TodayActiveList.tsx', 'utf8');
 let pass = 0, fail = 0;
 const t = (name, ok) => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 
@@ -18,7 +19,10 @@ t('online tab ranked list + full ranking', page.includes("activeTab === 'online'
 t('skeleton no zero flash', page.includes('HighlightsSkeleton') && page.includes('loading ? <HighlightsSkeleton />') && page.includes('shoutsLoaded') && page.includes('photosLoaded'));
 t('skeleton fallback timeout', page.includes('12000'));
 t('rank cards medal avatar score', page.includes('🥇') && page.includes('row.user.avatar') && page.includes('formatAp(row.apToday)'));
-t('active last page clickable preserved', page.includes('Last page:') && page.includes('navigate(m.lastPageRoute!)'));
+t('active last visit link only no label', !page.includes('Last page:') && page.includes('📄 {m.lastPageLabel} →') && page.includes('navigate(m.lastPageRoute!)'));
+t('highlights active offline replaces page link', page.includes('{m.online ? (') && page.includes('🔴 Offline'));
+t('today active name status no clip', today.includes('flex flex-wrap items-center') && today.includes('shrink-0 whitespace-nowrap text-[10px]') && !today.includes('Last page:') && today.includes('📄 {member.lastPageLabel} →'));
+t('today active offline replaces page link', today.includes('{member.online ? (') && today.includes('🔴 Offline'));
 t('gallery grid + upload preserved', page.includes('grid-cols-2 md:grid-cols-3 lg:grid-cols-4') && page.includes('handlePhotoUpload'));
 t('pc 2 column lists', (page.match(/lg:grid-cols-2/g) || []).length >= 4);
 t('existing helpers used', page.includes('shouterStats(todayShouts)') && page.includes('topMembersToday(users') && page.includes('activeTodayDhaka(users, now)'));
