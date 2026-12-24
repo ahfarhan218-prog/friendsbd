@@ -13,6 +13,7 @@
 // carries eliteMultiplier (2 or 1) so the client only displays the
 // server's result. Cost (20 silver) and daily cap (10) are unchanged.
 const express = require('express');
+const { recordXpEarned } = require('../utils/xp');
 const router = express.Router();
 const User = require('../models/User');
 const SpinRecord = require('../models/SpinRecord');
@@ -89,7 +90,7 @@ router.post('/', authenticateToken, async (req, res) => {
         prize.amount = amount;
         prize.label = `+${amount} silver`;
       } else if (prizeDef.type === 'points') {
-        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
+        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } }); await recordXpEarned(req.user.id, amount);
         prize.amount = amount;
         prize.label = `+${amount} points`;
       } else if (prizeDef.type === 'golden') {
@@ -102,7 +103,7 @@ router.post('/', authenticateToken, async (req, res) => {
         prize.itemId = frame.id;
         prize.name = frame.name;
       } else if (prizeDef.type === 'jackpot') {
-        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } });
+        await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: amount } }); await recordXpEarned(req.user.id, amount);
         prize.amount = amount;
         prize.label = `Jackpot! +${amount} points`;
       }

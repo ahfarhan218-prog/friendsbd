@@ -20,9 +20,9 @@ t('skeleton no zero flash', page.includes('HighlightsSkeleton') && page.includes
 t('skeleton fallback timeout', page.includes('12000'));
 t('rank cards medal avatar score', page.includes('🥇') && page.includes('row.user.avatar') && page.includes('formatAp(row.apToday)'));
 t('active last visit link only no label', !page.includes('Last page:') && page.includes('📄 {m.lastPageLabel} →') && page.includes('navigate(m.lastPageRoute!)'));
-t('highlights active offline replaces page link', page.includes('{m.online ? (') && page.includes('🔴 Offline'));
+t('highlights active offline replaces page link', page.includes("{m.presence !== 'offline' ? (") && page.includes('🔴 Offline'));
 t('today active name status no clip', today.includes('flex flex-wrap items-center') && today.includes('shrink-0 whitespace-nowrap text-[10px]') && !today.includes('Last page:') && today.includes('📄 {member.lastPageLabel} →'));
-t('today active offline replaces page link', today.includes('{member.online ? (') && today.includes('🔴 Offline'));
+t('today active offline replaces page link', today.includes("{member.presence !== 'offline' ? (") && today.includes('🔴 Offline'));
 t('gallery grid + upload preserved', page.includes('grid-cols-2 md:grid-cols-3 lg:grid-cols-4') && page.includes('handlePhotoUpload'));
 t('pc 2 column lists', (page.match(/lg:grid-cols-2/g) || []).length >= 4);
 t('existing helpers used', page.includes('shouterStats(todayShouts)') && page.includes('topMembersToday(users') && page.includes('activeTodayDhaka(users, now)'));

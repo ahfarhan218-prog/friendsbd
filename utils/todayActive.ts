@@ -1,5 +1,5 @@
 import type { User } from '../types';
-import { isBotUser, isUserOnline, parseLastActiveTime } from '../services/presence';
+import { isBotUser, isUserOnline, parseLastActiveTime, presenceState, type PresenceState } from '../services/presence';
 
 // Today Active List (2026-12-13).
 //
@@ -79,6 +79,7 @@ export function dhakaDayStartMs(now: number = Date.now()): number {
 export interface TodayActiveMember {
   user: User;
   online: boolean;
+  presence: PresenceState;
   lastActiveTime: number | null;
   lastPageLabel: string | null;
   lastPageRoute: string | null;
@@ -207,6 +208,7 @@ export function selectTodayActive(
     members.push({
       user,
       online,
+      presence: presenceState(user, now, socketOnlineIds),
       lastActiveTime,
       lastPageLabel,
       lastPageRoute: routeForLastPage(lastPageLabel, user.username),
@@ -216,7 +218,8 @@ export function selectTodayActive(
   // Online first, then most recently active. Deterministic tie-breaks so
   // the Home count and the list page always agree on the same ordering.
   members.sort((a, b) => {
-    if (a.online !== b.online) return a.online ? -1 : 1;
+    const rank = (m: TodayActiveMember) => m.presence === 'online' ? 0 : m.presence === 'idle' ? 1 : 2;
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
     const byTime = (b.lastActiveTime ?? 0) - (a.lastActiveTime ?? 0);
     if (byTime !== 0) return byTime;
     const byName = String(a.user.name || '').localeCompare(String(b.user.name || ''));
@@ -229,7 +232,8 @@ export function selectTodayActive(
 
 export function todayActiveTimeLabel(member: TodayActiveMember, now: number = Date.now()): string {
   if (isBotUser(member.user)) return 'Always online';
-  if (member.online) return 'Online now';
+  if (member.presence === 'online') return 'Online now';
+  if (member.presence === 'idle') return '🟡 Idle';
   if (member.lastActiveTime === null) return '—';
   const seconds = Math.max(0, Math.floor((now - member.lastActiveTime) / 1000));
   if (seconds < 60) return 'Just now';

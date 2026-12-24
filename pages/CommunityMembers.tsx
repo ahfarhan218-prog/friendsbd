@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { User } from '../types';
 import { mongoService } from '../services/mongoService';
-import { isUserOnline, isBotUser, lastSeenLabel } from '../services/presence';
+import { isUserOnline, isBotUser, lastSeenLabel, presenceState } from '../services/presence';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 // Elite Tools (Phase 2): animated nickname on the members list.
 import { EliteName } from '../components/EliteIdentity';
@@ -120,6 +120,7 @@ const groupOnlineByCategory = (online: User[]): Record<OnlineCategory, User[]> =
 const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activeUser: User | null; navigate: (to: string) => void; blockKind?: 'mute' | 'block' | null; onToggleBlock?: (userId: string, kind: 'mute' | 'block') => void }> = ({ u, isOnline, timeTick, activeUser, navigate, blockKind, onToggleBlock }) => {
   const bot = isBotUser(u);
   const seen = lastSeenLabel(u, timeTick);
+  const presence = presenceState(u, timeTick);
   const isSelf = u.id === activeUser?.id;
   return (
     <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.2 }}
@@ -130,10 +131,10 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
       <div className="flex flex-col items-center text-center w-full">
         <div className="relative shrink-0">
           <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`}
-            className={`w-[88px] h-[88px] rounded-full object-cover ring-2 ring-offset-2 ring-offset-white ${isOnline ? 'ring-emerald-400' : 'ring-slate-200'}`} alt=""
+            className={`w-[88px] h-[88px] rounded-full object-cover ring-2 ring-offset-2 ring-offset-white ${presence === 'online' ? 'ring-emerald-400' : presence === 'idle' ? 'ring-amber-400' : 'ring-slate-200'}`} alt=""
             onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${u.id}/100`; }} />
-          <span className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
-            style={isOnline ? { animation: 'pulse-dot 2s infinite' } : {}} />
+          <span className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-slate-400'}`}
+            style={presence === 'online' ? { animation: 'pulse-dot 2s infinite' } : {}} />
         </div>
         <div className="min-w-0 w-full mt-3">
           <div className="flex items-center justify-center gap-1.5 flex-wrap">
@@ -147,10 +148,10 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
           </div>
           <p className="text-xs text-slate-500 font-medium mt-0.5 truncate">@{u.username}</p>
           <div className="mt-2">
-            {isOnline ? (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" style={{ animation: 'pulse-dot 2s infinite' }} />
-                {bot ? 'Always online' : (seen ?? 'Active now')}
+            {presence !== 'offline' ? (
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${presence === 'idle' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${presence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} style={presence === 'online' ? { animation: 'pulse-dot 2s infinite' } : {}} />
+                {bot ? 'Always online' : presence === 'idle' ? `🟡 Idle${seen ? ` · ${seen}` : ''}` : 'Online now'}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200">

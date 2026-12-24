@@ -295,7 +295,7 @@ router.post('/register', registerLimiter, async (req, res) => {
       userId: serialUserId,
       fromCountry: 'Bangladesh',
       currentLocation: 'Home Page',
-      lastActiveTime: now,
+      lastActiveTime: now, lastInteractionAt: now,
       verificationToken,
       verificationTokenExpiry,
       approvalStatus: joinApprovalRequired ? 'pending-approval' : 'approved',
@@ -416,7 +416,7 @@ router.post('/login', async (req, res) => {
     const loginHistory = [loginHistoryEntry, ...(user.loginHistory || [])].slice(0, 20);
     await User.findOneAndUpdate(
       { id: user.id },
-      { $set: { isOnline: true, lastActiveTime: loginNow, lastLoginIp: req.ip || '', deviceFingerprints: loginFingerprints.slice(0, 10), loginHistory } }
+      { $set: { isOnline: true, lastActiveTime: loginNow, lastInteractionAt: loginNow, lastLoginIp: req.ip || '', deviceFingerprints: loginFingerprints.slice(0, 10), loginHistory } }
     );
 
     // Login alert (site-features): a never-before-seen device fingerprint

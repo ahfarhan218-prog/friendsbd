@@ -913,7 +913,7 @@ const Home: React.FC = () => {
             5 equal cards in ONE line on mobile and PC, no text labels.
             ONLINE counts only; tap opens Members filtered to those
             online members. Meaning lives in title/aria-label. */}
-        <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+        <div className="w-full" style={{ display: 'flex', flexWrap: 'nowrap', gap: 4, width: '100%' }}>
           {[
             { icon: '🟢', label: 'Online', value: totalOnline, filter: 'online', color: 'bg-emerald-50 border-emerald-200' },
             { icon: '👑', label: 'Premium online', value: premiumOnlineCount, filter: 'premium', color: 'bg-amber-50 border-amber-200' },
@@ -924,7 +924,7 @@ const Home: React.FC = () => {
             <button key={s.filter} onClick={() => navigate(`/members?filter=${s.filter}`)}
               title={usersLoaded ? `${s.label}: ${s.value}` : `${s.label}: loading`}
               aria-label={usersLoaded ? `${s.label}: ${s.value}` : `${s.label}: loading`}
-              className={`${s.color} border rounded-xl px-0.5 py-2 sm:px-2 flex items-center justify-center gap-0.5 sm:gap-1.5 flex-nowrap whitespace-nowrap overflow-hidden active:scale-[0.97] transition-all cursor-pointer outline-none min-w-0 w-full`}>
+              className={`${s.color} border rounded-xl px-0.5 py-2 sm:px-2 flex items-center justify-center gap-0.5 sm:gap-1.5 flex-nowrap whitespace-nowrap overflow-hidden active:scale-[0.97] transition-all cursor-pointer outline-none min-w-0`} style={{ flex: '1 1 0', minWidth: 0 }}>
               <span className="text-[13px] sm:text-base shrink-0 leading-none">{s.icon}</span>
               {usersLoaded ? <span className="text-[13px] sm:text-base font-black text-slate-900 leading-none tabular-nums min-w-0 overflow-hidden text-ellipsis">{s.value}</span> : <NumberSkeleton className="h-3.5 w-6 sm:h-4 sm:w-8" label={`Loading ${s.label}`} />}
             </button>

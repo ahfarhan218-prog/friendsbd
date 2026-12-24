@@ -414,7 +414,7 @@ const Highlights: React.FC = () => {
                         <div className="relative shrink-0">
                           <img src={s.avatar} className="w-10 h-10 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
                           {s.authorOnline !== null && !s.isAnonymous && s.userId !== 'anonymous' && (
-                            <span title={s.authorOnline ? 'Online' : 'Offline'} className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 border-2 border-white rounded-full ${s.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                            <span title={s.authorPresence === 'idle' ? 'Idle' : s.authorOnline ? 'Online' : 'Offline'} className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 border-2 border-white rounded-full ${s.authorPresence === 'idle' ? 'bg-amber-400' : s.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -512,7 +512,7 @@ const Highlights: React.FC = () => {
                         </span>
                         <div className="relative shrink-0">
                           <img src={row.user.avatar} className="w-11 h-11 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
-                          {row.online && <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white bg-emerald-500 animate-pulse" />}
+                          {row.presence !== 'offline' && <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${row.presence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500 animate-pulse'}`} />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-black text-slate-900 flex items-center gap-1">
@@ -520,7 +520,7 @@ const Highlights: React.FC = () => {
                             <VerifiedTick tick={(row.user as any).verifiedTick} size={14} />
                             {row.user.isPremium && <span>👑</span>}
                           </p>
-                          <p className="truncate text-[11px] font-bold text-slate-500">@{row.user.username}{row.online ? ' · 🟢 Online now' : ''}</p>
+                          <p className="truncate text-[11px] font-bold text-slate-500">@{row.user.username}{row.presence === 'online' ? ' · 🟢 Online now' : row.presence === 'idle' ? ' · 🟡 Idle' : ''}</p>
                         </div>
                         <p className="shrink-0 text-sm font-black text-emerald-600">🕐 {formatTotalOnlineTime(row.onlineSecondsToday)}</p>
                       </div>
@@ -544,7 +544,7 @@ const Highlights: React.FC = () => {
                       <div key={m.user.id} className="p-3.5 rounded-3xl bg-[#f0f7ff] border border-[#cfe0f5] flex items-center gap-3">
                         <div className="relative shrink-0">
                           <img src={m.user.avatar} className="w-11 h-11 rounded-2xl object-cover border border-[#cfe0f5]" alt="" />
-                          <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${m.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                          <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${m.presence === 'online' ? 'bg-emerald-500 animate-pulse' : m.presence === 'idle' ? 'bg-amber-400' : 'bg-slate-400'}`} />
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-black text-slate-900 flex flex-wrap items-center gap-1 leading-tight">
@@ -553,9 +553,9 @@ const Highlights: React.FC = () => {
                             {m.user.isPremium && <span>👑</span>}
                           </p>
                           <p className="truncate text-[11px] font-bold text-slate-500 leading-tight">
-                            {m.user.username ? `@${m.user.username}` : '—'} · {m.user.isBot ? 'Always online' : m.online ? '🟢 Online now' : `Active ${m.lastActiveTime ? dhakaTimeLabel(m.lastActiveTime) : 'today'}`}
+                            {m.user.username ? `@${m.user.username}` : '—'} · {m.user.isBot ? 'Always online' : m.presence === 'online' ? '🟢 Online now' : m.presence === 'idle' ? '🟡 Idle' : `Active ${m.lastActiveTime ? dhakaTimeLabel(m.lastActiveTime) : 'today'}`}
                           </p>
-                          {m.online ? (
+                          {m.presence !== 'offline' ? (
                             m.lastPageLabel && m.lastPageRoute && (
                               <button onClick={() => navigate(m.lastPageRoute!)} className="block max-w-full break-words p-0 text-[#2563eb] hover:text-[#1e3a8a] hover:underline text-[11px] font-bold leading-tight transition-colors text-left">
                                 📄 {m.lastPageLabel} →

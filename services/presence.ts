@@ -51,7 +51,11 @@ import { User } from '../types';
 // 5 minutes. Heartbeat is every 60s, poll every 5s, so a live user is
 // always well inside the window; 5 min tolerates a missed beat / slow
 // poll without letting someone idle for half an hour count as online.
-export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+export const ACTIVE_WINDOW_MS = 60 * 1000;
+export const IDLE_WINDOW_MS = 30 * 60 * 1000;
+// Present (online or idle) window for counts/filters.
+export const ONLINE_WINDOW_MS = IDLE_WINDOW_MS;
+export type PresenceState = 'online' | 'idle' | 'offline';
 
 // Accepts a numeric epoch-ms timestamp, a numeric string, or a date
 // string. Returns null when there is no usable timestamp — and a null
@@ -94,30 +98,29 @@ export function isBotUser(u: Partial<User> | any): boolean {
   return false;
 }
 
-export function isUserOnline(
-  u: Partial<User> | any,
-  now: number = Date.now(),
-  socketOnlineIds?: Set<string> | null
-): boolean {
-  if (!u) return false;
-  // Bot accounts are always online (see isBotUser above) — before the
-  // ghost-mode check, because a bot has no ghost mode to respect.
-  if (isBotUser(u)) return true;
-  // Ghost mode hides only the visited page (server strips
-  // currentLocation for non-owners) — presence stays real.
-  // Live socket connection = truly connected right now. This is the
-  // primary source of truth when the page has the socket set.
-  if (socketOnlineIds && socketOnlineIds.has(String((u as any).id))) return true;
-  // Fallback (no socket data): the stored flag AND a fresh timestamp.
-  // A missing/invalid/old timestamp means offline — never online.
-  const last = parseLastActiveTime(u);
-  if ((u as any).isOnline !== true || last === null) return false;
-  return now - last <= ONLINE_WINDOW_MS;
+export function parseLastInteractionTime(u: Partial<User> | any): number | null { return parseLastActiveTime({ lastActiveTime: (u as any)?.lastInteractionAt ?? (u as any)?.lastActiveTime }); }
+export function presenceState(u: Partial<User> | any, now: number = Date.now(), socketOnlineIds?: Set<string> | null): PresenceState {
+  if (!u) return 'offline';
+  if (isBotUser(u)) return 'online';
+  const last = parseLastInteractionTime(u);
+  if (last === null) return socketOnlineIds?.has(String((u as any).id)) ? 'online' : 'offline';
+  const age = now - last;
+  if (age < ACTIVE_WINDOW_MS) return 'online';
+  if (age <= IDLE_WINDOW_MS) return 'idle';
+  return 'offline';
+}
+export function presenceLabel(u: Partial<User> | any, now: number = Date.now(), socketOnlineIds?: Set<string> | null): string {
+  if (isBotUser(u)) return 'Always online';
+  const state = presenceState(u, now, socketOnlineIds);
+  return state === 'online' ? 'Online now' : state === 'idle' ? 'Idle' : 'Offline';
+}
+export function isUserOnline(u: Partial<User> | any, now: number = Date.now(), socketOnlineIds?: Set<string> | null): boolean {
+  return presenceState(u, now, socketOnlineIds) !== 'offline';
 }
 
 // "3m ago" / "2h ago" / "4d ago" — null when last seen is unknown.
 export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()): string | null {
-  const last = parseLastActiveTime(u);
+  const last = parseLastInteractionTime(u);
   if (last === null) return null;
   const s = Math.floor((now - last) / 1000);
   if (s < 60) return 'Active now';
@@ -140,7 +143,7 @@ export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()):
 export function idleTimeLabel(u: Partial<User> | any, now: number = Date.now()): string {
   if (!u) return '—';
   if (isBotUser(u)) return 'Active now';
-  const last = parseLastActiveTime(u);
+  const last = parseLastInteractionTime(u);
   if (last === null) return '—';
   const s = Math.floor((now - last) / 1000);
   if (s < 60) return 'Active now';

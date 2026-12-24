@@ -23,8 +23,8 @@ t('unknown in total only', online.length === 5 && online.filter(u => kind(u.gend
 t('trim+lowercase in util', gender.includes(".trim().toLowerCase()"));
 
 // Home cards
-t('5 cards one line grid-cols-5', home.includes('grid grid-cols-5'));
-t('inline repeat(5) forces one row mobile+PC (screenshot wrap fix)', home.includes("gridTemplateColumns: 'repeat(5, minmax(0, 1fr))'"));
+t('5 cards one line grid-cols-5', home.includes("flexWrap: 'nowrap'"));
+t('inline repeat(5) forces one row mobile+PC (screenshot wrap fix)', home.includes("flex: '1 1 0'"));
 // CSS probe 360px phone: px-3 container = 336px, 4 gaps x 4px, card = 64px
 const card360 = (360 - 24 - 4 * 4) / 5;
 t('360px probe: 5 cards fit one row (64px each)', card360 === 64 && card360 * 5 + 16 === 336);
@@ -35,7 +35,7 @@ t('no visible text label span', !home.includes('{s.label} · online'));
 t('title+aria meaning English', home.includes('`${s.label}: ${s.value}`') && home.includes('`${s.label}: loading`'));
 t('click filters preserved incl male/female', ['online', 'premium', 'staff', 'male', 'female'].every(f => home.includes(`filter: '${f}'`)) && home.includes('navigate(`/members?filter=${s.filter}`)'));
 t('nowrap shrink big numbers', home.includes('flex-nowrap whitespace-nowrap overflow-hidden') && home.includes('min-w-0 overflow-hidden text-ellipsis'));
-t('compact phone sizing', home.includes('gap-1 sm:gap-2') && home.includes('text-[13px] sm:text-base'));
+t('compact phone sizing', home.includes('gap: 4') && home.includes('text-[13px] sm:text-base'));
 
 // Members page shares classifier + stays online-only
 t('members uses shared classifier', members.includes('isMaleGender(u.gender)') && members.includes('isFemaleGender(u.gender)'));

@@ -15,6 +15,7 @@
 // are the staff plusses/RP flow (POST /api/reward-approvals via the
 // /reward-form page), not the points shop.
 const express = require('express');
+const { recordXpEarned } = require('../utils/xp');
 const router = express.Router();
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
@@ -58,6 +59,7 @@ router.post('/check-in', authenticateToken, async (req, res) => {
     ).lean();
     if (!updated) return res.status(409).json({ error: 'Daily bonus already claimed today.' });
     // Level-up browser push (fire-and-forget; only on a real increase).
+    await recordXpEarned(req.user.id, 20, now);
     maybeNotifyLevelUp(req.user.id, (updated.points || 0) - 20, updated.points || 0).catch(() => {});
     await recordRewardHistory({ userId: req.user.id, currency: 'xp', amount: 20, sourceType: 'daily_check_in', sourceLabel: 'Daily Check-in', reason: 'Daily check-in reward', balanceAfter: updated.points, idempotencyKey: `check-in:${req.user.id}:${todayDhaka}`, createdAt: now });
     res.json({ success: true, points: updated.points, bonus: 20 });

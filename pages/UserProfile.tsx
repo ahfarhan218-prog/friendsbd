@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { User, ShoutEntry } from '../types';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
-import { isUserOnline, lastSeenLabel, isBotUser } from '../services/presence';
+import { isUserOnline, lastSeenLabel, isBotUser, presenceState } from '../services/presence';
 import { isPremiumActive } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import AllRewardHistory from '../components/AllRewardHistory';
@@ -459,7 +459,8 @@ const UserProfile: React.FC = () => {
   const badge = xpBadgeForPoints(profile.points);
   const progress = badge.progress;
   const online = isUserOnline(profile);
-  const onlineLabel = isBotUser(profile) ? 'Always online' : online ? 'Online now' : (lastSeenLabel(profile) || 'Offline');
+  const presence = presenceState(profile);
+  const onlineLabel = isBotUser(profile) ? 'Always online' : presence === 'online' ? 'Online now' : presence === 'idle' ? '🟡 Idle' : (lastSeenLabel(profile) || 'Offline');
   const shareProfile = async () => {
     const url = `${window.location.origin}/#/profile/${profile.username || profile.id}`;
     try { await navigator.clipboard.writeText(url); } catch {

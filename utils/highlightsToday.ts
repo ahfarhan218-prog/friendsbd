@@ -6,7 +6,7 @@
 // shouter counts and the top-member scoring are harness-testable.
 
 import type { ShoutEntry, User } from '../types';
-import { isUserOnline, parseLastActiveTime } from '../services/presence';
+import { isUserOnline, parseLastActiveTime, presenceState, type PresenceState } from '../services/presence';
 import { normalizeLastPageLabel, routeForLastPage } from './todayActive';
 
 export const DHAKA_TZ = 'Asia/Dhaka';
@@ -194,6 +194,7 @@ export function topMembersToday(
 export interface ActiveTodayMember {
   user: User;
   online: boolean;
+  presence: PresenceState;
   lastActiveTime: number | null;
   lastPageLabel: string | null;
   lastPageRoute: string | null;
@@ -215,7 +216,7 @@ export function activeTodayDhaka(users: User[], now: number = Date.now()): Activ
     if (!online && !activeToday) continue;
     const lastPageLabel = (user as any).ghostMode ? null : normalizeLastPageLabel((user as any).currentLocation);
     members.push({
-      user, online, lastActiveTime, lastPageLabel,
+      user, online, presence: presenceState(user, now), lastActiveTime, lastPageLabel,
       lastPageRoute: routeForLastPage(lastPageLabel, user.username),
     });
   }
@@ -233,6 +234,7 @@ export interface TopOnlineToday {
   /** Real seconds online today (server todayOnlineTime, Dhaka day). */
   onlineSecondsToday: number;
   online: boolean;
+  presence: PresenceState;
 }
 
 /**
@@ -249,7 +251,7 @@ export function topOnlineToday(users: User[], now: number = Date.now()): TopOnli
     if ((user as any).lastOnlineDate !== key) continue;
     const secs = Math.max(0, Math.floor(Number(user.todayOnlineTime) || 0));
     if (secs <= 0) continue;
-    rows.push({ user, onlineSecondsToday: secs, online: isUserOnline(user, now) });
+    rows.push({ user, onlineSecondsToday: secs, online: isUserOnline(user, now), presence: presenceState(user, now) });
   }
   rows.sort((a, b) =>
     b.onlineSecondsToday - a.onlineSecondsToday ||

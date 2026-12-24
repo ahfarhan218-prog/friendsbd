@@ -4,6 +4,7 @@ import { ConferenceRoom, RoomMessage, User } from '../types';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { BBCodeParser } from '../components/BBCodeParser';
+import { presenceState } from '../services/presence';
 
 // Conference room — PAGE system, not chat (2026-12-14 rules):
 // post cards + pinned on top + pagination; composer BELOW the pager,
@@ -221,7 +222,7 @@ const Conference: React.FC = () => {
   const userById = (id: string) => [...allUsers, activeUser].find(u => u?.id === id);
   const onlineCount = room.members.filter(id => {
     const u: any = userById(id);
-    return u && (u.isOnline || (u.lastActiveTime && Date.now() - u.lastActiveTime < 5 * 60 * 1000));
+    return u && presenceState(u) !== 'offline';
   }).length;
   const addCandidates = allUsers.filter(u =>
     u.id && !room.members.includes(u.id) &&
@@ -373,7 +374,7 @@ const Conference: React.FC = () => {
             <div className="border-t border-[#cfe0f5] divide-y divide-blue-50">
               {room.members.map(mid => {
                 const mUser: any = userById(mid);
-                const online = mUser && (mUser.isOnline || (mUser.lastActiveTime && Date.now() - mUser.lastActiveTime < 5 * 60 * 1000));
+                const presence = mUser ? presenceState(mUser) : 'offline'; const online = presence !== 'offline';
                 return (
                   <div key={mid} className="flex items-center gap-3 px-4 sm:px-5 py-3">
                     <div className="relative shrink-0">
@@ -383,7 +384,7 @@ const Conference: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <p className="font-black text-sm text-slate-900 break-words">{mUser?.name || 'Member'}{mid === activeUser.id ? ' (You)' : ''}</p>
                       <p className={`text-[11px] font-black uppercase ${mid === room.creatorId ? 'text-amber-600' : 'text-[#2563eb]'}`}>
-                        {mid === room.creatorId ? '👑 Creator' : online ? 'Online' : 'Offline'}
+                        {mid === room.creatorId ? '👑 Creator' : presence === 'idle' ? '🟡 Idle' : online ? 'Online' : 'Offline'}
                       </p>
                     </div>
                     {isOwner && mid !== room.creatorId && (

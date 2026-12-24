@@ -131,7 +131,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // mobile nav / home), not how their profile renders, so a visitor must
 // never receive them. profileTheme/coverPhoto/coverType/activeCosmetics
 // stay: they are what renders the visited profile's appearance.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'dailyPoints', 'lastDailyReset', 'weeklyAp', 'lastWeeklyReset', 'weeklyPoints', 'currentLocation', 'lotto_active_until'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset', 'weeklyAp', 'lastWeeklyReset', 'weeklyPoints', 'currentLocation', 'lotto_active_until'];
 
 // Profile Design card = Only Me (2026-12-12): the card's data — owned
 // design ids (cosmetics) and the owner's site-template choices
@@ -1117,7 +1117,7 @@ router.post('/:userId/heartbeat', authenticateToken, async (req, res) => {
     const before = await User.findOne({ id: req.params.userId }).select('isOnline').lean();
     if (!before) return res.status(404).json({ error: 'User not found' });
     const offline = req.body && req.body.offline === true;
-    const result = await recordOnlineHeartbeat(req.params.userId, { offline });
+    const result = await recordOnlineHeartbeat(req.params.userId, { offline, activeInteraction: req.body?.activeInteraction === true });
     if (!offline && !before.isOnline) notifyFollowersOnline(req.params.userId).catch(() => {});
     if (!offline) await recordMmcOnlineHeartbeat(req.params.userId);
     res.json({ success: true, isOnline: !offline, lastActiveTime: Date.now(), ...result });
@@ -1167,6 +1167,7 @@ router.post('/:userId/award-points', authenticateToken, async (req, res) => {
     const pipelineUpdate = [{
       $set: {
         points: { $add: [{ $ifNull: ['$points', 0] }, points] },
+        todayXp: { $cond: [{ $eq: ['$todayXpDate', bd] }, { $add: [{ $ifNull: ['$todayXp', 0] }, points] }, points] }, todayXpDate: bd,
         dailyPoints: { $cond: [{ $eq: ['$lastDailyReset', bd] }, { $add: [{ $ifNull: ['$dailyPoints', 0] }, points] }, points] },
         weeklyPoints: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, { $add: [{ $ifNull: ['$weeklyPoints', 0] }, points] }, points] },
         weeklyAp: { $cond: [{ $eq: ['$lastWeeklyReset', weekKey] }, { $ifNull: ['$weeklyAp', 0] }, 0] },

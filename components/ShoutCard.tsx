@@ -420,8 +420,8 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     presence can never leak the hidden author. */}
                 {shout.authorOnline !== null && !shout.isAnonymous && shout.userId !== 'anonymous' && (
                   <div
-                    title={shout.authorOnline ? 'Online' : 'Offline'}
-                    className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 border-2 border-white rounded-full ${shout.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                    title={shout.authorPresence === 'idle' ? 'Idle' : shout.authorOnline ? 'Online' : 'Offline'}
+                    className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 border-2 border-white rounded-full ${shout.authorPresence === 'idle' ? 'bg-amber-400' : shout.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
                   />
                 )}
               </div>
@@ -653,8 +653,8 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                                 <Avatar src={reply.userAvatar} name={reply.userName} className="w-7 h-7 rounded-lg object-cover border border-blue-100" />
                                 {reply.authorOnline !== null && reply.userId !== 'anonymous' && (
                                   <div
-                                    title={reply.authorOnline ? 'Online' : 'Offline'}
-                                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 border-2 border-white rounded-full ${reply.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                                    title={reply.authorPresence === 'idle' ? 'Idle' : reply.authorOnline ? 'Online' : 'Offline'}
+                                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 border-2 border-white rounded-full ${reply.authorPresence === 'idle' ? 'bg-amber-400' : reply.authorOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
                                   />
                                 )}
                               </div>

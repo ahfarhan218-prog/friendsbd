@@ -1,4 +1,5 @@
 const express = require('express');
+const { recordXpEarned } = require('../utils/xp');
 const router = express.Router();
 const Referral = require('../models/Referral');
 const User = require('../models/User');
@@ -82,6 +83,7 @@ router.post('/claim', authenticateToken, async (req, res) => {
     // contract is the authority for this build.)
     await User.findOneAndUpdate({ id: referrer.id }, { $inc: { points: 100 } });
     await User.findOneAndUpdate({ id: req.user.id }, { $inc: { points: 50 } });
+    await recordXpEarned(referrer.id, 100); await recordXpEarned(req.user.id, 50);
     await recordRewardHistory({ userId: referrer.id, currency: 'xp', amount: 100, sourceType: 'referral', sourceLabel: 'Referral', reason: 'Referral inviter reward', idempotencyKey: `referral:${req.user.id}:inviter` });
     await recordRewardHistory({ userId: req.user.id, currency: 'xp', amount: 50, sourceType: 'referral', sourceLabel: 'Referral', reason: 'Referral invitee reward', idempotencyKey: `referral:${req.user.id}:invitee` });
 

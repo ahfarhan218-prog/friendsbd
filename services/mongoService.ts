@@ -5,7 +5,7 @@
  */
 
 import { User, ShoutEntry, HighlightPhoto } from '../types';
-import { isUserOnline } from './presence';
+import { isUserOnline, presenceState } from './presence';
 import { formatShoutTime } from '../utils/formatTime';
 import { API_TIMEOUT_MS } from '../utils/loadTimeout';
 import { readSiteCache, writeSiteCache, clearSiteCache, dedupeInFlight } from './siteCache';
@@ -280,7 +280,7 @@ function createCachedPoller<T>(
 const CACHE_TTL = { users: 30 * 60_000, shouts: 30 * 60_000, photos: 60 * 60_000, activities: 30 * 60_000, profile: 30 * 60_000 };
 const normalizeUsers = (users: any): User[] => {
   const now = Date.now();
-  return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) }));
+  return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now), presenceState: presenceState(u, now) }));
 };
 const normalizeShouts = (shouts: any): ShoutEntry[] => {
   const now = Date.now();
@@ -380,9 +380,9 @@ export const mongoService = {
   // The server stamps lastActiveTime itself (never client-set) and
   // stamps presence server-side (ghost presence is real). Fire-and-forget like
   // updateUser: a failed beat must never surface as an error.
-  heartbeat: async (userId: string): Promise<void> => {
+  heartbeat: async (userId: string, activeInteraction = false): Promise<void> => {
     try {
-      syncHourlyReward(await post(`/users/${userId}/heartbeat`, {}));
+      syncHourlyReward(await post(`/users/${userId}/heartbeat`, { activeInteraction }));
     } catch (err: any) {
       console.warn(`[heartbeat] Failed for user ${userId}:`, err?.message || err);
     }
@@ -407,7 +407,7 @@ export const mongoService = {
       const users = await get<User[]>('/users');
       writeSiteCache('/users', users);
       const now = Date.now();
-      return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now) }));
+      return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now), presenceState: presenceState(u, now) }));
     } catch {
       return [];
     }
@@ -455,13 +455,13 @@ export const mongoService = {
       // Own profile/wallet/converter/shop: balances always server-fresh.
       return createPoller(
         () => get<User>(path).catch(() => null as any),
-        (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()) } : null),
+        (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()), presenceState: presenceState(user, Date.now()) } : null),
         5000
       );
     }
     return createCachedPoller<User | null>(
       path, CACHE_TTL.profile,
-      (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()) } : null),
+      (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()), presenceState: presenceState(user, Date.now()) } : null),
       5000,
       (user) => user ?? null,
     );

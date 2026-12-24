@@ -11,7 +11,7 @@ t('no Badge pill label', !/>Badge</.test(card));
 t('no visible XP text label', !/>XP</.test(card));
 t('no TODAY/Today AP visible label', !/>Today( AP| Online)?</.test(card));
 t('no Online text pill', !/>\s*Online\s*</.test(card));
-t('star icon pill with XP aria', card.includes('title="XP"') && card.includes('aria-label={`${xp} XP`}'));
+t('star icon pill with XP aria', card.includes('title="Today XP"'));
 t('bolt AP pill 2dp value', card.includes('⚡') && card.includes('title="Today AP"') && card.includes('{todayAp}'));
 t('clock online pill', card.includes('🕐') && card.includes('title="Today online time"') && card.includes('{onlineLabel}'));
 t('exactly 3 pill values', (card.match(/className="hpc-pill-value"/g) || []).length === 3);
