@@ -1,0 +1,11 @@
+const fs=require('fs');let n=0,f=0;const ok=(c,m)=>{n++;if(!c){f++;console.log('FAIL',m)}};
+const home=fs.readFileSync('pages/Home.tsx','utf8');
+const route=fs.readFileSync('server/routes/siteConfig.js','utf8');
+ok(home.includes("fetch(`${API_BASE}/site-config`)"),'Home reads server site-config');
+ok(home.includes('cfg?.announcementActive'),'Home respects announcementActive');
+ok(home.includes("setAnnouncement('')"),'inactive/error hides ticker');
+ok(!home.includes('Welcome to FriendsBD! Join the Cricket Tournament'),'hardcoded ticker removed');
+ok(!home.includes('friends_bd_announcement'),'localStorage announcement removed');
+ok(home.includes('setInterval(loadAnnouncement, 60000)'),'ticker refreshes');
+ok(route.includes('announcementActive'),'server computes active window');
+console.log(`newsTickerAdmin ${n-f}/${n}`);process.exit(f?1:0);
