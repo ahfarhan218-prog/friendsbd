@@ -204,7 +204,7 @@ const Rules: React.FC = () => {
             {!search.trim() && category === 'all' && (
               <section className="bg-white border border-[#cfe0f5] rounded-3xl p-5 shadow-sm">
                 <h2 className="text-lg font-black text-[#1e3a8a]">🚀 {lang === 'bn' ? 'প্রথম ৫ ধাপ' : 'First 5 Steps'}</h2>
-                <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <ol className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-5">
                   {(lang === 'bn'
                     ? ['Profile সাজান', 'Shout Rules পড়ুন', 'প্রথম shout দিন', 'Apps Center দেখুন', 'Quiz ও game চেষ্টা করুন']
                     : ['Complete your profile', 'Read Shout Rules', 'Post your first shout', 'Explore Apps Center', 'Try a quiz and game']
@@ -218,7 +218,7 @@ const Rules: React.FC = () => {
             )}
             <section>
               <h2 className="mb-3 text-lg font-black text-[#1e3a8a]">🧭 {lang === 'bn' ? 'সব ফিচার' : 'All Features'}</h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 {visible.filter(r => r.category !== 'FAQ').map(r => (
                   <article key={r.id} id={`rule-${r.slug}`} className="flex flex-col rounded-3xl border border-[#cfe0f5] bg-white p-5 shadow-sm">
                     <div className="flex items-center gap-3">
@@ -241,7 +241,7 @@ const Rules: React.FC = () => {
             {visible.some(r => r.category === 'FAQ') && (
               <section>
                 <h2 className="mb-3 text-lg font-black text-[#1e3a8a]">❓ FAQ</h2>
-                <div className="grid items-start gap-3 lg:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
                   {visible.filter(r => r.category === 'FAQ').map(r => {
                     const open = openId === r.id;
                     return (

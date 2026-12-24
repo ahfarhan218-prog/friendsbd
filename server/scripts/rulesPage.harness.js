@@ -123,6 +123,11 @@ check('newbie first steps/cards/FAQ/support/approved',
   page.includes('First 5 Steps') && page.includes('All Features')
   && page.includes("r.category !== 'FAQ'") && page.includes('to="/support"')
   && page.includes('✅ Approved by Admin'));
+check('newbie mobile one column, PC multi-column',
+  page.includes('grid grid-cols-1 gap-3 lg:grid-cols-5')
+  && page.includes('grid grid-cols-1 gap-3 lg:grid-cols-3')
+  && page.includes('grid grid-cols-1 items-start gap-3 lg:grid-cols-2')
+  && !page.includes('sm:grid-cols-2'));
 check('search + category + accordion',
   page.includes('Search rules') && page.includes('categories') && page.includes('aria-expanded'));
 check('Approved by Admin under content', page.includes('✅ Approved by Admin'));
