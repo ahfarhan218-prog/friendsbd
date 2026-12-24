@@ -17,4 +17,12 @@ t('RP rows',lb.includes('rpRows')&&lb.includes('RP`'));
 t('server leaderboard presence',read('server/routes/leaderboard.js').includes('lastInteractionAt lastActiveTime'));
 t('server rp presence',read('server/routes/rp.js').includes('lastInteractionAt: u.lastInteractionAt'));
 t('top members full list kept',read('pages/TopMembers.tsx').includes('visible.map'));
+const coin=read('components/CoinBallLeaderboard.tsx');
+t('coin leaderboard podium+list+chip',coin.includes('RankingPodium')&&coin.includes('RankingListRow')&&coin.includes('RankingOnlineChip'));
+t('coin leaderboard presence rows',coin.includes('presenceUser: u'));
+t('coin leaderboard no big podium',!coin.includes('min-h-[200px]')&&!coin.includes('h-28 sm:h-32'));
+for(const [name,file,field] of [['Gold','pages/GoldenCoinLeaderboard.tsx','goldenCoins'],['Silver','pages/SilverCoinLeaderboard.tsx','silverPoints'],['Color','pages/ColorBallLeaderboard.tsx','colorBalls']]){
+  const s=read(file);
+  t(name+' leaderboard shared design',s.includes('CoinBallLeaderboard')&&s.includes(field));
+}
 console.log(`rankingSmall ${n-f}/${n}`);process.exit(f?1:0);
