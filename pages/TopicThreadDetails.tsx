@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
+import { VerifiedTick } from '../components/VerifiedTick';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ForumThread, ForumPost, User } from '../types';
 import { forumService, forumApiErrorMessage } from '../services/forumService';
@@ -143,10 +144,11 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
             />
           </Link>
 
-          {/* Author info — name + actual status text + time/#, no badge pills */}
+          {/* Author info — name + verified tick + actual status text + time/#, no badge pills */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <Link to={`/profile/${profileName}`} className="text-[14.5px] sm:text-[15px] font-extrabold text-[#12233f] hover:text-[#2563eb] hover:underline transition-colors cursor-pointer leading-tight">{post.authorName}</Link>
+              <VerifiedTick tick={post.authorVerifiedTick} />
               {authorStatus && (
                 <span className="text-xs font-bold text-[#2563eb] whitespace-nowrap">{authorStatus.label}</span>
               )}
