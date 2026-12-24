@@ -39,7 +39,18 @@ ok('api rules staff stripped', api.includes('RULES_CATEGORY') && api.includes('i
 ok('api fresh db role', api.includes("User.findOne({ id: req.user.id })") && api.includes("dbUser.role === 'moderator'"));
 ok('route member visible', !read('App.tsx').includes("allowedRoles={['admin', 'moderator']}><BBCodeGuide"));
 ok('apps tile member visible', !read('pages/Apps.tsx').includes("app.id !== 'bb-guide'"));
-ok('guide search tabs copy preview', guide.includes('Search BBCode') && guide.includes('setTab') && guide.includes('Copy') && guide.includes('Preview'));
+ok('guide search tabs copy preview', guide.includes('Tag khujo') && guide.includes('setTab') && guide.includes('Copy') && guide.includes('Preview'));
+// Header matches the approved demo inner hero verbatim: 140deg navy
+// gradient, watermark brackets, green/amber pills, eyebrow,
+// mono-bracket title, subtitle, in-hero search; tabs sticky below.
+ok('guide demo header', guide.includes('linear-gradient(140deg,#0f2560 0%,#1e3a8a 46%,#2563eb 100%)')
+  && guide.includes('👥 All Members') && guide.includes('🔒 Rules: Staff Only')
+  && guide.includes('FriendsBD · BBCode Guide')
+  && guide.includes('text-[#93c5fd]">[</span>BBCode')
+  && guide.includes('Tag khujo… jemon: rule, color, bold')
+  && guide.includes('fontSize: 150') && guide.includes('fontSize: 64')
+  && guide.indexOf('setTab(c.id)') > guide.indexOf('</header>')
+  && guide.includes('sticky top-0'));
 ok('guide staff section gated', guide.includes('isStaff && quizRules.length > 0'));
 // Safety: external links blocked, media exempt, size capped, color validated.
 const { findExternalLink } = require('../utils/linkPolicy');
