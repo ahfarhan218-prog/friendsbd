@@ -65,5 +65,12 @@ ok('size capped', parser.includes('Math.min(48'));
 ok('color validated', parser.includes('isSafeColor'));
 ok('code no recursive', parser.includes('whitespace-pre-wrap">{m[1]}</pre>'));
 
+// [refresh] quiz refresh button ([refreshqz] alias kept): parser button, topic soft-refresh
+// listener, staff guide entry, preview strip.
+ok('parser refreshqz', parser.includes('RefreshQzButton') && parser.includes('fbd:refresh-quiz') && parser.includes("'Refresh'") && !parser.includes('🔄 Refresh'));
+ok('topic refresh listener', read('pages/TopicThreadDetails.tsx').includes("addEventListener('fbd:refresh-quiz'"));
+ok('guide refreshqz staff', api.indexOf('[refresh]') > api.indexOf('RULES_CATEGORY'));
+ok('strip preview refreshqz', read('utils/textUtils.tsx').includes('🔄 Refresh'));
+
 console.log(`bbcodeGuideAll ${pass}/${pass + fail} pass`);
 process.exit(fail ? 1 : 0);

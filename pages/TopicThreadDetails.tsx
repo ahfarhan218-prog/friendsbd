@@ -326,7 +326,10 @@ const TopicThreadDetails: React.FC = () => {
   useEffect(() => {
     loadData();
     const interval = setInterval(() => loadData(true), 8000);
-    return () => clearInterval(interval);
+    // [refreshqz] BBCode button: soft-refresh thread + replies in place.
+    const onRefreshQz = (e: Event) => { e.preventDefault(); loadData(true); };
+    window.addEventListener('fbd:refresh-quiz', onRefreshQz);
+    return () => { clearInterval(interval); window.removeEventListener('fbd:refresh-quiz', onRefreshQz); };
   }, [loadData]);
 
   // Increment views once

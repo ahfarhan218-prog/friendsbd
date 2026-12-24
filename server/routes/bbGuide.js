@@ -57,6 +57,7 @@ const RULES_CATEGORY = { id: 'rules', label: '📜 Rules & Links (Staff)', tags:
   T('Quiz Rules Link', '[rules=quiz]Text[/rules]', 'Quiz Rules tab', '[rules=quiz]Quiz Rules[/rules]'),
   T('Winner & Rewards', '[rules=winner]Text[/rules]', 'Winner tab', '[rules=winner]Winner & Rewards[/rules]'),
   T('One Rule', '[rule=bnm]Text[/rule]', 'One specific rule, short code', '[rule=bnm]Break and Make Rules[/rule]'),
+  T('Quiz Refresh', '[refresh]', 'Quiz topic refresh button — tap korle topic/replies refresh hobe', '[refresh]'),
 ]};
 
 const QUIZ_RULES = [

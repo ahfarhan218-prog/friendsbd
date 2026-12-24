@@ -27,6 +27,34 @@ const FbdMemberViewer: React.FC<{ user: any }> = ({ user }) => {
   );
 };
 
+// [refresh] (alias [refreshqz]): quiz topic refresh button (2026-12-24 user request).
+// Inside a forum topic it soft-refreshes thread + replies without a
+// full page reload (TopicThreadDetails listens for the event and calls
+// preventDefault); anywhere else it falls back to a page reload.
+const RefreshQzButton: React.FC<{ label?: string }> = ({ label }) => {
+  const [spinning, setSpinning] = useState(false);
+  const onClick = () => {
+    if (spinning) return;
+    setSpinning(true);
+    const ev = new CustomEvent('fbd:refresh-quiz', { cancelable: true });
+    const handled = !window.dispatchEvent(ev);
+    if (!handled) {
+      window.location.reload();
+      return;
+    }
+    window.setTimeout(() => setSpinning(false), 900);
+  };
+  return (
+    <button type="button" onClick={onClick} disabled={spinning}
+      aria-label="Refresh quiz topic"
+      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 my-1 rounded-full text-white text-xs sm:text-sm font-black shadow-md shadow-blue-600/25 active:scale-95 transition-all disabled:opacity-80"
+      style={{ background: 'linear-gradient(135deg,#1e3a8a,#2563eb)' }}>
+      <span className={spinning ? 'inline-block animate-spin' : 'inline-block'}>🔄</span>
+      {label?.trim() || 'Refresh'}
+    </button>
+  );
+};
+
 export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicFrame = false }) => {
   // Internal-link policy: only FriendsBD links are clickable. External
   // links render as plain text for everyone (anti-spam), Admin included.
@@ -110,10 +138,15 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
   }, []);
 
   // Regex to match tags, @mentions, and #hashtags
-  const TAG_REGEX = /(?:\[fbdme(?:m)?ber\]|\[user\][^\[]*?\[\/user\]|\[member\]|\[\/user\]|\[user\]|@\w+@|@\w+|#\w+|\[[^\]]+\]\([^)]+\)|\[avatar\]|\[onmood\]|\[marry\]|\[inventory\]|\[mshop\]|\[extset\]|\[helpown\]|\[br\/\]|\[hr\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|\[youtube\][\s\S]*?\[\/youtube\]|\[b\][\s\S]*?\[\/b\]|\[u\][\s\S]*?\[\/u\]|\[i\][\s\S]*?\[\/i\]|\[s\][\s\S]*?\[\/s\]|\[big\][\s\S]*?\[\/big\]|\[small\][\s\S]*?\[\/small\]|\[center\][\s\S]*?\[\/center\]|\[left\][\s\S]*?\[\/left\]|\[right\][\s\S]*?\[\/right\]|\[highlight(?:=[^\]]+)?\][\s\S]*?\[\/highlight\]|\[rainbow\][\s\S]*?\[\/rainbow\]|\[glow(?:=[^\]]+)?\][\s\S]*?\[\/glow\]|\[shadow\][\s\S]*?\[\/shadow\]|\[marquee\][\s\S]*?\[\/marquee\]|\[blink\][\s\S]*?\[\/blink\]|\[emoji(?:=[^\]]+)?\][\s\S]*?\[\/emoji\]|\[quote(?:=[^\]]+)?\][\s\S]*?\[\/quote\]|\[code\][\s\S]*?\[\/code\]|\[spoiler(?:=[^\]]+)?\][\s\S]*?\[\/spoiler\]|\[list(?:=[^\]]+)?\][\s\S]*?\[\/list\]|\[table\][\s\S]*?\[\/table\]|\[rules(?:=[^\]]+)?\][\s\S]*?\[\/rules\]|\[rule=[^\]]+\][\s\S]*?\[\/rule\]|\[url(?:=[^\]]+)?\][\s\S]*?\[\/url\]|\[img\][\s\S]*?\[\/img\]|\[audio\][\s\S]*?\[\/audio\]|\[video\][\s\S]*?\[\/video\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[clr=[^\]]+\][\s\S]*?\[\/clr\]|\[color=[^\]]+\][\s\S]*?\[\/color\]|\[size=[^\]]+\][\s\S]*?\[\/size\]|\[mention(?:=[^\]]+)?\][\s\S]*?\[\/mention\]|\[topic=[^\]]+\][\s\S]*?\[\/topic\]|\[topic\][\s\S]*?\[\/topic\]|\[archive=\d+\][\s\S]*?\[\/(?:archive|topic)\]|\[blog=\d+\][\s\S]*?\[\/blog\]|\[club=\d+\][\s\S]*?\[\/club\]|\[user=[^\]]+\][\s\S]*?\[\/user\]|\[gb=\d+\][\s\S]*?\[\/gb\]|\[poll=\d+\][\s\S]*?\[\/poll\]|\[room=\d+\][\s\S]*?\[\/room\])/i;
+  const TAG_REGEX = /(?:\[(?:refresh|refreshqz)(?:\][\s\S]*?\[\/(?:refresh|refreshqz))?\]|\[fbdme(?:m)?ber\]|\[user\][^\[]*?\[\/user\]|\[member\]|\[\/user\]|\[user\]|@\w+@|@\w+|#\w+|\[[^\]]+\]\([^)]+\)|\[avatar\]|\[onmood\]|\[marry\]|\[inventory\]|\[mshop\]|\[extset\]|\[helpown\]|\[br\/\]|\[hr\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|\[youtube\][\s\S]*?\[\/youtube\]|\[b\][\s\S]*?\[\/b\]|\[u\][\s\S]*?\[\/u\]|\[i\][\s\S]*?\[\/i\]|\[s\][\s\S]*?\[\/s\]|\[big\][\s\S]*?\[\/big\]|\[small\][\s\S]*?\[\/small\]|\[center\][\s\S]*?\[\/center\]|\[left\][\s\S]*?\[\/left\]|\[right\][\s\S]*?\[\/right\]|\[highlight(?:=[^\]]+)?\][\s\S]*?\[\/highlight\]|\[rainbow\][\s\S]*?\[\/rainbow\]|\[glow(?:=[^\]]+)?\][\s\S]*?\[\/glow\]|\[shadow\][\s\S]*?\[\/shadow\]|\[marquee\][\s\S]*?\[\/marquee\]|\[blink\][\s\S]*?\[\/blink\]|\[emoji(?:=[^\]]+)?\][\s\S]*?\[\/emoji\]|\[quote(?:=[^\]]+)?\][\s\S]*?\[\/quote\]|\[code\][\s\S]*?\[\/code\]|\[spoiler(?:=[^\]]+)?\][\s\S]*?\[\/spoiler\]|\[list(?:=[^\]]+)?\][\s\S]*?\[\/list\]|\[table\][\s\S]*?\[\/table\]|\[rules(?:=[^\]]+)?\][\s\S]*?\[\/rules\]|\[rule=[^\]]+\][\s\S]*?\[\/rule\]|\[url(?:=[^\]]+)?\][\s\S]*?\[\/url\]|\[img\][\s\S]*?\[\/img\]|\[audio\][\s\S]*?\[\/audio\]|\[video\][\s\S]*?\[\/video\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[clr=[^\]]+\][\s\S]*?\[\/clr\]|\[color=[^\]]+\][\s\S]*?\[\/color\]|\[size=[^\]]+\][\s\S]*?\[\/size\]|\[mention(?:=[^\]]+)?\][\s\S]*?\[\/mention\]|\[topic=[^\]]+\][\s\S]*?\[\/topic\]|\[topic\][\s\S]*?\[\/topic\]|\[archive=\d+\][\s\S]*?\[\/(?:archive|topic)\]|\[blog=\d+\][\s\S]*?\[\/blog\]|\[club=\d+\][\s\S]*?\[\/club\]|\[user=[^\]]+\][\s\S]*?\[\/user\]|\[gb=\d+\][\s\S]*?\[\/gb\]|\[poll=\d+\][\s\S]*?\[\/poll\]|\[room=\d+\][\s\S]*?\[\/room\])/i;
 
   const parseMatch = (token: string, index: number): React.ReactNode => {
     const lower = token.toLowerCase();
+
+    const refreshQzMatch = token.match(/^\[(?:refresh|refreshqz)(?:\]([\s\S]*?)\[\/(?:refresh|refreshqz))?\]$/i);
+    if (refreshQzMatch) {
+      return <RefreshQzButton key={index} label={refreshQzMatch[1]} />;
+    }
 
     if (lower === '[fbdmember]' || lower === '[fbdmeber]') {
       return <FbdMemberViewer key={index} user={currentUser} />;
