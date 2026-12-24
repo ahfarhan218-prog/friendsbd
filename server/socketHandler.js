@@ -5,6 +5,7 @@ const ConferenceRoom = require('./models/ConferenceRoom');
 const conferenceRules = require('./utils/conferenceRules');
 const { JWT_SECRET } = require('./middleware/auth');
 const { notifyFollowersOnline } = require('./utils/pushSender');
+const { findExternalLink } = require('./utils/linkPolicy');
 
 // H-11 / C-4: after the handshake, sockets used to be able to join ANY
 // room (join:room), rebroadcast messages as anyone (chat:message), and
@@ -155,6 +156,10 @@ module.exports = function setupSocket(io) {
       const incoming = data && data.message;
       if (!isValidId(convId) || !incoming || typeof incoming !== 'object') return;
       if (!(await isConversationParticipant(convId, userId))) return;
+      if (findExternalLink(incoming.displayText || '') || (!incoming.isEncrypted && findExternalLink(incoming.text || ''))) {
+        socket.emit('chat:error', { error: 'external-link-blocked', message: 'External website links are blocked to stop spam.' });
+        return;
+      }
       // Sender is stamped from the socket identity — a client-supplied
       // senderId / senderName / senderAvatar is ignored, so nobody can
       // send a DM appearing as someone else.
@@ -258,6 +263,7 @@ module.exports = function setupSocket(io) {
       // The target must be a real user, and the sender is stamped from
       // the socket — no forwarding an arbitrary payload to an arbitrary
       // `user:` room.
+      if (findExternalLink(message.text)) return;
       if (!(await isRealUser(profileUserId))) return;
       const sender = await User.findOne({ id: userId }).lean().catch(() => null);
       io.to(`user:${profileUserId}`).emit('visitor:message', {

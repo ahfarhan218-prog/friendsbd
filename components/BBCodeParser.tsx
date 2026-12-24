@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { mongoService } from '../services/mongoService';
 import { getSmileyByCode, useSmileys } from '../services/smileyService';
 import { SmileyImage } from './SmileyText';
+import { normalizeInternalLink, redactExternalLinks, resolveRuleSlug } from '../utils/linkPolicy';
 
 interface BBCodeParserProps {
   rawText: string;
@@ -13,41 +14,20 @@ interface BBCodeParserProps {
 }
 
 export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicFrame = false }) => {
-  // M-2: link allow-list. Only http(s) URLs and internal app paths may
-  // become links — javascript:/data:/vbscript: and other schemes render
-  // as plain text, never as a clickable link (phishing / open redirect).
+  // Internal-link policy: only FriendsBD links are clickable. External
+  // links render as plain text for everyone (anti-spam), Admin included.
   const isSafeExternalUrl = (url: string): boolean => {
-    try {
-      const parsed = new URL(url);
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-      return false;
-    }
+    try { const p = new URL(url); return p.protocol === 'http:' || p.protocol === 'https:'; } catch { return false; }
   };
-  const isInternalPath = (url: string): boolean => url.startsWith('/') && !url.startsWith('//');
-  const isSafeLink = (url: string): boolean => isInternalPath(url) || isSafeExternalUrl(url);
-  // External links open in a new tab with noopener/noreferrer.
   const renderSafeLink = (url: string, text: React.ReactNode, index: number, className: string): React.ReactNode => {
-    if (isInternalPath(url)) {
-      return (
-        <Link key={index} to={url} className={className}>
-          {text}
-        </Link>
-      );
-    }
-    if (isSafeExternalUrl(url)) {
-      return (
-        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className={className}>
-          {text}
-        </a>
-      );
-    }
+    const internal = normalizeInternalLink(url);
+    if (internal) return <Link key={index} to={internal} className={className}>{text}</Link>;
     return <span key={index}>{text}</span>;
   };
   // M-2: YouTube embeds only accept a real 11-char video id.
   const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
   // M-2: image sources must be http(s) (or a same-origin path).
-  const isSafeImageSrc = (src: string): boolean => isInternalPath(src) || isSafeExternalUrl(src);
+  const isSafeImageSrc = (src: string): boolean => (src.startsWith('/') && !src.startsWith('//')) || isSafeExternalUrl(src);
   // M-2: [clr]/[color] values must be a plain color (hex or named color),
   // never arbitrary CSS — a `;` in the value could smuggle extra rules.
   const isSafeColor = (c: string): boolean =>
@@ -116,7 +96,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
   }, []);
 
   // Regex to match tags, @mentions, and #hashtags
-  const TAG_REGEX = /(?:\[member\]|\[\/user\]|\[user\]|@\w+@|@\w+|#\w+|\[[^\]]+\]\([^)]+\)|\[avatar\]|\[onmood\]|\[marry\]|\[inventory\]|\[mshop\]|\[extset\]|\[helpown\]|\[br\/\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|\[b\][\s\S]*?\[\/b\]|\[u\][\s\S]*?\[\/u\]|\[i\][\s\S]*?\[\/i\]|\[big\][\s\S]*?\[\/big\]|\[small\][\s\S]*?\[\/small\]|\[center\][\s\S]*?\[\/center\]|\[quote(?:=[^\]]+)?\][\s\S]*?\[\/quote\]|\[url(?:=[^\]]+)?\][\s\S]*?\[\/url\]|\[img\][\s\S]*?\[\/img\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[clr=[^\]]+\][\s\S]*?\[\/clr\]|\[color=[^\]]+\][\s\S]*?\[\/color\]|\[size=[^\]]+\][\s\S]*?\[\/size\]|\[topic=[^\]]+\][\s\S]*?\[\/topic\]|\[archive=\d+\][\s\S]*?\[\/(?:archive|topic)\]|\[blog=\d+\][\s\S]*?\[\/blog\]|\[club=\d+\][\s\S]*?\[\/club\]|\[user=[^\]]+\][\s\S]*?\[\/user\]|\[gb=\d+\][\s\S]*?\[\/gb\]|\[poll=\d+\][\s\S]*?\[\/poll\]|\[room=\d+\][\s\S]*?\[\/room\])/i;
+  const TAG_REGEX = /(?:\[member\]|\[\/user\]|\[user\]|@\w+@|@\w+|#\w+|\[[^\]]+\]\([^)]+\)|\[avatar\]|\[onmood\]|\[marry\]|\[inventory\]|\[mshop\]|\[extset\]|\[helpown\]|\[br\/\]|\[youtube=[^\]]+\][\s\S]*?\[\/youtube\]|\[b\][\s\S]*?\[\/b\]|\[u\][\s\S]*?\[\/u\]|\[i\][\s\S]*?\[\/i\]|\[big\][\s\S]*?\[\/big\]|\[small\][\s\S]*?\[\/small\]|\[center\][\s\S]*?\[\/center\]|\[quote(?:=[^\]]+)?\][\s\S]*?\[\/quote\]|\[rules(?:=[^\]]+)?\][\s\S]*?\[\/rules\]|\[rule=[^\]]+\][\s\S]*?\[\/rule\]|\[url(?:=[^\]]+)?\][\s\S]*?\[\/url\]|\[img\][\s\S]*?\[\/img\]|\[sphoto(?:=[^\]]+)?\][\s\S]*?\[\/sphoto\]|\[clr=[^\]]+\][\s\S]*?\[\/clr\]|\[color=[^\]]+\][\s\S]*?\[\/color\]|\[size=[^\]]+\][\s\S]*?\[\/size\]|\[topic=[^\]]+\][\s\S]*?\[\/topic\]|\[archive=\d+\][\s\S]*?\[\/(?:archive|topic)\]|\[blog=\d+\][\s\S]*?\[\/blog\]|\[club=\d+\][\s\S]*?\[\/club\]|\[user=[^\]]+\][\s\S]*?\[\/user\]|\[gb=\d+\][\s\S]*?\[\/gb\]|\[poll=\d+\][\s\S]*?\[\/poll\]|\[room=\d+\][\s\S]*?\[\/room\])/i;
 
   const parseMatch = (token: string, index: number): React.ReactNode => {
     const lower = token.toLowerCase();
@@ -141,15 +121,15 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       );
     }
 
-    // Markdown link support: [text](url) — external links open in a new
-    // tab with rel="noopener noreferrer"; unsafe schemes render as text.
+    // Markdown link support: [text](url) — only FriendsBD internal links
+    // are clickable; external links render as plain text (anti-spam).
     if (token.startsWith('[') && token.includes('](')) {
       const textMatch = token.match(/\[([^\]]+)\]/);
       const urlMatch = token.match(/\(([^)]+)\)/);
       if (textMatch && urlMatch) {
         const linkText = textMatch[1];
         const linkUrl = urlMatch[1].trim();
-        if (!isSafeLink(linkUrl)) return <span key={index}>{linkText}</span>;
+        if (!normalizeInternalLink(linkUrl)) return <span key={index}>{redactExternalLinks(linkText)}</span>;
         return renderSafeLink(
           linkUrl,
           <>🔗 {linkText}</>,
@@ -389,42 +369,28 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       );
     }
 
+    const rulesMatch = token.match(/^\[rules(?:=([^\]]+))?\]([\s\S]*?)\[\/rules\]$/i);
+    if (rulesMatch) {
+      const tab = (rulesMatch[1] || '').trim().toLowerCase();
+      const text = rulesMatch[2].trim() || '📜 FriendsBD Rules';
+      const to = ['site', 'quiz', 'winner'].includes(tab) ? `/rules?tab=${tab}` : '/rules';
+      return <Link key={index} to={to} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
+    }
+    const ruleMatch = token.match(/^\[rule=([^\]]+)\]([\s\S]*?)\[\/rule\]$/i);
+    if (ruleMatch) {
+      const slug = resolveRuleSlug(ruleMatch[1]);
+      const text = ruleMatch[2].trim() || '📜 FriendsBD Rules';
+      const to = slug ? `/rules?rule=${encodeURIComponent(slug)}` : '/rules';
+      return <Link key={index} to={to} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
+    }
+
     const urlMatch = token.match(/^\[url(?:=([^\]]+))?\]([\s\S]*?)\[\/url\]$/i);
     if (urlMatch) {
       const url = (urlMatch[1] || urlMatch[2]).trim();
       const text = urlMatch[2] || urlMatch[1];
-      // M-2: only http(s) or internal paths become links. A same-origin
-      // absolute URL is reduced to its path; anything else unsafe renders
-      // as plain text.
-      if (isInternalPath(url)) {
-        return (
-          <Link key={index} to={url} className="text-blue-600 hover:underline font-bold transition-all">
-            {renderRecursive(text)}
-          </Link>
-        );
-      }
-      if (isSafeExternalUrl(url)) {
-        if (typeof window !== 'undefined') {
-          try {
-            const parsed = new URL(url);
-            if (parsed.origin === window.location.origin) {
-              return (
-                <Link key={index} to={parsed.pathname + parsed.search + parsed.hash} className="text-blue-600 hover:underline font-bold transition-all">
-                  {renderRecursive(text)}
-                </Link>
-              );
-            }
-          } catch {
-            // fall through to the external link below
-          }
-        }
-        return (
-          <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-bold transition-all inline-flex flex-wrap items-center gap-1">
-            {renderRecursive(text)} 🔗
-          </a>
-        );
-      }
-      return <span key={index}>{renderRecursive(text)}</span>;
+      const internal = normalizeInternalLink(url);
+      if (internal) return <Link key={index} to={internal} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
+      return <span key={index}>{renderRecursive(redactExternalLinks(text))}</span>;
     }
 
     const imgMatch = token.match(/^\[img\]([\s\S]*?)\[\/img\]$/i);
@@ -604,7 +570,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
     for (const part of parts) {
       const m = part.match(/^:([a-z0-9]{2,10}):$/);
       if (!m) {
-        if (part) out.push(part);
+        if (part) out.push(redactExternalLinks(part));
         continue;
       }
       const item = getSmileyByCode(m[1]);

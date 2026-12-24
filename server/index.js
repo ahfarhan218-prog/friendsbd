@@ -143,6 +143,8 @@ app.use('/api/ap/adjust', apLimiter);
 app.use('/api/users', economyLimiter);
 app.use('/api/ai/chat', aiLimiter);
 app.use(express.json({ limit: '1mb' }));
+// Anti-spam: external links in user content blocked (internal only).
+app.use(require('./middleware/externalLinkBlock').externalLinkBlock);
 // C-5: serve uploads defensively. Uploaded files are user-controlled
 // bytes served from the API origin, so: CSP sandbox (an uploaded HTML /
 // SVG can never run scripts), nosniff (no MIME guessing), and
@@ -226,6 +228,7 @@ app.use('/api/word-filters',     require('./routes/wordFilters'));
 app.use('/api/appeals',          require('./routes/appeals'));
 app.use('/api/support',          require('./routes/support'));
 app.use('/api/rules',            require('./routes/rules'));
+app.use('/api/bb-guide',         require('./routes/bbGuide'));
 app.use('/api/admin',            require('./routes/admin'));
 // ── Site features (2026-12-06) ──────────────────────────────────────
 app.use('/api/mod-queue',        require('./routes/modQueue'));

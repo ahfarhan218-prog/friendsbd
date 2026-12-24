@@ -49,6 +49,15 @@ const Rules: React.FC = () => {
     } finally { setLoaded(true); }
   };
   useEffect(() => { load(); }, []);
+  // [rule=slug] deep link: open that rule, switch to its tab, scroll to it.
+  useEffect(() => {
+    const slug = (params.get('rule') || '').toLowerCase();
+    if (!slug || rules.length === 0) return;
+    const found = rules.find(r => r.slug.toLowerCase() === slug);
+    if (!found) return;
+    setTab(found.tab); setCategory('all'); setOpenId(found.id);
+    requestAnimationFrame(() => document.getElementById(`rule-${found.slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [rules, params]);
 
   const pickTab = (t: RuleTab) => {
     setTab(t); setCategory('all'); setOpenId(null);
@@ -191,7 +200,7 @@ const Rules: React.FC = () => {
           {visible.map(r => {
             const open = openId === r.id;
             return (
-              <article key={r.id} className="bg-white border border-[#cfe0f5] rounded-2xl overflow-hidden shadow-sm">
+              <article key={r.id} id={`rule-${r.slug}`} className="bg-white border border-[#cfe0f5] rounded-2xl overflow-hidden shadow-sm">
                 <button
                   onClick={() => setOpenId(open ? null : r.id)}
                   aria-expanded={open}

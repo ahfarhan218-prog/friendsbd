@@ -173,8 +173,10 @@ const BBCodeEditor: React.FC = () => {
 
           {/* Bottom actions */}
           <div className="p-4 sm:p-6 bg-white border-t border-[#cfe0f5] flex items-center justify-between">
+{(() => { try { const r = JSON.parse(localStorage.getItem('user_session') || '{}').role; return r === 'admin' || r === 'moderator'; } catch { return false; } })() && (
             <button onClick={() => navigate('/bb-guide')}
               className="text-sm font-black text-slate-500 uppercase tracking-widest hover:text-blue-600 transition-colors">📖 BBCode Guide</button>
+            )}
             <button onClick={handlePublish} disabled={!content.trim() || publishing}
               className="bg-[#2563eb] text-white px-4 sm:px-8 py-3.5 rounded-2xl shadow-xl shadow-blue-900/30 font-black text-xs sm:text-sm uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 hover:opacity-90">
               {publishing ? 'Publishing...' : 'Publish Post 🚀'}

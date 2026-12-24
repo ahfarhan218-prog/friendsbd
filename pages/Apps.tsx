@@ -205,14 +205,14 @@ const Apps: React.FC = () => {
     }
   };
 
-  // Staff Panel tile: staff only (admin/moderator). Hidden completely
+  // Staff Panel + BB Guide tiles: staff only (admin/moderator). Hidden completely
   // for everyone else — no tile, no count. (UX only; /staff route and
   // the T-STAFF API enforce the DB role server-side.)
   const isStaffUser = (() => {
     try { const r = JSON.parse(localStorage.getItem('user_session') || '{}').role; return r === 'admin' || r === 'moderator'; } catch { return false; }
   })();
   const drawerData = isStaffUser ? APP_DRAWER_DATA
-    : APP_DRAWER_DATA.map(section => ({ ...section, apps: section.apps.filter(app => app.id !== 'staff') }));
+    : APP_DRAWER_DATA.map(section => ({ ...section, apps: section.apps.filter(app => app.id !== 'staff' && app.id !== 'bb-guide') }));
 
   // Totals for the header stats (computed from the visible app list).
   const totalApps = drawerData.reduce((n, s) => n + s.apps.length, 0);
