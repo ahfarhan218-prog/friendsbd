@@ -49,7 +49,7 @@ ok(ui.includes('↑ FIRST')&&ui.includes('↓ REPLY'),'demo jump row');
 ok(!ui.includes('md:ml-8')&&!ui.includes('from-[#1e3a8a] via-[#2563eb] to-sky-400'),'no reply indent or gradient bar');
 ok(ui.includes('rounded-[14px]')&&ui.includes('border-[#dbe7f5]'),'demo card radius border');
 ok(ui.includes('w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-full'),'demo avatar circle 34/38');
-ok(!ui.includes('★ Premium')&&!ui.includes('✔ Verified')&&!ui.includes('VerifiedTick')&&ui.includes('{authorStatus.label}'),'one main status only, no admin premium verified badges');
+ok(!ui.includes('★ Premium')&&!ui.includes('✔ Verified')&&ui.includes('<VerifiedTick tick={post.authorVerifiedTick} />')&&ui.includes('{authorStatus.label}'),'one main status only, verified tick beside name, no badge pills');
 ok(!ui.includes('· edited {timeAgo(post.updated_at)}')&&ui.includes('Last Edited:'),'edited text removed from post header, kept below post');
 ok(ui.includes('Post options')&&ui.includes('💬 Quote')&&ui.includes('🗑️ Delete post'),'demo post 3-dot menu');
 ok(ui.includes('border-t border-[#dbe7f5]')&&ui.includes('QUOTE'),'demo post foot quote');
