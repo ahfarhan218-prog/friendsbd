@@ -366,6 +366,19 @@ const TopicThreadDetails: React.FC = () => {
   // server says this viewer may select (Admin, or Staff Host) and the
   // quiz is closed. Normal host/member never see it.
   const [manualQuiz, setManualQuiz] = useState<any>(null);
+  // Tournament match topic (2026-12-25): Winner Team selection lives
+  // in the same 3-dot menu, passed only when the server says this
+  // viewer may select (Admin, or Staff Host) and the match is closed.
+  const [tournamentMatch, setTournamentMatch] = useState<any>(null);
+  useEffect(() => {
+    if (!threadId) return;
+    let active = true;
+    fetch(`${API_BASE}/tournament-announcements/matches/by-topic/${encodeURIComponent(threadId)}`, { headers: getAuthHeaders() })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (active) setTournamentMatch(data?.match || null); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [threadId]);
   useEffect(() => {
     if (!threadId) return;
     let active = true;
@@ -798,7 +811,11 @@ const TopicThreadDetails: React.FC = () => {
           onClose={() => setShowOptions(false)}
           onShare={() => setShowShare(true)}
           onToggleRepliesHidden={handleToggleRepliesHidden}
-          onWinnerSelection={manualQuiz?.canSelectWinners && (manualQuiz.rewardStatus === 'none' || manualQuiz.rewardStatus === 'rejected') ? () => navigate(`/manual-quiz?tab=closed&winners=${manualQuiz.id}`) : undefined}
+          onWinnerSelection={manualQuiz?.canSelectWinners && (manualQuiz.rewardStatus === 'none' || manualQuiz.rewardStatus === 'rejected')
+            ? () => navigate(`/manual-quiz?tab=closed&winners=${manualQuiz.id}`)
+            : tournamentMatch?.canSelectWinner
+              ? () => navigate(`/tournament-announcement?tab=closed&winners=${tournamentMatch.id}`)
+              : undefined}
           canGiveReward={canGiveReward}
           onGiveReward={() => setShowRewardModal(true)}
           winnersRefreshKey={winnersRefreshKey}

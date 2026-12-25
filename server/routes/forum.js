@@ -257,6 +257,7 @@ const DEFAULT_CATEGORIES = [
   { id: '7', name: 'FriendsBD All Quiz',  description: 'Quizzes, trivia challenges & knowledge tests',     slug: 'friendsbd-all-quiz',   icon: '🧠', color: 'violet', subCategories: [], order: 7 },
   { id: '8', name: 'FriendsBD Game',      description: 'Gaming discussions, reviews & community games',    slug: 'friendsbd-game',       icon: '🎮', color: 'green',  subCategories: [], order: 8 },
   { id: 'cricket', name: 'Cricket Matches', description: 'Live cricket match forum threads & score tracking', slug: 'cricket-matches', icon: '🏏', color: 'teal', subCategories: [], order: 9 },
+  { id: 'fbd-tournament', name: 'FBD Tournament', description: 'FriendsBD tournament match topics & schedules', slug: 'fbd-tournament', icon: '🏆', color: 'blue', subCategories: [], order: 10 },
 ];
 
 // ── CATEGORIES ─────────────────────────────────────

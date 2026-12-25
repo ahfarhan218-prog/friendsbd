@@ -31,6 +31,7 @@ import Rewards from './pages/Rewards';
 import Tournament from './pages/Tournament';
 import Quiz from './pages/Quiz';
 import ManualQuiz from './pages/ManualQuiz';
+import TournamentAnnouncement from './pages/TournamentAnnouncement';
 import AddNewQuizForm from './pages/AddNewQuizForm';
 import UniversalRewardForm from './pages/UniversalRewardForm';
 import ExecutiveApprovalDashboard from './pages/ExecutiveApprovalDashboard';
@@ -463,6 +464,8 @@ const AppContent: React.FC = () => {
           <Route path="/quiz"              element={QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps" replace /> : protect(<Quiz />)} />
           {/* Manual Forum Quiz (2026-12-24): announcement board; old Quiz Board stays hidden above. */}
           <Route path="/manual-quiz"       element={protect(<ManualQuiz />)} />
+          {/* Tournament Announcement (2026-12-25): match schedule synced to tournaments. */}
+          <Route path="/tournament-announcement" element={protect(<TournamentAnnouncement />)} />
           <Route path="/quiz/new"          element={QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps" replace /> : protect(<AddNewQuizForm />)} />
           {/* RP Reward System */}
           <Route path="/rp/host"           element={QUIZ_SYSTEM_HIDDEN ? <Navigate to="/apps" replace /> : protect(<RpHostDashboard />)} />

@@ -170,6 +170,7 @@ export const APP_DRAWER_DATA = [
       // Hidden 2026-12-24 (quizVisibility flag) — tile returns when unhidden.
       ...(QUIZ_SYSTEM_HIDDEN ? [] : [{ id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' }]),
       { id: 'manual-quiz', name: 'Quiz Announcement', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'tournament-announcement', name: 'Tournament', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Achievements (2026-12-14): full list of 35 with progress;
       // profiles show unlocked only + View All to here.

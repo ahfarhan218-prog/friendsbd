@@ -125,6 +125,7 @@ const Apps: React.FC = () => {
     // Re-added 2026-12-06: real quizzes exist now (RP Reward System, PR #61).
     ...(QUIZ_SYSTEM_HIDDEN ? [] : ['quiz']),
     'manual-quiz',
+    'tournament-announcement',
     'winners',
     // Audit C (2026-12-05): 'premium' REMOVED — there is no /premium route
     // in App.tsx, so it would 404. Do NOT re-add it: the old
