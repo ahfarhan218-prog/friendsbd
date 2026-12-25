@@ -230,6 +230,8 @@ export interface ForumThread {
   isPinned: boolean;
   pinExpiry?: number;
   isLocked: boolean;
+  lockedBy?: string;
+  lockedAt?: number;
   repliesHidden?: boolean;
   repliesHiddenBy?: string;
   repliesHiddenAt?: number;

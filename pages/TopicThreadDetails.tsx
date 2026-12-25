@@ -423,7 +423,7 @@ const TopicThreadDetails: React.FC = () => {
   const handleSendReply = async () => {
     if (!replyContent.trim() || !threadId || !currentUser) return;
     if (thread?.isLocked && !isStaff) {
-      triggerToast({ id: 'locked', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '🔒 This topic is locked.', timestamp: Date.now(), isRead: false } as any);
+      triggerToast({ id: 'locked', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '🔒 This topic is closed.', timestamp: Date.now(), isRead: false } as any);
       return;
     }
 
@@ -630,7 +630,7 @@ const TopicThreadDetails: React.FC = () => {
           <div className="bg-gradient-to-r from-rose-50 to-white border border-rose-200 rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2">
             <span className="text-rose-600 text-lg shrink-0">🔒</span>
             <div>
-              <p className="text-sm font-black text-rose-600">Topic Locked</p>
+              <p className="text-sm font-black text-rose-600">Topic Closed</p>
               <p className="text-xs sm:text-sm text-slate-500 font-medium">New replies are disabled. Only staff can reply.</p>
             </div>
           </div>
@@ -670,7 +670,7 @@ const TopicThreadDetails: React.FC = () => {
           <div ref={replyRef} className="bg-white border border-[#dbe7f5] rounded-[14px] shadow-[0_1px_3px_rgba(30,58,138,0.08),0_4px_14px_rgba(30,58,138,0.06)] px-3 py-2.5 relative focus-within:ring-2 focus-within:ring-[#2563eb]/40 transition-all">
             {thread.isLocked && !isStaff ? (
               <div className="text-center py-4">
-                <p className="text-sm text-slate-500 font-bold">🔒 This topic is locked. New replies are disabled.</p>
+                <p className="text-sm text-slate-500 font-bold">🔒 This topic is closed. New replies are disabled.</p>
               </div>
             ) : currentUser ? (
               <div>

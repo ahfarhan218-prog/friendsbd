@@ -172,7 +172,7 @@ async function syncManualQuizzes(now = Date.now()) {
           changed += 1;
           await ForumThread.findOneAndUpdate(
             { id: quiz.topicId },
-            { $set: { isLocked: true } }
+            { $set: { isLocked: true, lockedBy: 'system', lockedAt: Date.now() } }
           ).catch(() => null);
         }
       }

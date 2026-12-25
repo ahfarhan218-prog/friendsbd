@@ -68,7 +68,9 @@ const THREAD_CREATE_FIELDS = ['categoryId', 'subCategoryId', 'title', 'tags', 't
 // H-1: thread PATCH fields are split — the thread owner may edit these;
 // moderation / stat fields below are moderator-only and must never be
 // settable by the owner or a random authenticated user.
-const THREAD_OWNER_PATCH_FIELDS = [...THREAD_CREATE_FIELDS];
+// Topic Closed option (2026-12-25): the topic creator may close/reopen
+// their own topic (isLocked), same as staff. Pin/views/stats stay mod-only.
+const THREAD_OWNER_PATCH_FIELDS = [...THREAD_CREATE_FIELDS, 'isLocked'];
 const THREAD_MOD_PATCH_FIELDS = ['views', 'isPinned', 'pinExpiry', 'isLocked', 'lastActivity', 'lastPostAuthor'];
 
 // H-1: DB-role check — admin or any moderator tier (never the JWT claim).
@@ -613,11 +615,24 @@ router.patch('/threads/:threadId', authenticateToken, async (req, res) => {
     if (!isOwner && !moderator) {
       return res.status(403).json({ error: 'Only the thread author or a moderator can edit this thread.' });
     }
-    const attemptedModFields = THREAD_MOD_PATCH_FIELDS.filter(f => req.body[f] !== undefined);
+    const attemptedModFields = THREAD_MOD_PATCH_FIELDS.filter(f => f !== 'isLocked' && req.body[f] !== undefined);
     if (attemptedModFields.length > 0 && !moderator) {
       return res.status(403).json({ error: 'Only a moderator can change moderation fields.' });
     }
+    if (req.body.isLocked !== undefined && typeof req.body.isLocked !== 'boolean') {
+      return res.status(400).json({ error: 'isLocked must be true or false.' });
+    }
+    // Creator reopen guard: only a topic the creator closed themselves
+    // (lockedBy === creator) may be reopened by them. Staff/system/legacy
+    // closes (lockedBy someone else or unset) reopen by staff only.
+    if (!moderator && req.body.isLocked === false && thread.isLocked && thread.lockedBy !== req.user.id) {
+      return res.status(403).json({ error: 'This topic was closed by staff. Only staff can reopen it.' });
+    }
     const updates = pick(req.body, moderator ? [...THREAD_OWNER_PATCH_FIELDS, ...THREAD_MOD_PATCH_FIELDS] : THREAD_OWNER_PATCH_FIELDS);
+    if (updates.isLocked !== undefined) {
+      updates.lockedBy = updates.isLocked ? req.user.id : '';
+      updates.lockedAt = updates.isLocked ? Date.now() : 0;
+    }
     if (Object.keys(updates).length === 0) return res.json({ success: true });
     await ForumThread.findOneAndUpdate({ id: req.params.threadId }, { $set: updates });
     res.json({ success: true });
@@ -938,6 +953,13 @@ router.post('/posts', authenticateToken, blockWhenClosed, async (req, res) => {
     if (!(await requireStaffForThread(req, res, threadId))) return;
 
     const postAuthor = await User.findOne({ id: req.user.id }).lean();
+    // Topic Closed (2026-12-25): a closed topic takes no new replies,
+    // enforced server-side (was UI-only). Staff/admin may still reply.
+    const targetThread = await ForumThread.findOne({ id: threadId }).lean();
+    if (!targetThread) return res.status(404).json({ error: 'Thread not found' });
+    if (targetThread.isLocked && !(postAuthor && MODERATOR_ROLES.includes(postAuthor.role))) {
+      return res.status(403).json({ error: 'topic-closed', message: 'This topic is closed. New replies are disabled.' });
+    }
     // Restricted mode: a restricted user cannot post forum content.
     if (isRestricted(postAuthor)) {
       return res.status(403).json({ error: 'restricted' });
