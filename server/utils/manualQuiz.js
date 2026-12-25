@@ -188,8 +188,9 @@ function startManualQuizWatcher(intervalMs = 60000) {
   return setInterval(() => syncManualQuizzes().catch(() => {}), intervalMs);
 }
 
-// Public card shape. Final info (end time / participants / reward pool)
-// is included ONLY after the quiz closes (user rule 2026-12-24).
+// Public card shape. Final info (participants / reward pool) is
+// included ONLY after the quiz closes (user rule 2026-12-24); a running
+// quiz exposes endAt so Home can show time left (2026-12-25).
 function serializeQuiz(quiz, viewer, participantsCount, now = Date.now()) {
   const status = quizStatus(quiz, now);
   const closed = status === 'closed';
@@ -215,6 +216,7 @@ function serializeQuiz(quiz, viewer, participantsCount, now = Date.now()) {
     canSelectWinners: closed && canSelectWinners(viewer, quiz),
     isAdmin: !!viewer && viewer.role === 'admin',
     createdAt: quiz.createdAt,
+    ...(status === 'running' ? { endAt: quiz.endAt } : {}),
     ...(closed ? {
       endAt: quiz.endAt,
       closedAt: quiz.closedAt || quiz.endAt,
