@@ -68,6 +68,8 @@ const Home: React.FC = () => {
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  // Home quiz strip (2026-12-25): one line under News, counts only.
+  const [quizCounts, setQuizCounts] = useState<{ running: number; upcoming: number } | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isLockdown, setIsLockdown] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
@@ -264,6 +266,31 @@ const Home: React.FC = () => {
     };
     loadAnnouncement();
     const timer = setInterval(loadAnnouncement, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, []);
+
+  // Quiz strip counts from the Manual Quiz API (server status truth):
+  // running + upcoming (scheduled). Hidden when both are zero, while
+  // loading, or on error — never a fake count.
+  useEffect(() => {
+    let cancelled = false;
+    const loadQuizCounts = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/manual-quizzes?tab=running`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error(`manual-quizzes ${res.status}`);
+        const data = await res.json();
+        if (!cancelled) {
+          setQuizCounts({
+            running: Number(data?.counts?.running) || 0,
+            upcoming: Number(data?.counts?.upcoming) || 0,
+          });
+        }
+      } catch {
+        if (!cancelled) setQuizCounts(null);
+      }
+    };
+    loadQuizCounts();
+    const timer = setInterval(loadQuizCounts, 60000);
     return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
@@ -886,6 +913,26 @@ const Home: React.FC = () => {
                 <div className="whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">{stripBBCode(announcement)}</div>
               </div>
             </div>
+          )}
+
+          {quizCounts && (quizCounts.running > 0 || quizCounts.upcoming > 0) && (
+            <button
+              type="button"
+              onClick={() => navigate(quizCounts.running > 0 ? '/manual-quiz?tab=running' : '/manual-quiz?tab=upcoming')}
+              aria-label={`Quiz Announcement: ${quizCounts.running} running, ${quizCounts.upcoming} scheduled`}
+              className={`w-full text-left bg-white/15 hover:bg-white/20 active:scale-[0.99] transition backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden ${announcement ? 'mt-2' : ''}`}
+            >
+              <span className="text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">🏆 Quiz</span>
+              <span className="flex-1 min-w-0 overflow-hidden">
+                <span className="block whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">
+                  {quizCounts.running > 0 && quizCounts.upcoming > 0
+                    ? `${quizCounts.running} Running • ${quizCounts.upcoming} Scheduled`
+                    : quizCounts.running > 0
+                      ? `${quizCounts.running} ${quizCounts.running === 1 ? 'Quiz' : 'Quizzes'} Running`
+                      : `${quizCounts.upcoming} ${quizCounts.upcoming === 1 ? 'Quiz' : 'Quizzes'} Scheduled`}
+                </span>
+              </span>
+            </button>
           )}
 
           <div className="flex items-center gap-2 mt-3.5">
