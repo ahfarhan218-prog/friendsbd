@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
-import StaffPinGate from '../components/StaffPinGate';
+import { useStaffPinAction, isStaffPinRequiredError } from '../components/StaffPinGate';
 
 // Tournament Announcement (2026-12-25): match schedule board.
 // Staff create a tournament (teams, captain/vice, player lists), then
@@ -36,7 +36,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 async function api(path: string, init?: RequestInit) {
   const res = await fetch(`${API_BASE}${path}`, { headers: getAuthHeaders(), ...init });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { code: data.code, status: res.status });
   return data;
 }
 const post = (path: string, body: any = {}) => api(path, { method: 'POST', body: JSON.stringify(body) });
@@ -191,6 +191,7 @@ const TournamentAnnouncement: React.FC = () => {
   const [winnerMatch, setWinnerMatch] = useState<Match | null>(null);
   const [winnerBusy, setWinnerBusy] = useState(false);
   const winnerParamHandled = useRef(false);
+  const { runWithPin, pinModal } = useStaffPinAction();
 
   const load = useCallback(async (t: Tab, q: string) => {
     try {
@@ -268,7 +269,7 @@ const TournamentAnnouncement: React.FC = () => {
   const updateTeam = (id: string, patchTeam: Partial<TeamDraft>) =>
     setTeamDrafts(prev => prev.map(t => (t.id === id ? { ...t, ...patchTeam } : t)));
 
-  const submitTournament = async () => {
+  const doSubmitTournament = async () => {
     setTournamentBusy(true);
     try {
       const body = {
@@ -285,19 +286,23 @@ const TournamentAnnouncement: React.FC = () => {
       setShowTournamentForm(false);
       await load(tab, search);
       if (!editingTournament && data.tournament?.id) openAddMatch(data.tournament.id);
-    } catch (e: any) { toast(e?.message || 'Could not save tournament.'); }
+    } catch (e: any) { if (isStaffPinRequiredError(e)) throw e; toast(e?.message || 'Could not save tournament.'); }
     finally { setTournamentBusy(false); }
   };
+  const submitTournament = () => runWithPin(doSubmitTournament);
 
-  const deleteTournament = async (t: Tournament) => {
-    if (!window.confirm(`Delete ${t.fullName} Season ${t.season}?`)) return;
+  const doDeleteTournament = async (t: Tournament) => {
     setBusyId(t.id);
     try {
       await api(`/tournament-announcements/tournaments/${t.id}`, { method: 'DELETE' });
       toast('Tournament deleted.');
       await load(tab, search);
-    } catch (e: any) { toast(e?.message || 'Could not delete tournament.'); }
+    } catch (e: any) { if (isStaffPinRequiredError(e)) throw e; toast(e?.message || 'Could not delete tournament.'); }
     finally { setBusyId(''); }
+  };
+  const deleteTournament = (t: Tournament) => {
+    if (!window.confirm(`Delete ${t.fullName} Season ${t.season}?`)) return;
+    runWithPin(() => doDeleteTournament(t));
   };
 
   // ── Match form ───────────────────────────────────────────────────
@@ -324,7 +329,7 @@ const TournamentAnnouncement: React.FC = () => {
     setMatchNo('');
   };
 
-  const submitMatch = async () => {
+  const doSubmitMatch = async () => {
     setMatchBusy(true);
     try {
       const body = {
@@ -341,34 +346,41 @@ const TournamentAnnouncement: React.FC = () => {
       await load('upcoming', search);
       setTab('upcoming'); setParams({ tab: 'upcoming' }, { replace: true });
       if (!editingMatch && data.match?.topicLink) navigate(data.match.topicLink);
-    } catch (e: any) { toast(e?.message || 'Could not save match.'); }
+    } catch (e: any) { if (isStaffPinRequiredError(e)) throw e; toast(e?.message || 'Could not save match.'); }
     finally { setMatchBusy(false); }
   };
+  const submitMatch = () => runWithPin(doSubmitMatch);
 
-  const cancelMatch = async (m: Match) => {
-    if (!window.confirm(`Cancel Match ${m.matchNo} (${m.team1.name} vs ${m.team2.name})? The topic will stay.`)) return;
+  const doCancelMatch = async (m: Match) => {
     setBusyId(m.id);
     try {
       await patch(`/tournament-announcements/matches/${m.id}`, { cancel: true });
       toast('Match cancelled.');
       await load(tab, search);
-    } catch (e: any) { toast(e?.message || 'Could not cancel match.'); }
+    } catch (e: any) { if (isStaffPinRequiredError(e)) throw e; toast(e?.message || 'Could not cancel match.'); }
     finally { setBusyId(''); }
   };
+  const cancelMatch = (m: Match) => {
+    if (!window.confirm(`Cancel Match ${m.matchNo} (${m.team1.name} vs ${m.team2.name})? The topic will stay.`)) return;
+    runWithPin(() => doCancelMatch(m));
+  };
 
-  const closeMatch = async (m: Match) => {
-    if (!window.confirm(`Close Match ${m.matchNo}? The forum topic will lock.`)) return;
+  const doCloseMatch = async (m: Match) => {
     setBusyId(m.id);
     try {
       await post(`/tournament-announcements/matches/${m.id}/close`);
       toast('🔒 Match closed — topic locked. Select the winner team now.');
       await load('closed', search);
       setTab('closed'); setParams({ tab: 'closed' }, { replace: true });
-    } catch (e: any) { toast(e?.message || 'Could not close match.'); }
+    } catch (e: any) { if (isStaffPinRequiredError(e)) throw e; toast(e?.message || 'Could not close match.'); }
     finally { setBusyId(''); }
   };
+  const closeMatch = (m: Match) => {
+    if (!window.confirm(`Close Match ${m.matchNo}? The forum topic will lock.`)) return;
+    runWithPin(() => doCloseMatch(m));
+  };
 
-  const selectWinner = async (team: Team) => {
+  const doSelectWinner = async (team: Team) => {
     if (!winnerMatch) return;
     setWinnerBusy(true);
     try {
@@ -376,9 +388,10 @@ const TournamentAnnouncement: React.FC = () => {
       toast(`🏆 ${team.name} selected as winner.`);
       setWinnerMatch(null);
       await load(tab, search);
-    } catch (e: any) { toast(e?.message || 'Could not select winner.'); }
+    } catch (e: any) { if (isStaffPinRequiredError(e)) throw e; toast(e?.message || 'Could not select winner.'); }
     finally { setWinnerBusy(false); }
   };
+  const selectWinner = (team: Team) => runWithPin(() => doSelectWinner(team));
 
   const statusPill = (m: Match) => {
     if (m.status === 'running') return <span className="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[11px] font-black">🟢 RUNNING</span>;
@@ -760,17 +773,16 @@ const TournamentAnnouncement: React.FC = () => {
       {showTournamentForm && modalShell(
         editingTournament ? '✏️ Edit Tournament' : '🏆 Add Tournament',
         () => setShowTournamentForm(false),
-        <StaffPinGate>{tournamentFormBody}</StaffPinGate>,
+        tournamentFormBody,
       )}
       {showMatchForm && modalShell(
         editingMatch ? '✏️ Edit Match' : '🏆 Add Match',
         () => setShowMatchForm(false),
-        <StaffPinGate>{matchFormBody}</StaffPinGate>,
+        matchFormBody,
       )}
       {winnerMatch && modalShell(
         '🏆 Select Winner Team',
         () => setWinnerMatch(null),
-        <StaffPinGate>
           <div className="space-y-3">
             <p className="text-sm font-bold text-slate-600">
               {winnerMatch.tournamentShortName} · Season {winnerMatch.season} · Match {winnerMatch.matchNo} — winner team select koro.
@@ -787,9 +799,9 @@ const TournamentAnnouncement: React.FC = () => {
                 </span>
               </button>
             ))}
-          </div>
-        </StaffPinGate>,
+          </div>,
       )}
+      {pinModal}
     </div>
   );
 };
