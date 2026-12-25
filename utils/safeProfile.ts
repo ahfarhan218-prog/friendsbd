@@ -201,6 +201,8 @@ export function normalizeThread<T extends Record<string, any>>(t: T): T {
   const out: any = { ...t };
   coerceTextFields(out, ['title']);
   coerceNumFields(out, ['replyCount', 'viewCount']);
+  // Legacy rows can carry replyCount -1 (pre-clamp OP delete); never render negative.
+  if (typeof out.replyCount === 'number') out.replyCount = Math.max(0, out.replyCount);
   return out as T;
 }
 

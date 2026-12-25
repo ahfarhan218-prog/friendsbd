@@ -513,7 +513,7 @@ const Profile: React.FC = () => {
 
   const clean=(x:any)=>String(x||'').replace(/\[.*?\]/g,'').trim();
   const activityItems: Record<ActivityTab, ActivityItem[]> = {
-    topics:[...userThreads].map((t:any)=>({id:String(t.id),tab:'topics',title:t.title||'Topic',timestamp:t.createdAt||0,href:`/forum/thread/${t.id}`,icon:'🧵',replies:t.replyCount||0,views:t.viewCount||0,pinned:!!t.isPinned})),
+    topics:[...userThreads].map((t:any)=>({id:String(t.id),tab:'topics',title:t.title||'Topic',timestamp:t.lastActivity||t.createdAt||0,href:`/forum/thread/${t.id}`,icon:'🧵',replies:Math.max(0,t.replyCount||0),views:t.viewCount||0,pinned:!!t.isPinned})),
     posts:canViewPosts?[...userPosts].map((x:any)=>{const th=allForumThreads.find((t:any)=>t.id===x.threadId);return{id:String(x.id),tab:'posts',title:th?th.title:`Thread #${x.threadId}`,subtitle:clean(x.content),timestamp:x.timestamp||0,href:`/forum/thread/${x.threadId}`,icon:'💬',likes:Object.keys(x.userReactions||{}).length}}):[],
     shouts:[...shouts].map((x:any)=>({id:String(x.id),tab:'shouts',title:clean(x.content)||'Shout',timestamp:x.timestamp||0,icon:'📣',likes:Object.keys(x.userReactions||{}).length,replies:(x.replies||[]).length,pinned:!!x.isPinned})),
     visitors:isOwnProfile?visitors.map((v:any,i:number)=>({id:`${v.userId}-${i}`,tab:'visitors',title:v.hidden?'🕵️ Hidden visitor':(v.name||v.username||'Visitor'),subtitle:v.hidden?'Ghost-mode visit':`@${v.username||''}`,timestamp:v.visitedAt||0,href:v.hidden?undefined:`/profile/${v.username||v.userId}`,icon:'👀',avatar:v.avatar,username:v.username,hidden:!!v.hidden})):[],
