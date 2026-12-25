@@ -953,7 +953,7 @@ const Home: React.FC = () => {
           {quizCounts && (quizCounts.running > 0 || quizCounts.upcoming > 0) && (
             <button
               type="button"
-              onClick={() => navigate(quizCounts.running > 0 ? '/manual-quiz?tab=running' : '/manual-quiz?tab=upcoming')}
+              onClick={() => navigate('/manual-quiz?tab=all')}
               aria-label={`Quiz Announcement: ${quizCounts.running} running, ${quizCounts.upcoming} scheduled`}
               className={`tpl-card-ticker w-full text-left bg-white/15 hover:bg-white/20 active:scale-[0.99] transition backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden ${announcement ? 'mt-2' : ''}`}
             >
@@ -982,7 +982,7 @@ const Home: React.FC = () => {
           {tournamentCounts && (tournamentCounts.running > 0 || tournamentCounts.upcoming > 0) && (
             <button
               type="button"
-              onClick={() => navigate(tournamentCounts.running > 0 ? '/tournament-announcement?tab=running' : '/tournament-announcement?tab=upcoming')}
+              onClick={() => navigate('/tournament-announcement?tab=all')}
               aria-label={`Tournament Announcement: ${tournamentCounts.running} matches running, ${tournamentCounts.upcoming} scheduled`}
               className={`tpl-card-ticker w-full text-left bg-white/15 hover:bg-white/20 active:scale-[0.99] transition backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden ${(announcement || (quizCounts && (quizCounts.running > 0 || quizCounts.upcoming > 0))) ? 'mt-2' : ''}`}
             >

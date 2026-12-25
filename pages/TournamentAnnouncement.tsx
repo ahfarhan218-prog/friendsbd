@@ -10,7 +10,7 @@ import StaffPinGate from '../components/StaffPinGate';
 // topic in the FBD Tournament category. No match reward — reward is
 // given after the tournament ends. One player, one team per
 // tournament (server-enforced; the picker mirrors it).
-type Tab = 'running' | 'upcoming' | 'closed' | 'all';
+type Tab = 'all' | 'upcoming' | 'running' | 'closed';
 interface Person { userId: string; name: string; username?: string; avatar?: string }
 interface Team { id: string; name: string; captain: Person | null; viceCaptain: Person | null; players: Person[] }
 interface Tournament {
@@ -27,10 +27,10 @@ interface Match {
 }
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'running', label: 'Running', icon: '🟢' },
-  { id: 'upcoming', label: 'Upcoming', icon: '⏳' },
-  { id: 'closed', label: 'Closed', icon: '🔒' },
   { id: 'all', label: 'All', icon: '📋' },
+  { id: 'upcoming', label: 'Upcoming', icon: '⏳' },
+  { id: 'running', label: 'Running', icon: '🟢' },
+  { id: 'closed', label: 'Closed', icon: '🔒' },
 ];
 
 async function api(path: string, init?: RequestInit) {
@@ -153,8 +153,8 @@ const emptyTeam = (): TeamDraft => ({
 const TournamentAnnouncement: React.FC = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const initialTab = (['running', 'upcoming', 'closed', 'all'].includes(params.get('tab') || '')
-    ? params.get('tab') : 'running') as Tab;
+  const initialTab = (['all', 'upcoming', 'running', 'closed'].includes(params.get('tab') || '')
+    ? params.get('tab') : 'all') as Tab;
   const [tab, setTab] = useState<Tab>(initialTab);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
