@@ -5,12 +5,12 @@ import { triggerToast } from '../components/NotificationToast';
 import StaffPinGate from '../components/StaffPinGate';
 
 // Manual Forum Quiz (2026-12-24): announcement board for forum-topic
-// quizzes. Tabs Running · Upcoming · Closed · All, last quiz first,
+// quizzes. Tabs All · Upcoming · Running · Closed, last quiz first,
 // compact list cards in the site navy/blue palette. Final info (End
 // Time / Time left / Participants) shows only after a
 // quiz closes. Winner Selection is Admin / Staff-Host only — the
 // server enforces it; this page only mirrors the flags it returns.
-type Tab = 'running' | 'upcoming' | 'closed' | 'all';
+type Tab = 'all' | 'upcoming' | 'running' | 'closed';
 interface Winner {
   position: number; userId: string; name: string; username?: string; avatar?: string;
   rpAmount: number; plussesAmount?: number; status?: string;
@@ -27,10 +27,10 @@ interface Quiz {
 interface Participant { userId: string; name: string; username?: string; avatar?: string; replyCount: number; role?: string }
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'running', label: 'Running', icon: '🟢' },
-  { id: 'upcoming', label: 'Upcoming', icon: '⏳' },
-  { id: 'closed', label: 'Closed', icon: '🔒' },
   { id: 'all', label: 'All', icon: '📋' },
+  { id: 'upcoming', label: 'Upcoming', icon: '⏳' },
+  { id: 'running', label: 'Running', icon: '🟢' },
+  { id: 'closed', label: 'Closed', icon: '🔒' },
 ];
 
 async function api(path: string, init?: RequestInit) {
@@ -74,8 +74,8 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
 const ManualQuiz: React.FC = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const initialTab = (['running', 'upcoming', 'closed', 'all'].includes(params.get('tab') || '')
-    ? params.get('tab') : 'running') as Tab;
+  const initialTab = (['all', 'upcoming', 'running', 'closed'].includes(params.get('tab') || '')
+    ? params.get('tab') : 'all') as Tab;
   const [tab, setTab] = useState<Tab>(initialTab);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({ running: 0, upcoming: 0, closed: 0, all: 0 });
@@ -394,7 +394,7 @@ const ManualQuiz: React.FC = () => {
           />
         </div>
 
-        {/* Tabs: Running · Upcoming · Closed · All */}
+        {/* Tabs: All · Upcoming · Running · Closed */}
         <div className="flex gap-1.5 bg-white border border-[#cfe0f5] rounded-2xl p-1.5 overflow-x-auto">
           {TABS.map(t => (
             <button key={t.id} onClick={() => pickTab(t.id)}
