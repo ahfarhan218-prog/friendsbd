@@ -83,9 +83,24 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
 
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
+  // The topic page polls every 8s and hands us a brand-new mainPost /
+  // thread object each time. Syncing the edit fields from those props
+  // unconditionally wiped whatever the user had just typed (text
+  // reverted to the old post a few seconds after typing). Only sync a
+  // field the user has not touched yet; once they type, their draft
+  // wins until they save.
+  const contentDirtyRef = React.useRef(false);
+  const titleDirtyRef = React.useRef(false);
+  const tagsDirtyRef = React.useRef(false);
+
   useEffect(() => {
-    if (mainPost) setEditedContent(mainPost.content);
+    if (mainPost && !contentDirtyRef.current) setEditedContent(mainPost.content);
   }, [mainPost]);
+
+  useEffect(() => {
+    if (!titleDirtyRef.current) setEditedTitle(thread.title || '');
+    if (!tagsDirtyRef.current) setEditedTags((thread.tags || []).join(', '));
+  }, [thread]);
 
   const role = String((currentUser as any)?.role || (currentUser as any)?.user_role || '').toLowerCase();
   const isAdmin = role === 'admin';
@@ -108,6 +123,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
     const selected = editedContent.substring(start, end) || sample;
     const replacement = wrap[0] + selected + wrap[1];
     const newVal = editedContent.substring(0, start) + replacement + editedContent.substring(end);
+    contentDirtyRef.current = true;
     setEditedContent(newVal);
     setTimeout(() => {
       ta.focus();
@@ -149,6 +165,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
     setIsSavingContent(true);
     try {
       await onUpdateMainPost(editedContent.trim());
+      contentDirtyRef.current = false;
       triggerToast({ id: 'content-ok', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '✅ Post content updated!', timestamp: Date.now(), isRead: false } as any);
     } catch (err) {
       console.error(err);
@@ -163,6 +180,8 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
     try {
       const tags = editedTags.split(',').map(t => t.trim()).filter(Boolean);
       await onUpdateThread({ title: editedTitle.trim(), tags });
+      titleDirtyRef.current = false;
+      tagsDirtyRef.current = false;
       triggerToast({ id: 'meta-ok', senderId: 'system', senderName: 'Forums', senderAvatar: '', type: 'SYSTEM', message: '✅ Topic details updated!', timestamp: Date.now(), isRead: false } as any);
     } catch (err) {
       console.error(err);
@@ -399,7 +418,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                   <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest">Topic Title</h3>
                   <input
                     type="text" maxLength={100}
-                    value={editedTitle} onChange={e => setEditedTitle(e.target.value)}
+                    value={editedTitle} onChange={e => { titleDirtyRef.current = true; setEditedTitle(e.target.value); }}
                     className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-500/15 rounded-2xl px-4 py-3 text-sm font-semibold transition-colors"
                   />
                   <div className="text-right text-sm text-slate-600 font-bold">{editedTitle.length}/100</div>
@@ -407,7 +426,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                   <h3 className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest mt-1">Tags <span className="text-slate-600 normal-case font-medium">(comma separated)</span></h3>
                   <input
                     type="text"
-                    value={editedTags} onChange={e => setEditedTags(e.target.value)}
+                    value={editedTags} onChange={e => { tagsDirtyRef.current = true; setEditedTags(e.target.value); }}
                     placeholder="e.g. cricket, news, discussion"
                     className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-500/15 rounded-2xl px-4 py-3 text-sm font-medium transition-colors placeholder-slate-600"
                   />
@@ -463,7 +482,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                       <textarea
                         ref={textareaRef}
                         value={editedContent}
-                        onChange={e => setEditedContent(e.target.value)}
+                        onChange={e => { contentDirtyRef.current = true; setEditedContent(e.target.value); }}
                         rows={10}
                         className="w-full bg-[#f0f7ff] border border-[#cfe0f5] text-slate-900 focus:outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-500/15 rounded-2xl px-4 py-3.5 text-sm font-normal resize-y leading-relaxed transition-colors placeholder-slate-600"
                       />
