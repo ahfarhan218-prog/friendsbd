@@ -391,7 +391,7 @@ router.post('/matches/:id/close', authenticateToken, requireAdminOrMod, async (r
       { new: true }
     ).lean();
     if (!closed) return res.status(409).json({ error: 'This match is already closed.' });
-    await ForumThread.findOneAndUpdate({ id: match.topicId }, { $set: { isLocked: true } }).catch(() => null);
+    await ForumThread.findOneAndUpdate({ id: match.topicId }, { $set: { isLocked: true, lockedBy: 'system', lockedAt: Date.now() } }).catch(() => null);
     await logAdminAction({
       byId: req.adminUser.id, byName: closed.closedByName,
       action: 'Tournament Match Closed', targetId: match.id, targetType: 'tournament-match',

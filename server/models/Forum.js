@@ -25,6 +25,10 @@ const forumThreadSchema = new mongoose.Schema({
   isPinned: { type: Boolean, default: false },
   pinExpiry: Number,
   isLocked: { type: Boolean, default: false },
+  // Topic Closed (2026-12-25): who closed it. Creator may reopen only
+  // a topic they closed themselves; staff/system-closed stays staff-only.
+  lockedBy: String,
+  lockedAt: Number,
   // Topic replies hide (2026-12-24): header toggle hides every reply
   // from everyone except the topic creator (staff/admin moderation
   // exception). The main topic content stays visible and members can

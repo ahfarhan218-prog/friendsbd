@@ -269,7 +269,7 @@ router.post('/:id/close', authenticateToken, requireAdminOrMod, async (req, res)
       { new: true }
     ).lean();
     if (!closed) return res.status(409).json({ error: 'This quiz is already closed.' });
-    await ForumThread.findOneAndUpdate({ id: quiz.topicId }, { $set: { isLocked: true } }).catch(() => null);
+    await ForumThread.findOneAndUpdate({ id: quiz.topicId }, { $set: { isLocked: true, lockedBy: 'system', lockedAt: Date.now() } }).catch(() => null);
     await logAdminAction({
       byId: req.adminUser.id, byName: closed.closedByName,
       action: 'Manual Quiz Closed', targetId: quiz.id, targetType: 'manual-quiz',

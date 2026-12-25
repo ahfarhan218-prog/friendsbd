@@ -331,7 +331,7 @@ const TopicListView: React.FC = () => {
                           <span className="forum-badge bg-amber-500/15 text-amber-700 border-amber-500/25">Pinned</span>
                         )}
                         {thread.isLocked && (
-                          <span className="forum-badge bg-rose-500/15 text-rose-700 border-rose-500/25">Locked</span>
+                          <span className="forum-badge bg-rose-500/15 text-rose-700 border-rose-500/25">Closed</span>
                         )}
                         {(thread.tags || []).slice(0, 2).map(tag => (
                           <span key={tag} className="forum-badge bg-slate-100 text-slate-500 border-[#cfe0f5]">
@@ -483,7 +483,7 @@ const TopicListView: React.FC = () => {
                       </div>
                     </label>
                     <label className="flex items-center justify-between cursor-pointer">
-                      <span className="text-xs sm:text-sm font-bold text-rose-600 uppercase flex flex-wrap items-center gap-1.5">🔒 Lock Topic</span>
+                      <span className="text-xs sm:text-sm font-bold text-rose-600 uppercase flex flex-wrap items-center gap-1.5">🔒 Close Topic</span>
                       <div
                         onClick={() => setIsLocked(!isLocked)}
                         className={`w-10 h-6 rounded-full transition-all cursor-pointer relative ${isLocked ? 'bg-rose-500' : 'bg-slate-200'}`}

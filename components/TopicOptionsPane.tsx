@@ -240,6 +240,19 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
             {activeTab === 'general' && (
               <motion.div key="general" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
 
+                {(isStaff || (isAuthor && (!thread.isLocked || thread.lockedBy === currentUser?.id))) && (
+                  <button type="button" onClick={() => onUpdateThread({ isLocked: !thread.isLocked })}
+                    className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-rose-300 bg-rose-50 px-3 py-2.5 text-left text-rose-700 active:scale-[0.99]">
+                    <span className="flex items-center gap-2 text-sm font-black">
+                      <span className="text-base">{thread.isLocked ? '🔓' : '🔒'}</span>
+                      {thread.isLocked ? 'Reopen Topic' : 'Close Topic'}
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-rose-600">
+                      {thread.isLocked ? 'Closed' : 'Open'}
+                    </span>
+                  </button>
+                )}
+
                 {(isAuthor || isStaff) && onToggleRepliesHidden && (
                   <button type="button" onClick={() => onToggleRepliesHidden()}
                     className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[#2563eb] bg-[#e8f1fe] px-3 py-2.5 text-left text-[#1e3a8a] active:scale-[0.99]">
@@ -308,14 +321,6 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                     <ActionBtn
                       icon="📌" label={thread.isPinned ? 'Unpin Topic' : 'Pin Topic'} color="amber"
                       onClick={() => onUpdateThread({ isPinned: !thread.isPinned })}
-                    />
-                  )}
-                  {isStaff && (
-                    <ActionBtn
-                      icon={thread.isLocked ? '🔓' : '🔒'}
-                      label={thread.isLocked ? 'Unlock Topic' : 'Lock Topic'}
-                      color="rose"
-                      onClick={() => onUpdateThread({ isLocked: !thread.isLocked })}
                     />
                   )}
                   <ActionBtn
@@ -503,7 +508,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                       onToggle={() => onUpdateThread({ isPinned: !thread.isPinned })}
                     />
                     <StaffToggleRow
-                      icon="🔒" label="Lock Topic"
+                      icon="🔒" label="Close Topic"
                       desc={thread.isLocked ? 'New replies disabled' : 'Replies allowed'}
                       isActive={thread.isLocked}
                       activeColor="rose"
@@ -531,7 +536,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                       onClick={() => { navigate(`/profile/${thread.authorId}`); onClose(); }} />
                     <ActionBtn icon="🏷️" label={thread.isPinned ? 'Unpin Thread' : 'Pin to Top'} color={thread.isPinned ? 'rose' : 'amber'}
                       onClick={() => onUpdateThread({ isPinned: !thread.isPinned })} />
-                    <ActionBtn icon={thread.isLocked ? '🔓' : '🔒'} label={thread.isLocked ? 'Unlock Replies' : 'Lock Replies'} color="rose"
+                    <ActionBtn icon={thread.isLocked ? '🔓' : '🔒'} label={thread.isLocked ? 'Reopen Topic' : 'Close Topic'} color="rose"
                       onClick={() => onUpdateThread({ isLocked: !thread.isLocked })} />
                   </div>
                 </div>
@@ -631,7 +636,7 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                       { label: 'Last Activity',   value: new Date(thread.lastActivity || thread.createdAt).toLocaleString('en-GB') },
                       { label: 'Total Replies',   value: String(thread.replyCount || 0) },
                       { label: 'Total Views',     value: String(thread.views || 0) },
-                      { label: 'Status',          value: thread.isLocked ? 'Locked' : 'Open' },
+                      { label: 'Status',          value: thread.isLocked ? 'Closed' : 'Open' },
                       { label: 'Pinned',          value: thread.isPinned ? 'Yes' : 'No' },
                       { label: 'Tags',            value: (thread.tags || []).length > 0 ? (thread.tags || []).join(', ') : 'None' },
                     ].map(row => (
