@@ -70,6 +70,8 @@ const Home: React.FC = () => {
   const [announcement, setAnnouncement] = useState('');
   // Home quiz strip (2026-12-25): one line under News, counts only.
   const [quizCounts, setQuizCounts] = useState<{ running: number; upcoming: number; nextStartAt: number | null; runningEndsAt: number | null } | null>(null);
+  // Home tournament strip (2026-12-25): one line under the quiz strip.
+  const [tournamentCounts, setTournamentCounts] = useState<{ running: number; upcoming: number; nextStartAt: number | null } | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isLockdown, setIsLockdown] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
@@ -296,6 +298,34 @@ const Home: React.FC = () => {
     };
     loadQuizCounts();
     const timer = setInterval(loadQuizCounts, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, []);
+
+  // Tournament strip counts from the Tournament Announcement API
+  // (server status truth). Hidden when no match is running/scheduled,
+  // while loading, or on error — never a fake count.
+  useEffect(() => {
+    let cancelled = false;
+    const loadTournamentCounts = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/tournament-announcements/matches?tab=all`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error(`tournament-announcements ${res.status}`);
+        const data = await res.json();
+        if (!cancelled) {
+          const matches = Array.isArray(data?.matches) ? data.matches : [];
+          const upcomingStarts = matches.filter((m: any) => m?.status === 'upcoming' && Number(m.startAt) > Date.now()).map((m: any) => Number(m.startAt));
+          setTournamentCounts({
+            running: Number(data?.counts?.running) || 0,
+            upcoming: Number(data?.counts?.upcoming) || 0,
+            nextStartAt: upcomingStarts.length ? Math.min(...upcomingStarts) : null,
+          });
+        }
+      } catch {
+        if (!cancelled) setTournamentCounts(null);
+      }
+    };
+    loadTournamentCounts();
+    const timer = setInterval(loadTournamentCounts, 60000);
     return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
@@ -942,6 +972,34 @@ const Home: React.FC = () => {
                     if (quizCounts.upcoming > 0) parts.push(`${quizCounts.upcoming} ${quizCounts.running > 0 ? 'Scheduled' : quizCounts.upcoming === 1 ? 'Quiz Scheduled' : 'Quizzes Scheduled'}`);
                     if (quizCounts.running > 0 && quizCounts.runningEndsAt) parts.push(`⏰ Ends ${fmtQuizTime(quizCounts.runningEndsAt)} (${inText(quizCounts.runningEndsAt)} left)`);
                     if (quizCounts.upcoming > 0 && quizCounts.nextStartAt) parts.push(`🕐 ${quizCounts.running > 0 ? 'Next starts' : 'Starts'} ${fmtQuizTime(quizCounts.nextStartAt)} (in ${inText(quizCounts.nextStartAt)})`);
+                    return parts.join(' • ');
+                  })()}
+                </span>
+              </span>
+            </button>
+          )}
+
+          {tournamentCounts && (tournamentCounts.running > 0 || tournamentCounts.upcoming > 0) && (
+            <button
+              type="button"
+              onClick={() => navigate(tournamentCounts.running > 0 ? '/tournament-announcement?tab=running' : '/tournament-announcement?tab=upcoming')}
+              aria-label={`Tournament Announcement: ${tournamentCounts.running} matches running, ${tournamentCounts.upcoming} scheduled`}
+              className={`tpl-card-ticker w-full text-left bg-white/15 hover:bg-white/20 active:scale-[0.99] transition backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden ${(announcement || (quizCounts && (quizCounts.running > 0 || quizCounts.upcoming > 0))) ? 'mt-2' : ''}`}
+            >
+              <span className="tpl-card-ticker-tag text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">🏆 Tournament</span>
+              <span className="flex-1 min-w-0 overflow-hidden">
+                <span className="block whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-bold">
+                  {(() => {
+                    const fmtTime = (ts: number) => new Date(ts).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+                    const inText = (ts: number) => {
+                      const mins = Math.max(0, Math.round((ts - nowMs) / 60000));
+                      const d = Math.floor(mins / 1440); const h = Math.floor((mins % 1440) / 60); const m = mins % 60;
+                      return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+                    };
+                    const parts: string[] = [];
+                    if (tournamentCounts.running > 0) parts.push(`${tournamentCounts.running} ${tournamentCounts.upcoming > 0 ? 'Running' : tournamentCounts.running === 1 ? 'Match Running' : 'Matches Running'}`);
+                    if (tournamentCounts.upcoming > 0) parts.push(`${tournamentCounts.upcoming} ${tournamentCounts.running > 0 ? 'Scheduled' : tournamentCounts.upcoming === 1 ? 'Match Scheduled' : 'Matches Scheduled'}`);
+                    if (tournamentCounts.upcoming > 0 && tournamentCounts.nextStartAt) parts.push(`🕐 ${tournamentCounts.running > 0 ? 'Next match' : 'Next match'} ${fmtTime(tournamentCounts.nextStartAt)} (in ${inText(tournamentCounts.nextStartAt)})`);
                     return parts.join(' • ');
                   })()}
                 </span>

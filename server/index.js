@@ -184,6 +184,7 @@ app.use('/api/upload',         require('./routes/upload'));
 app.use('/api/conference',     require('./routes/conference'));
 app.use('/api/quizzes',        require('./routes/quizzes'));
 app.use('/api/manual-quizzes', require('./routes/manualQuizzes'));
+app.use('/api/tournament-announcements', require('./routes/tournamentAnnouncements'));
 app.use('/api/lotto',          require('./routes/lotto'));
 app.use('/api/reports',        require('./routes/reports'));
 app.use('/api/marketplace',    require('./routes/marketplace'));
@@ -756,6 +757,12 @@ if (require.main === module) {
   // converges on the next request. Best-effort; never throws.
   try { require('./utils/manualQuiz').startManualQuizWatcher(60000); }
   catch (e) { console.warn('Manual quiz watcher failed to start (non-fatal):', e.message); }
+
+  // ── Tournament Announcement watcher (60s) ───────────────────────────
+  // Captain push T-10, member push T-5, Running push at match start.
+  // Routes also sync lazily. Best-effort; never throws.
+  try { require('./utils/tournamentAnnouncement').startTournamentWatcher(60000); }
+  catch (e) { console.warn('Tournament watcher failed to start (non-fatal):', e.message); }
 
   // ── Magic Mystery Castle expiry (60s) ───────────────────────────────
   // Incomplete sessions expire at 20:00 Asia/Dhaka. The routes also
