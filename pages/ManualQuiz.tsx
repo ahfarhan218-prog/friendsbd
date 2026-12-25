@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
-import StaffPinGate from '../components/StaffPinGate';
+import { useStaffPinAction, isStaffPinRequiredError } from '../components/StaffPinGate';
 
 // Manual Forum Quiz (2026-12-24): announcement board for forum-topic
 // quizzes. Tabs All · Upcoming · Running · Closed, last quiz first,
@@ -36,7 +36,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 async function api(path: string, init?: RequestInit) {
   const res = await fetch(`${API_BASE}${path}`, { headers: getAuthHeaders(), ...init });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { code: data.code, status: res.status });
   return data;
 }
 const post = (path: string, body: any = {}) => api(path, { method: 'POST', body: JSON.stringify(body) });
@@ -108,6 +108,7 @@ const ManualQuiz: React.FC = () => {
   });
   const [winnerBusy, setWinnerBusy] = useState(false);
   const winnerParamHandled = useRef(false);
+  const { runWithPin, pinModal } = useStaffPinAction();
 
   const load = useCallback(async (t: Tab, q: string) => {
     try {
@@ -161,12 +162,13 @@ const ManualQuiz: React.FC = () => {
       setLookup(data); setLookupError('');
       return data;
     } catch (e: any) {
+      if (isStaffPinRequiredError(e)) throw e;
       setLookup(null); setLookupError(e?.message || 'Topic not found.');
       return null;
     }
   };
 
-  const submitForm = async () => {
+  const doSubmitForm = async () => {
     if (formBusy) return;
     const startAt = new Date(startLocal).getTime();
     const endAt = new Date(endLocal).getTime();
@@ -200,11 +202,13 @@ const ManualQuiz: React.FC = () => {
       setShowForm(false);
       await load(tab, search);
     } catch (e: any) {
+      if (isStaffPinRequiredError(e)) throw e;
       toast(`❌ ${e?.message || 'Could not save quiz.'}`);
     } finally { setFormBusy(false); }
   };
+  const submitForm = () => runWithPin(doSubmitForm);
 
-  const act = async (quiz: Quiz, path: string, body: any, okMessage: string) => {
+  const doAct = async (quiz: Quiz, path: string, body: any, okMessage: string) => {
     if (busyId) return;
     setBusyId(quiz.id);
     try {
@@ -212,32 +216,42 @@ const ManualQuiz: React.FC = () => {
       toast(okMessage);
       await load(tab, search);
     } catch (e: any) {
+      if (isStaffPinRequiredError(e)) throw e;
       toast(`❌ ${e?.message || 'Action failed.'}`);
     } finally { setBusyId(''); }
   };
+  const act = (quiz: Quiz, path: string, body: any, okMessage: string) =>
+    runWithPin(() => doAct(quiz, path, body, okMessage));
 
-  const cancelQuiz = async (quiz: Quiz) => {
-    if (!window.confirm(`Cancel ${quiz.quizCode} "${quiz.topicTitle}"?`)) return;
+  const doCancelQuiz = async (quiz: Quiz) => {
     setBusyId(quiz.id);
     try {
       await api(`/manual-quizzes/${quiz.id}`, { method: 'PATCH', body: JSON.stringify({ cancel: true }) });
       toast('✅ Quiz cancelled.');
       await load(tab, search);
-    } catch (e: any) { toast(`❌ ${e?.message || 'Cancel failed.'}`); }
-    finally { setBusyId(''); }
+    } catch (e: any) {
+      if (isStaffPinRequiredError(e)) throw e;
+      toast(`❌ ${e?.message || 'Cancel failed.'}`);
+    } finally { setBusyId(''); }
+  };
+  const cancelQuiz = (quiz: Quiz) => {
+    if (!window.confirm(`Cancel ${quiz.quizCode} "${quiz.topicTitle}"?`)) return;
+    runWithPin(() => doCancelQuiz(quiz));
   };
 
-  const openWinners = useCallback(async (quiz: Quiz) => {
+  const doOpenWinners = useCallback(async (quiz: Quiz) => {
     setWinnerQuiz(quiz); setParticipants([]);
     try {
       const data = await api(`/manual-quizzes/${quiz.id}/winner-selection`);
       setParticipants(Array.isArray(data.participants) ? data.participants : []);
       if (data.quiz) setWinnerQuiz(data.quiz);
     } catch (e: any) {
-      toast(`❌ ${e?.message || 'Winner Selection could not open.'}`);
       setWinnerQuiz(null);
+      if (isStaffPinRequiredError(e)) throw e;
+      toast(`❌ ${e?.message || 'Winner Selection could not open.'}`);
     }
   }, []);
+  const openWinners = useCallback((quiz: Quiz) => runWithPin(() => doOpenWinners(quiz)), [runWithPin, doOpenWinners]);
 
   // Deep link from the topic page: /manual-quiz?tab=closed&winners=<id>
   useEffect(() => {
@@ -250,7 +264,7 @@ const ManualQuiz: React.FC = () => {
     }
   }, [params, quizzes, loaded, openWinners]);
 
-  const submitWinners = async () => {
+  const doSubmitWinners = async () => {
     if (!winnerQuiz || winnerBusy) return;
     const winners = [1, 2, 3]
       .filter(pos => picks[pos].userId)
@@ -267,9 +281,11 @@ const ManualQuiz: React.FC = () => {
       setWinnerQuiz(null);
       await load(tab, search);
     } catch (e: any) {
+      if (isStaffPinRequiredError(e)) throw e;
       toast(`❌ ${e?.message || 'Reward request failed.'}`);
     } finally { setWinnerBusy(false); }
   };
+  const submitWinners = () => runWithPin(doSubmitWinners);
 
   const statusPill = (quiz: Quiz) => {
     if (quiz.status === 'running') return <span className="px-2 py-0.5 rounded-full bg-[#2563eb] text-white text-[11px] font-black">🟢 Running</span>;
@@ -292,12 +308,12 @@ const ManualQuiz: React.FC = () => {
           <input
             value={topicId} disabled={!!editing}
             onChange={e => { setTopicId(e.target.value); setLookup(null); setLookupError(''); }}
-            onBlur={e => doLookup(e.target.value)}
+            onBlur={e => { if (e.target.value.trim()) runWithPin(async () => { await doLookup(e.target.value); }); }}
             placeholder="Forum Topic ID"
             className="flex-1 min-w-0 rounded-xl border border-[#cfe0f5] bg-[#f0f7ff] px-3 py-2.5 text-sm font-bold text-[#1e3a8a] outline-none focus:border-[#2563eb] disabled:opacity-60"
           />
           {!editing && (
-            <button type="button" onClick={() => doLookup(topicId)} className="shrink-0 px-4 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white text-sm font-black shadow-md shadow-blue-200 ring-1 ring-blue-300/60 transition hover:brightness-110 active:scale-95">🔎 Find</button>
+            <button type="button" onClick={() => runWithPin(async () => { await doLookup(topicId); })} className="shrink-0 px-4 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white text-sm font-black shadow-md shadow-blue-200 ring-1 ring-blue-300/60 transition hover:brightness-110 active:scale-95">🔎 Find</button>
           )}
         </div>
         {lookupError && <p className="text-xs font-bold text-red-600 mt-1">{lookupError}</p>}
@@ -527,7 +543,7 @@ const ManualQuiz: React.FC = () => {
               <h2 className="font-black text-[#1e3a8a] text-lg">{editing ? `✏️ Edit ${editing.quizCode}` : '➕ Add Quiz'}</h2>
               <button onClick={() => setShowForm(false)} className="w-9 h-9 rounded-xl bg-[#eff6ff] text-[#1e3a8a] font-black">✕</button>
             </div>
-            <StaffPinGate>{formBody}</StaffPinGate>
+            {formBody}
           </div>
         </div>
       )}
@@ -544,7 +560,6 @@ const ManualQuiz: React.FC = () => {
             <p className="text-xs font-medium text-slate-500 mb-3">
               Participants: {participants.length} · Request korle status Pending hobe, Admin approve korle RP Given hobe.
             </p>
-            <StaffPinGate>
               <div className="space-y-3">
                 {[1, 2, 3].map(pos => (
                   <div key={pos} className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl p-3">
@@ -585,10 +600,10 @@ const ManualQuiz: React.FC = () => {
                 </button>
                 </div>
               </div>
-            </StaffPinGate>
           </div>
         </div>
       )}
+      {pinModal}
     </div>
   );
 };
