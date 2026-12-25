@@ -92,6 +92,11 @@ export const APP_DRAWER_DATA = [
     icon: '🎮',
     columns: 4,
     apps: [
+      // Quiz + Tournament first (user order 2026-12-25) — moved from
+      // Ranks & Rewards; routes unchanged (/manual-quiz,
+      // /tournament-announcement).
+      { id: 'manual-quiz', name: 'Quiz Announcement', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'tournament-announcement', name: 'Tournament', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.TOURNAMENT, name: 'Cricket Tournament', icon: '🏏', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.COIN_GAME, name: 'Golden Coin', icon: '💰', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: AppRoute.SILVER_GAME, name: 'Silver Rush', icon: '🔘', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -169,8 +174,6 @@ export const APP_DRAWER_DATA = [
       // No hardcoded badge — Apps.tsx shows the real quiz count.
       // Hidden 2026-12-24 (quizVisibility flag) — tile returns when unhidden.
       ...(QUIZ_SYSTEM_HIDDEN ? [] : [{ id: AppRoute.QUIZ, name: 'Quiz Area', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' }]),
-      { id: 'manual-quiz', name: 'Quiz Announcement', icon: '🧠', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { id: 'tournament-announcement', name: 'Tournament', icon: '🏆', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       { id: 'winners', name: 'Winners', icon: '🥇', color: 'bg-blue-50 text-blue-700 border-blue-200' },
       // Achievements (2026-12-14): full list of 35 with progress;
       // profiles show unlocked only + View All to here.
