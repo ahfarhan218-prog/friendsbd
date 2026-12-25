@@ -920,11 +920,11 @@ const Home: React.FC = () => {
               type="button"
               onClick={() => navigate(quizCounts.running > 0 ? '/manual-quiz?tab=running' : '/manual-quiz?tab=upcoming')}
               aria-label={`Quiz Announcement: ${quizCounts.running} running, ${quizCounts.upcoming} scheduled`}
-              className={`w-full text-left bg-white/15 hover:bg-white/20 active:scale-[0.99] transition backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden ${announcement ? 'mt-2' : ''}`}
+              className={`tpl-card-ticker w-full text-left bg-white/15 hover:bg-white/20 active:scale-[0.99] transition backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden ${announcement ? 'mt-2' : ''}`}
             >
-              <span className="text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">🏆 Quiz</span>
+              <span className="tpl-card-ticker-tag text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">🏆 Quiz</span>
               <span className="flex-1 min-w-0 overflow-hidden">
-                <span className="block whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-medium">
+                <span className="block whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-bold">
                   {quizCounts.running > 0 && quizCounts.upcoming > 0
                     ? `${quizCounts.running} Running • ${quizCounts.upcoming} Scheduled`
                     : quizCounts.running > 0
