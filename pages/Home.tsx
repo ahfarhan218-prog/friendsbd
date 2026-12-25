@@ -69,7 +69,7 @@ const Home: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
   const [announcement, setAnnouncement] = useState('');
   // Home quiz strip (2026-12-25): one line under News, counts only.
-  const [quizCounts, setQuizCounts] = useState<{ running: number; upcoming: number } | null>(null);
+  const [quizCounts, setQuizCounts] = useState<{ running: number; upcoming: number; nextStartAt: number | null; runningEndsAt: number | null } | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isLockdown, setIsLockdown] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
@@ -276,13 +276,18 @@ const Home: React.FC = () => {
     let cancelled = false;
     const loadQuizCounts = async () => {
       try {
-        const res = await fetch(`${API_BASE}/manual-quizzes?tab=running`, { headers: getAuthHeaders() });
+        const res = await fetch(`${API_BASE}/manual-quizzes?tab=all`, { headers: getAuthHeaders() });
         if (!res.ok) throw new Error(`manual-quizzes ${res.status}`);
         const data = await res.json();
         if (!cancelled) {
+          const quizzes = Array.isArray(data?.quizzes) ? data.quizzes : [];
+          const upcomingStarts = quizzes.filter((q: any) => q?.status === 'upcoming' && Number(q.startAt) > Date.now()).map((q: any) => Number(q.startAt));
+          const runningEnds = quizzes.filter((q: any) => q?.status === 'running' && Number(q.endAt) > Date.now()).map((q: any) => Number(q.endAt));
           setQuizCounts({
             running: Number(data?.counts?.running) || 0,
             upcoming: Number(data?.counts?.upcoming) || 0,
+            nextStartAt: upcomingStarts.length ? Math.min(...upcomingStarts) : null,
+            runningEndsAt: runningEnds.length ? Math.min(...runningEnds) : null,
           });
         }
       } catch {
@@ -925,11 +930,20 @@ const Home: React.FC = () => {
               <span className="tpl-card-ticker-tag text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">🏆 Quiz</span>
               <span className="flex-1 min-w-0 overflow-hidden">
                 <span className="block whitespace-nowrap animate-marquee text-xs sm:text-sm text-white font-bold">
-                  {quizCounts.running > 0 && quizCounts.upcoming > 0
-                    ? `${quizCounts.running} Running • ${quizCounts.upcoming} Scheduled`
-                    : quizCounts.running > 0
-                      ? `${quizCounts.running} ${quizCounts.running === 1 ? 'Quiz' : 'Quizzes'} Running`
-                      : `${quizCounts.upcoming} ${quizCounts.upcoming === 1 ? 'Quiz' : 'Quizzes'} Scheduled`}
+                  {(() => {
+                    const fmtQuizTime = (ts: number) => new Date(ts).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+                    const inText = (ts: number) => {
+                      const mins = Math.max(0, Math.round((ts - nowMs) / 60000));
+                      const d = Math.floor(mins / 1440); const h = Math.floor((mins % 1440) / 60); const m = mins % 60;
+                      return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+                    };
+                    const parts: string[] = [];
+                    if (quizCounts.running > 0) parts.push(`${quizCounts.running} ${quizCounts.upcoming > 0 ? 'Running' : quizCounts.running === 1 ? 'Quiz Running' : 'Quizzes Running'}`);
+                    if (quizCounts.upcoming > 0) parts.push(`${quizCounts.upcoming} ${quizCounts.running > 0 ? 'Scheduled' : quizCounts.upcoming === 1 ? 'Quiz Scheduled' : 'Quizzes Scheduled'}`);
+                    if (quizCounts.running > 0 && quizCounts.runningEndsAt) parts.push(`⏰ Ends ${fmtQuizTime(quizCounts.runningEndsAt)} (${inText(quizCounts.runningEndsAt)} left)`);
+                    if (quizCounts.upcoming > 0 && quizCounts.nextStartAt) parts.push(`🕐 ${quizCounts.running > 0 ? 'Next starts' : 'Starts'} ${fmtQuizTime(quizCounts.nextStartAt)} (in ${inText(quizCounts.nextStartAt)})`);
+                    return parts.join(' • ');
+                  })()}
                 </span>
               </span>
             </button>
