@@ -1037,7 +1037,7 @@ const UserProfile: React.FC = () => {
               {activitySubTab === 'topics' && (
                 userThreads.length === 0 ? <p className="text-slate-500 text-sm text-center py-4 sm:py-8">No topics created yet.</p>
                   : <div className="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-                    {[...userThreads].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(t => (
+                    {[...userThreads].sort((a, b) => ((b.lastActivity || b.createdAt || 0) - (a.lastActivity || a.createdAt || 0))).map(t => (
                       <Link key={t.id} to={`/forum/thread/${t.id}`} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#eff6ff]/40 border border-[#cfe0f5]/50 hover:bg-[#eff6ff] hover:border-blue-500/30 transition-all group">
                         <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-lg shrink-0">🧵</div>
                         <div className="flex-1 min-w-0">
@@ -1045,7 +1045,7 @@ const UserProfile: React.FC = () => {
                           <p className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
                             <span>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : '—'}</span>
                             <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                            <span>{t.replyCount || 0} replies</span>
+                            <span>{Math.max(0, t.replyCount || 0)} replies</span>
                             {t.viewCount ? <><span className="w-1 h-1 rounded-full bg-slate-300"></span><span>{t.viewCount} views</span></> : null}
                             {t.lastActivity ? <><span className="w-1 h-1 rounded-full bg-slate-300"></span><span>Last: {new Date(t.lastActivity).toLocaleDateString()}</span></> : null}
                           </p>
