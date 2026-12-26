@@ -737,7 +737,7 @@ const AdminPanel: React.FC = () => {
       })
       .catch(() => navigate('/home'));
 
-    const unsubUsers = mongoService.listenUsers(setUsersList);
+    const unsubUsers = mongoService.listenUsersFull(setUsersList);
     const unsubShouts = mongoService.listenShouts(setShouts);
     const unsubActs = mongoService.listenActivities(setActivities);
 

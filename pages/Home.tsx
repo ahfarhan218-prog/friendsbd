@@ -351,12 +351,13 @@ const Home: React.FC = () => {
     // as the /users poll). Replaces the whole set each time, so the list
     // can only contain users whose socket is connected RIGHT NOW.
     const fetchOnlineIds = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       mongoService.getOnlineUserIds()
         .then(ids => setSocketOnlineIds(new Set(ids.map(String))))
         .catch(() => {});
     };
     fetchOnlineIds();
-    const onlineIdsTimer = setInterval(fetchOnlineIds, 5000);
+    const onlineIdsTimer = setInterval(fetchOnlineIds, 15000);
     const unsubShouts = mongoService.listenShouts(s => {
       const merged = mergePendingReplies(s, pendingRepliesRef.current);
       pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);

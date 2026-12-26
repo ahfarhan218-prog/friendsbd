@@ -143,6 +143,24 @@ app.use('/api/ap/adjust', apLimiter);
 app.use('/api/users', economyLimiter);
 app.use('/api/ai/chat', aiLimiter);
 app.use(express.json({ limit: '1mb' }));
+// Bandwidth Phase 1 (2026-12-26): gzip API JSON (built-in zlib, see
+// middleware/compression.js) + cache policy. Allow-listed public-ish
+// GETs may be stored by the browser as `private, no-cache` so repeat
+// polls revalidate with If-None-Match and unchanged data returns a
+// body-less 304 instead of the full payload. Everything else under
+// /api (wallet, inbox, notifications, admin, balances) is
+// `private, no-store` — never stored, never shared-cached.
+app.use('/api', require('./middleware/compression').compression);
+const REVALIDATE_PATHS = ['/api/users', '/api/shouts', '/api/photos', '/api/activities', '/api/rules', '/api/bb-guide', '/api/site-config', '/api/forum/threads', '/api/announcements', '/api/special-days'];
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET') {
+    const pathOnly = String(req.originalUrl || '').split('?')[0];
+    const revalidate = REVALIDATE_PATHS.some((p) => pathOnly === p);
+    res.setHeader('Cache-Control', revalidate ? 'private, no-cache' : 'private, no-store');
+    if (revalidate) res.setHeader('Vary', 'Accept-Encoding, Authorization');
+  }
+  next();
+});
 // Anti-spam: external links in user content blocked (internal only).
 app.use(require('./middleware/externalLinkBlock').externalLinkBlock);
 // C-5: serve uploads defensively. Uploaded files are user-controlled
@@ -154,6 +172,10 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   setHeaders: (res, filePath) => {
     res.setHeader('Content-Security-Policy', 'sandbox');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Upload filenames are server-generated UUIDs (routes/upload.js),
+    // so a URL's bytes never change: cache for a year, immutable.
+    // Repeat avatar/gallery views then cost zero Render bandwidth.
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     const ext = path.extname(filePath).toLowerCase();
     if (!['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) {
       res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath)}"`);

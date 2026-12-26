@@ -101,6 +101,25 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
+// Bandwidth Phase 1 (2026-12-26): badge counts only. Layout + Apps
+// polled the latest-60 full notification list every 5s on every page
+// just to count unread for the bell/inbox badges. This returns the
+// two numbers (~40 bytes); the full list is fetched only by the
+// Notifications page / Inbox invites. Counts cover the full history
+// (the old badge silently capped at the latest 60).
+router.get('/:userId/counts', authenticateToken, requireSelf, async (req, res) => {
+  try {
+    const userId = req.params.userId;
+    const [unread, unreadMsg] = await Promise.all([
+      Notification.countDocuments({ userId, isRead: { $ne: true }, type: { $ne: 'MESSAGE' } }),
+      Notification.countDocuments({ userId, isRead: { $ne: true }, type: 'MESSAGE' }),
+    ]);
+    res.json({ unread, unreadMsg });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET notifications for a user — private, so self only.
 // Legacy no-params call (badges, inbox invites): latest-60 array,
 // unchanged. Paged call (?page=&limit=10&filter=&q=): FULL history,

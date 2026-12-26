@@ -17,17 +17,31 @@ function createPoller<T>(
   callback: (data: T) => void,
   intervalMs: number
 ): () => void {
+  // Bandwidth Phase 1: pause while the tab is hidden, fetch fresh
+  // immediately on return (same rule as mongoService.createPoller).
   let active = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const isHidden = () => typeof document !== 'undefined' && document.hidden;
   const run = async () => {
-    if (!active) return;
+    if (!active || isHidden()) return;
     try {
       const data = await fetchFn();
       if (active) callback(data);
     } catch (_) {}
-    if (active) setTimeout(run, intervalMs);
+    if (active && !isHidden()) timer = setTimeout(run, intervalMs);
   };
+  const onVisibility = () => {
+    if (!active) return;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!isHidden()) run();
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
   run();
-  return () => { active = false; };
+  return () => {
+    active = false;
+    if (timer) clearTimeout(timer);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+  };
 }
 
 export interface TournamentState {

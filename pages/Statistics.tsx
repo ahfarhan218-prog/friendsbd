@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { mongoService } from '../services/mongoService';
 import { shoutNotifApi } from '../services/siteFeatures';
-import { countOnline } from '../services/presence';
 import { formatLargeNumber } from '../utils/formatNumber';
 
 type ChartRange = 'today' | 'week' | 'month' | 'alltime';
@@ -143,11 +142,9 @@ const Statistics: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const loadOnline = () => {
-      Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()])
-        .then(([users, ids]) => {
-          if (cancelled) return;
-          setOnlineCount(countOnline(users, Date.now(), new Set(ids.map(String))));
-        })
+      if (typeof document !== 'undefined' && document.hidden) return;
+      mongoService.getOnlineCount()
+        .then((counts) => { if (!cancelled) setOnlineCount(counts.online); })
         .catch(() => {});
     };
     loadOnline();

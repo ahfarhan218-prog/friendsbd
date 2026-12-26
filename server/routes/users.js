@@ -43,6 +43,7 @@ const Photo = require('../models/Photo');
 const AccountDeleteRequest = require('../models/AccountDeleteRequest');
 const { validDeactivateDays, deactivatedUntil } = require('../utils/accountLifecycle');
 const { checkStaffPinUnlock } = require('../utils/staffPin');
+const { isOnlineNow, socketOnlineIds } = require('../utils/presence');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes', 'staffPin',
 // Fake-ID detection: server-side only — never sent to any client.
@@ -163,6 +164,35 @@ function publicUser(user) {
   return out;
 }
 
+// Bandwidth Phase 1 (2026-12-26): lite projection for the polled user
+// list (GET /users?lite=1). listenUsers polls this every 15s from
+// Home/Members/Highlights/leaderboards/Inbox/BBCode; the full
+// PUBLIC_FIELDS payload (~65 fields incl. bio/cover/cosmetics/gifts/
+// badges/balances) was the single biggest bandwidth stream. Lite keeps
+// every field those consumers render (identity, avatar, role/premium,
+// presence timestamps, gender, country, serial, tick, XP/AP/coin
+// leaderboard figures incl. weekly/daily coin fields the coin
+// leaderboards read, today online/AP/XP, current page label, equipped
+// name colour) and drops profile-only weight. Full profile
+// (GET /users/:id), AdminPanel (plain GET /users) and wallet surfaces
+// are unchanged.
+const LITE_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'fromCountry', 'country', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'activeCosmetics', 'points', 'ap', 'totalAp', 'todayAp', 'todayApDate', 'weeklyAp', 'lastWeeklyReset', 'todayXp', 'todayXpDate', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'dailyGoldenCoins', 'weeklyGoldenCoins', 'dailySilverPoints', 'weeklySilverPoints', 'dailyColorBalls', 'weeklyColorBalls', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
+
+function liteUser(user, requesterId) {
+  if (!user) return user;
+  const out = {};
+  for (const f of LITE_FIELDS) {
+    if (user[f] !== undefined) out[f] = user[f];
+  }
+  if (out.country === undefined && user.fromCountry !== undefined) out.country = user.fromCountry;
+  out.verifiedTick = effectiveTick(user);
+  out.followersCount = Array.isArray(user.followers) ? user.followers.length : 0;
+  out.followingCount = Array.isArray(user.following) ? user.following.length : 0;
+  // Ghost mode hides only the visited page (same rule as viewOf).
+  if (user.ghostMode && requesterId !== user.id) delete out.currentLocation;
+  return out;
+}
+
 // Full record for self / admin, public projection for everyone else.
 async function isAdminUser(userId) {
   const u = await User.findOne({ id: userId }).lean();
@@ -209,10 +239,42 @@ async function requireAdmin(req, res, next) {
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const users = await User.find({}).lean();
-    const admin = await isAdminUser(req.user.id);
     // User Rank computed from the same full population already fetched.
     const ranks = computeUserRanks(users);
+    if (req.query.lite === '1') {
+      return res.json(users.map(u => attachUserRank(liteUser(u, req.user.id), ranks)));
+    }
+    const admin = await isAdminUser(req.user.id);
     res.json(users.map(u => attachUserRank(viewOf(u, req.user.id, admin), ranks)));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Bandwidth Phase 1: online/total counts without shipping the full
+// user list. Layout's sidebar count and the Apps/Statistics headers
+// polled GET /users (every member, ~65 fields) every 30s just to count
+// heads. Same shared presence rule as the client (server/utils/
+// presence.js: bot always online, <5 min since last interaction =
+// Online, socket set only covers a missing timestamp), so the number
+// agrees with Home/Members. onlineFriends/following are computed from
+// the requester's own following list for the Apps header tiles.
+router.get('/online-count', authenticateToken, async (req, res) => {
+  try {
+    const users = await User.find({}).select('id username isBot userId lastInteractionAt lastActiveTime following').lean();
+    const socketIds = socketOnlineIds();
+    const now = Date.now();
+    const me = users.find(u => u.id === req.user.id);
+    const following = new Set((Array.isArray(me?.following) ? me.following : []).map(String));
+    let online = 0;
+    let onlineFriends = 0;
+    for (const u of users) {
+      if (isOnlineNow(u, socketIds, now)) {
+        online += 1;
+        if (following.has(String(u.id))) onlineFriends += 1;
+      }
+    }
+    res.json({ online, total: users.length, onlineFriends, following: following.size });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

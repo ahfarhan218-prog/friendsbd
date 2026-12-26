@@ -4,7 +4,7 @@ import { APP_DRAWER_DATA } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 import { shoutNotifApi } from '../services/siteFeatures';
-import { countOnline, isUserOnline } from '../services/presence';
+import { countOnline } from '../services/presence';
 import { NumberSkeleton } from '../components/LoadingSkeleton';
 import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
@@ -35,9 +35,9 @@ const Apps: React.FC = () => {
   useEffect(() => {
     const uid = currentUserId;
     if (!uid) return;
-    const unsub = mongoService.listenUserNotifications(uid, (notifs) => {
-      setUnreadNotifs(notifs.filter(n => !n.isRead && n.type !== 'MESSAGE').length);
-      setUnreadMsgs(notifs.filter(n => !n.isRead && n.type === 'MESSAGE').length);
+    const unsub = mongoService.listenNotificationCounts(uid, (counts) => {
+      setUnreadNotifs(counts.unread);
+      setUnreadMsgs(counts.unreadMsg);
     });
     return () => unsub();
   }, [currentUserId]);
@@ -61,22 +61,20 @@ const Apps: React.FC = () => {
       setCountsLoaded(true);
     }
     const fetchCounts = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const [users, socketIds] = await Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()]);
-        const list = Array.isArray(users) ? users : [];
-        const now = Date.now();
-        const socketSet = new Set(socketIds);
-        setTotalUsers(list.length);
-        setOnlineUsers(countOnline(list, now, socketSet));
-        let followingIds: string[] = [];
-        try { followingIds = JSON.parse(localStorage.getItem('user_session') || '{}').following || []; } catch {}
-        setFollowingCount(followingIds.length);
-        const followingSet = new Set(followingIds.map(String));
-        setOnlineFriendsCount(list.filter((u: any) => followingSet.has(String(u.id)) && isUserOnline(u, now, socketSet)).length);
+        // Bandwidth Phase 1: count-only endpoint (online/total/
+        // onlineFriends/following, same presence rule server-side)
+        // instead of the full user list every 30s.
+        const counts = await mongoService.getOnlineCount();
+        setTotalUsers(counts.total);
+        setOnlineUsers(counts.online);
+        setFollowingCount(counts.following);
+        setOnlineFriendsCount(counts.onlineFriends);
       } catch {} finally { setCountsLoaded(true); }
       try {
-        const tRes = await fetch(`${API_BASE}/forum/threads`);
-        if (tRes.ok) { const t = await tRes.json(); setForumCount(Array.isArray(t) ? t.length : 0); }
+        const tRes = await fetch(`${API_BASE}/forum/threads?count=1`);
+        if (tRes.ok) { const t = await tRes.json(); setForumCount(Number(t?.count) || 0); }
       } catch {}
       try {
         if (!QUIZ_SYSTEM_HIDDEN) {

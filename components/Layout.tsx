@@ -9,7 +9,6 @@ import { gameService } from '../services/gameService';
 import { triggerToast } from './NotificationToast';
 import { mongoService } from '../services/mongoService';
 import GlobalSearch from './GlobalSearch';
-import { countOnline } from '../services/presence';
 import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
@@ -346,7 +345,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     // offline), so the number only ever grew.
     // FIX-11: the old fetch called GET /users with NO auth header, but
     // that route requires authenticateToken (H-7) — it always 401'd, so
-    // the sidebar count was always 0. mongoService.getUsers() sends the
+    // the sidebar count was always 0. the count endpoint sends the
     // token and normalises isOnline with the shared rule.
     // AUDIT-B: the sidebar passed NO socket-online set to countOnline,
     // so it only used the 5-minute recency fallback — while Home and
@@ -355,10 +354,12 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     // counted as online on Home ("1 online now") and offline in the
     // sidebar ("0 online"). Fetch both and pass the socket set, so every
     // surface counts from the same source.
+    // Bandwidth Phase 1: count-only endpoint (same presence rule
+    // server-side) instead of the full user list every 30s / on every
+    // presence socket event.
     const fetchOnlineCount = () => {
-      Promise.all([mongoService.getUsers(), mongoService.getOnlineUserIds()]).then(([u, ids]) => {
-        setOnlineCount(countOnline(Array.isArray(u) ? u : [], Date.now(), new Set(ids)));
-      }).catch(() => {});
+      if (typeof document !== 'undefined' && document.hidden) return;
+      mongoService.getOnlineCount().then((c) => setOnlineCount(c.online)).catch(() => {});
     };
     const socket = getSocket();
     if (socket) {
@@ -371,11 +372,11 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
   useEffect(() => {
     if (!user.id) return;
-    const unsub = mongoService.listenUserNotifications(user.id, (notifs) => {
-      // Count only non-MESSAGE type for the notification bell
-      setUnreadNotifs(notifs.filter(n => !n.isRead && n.type !== 'MESSAGE').length);
-      // Count unread MESSAGE type for the inbox badge
-      setUnreadMsgs(notifs.filter(n => !n.isRead && n.type === 'MESSAGE').length);
+    // Bandwidth Phase 1: badge counts only; instant toast still comes
+    // from the notification:new socket listener above.
+    const unsub = mongoService.listenNotificationCounts(user.id, (counts) => {
+      setUnreadNotifs(counts.unread);
+      setUnreadMsgs(counts.unreadMsg);
     });
     return () => unsub();
   }, [user.id]);
