@@ -213,6 +213,11 @@ const userSchema = new mongoose.Schema({
   // debit/credit filters on the key being absent, making a retried
   // gift resumable without double-charging or double-extending.
   lottoGiftKeys: { type: [String], default: [] },
+  // District Conquest weekly winner auto-reward claim keys. The grant
+  // update filters on the season key being absent and adds it in the
+  // same atomic update as the balances, so restart/retry/duplicate
+  // season reset can never pay the same week twice. Server-only.
+  districtWeeklyRewardKeys: { type: [String], default: [] },
   dailyGrabs: mongoose.Schema.Types.Mixed,
   createdAt: { type: Number, default: () => Date.now() },
   lastClaimId: String,

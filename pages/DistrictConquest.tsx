@@ -126,6 +126,9 @@ const CSS = `
 .dc-btn:disabled{opacity:.45;cursor:not-allowed}
 .dc-btn:active{transform:translateY(1px) scale(.99)}
 .dc-btn-ghost{background:#fff;color:${NAVY};border-color:${BORDER};box-shadow:0 4px 12px rgba(30,58,138,.08)}
+.dc-quiz-option{background:#fff!important;color:${NAVY}!important;-webkit-text-fill-color:${NAVY};opacity:1!important}
+.dc-quiz-option:disabled{opacity:1!important;cursor:wait}
+.dc-quiz-option-selected{background:linear-gradient(135deg,#3b82f6,${BLUE} 55%,${NAVY})!important;color:#fff!important;-webkit-text-fill-color:#fff;border-color:${NAVY}!important}
 .dc-btn-gold{background:linear-gradient(135deg,#fbbf24,${GOLD} 55%,#d97706);border-color:#d97706;box-shadow:0 6px 16px rgba(245,158,11,.35)}
 .dc-btn-red{background:linear-gradient(135deg,#ef4444,#dc2626 60%,#991b1b);border-color:#991b1b;box-shadow:0 6px 16px rgba(220,38,38,.28)}
 .dc-chip{min-height:44px;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid ${BORDER};
@@ -560,6 +563,7 @@ export default function DistrictConquest() {
   const [confirm, setConfirm] = useState<Any>(null);
   const [attackFx, setAttackFx] = useState<Any>(null);
   const [now, setNow] = useState(Date.now());
+  const [serverOffset, setServerOffset] = useState(0);
   const [sound, setSound] = useState(() => { try { return localStorage.getItem('dc_sound') === '1'; } catch { return false; } });
   const toastTimer = useRef<Any>(null);
 
@@ -572,16 +576,19 @@ export default function DistrictConquest() {
 
   const fetchState = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await fetch(`${API_BASE}/district-conquest/state`, { headers: getAuthHeaders() });
+      const res = await fetch(`${API_BASE}/district-conquest/state`, { headers: getAuthHeaders(), signal: controller.signal });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Could not load the game (${res.status}).`);
+      if (Number.isFinite(data?.serverNow)) setServerOffset(data.serverNow - Date.now());
       setState(data); setError('');
       return data;
     } catch (e: Any) {
       if (!silent) setError(e?.message || 'Could not load District Conquest. Check your connection and retry.');
       return null;
-    } finally { if (!silent) setLoading(false); }
+    } finally { clearTimeout(timer); if (!silent) setLoading(false); }
   }, []);
 
   useEffect(() => { fetchState(); }, [fetchState]);
@@ -594,9 +601,11 @@ export default function DistrictConquest() {
 
   const post = useCallback(async (path: string, body: Any = {}, opts: Any = {}) => {
     setBusy(opts.busyKey || path);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 15000);
     try {
       const res = await fetch(`${API_BASE}/district-conquest${path}`, {
-        method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body),
+        method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body), signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.error) {
@@ -605,6 +614,7 @@ export default function DistrictConquest() {
         await fetchState(true);
         return null;
       }
+      if (Number.isFinite(data?.state?.serverNow)) setServerOffset(data.state.serverNow - Date.now());
       if (data?.state) setState(data.state);
       if (data?.message) showToast(data.message);
       else if (opts.success) showToast(opts.success);
@@ -618,7 +628,7 @@ export default function DistrictConquest() {
     } catch {
       showToast('Network error. Please try again.');
       return null;
-    } finally { setBusy(''); }
+    } finally { clearTimeout(timer); setBusy(''); }
   }, [fetchState, showToast, sound]);
 
   const me = state?.me || {};
@@ -887,7 +897,7 @@ export default function DistrictConquest() {
         </>
       )}
 
-      {tab === 'quiz' && <QuizTab quiz={state?.quiz} streak={me.streak} now={now} busy={busy} post={post} />}
+      {tab === 'quiz' && <QuizTab quiz={state?.quiz} streak={me.streak} now={now + serverOffset} post={post} />}
       {tab === 'missions' && <MissionsTab missions={state?.missions || []} busy={busy} post={post} />}
       {tab === 'squad' && <SquadTab state={state} me={me} busy={busy} post={post} />}
       {tab === 'rankings' && <RankingsTab state={state} />}
@@ -991,14 +1001,52 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
 }
 
 /* ---------------- Quiz ---------------- */
-function QuizTab({ quiz, streak, now, busy, post }: Any) {
+function QuizTab({ quiz, streak, now, post }: Any) {
   const q = quiz || {};
   const [picked, setPicked] = useState<number | null>(null);
-  useEffect(() => { setPicked(null); }, [q.question?.id, q.currentIndex]);
+  const [answering, setAnswering] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const submitKeyRef = useRef('');
+  const timeoutAttemptRef = useRef(0);
+  const questionKey = q.question ? `${q.date || ''}:${q.currentIndex || 0}:${q.question.id}` : '';
+  useEffect(() => { setPicked(null); }, [questionKey]);
   const deadline = q.deadlineAt ? new Date(q.deadlineAt).getTime() : 0;
   const remain = deadline ? Math.max(0, deadline - now) : 0;
-  // Timer bar assumes a 30s question window if the server gives only a deadline.
-  const pct = deadline ? Math.min(100, (remain / 30000) * 100) : 100;
+  const questionTimeMs = Number(q.questionTimeMs) > 0 ? Number(q.questionTimeMs) : 60000;
+  const pct = deadline ? Math.min(100, (remain / questionTimeMs) * 100) : 100;
+  const remainSeconds = Math.ceil(remain / 1000);
+  const timerText = `${Math.floor(remainSeconds / 60)}:${String(remainSeconds % 60).padStart(2, '0')}`;
+
+  const submitAnswer = useCallback(async (optionIndex: number) => {
+    if (!q.question || answering || picked !== null) return;
+    const key = questionKey;
+    submitKeyRef.current = key;
+    setPicked(optionIndex);
+    setAnswering(true);
+    try {
+      await post('/quiz/answer', {
+        optionIndex,
+        questionId: q.question.id,
+        currentIndex: q.currentIndex || 0,
+      }, { busyKey: 'quiz-answer' });
+    } finally {
+      // Always release this question after success, an API error, or a
+      // network timeout. Previously a failed request left picked set, so
+      // every option stayed pale/disabled and no answer could be retried.
+      if (submitKeyRef.current === key) {
+        submitKeyRef.current = '';
+        setPicked(null);
+        setAnswering(false);
+      }
+    }
+  }, [answering, picked, post, q.currentIndex, q.question, questionKey]);
+
+  useEffect(() => {
+    if (!q.question || q.finished || answering || picked !== null || !deadline || remain > 0) return;
+    if (Date.now() - timeoutAttemptRef.current < 3000) return;
+    timeoutAttemptRef.current = Date.now();
+    void submitAnswer(-1);
+  }, [answering, deadline, picked, q.finished, q.question, remain, submitAnswer]);
   return (
     <section className="dc-card" style={{ maxWidth: 640, margin: '0 auto' }}>
       <h3 style={{ marginTop: 0, color: NAVY }}>❓ Daily Quiz {q.date ? `· ${q.date}` : ''}</h3>
@@ -1014,31 +1062,35 @@ function QuizTab({ quiz, streak, now, busy, post }: Any) {
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, color: NAVY, flexWrap: 'wrap', gap: 6 }}>
             <span>Question {fmt((q.currentIndex || 0) + 1)} of {fmt(q.total)}</span>
             <span>{q.question.category || 'General'}</span>
-            {deadline > 0 && <span style={{ color: remain < 6000 ? '#dc2626' : NAVY }}>⏱ {Math.ceil(remain / 1000)}s</span>}
+            {deadline > 0 && <span style={{ color: remain < 6000 ? '#dc2626' : NAVY }}>⏱ {timerText}</span>}
           </div>
           <div className="dc-bar" style={{ margin: '8px 0 14px' }}><div style={{ width: `${pct}%`, background: remain < 6000 ? '#dc2626' : BLUE }} /></div>
           <p style={{ fontSize: 19, fontWeight: 700, overflowWrap: 'anywhere' }}>{q.question.text}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {(q.question.options || []).map((opt: string, i: number) => (
-              <button key={i} className={`dc-btn${picked === i ? '' : ' dc-btn-ghost'}`}
-                style={{ minHeight: 56, justifyContent: 'flex-start', textAlign: 'left', fontSize: 16, overflowWrap: 'anywhere' }}
-                disabled={!!busy || picked !== null}
-                onClick={async () => {
-                  setPicked(i);
-                  const r = await post('/quiz/answer', { optionIndex: i }, { busyKey: 'quiz-answer' });
-                  if (r) setPicked(null);
-                }}>
+              <button key={i} type="button"
+                className={`dc-btn dc-quiz-option${picked === i ? ' dc-quiz-option-selected' : ''}`}
+                style={{ minHeight: 56, justifyContent: 'flex-start', textAlign: 'left', fontSize: 16, overflowWrap: 'anywhere', whiteSpace: 'normal' }}
+                disabled={answering || picked !== null}
+                onClick={() => void submitAnswer(i)}>
                 <b>{'ABCD'[i] || i + 1}.</b>&nbsp;{opt}
               </button>
             ))}
           </div>
+          {answering && <p style={{ margin: '10px 0 0', color: '#475569', fontWeight: 700 }}>Checking your answer…</p>}
         </>
       ) : (
         <div style={{ textAlign: 'center', padding: '14px 0' }}>
-          <p style={{ fontSize: 16 }}>Answer today&apos;s questions to earn Jela Points for claims, shields and captures. Faster correct answers earn more!</p>
+          <p style={{ fontSize: 16 }}>Answer today&apos;s questions to earn Jela Points for claims, shields and captures. You get <b>1 minute for each question</b>.</p>
           <button className="dc-btn" style={{ minHeight: 54, fontSize: 17, width: '100%', maxWidth: 360 }}
-            disabled={!!busy} onClick={() => post('/quiz/start', {}, { busyKey: 'quiz-start' })}>
-            {q.attempted ? 'Continue Quiz' : 'Start Today\'s Quiz'}
+            disabled={starting}
+            onClick={async () => {
+              if (starting) return;
+              setStarting(true);
+              try { await post('/quiz/start', {}, { busyKey: 'quiz-start' }); }
+              finally { setStarting(false); }
+            }}>
+            {starting ? 'Starting…' : q.attempted ? 'Continue Quiz' : 'Start Today\'s Quiz'}
           </button>
         </div>
       )}
@@ -1316,7 +1368,8 @@ function RulesTab({ prizeNote }: Any) {
         <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
         <li>Only the player who first occupied a district this season can take revenge on it, and only once. If it is captured from them, they get a 24-hour window to reclaim it for 30 points from anywhere. After that revenge, the district has 12-hour protection — nobody can claim, capture, siege or revenge it back.</li>
         <li>Defend with Shields and Locks. A 24-hour Shield blocks everything; after it expires there is a short shield cooldown.</li>
-        <li>Earn more from the Daily Quiz, Daily Missions, treasure districts and events like Border Rush and Supply Drop.</li>
+        <li>Earn more from the Daily Quiz (1 minute per question), Daily Missions, treasure districts and events like Border Rush and Supply Drop.</li>
+        <li>The weekly season winner automatically receives 2 RP, 2 Golden Balls and 10 Plusses when the season resets.</li>
         <li>Form a 3-player squad, chat, and make alliances. Score comes from districts held over time — hold more, hold longer.</li>
         <li>When the season freezes, the champion enters the Hall of Fame and wears the champion frame next season.</li>
       </ol>

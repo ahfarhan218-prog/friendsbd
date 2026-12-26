@@ -94,7 +94,7 @@ export default function DistrictConquestAdmin() {
     <div className="space-y-4">
       <div className="rounded-2xl p-4 text-white" style={{ background: 'linear-gradient(135deg,#1e3a8a,#2563eb)' }}>
         <h3 className="text-lg font-black">🗺 District Conquest BD — Admin Control Room</h3>
-        <p className="text-sm opacity-90">Controls are here in the Admin Panel only — not on the game page. Staff PIN + game.manage permission required. No free admin points or claims; RP prizes are manual.</p>
+        <p className="text-sm opacity-90">Controls are here in the Admin Panel only — not on the game page. Staff PIN + game.manage permission required. No free admin points or claims; weekly winner auto-reward is +2 RP, +2 Golden Balls and +10 Plusses, extra RP prizes are manual.</p>
         <p className="text-sm font-bold mt-2">
           {data.season?.name} · {data.season?.status}{data.season?.is2x ? ' · ⚡ 2X LIVE' : ''} · Players {data.economy?.players} ·
           Owned {data.economy?.ownedDistricts}/64 ({data.economy?.ownershipPercent}%) · Earn {data.economy?.totalEarnPoints} · Spend {data.economy?.totalSpendPoints} ·
@@ -254,23 +254,27 @@ export default function DistrictConquestAdmin() {
           <div className="flex flex-wrap gap-2 mt-3">
             <button className={btnGhost} disabled={!!busy} onClick={() => control({ action: 'season-pause' })}>⏸ Pause Season</button>
             <button className={btnGhost} disabled={!!busy} onClick={() => control({ action: 'season-resume' })}>▶ Resume</button>
-            <button className={btnGold} disabled={!!busy} onClick={() => control({ action: 'season-freeze' }, 'Freeze the season? Final standings, champion badge/frame, Hall of Fame and pending manual prize will be recorded.')}>❄ Freeze + Ceremony</button>
+            <button className={btnGold} disabled={!!busy} onClick={() => control({ action: 'season-freeze' }, 'Freeze the season? Final standings, champion badge/frame, Hall of Fame and weekly winner auto-reward (+2 RP, +2 Golden Balls, +10 Plusses) will be recorded.')}>❄ Freeze + Ceremony</button>
             <button className={btn} disabled={!!busy} onClick={() => control({ action: 'champion-ceremony' })}>🏆 Champion Ceremony</button>
             <button className={btnRed} disabled={!!busy} onClick={() => control({ action: 'season-reset', confirm: true }, 'Reset the season? All districts, wallets, squads and scores reset. This cannot be undone.')}>↻ Reset Season</button>
           </div>
           <hr className="my-4 border-[#e2e8f0]" />
-          <label className={label}>Prize winner (selected player above)</label>
+          <label className={label}>Extra manual prize winner (selected player above)</label>
           <div className="flex flex-wrap gap-2 items-end">
-            <div className="flex-1 min-w-[110px]"><label className={label}>RP (manual)</label>
+            <div className="flex-1 min-w-[110px]"><label className={label}>Extra RP (manual)</label>
               <input className={input} type="number" min={0} max={10000} value={prizeRp} onChange={(e) => setPrizeRp(Number(e.target.value))} /></div>
-            <button className={btnGold} disabled={!!busy || !playerId} onClick={() => control({ action: 'prize-select', targetId: playerId, rp: prizeRp })}>Record Prize (pending manual RP)</button>
+            <button className={btnGold} disabled={!!busy || !playerId} onClick={() => control({ action: 'prize-select', targetId: playerId, rp: prizeRp })}>Record Extra Prize (pending manual RP)</button>
           </div>
           {(data.prizes || []).map((p: Any) => (
             <p key={p.id} className="text-sm mt-2 flex flex-wrap gap-2 items-center">
-              <span className="flex-1">🏆 {p.name} · {p.rp} RP · {p.status} · {p.seasonName}</span>
-              <button className={btnGhost} disabled={!!busy} onClick={() => control({ action: 'prize-status', prizeId: p.id, status: p.status === 'paid-manual' ? 'pending-manual' : 'paid-manual' })}>
-                Mark {p.status === 'paid-manual' ? 'Pending' : 'Paid (manual)'}
-              </button>
+              <span className="flex-1">🏆 {p.name} · {p.kind === 'district-weekly-auto'
+                ? `${p.rp} RP + ${p.goldenBalls} Golden Balls + ${p.plusses} Plusses`
+                : `${p.rp} RP`} · {p.status} · {p.seasonName}</span>
+              {p.kind !== 'district-weekly-auto' && (
+                <button className={btnGhost} disabled={!!busy} onClick={() => control({ action: 'prize-status', prizeId: p.id, status: p.status === 'paid-manual' ? 'pending-manual' : 'paid-manual' })}>
+                  Mark {p.status === 'paid-manual' ? 'Pending' : 'Paid (manual)'}
+                </button>
+              )}
             </p>
           ))}
           <h4 className="font-black mt-4 mb-2" style={{ color: NAVY }}>Hall of Fame</h4>
