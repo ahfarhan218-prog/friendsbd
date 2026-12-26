@@ -13,7 +13,7 @@ import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
 import NewMessageArrivalToast from './NewMessageArrivalToast';
-import { NEW_MESSAGE_ARRIVAL_EVENT } from '../utils/newMessageArrival';
+import { useNotificationCounts, formatUnreadBadge, unreadMessagesLabel } from './InboxUnreadBadge';
 // Template Shop (2026-12-10): sidebar + mobile nav variants.
 import TemplateProvider, { useTemplates } from './TemplateContext';
 import { sidebarTplClass, mobileNavTplClass } from './TemplateStyles';
@@ -125,9 +125,10 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   // Template Shop: the sidebar + mobile nav variants (server-resolved
   // active templates, preview override applied).
   const { effective: tpl } = useTemplates();
-  const [unreadNotifs, setUnreadNotifs] = useState(0);
-  const [unreadMsgs, setUnreadMsgs] = useState(0);
-  const [msgBadgePulse, setMsgBadgePulse] = useState(0);
+  // Shared effective-unread store (InboxUnreadBadge): one counts
+  // poller/socket subscription for sidebar, mobile nav, Home header
+  // and Apps tile — same unreadMsg as Inbox header/tab/filter.
+  const { unread: unreadNotifs, unreadMsg: unreadMsgs, pulse: msgBadgePulse } = useNotificationCounts(user.id);
   const [goldActive, setGoldActive] = useState(false);
   const [silverActive, setSilverActive] = useState(false);
   const [colorActive, setColorActive] = useState(false);
@@ -372,24 +373,6 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     return () => { clearInterval(interval); if (socket) { socket.off('user:online', fetchOnlineCount); } };
   }, [user.id]);
 
-  useEffect(() => {
-    if (!user.id) return;
-    // Bandwidth Phase 1: badge counts only; instant toast still comes
-    // from the notification:new socket listener above.
-    const unsub = mongoService.listenNotificationCounts(user.id, (counts) => {
-      setUnreadNotifs(counts.unread);
-      setUnreadMsgs(counts.unreadMsg);
-    });
-    return () => unsub();
-  }, [user.id]);
-
-  // Messages badge pulses once per real new-message arrival; the
-  // count itself stays server-driven (counts poll/socket reconcile).
-  useEffect(() => {
-    const onArrival = () => setMsgBadgePulse((v) => v + 1);
-    window.addEventListener(NEW_MESSAGE_ARRIVAL_EVENT, onArrival);
-    return () => window.removeEventListener(NEW_MESSAGE_ARRIVAL_EVENT, onArrival);
-  }, []);
 
   // Reminders fire server-side (server/utils/reminderWatcher.js): the
   // watcher writes a SYSTEM notification and emits 'notification:new',
@@ -527,7 +510,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 <span className="nav-emoji">{item.emoji}</span>
                 {!sidebarCollapsed && <span className="nav-label">{item.label}</span>}
                 {!sidebarCollapsed && item.id === 'apps' && unreadMsgs > 0 && (
-                  <span key={msgBadgePulse} className={`nav-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{unreadMsgs}</span>
+                  <span key={msgBadgePulse} role="status" aria-label={`${unreadMsgs} unread messages`} className={`nav-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{formatUnreadBadge(unreadMsgs)}</span>
                 )}
                 {/* 2026-12-09 cleanup: the bottom "Notifications" button
                     (same /notifications destination) is removed, so the
@@ -544,6 +527,25 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
               </button>
             );
           })}
+          {/* Desktop Inbox entry with unread count badge (mobile uses
+              the Home header icon + Apps nav badge). Same shared
+              effective-unread count as the Inbox page. */}
+          <button
+            onClick={() => navigate('/inbox')}
+            aria-label={unreadMessagesLabel(unreadMsgs)}
+            className={`sidebar-nav-item ${isActive('/inbox') ? 'nav-item-active' : ''} ${sidebarCollapsed ? 'nav-item-collapsed' : ''}`}
+            title={sidebarCollapsed ? unreadMessagesLabel(unreadMsgs) : undefined}
+          >
+            {isActive('/inbox') && <span className="nav-active-bar" />}
+            <span className="nav-emoji">💬</span>
+            {!sidebarCollapsed && <span className="nav-label">Inbox</span>}
+            {!sidebarCollapsed && unreadMsgs > 0 && (
+              <span key={msgBadgePulse} role="status" aria-label={`${unreadMsgs} unread messages`} className={`nav-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{formatUnreadBadge(unreadMsgs)}</span>
+            )}
+            {sidebarCollapsed && unreadMsgs > 0 && (
+              <span key={msgBadgePulse} role="status" aria-label={`${unreadMsgs} unread messages`} className={`nav-badge-dot ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`} />
+            )}
+          </button>
           {!sidebarCollapsed && <span className="nav-section-label mt-3">Features</span>}
           {[
             { id: 'clan-wars', label: 'Clan Wars', path: '/clan-wars', emoji: '⚔️' },
@@ -705,7 +707,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                   <div className="mobile-icon-wrap">
                     <span className="mobile-emoji">{item.emoji}</span>
                     {item.id === 'apps' && unreadMsgs > 0 && (
-                      <span key={msgBadgePulse} className={`mobile-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{unreadMsgs > 9 ? '9+' : unreadMsgs}</span>
+                      <span key={msgBadgePulse} role="status" aria-label={`${unreadMsgs} unread messages`} className={`mobile-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{formatUnreadBadge(unreadMsgs)}</span>
                     )}
                     {item.id === 'notifications' && unreadNotifs > 0 && (
                       <span className="mobile-badge">{unreadNotifs > 9 ? '9+' : unreadNotifs}</span>

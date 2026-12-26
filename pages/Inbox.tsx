@@ -20,6 +20,7 @@ import { useMessageScroll } from '../utils/messageScroll';
 import VerifiedTick from '../components/VerifiedTick';
 import { deriveAuthorStatus } from '../utils/authorStatus';
 import { NEW_MESSAGE_ARRIVAL_EVENT, setActiveInboxConvId } from '../utils/newMessageArrival';
+import { useLoadTimeout } from '../utils/loadTimeout';
 
 // BBCode in chat bubbles: only messages that actually contain a BBCode
 // tag go through BBCodeParser (it subscribes to the user list for
@@ -52,9 +53,23 @@ function convBelongsToUser(c: any, uid: string): boolean {
 function saveConvCache(uid: string | undefined, convs: Conversation[]) {
   if (!uid) return;
   try {
-    localStorage.setItem(convCacheKey(uid), JSON.stringify(
-      convs.filter(c => convBelongsToUser(c, uid)).map(c => ({ ...c, ownerId: uid } as any))
-    ));
+    // Slim rows only: full participant profiles (data-URL avatars,
+    // long previews) blew the localStorage quota, the write failed
+    // silently, and the next visit had no cache to paint — Recent
+    // sat on its skeleton while the server list loaded (75s+ live).
+    const slim = convs.filter(c => convBelongsToUser(c, uid)).slice(0, 50).map(c => ({
+      id: c.id, ownerId: uid, isGroup: !!c.isGroup, groupName: c.groupName, icon: c.icon,
+      lastMessage: String(c.lastMessage || '').slice(0, 200),
+      timestamp: c.timestamp, lastTimestamp: (c as any).lastTimestamp,
+      lastSenderId: (c as any).lastSenderId, unreadCount: c.unreadCount || 0,
+      participants: (c.participants || []).map((p: any) => ({
+        id: p.id, name: p.name, username: p.username, role: p.role, user_role: p.user_role,
+        isBot: p.isBot, isDeleted: p.isDeleted, verifiedTick: p.verifiedTick,
+        lastInteractionAt: p.lastInteractionAt, lastActiveTime: p.lastActiveTime,
+        avatar: typeof p.avatar === 'string' && p.avatar.length <= 300 ? p.avatar : '',
+      })),
+    }));
+    localStorage.setItem(convCacheKey(uid), JSON.stringify(slim));
   } catch {}
 }
 
@@ -439,13 +454,17 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                 if (e.key !== 'Enter' || (e.nativeEvent as any).isComposing) return;
                 e.preventDefault();
                 if (e.shiftKey) {
-                  // Explicit newline at the caret — relying on the
-                  // native textarea default concatenated lines live.
+                  // Insert the newline into the DOM value itself and
+                  // fire a real input event, so React state syncs
+                  // from the textarea — building the next value from
+                  // the (possibly stale) prop lost the newline live
+                  // and the two lines concatenated.
                   const el = e.currentTarget;
-                  const start = el.selectionStart ?? newMessageText.length;
-                  const end = el.selectionEnd ?? newMessageText.length;
-                  setNewMessageText(newMessageText.substring(0, start) + '\n' + newMessageText.substring(end));
-                  requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + 1, start + 1); growComposer(); });
+                  const start = el.selectionStart ?? el.value.length;
+                  const end = el.selectionEnd ?? el.value.length;
+                  el.setRangeText('\n', start, end, 'end');
+                  el.dispatchEvent(new Event('input', { bubbles: true }));
+                  requestAnimationFrame(growComposer);
                 } else void submitMessage();
               }}
               placeholder="Message..." aria-label={chatName ? `Message ${chatName}` : 'Message'}
@@ -492,6 +511,11 @@ const InboxInner: React.FC = () => {
   // PM Conversation States
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [convsLoading, setConvsLoading] = useState(true);
+  const [convsError, setConvsError] = useState(false);
+  const [convsRetryKey, setConvsRetryKey] = useState(0);
+  // Skeleton is capped: after 10s with no list the page must offer
+  // Retry instead of pulsing forever (75s+ live, 2026-12-26).
+  const convsTimedOut = useLoadTimeout(convsLoading, 10_000, convsRetryKey);
   const [activeChat, setActiveChat] = useState<Conversation | null>(null);
   const [chatMessages, setChatMessages] = useState<Message[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
@@ -632,6 +656,7 @@ const InboxInner: React.FC = () => {
     if (!uid) return;
     const unsub = mongoService.listenConversations(uid, (serverConvs: any[]) => {
       setConvsLoading(false);
+      setConvsError(false);
       setConversations(prev => {
         const localById = new Map(prev.map(c => [c.id, c]));
         const merged: Conversation[] = (serverConvs || []).map((sc: any) => {
@@ -696,13 +721,14 @@ const InboxInner: React.FC = () => {
         saveConvCache(uid, merged);
         return merged;
       });
-    });
+    }, () => setConvsError(true));
     return () => unsub();
     // allUsers is read via ref: depending on it restarted this poller
     // on every 15s user-list refresh, cancelling in-flight conversation
     // fetches and leaving pinned-only rows for ~1 minute live.
+    // convsRetryKey restarts the poller only on an explicit Retry tap.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id]);
+  }, [currentUser?.id, convsRetryKey]);
 
   // Typing indicator: join the conv room and listen for chat:typing
   // (server verifies membership + stamps sender). Emit throttled below.
@@ -1007,14 +1033,14 @@ const InboxInner: React.FC = () => {
     const isActive = activeChat?.id === conv.id;
     const ownLast = (conv as any).lastSenderId && currentUser && (conv as any).lastSenderId === currentUser.id;
     return (
-      <button key={conv.id} data-conv-id={conv.id} onClick={() => setActiveChat(conv)}
-        className={`w-full max-w-full min-w-0 overflow-hidden flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
+      <button key={conv.id} data-conv-id={conv.id} onClick={() => setActiveChat(conv)} style={{ minWidth: 0 }}
+        className={`w-full max-w-full overflow-hidden grid grid-cols-[46px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
         <div className="relative shrink-0">
           {conv.isGroup ? <div className="w-[46px] h-[46px] rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">{conv.icon || '👥'}</div>
             : <Avatar src={other?.avatar} name={displayName(other)} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
           {!conv.isGroup && otherPresence !== 'offline' && <span className={`absolute bottom-0 right-0 w-[13px] h-[13px] border-2 border-white rounded-full ${otherPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />}
         </div>
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 overflow-hidden">
           <div className="flex items-center gap-1.5 min-w-0">
             <h4 className={`text-[14.5px] truncate ${isUnread ? 'font-black text-[#1e3a8a]' : 'font-bold text-slate-900'}`}>{conv.isGroup ? (conv.groupName || 'Group Chat') : <NameOrSkeleton name={displayName(other)} />}</h4>
             <VerifiedTick tick={(other as any)?.verifiedTick} size={14} />
@@ -1067,9 +1093,9 @@ const InboxInner: React.FC = () => {
               <>
                 <p className="px-4 pt-2 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">📌 Pinned</p>
                 {showChatgirlPinned && chatgirlConv && renderConvRow(chatgirlConv, true)}
-                {showSupportPinned && <button onClick={() => navigate('/support')} className="w-full max-w-full min-w-0 overflow-hidden flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
+                {showSupportPinned && <button onClick={() => navigate('/support')} style={{ minWidth: 0 }} className="w-full max-w-full overflow-hidden grid grid-cols-[46px_minmax(0,1fr)] items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
                   <span className="w-[46px] h-[46px] shrink-0 rounded-full bg-[#1e3a8a] text-white flex items-center justify-center text-xl">🎧</span>
-                  <span className="flex-1 min-w-0">
+                  <span className="min-w-0 overflow-hidden">
                     <span className="flex items-center gap-1.5"><span className="text-[14.5px] font-bold text-slate-900">Support</span><span className="text-[10px]">📌</span></span>
                     <span className="block text-[11px] font-bold text-slate-400">Support · Help desk</span>
                     <span className="block text-[12.5px] font-medium text-slate-500 truncate">Need help? Open a support ticket.</span>
@@ -1077,7 +1103,21 @@ const InboxInner: React.FC = () => {
                 </button>}
               </>
             )}
-            {convsLoading && filteredConversations.length === 0 && pmFilter === 'all' && !q && (
+            {convsError && filteredConversations.length > 0 && (
+              <div className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <p className="flex-1 min-w-0 text-[12px] font-bold text-amber-800">Couldn't refresh — showing saved chats.</p>
+                <button onClick={() => { setConvsError(false); setConvsRetryKey(k => k + 1); }} className="shrink-0 h-9 px-3 rounded-lg bg-amber-500 text-white text-[12px] font-black active:scale-95 transition-transform">Retry</button>
+              </div>
+            )}
+            {(convsError || convsTimedOut) && filteredConversations.length === 0 && pmFilter === 'all' && !q && (
+              <div className="mx-4 mt-4 text-center px-6 py-8 rounded-2xl border border-dashed border-[#bcd3f4] bg-[#f7fbff]">
+                <span className="text-4xl block mb-3">📡</span>
+                <h4 className="font-black text-slate-900 text-sm mb-1">Chats are taking too long to load</h4>
+                <p className="text-sm text-slate-500 font-medium mb-4">The server may be waking up. Your chats are safe — try again.</p>
+                <button onClick={() => { setConvsError(false); setConvsLoading(true); setConvsRetryKey(k => k + 1); }} className="h-11 px-6 rounded-full bg-[#2563eb] text-white text-xs font-black uppercase tracking-wider hover:bg-[#1d4ed8] active:scale-95 transition-all">Retry</button>
+              </div>
+            )}
+            {convsLoading && !convsTimedOut && !convsError && filteredConversations.length === 0 && pmFilter === 'all' && !q && (
               <div aria-label="Loading conversations">
                 <p className="px-4 pt-3 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">Recent</p>
                 {[0, 1, 2, 3, 4].map((i) => (

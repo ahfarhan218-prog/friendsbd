@@ -108,7 +108,7 @@ async function checkTokenWithMe(): Promise<TokenVerdict> {
   return verdict;
 }
 
-async function apiFetchOnce<T>(path: string, options?: RequestInit): Promise<T> {
+async function apiFetchOnce<T>(path: string, options?: RequestInit & { timeoutMs?: number }): Promise<T> {
   let res: Response;
   // FIX-21: GETs get a deadline (default 8s). A hung request (cold Render
   // backend) used to stall createPoller's run() forever, so the first
@@ -116,14 +116,19 @@ async function apiFetchOnce<T>(path: string, options?: RequestInit): Promise<T> 
   // Mutations are NOT timed out: aborting a slow write that already
   // landed server-side risks duplicate actions. A caller-supplied
   // signal (Friends / quiz deck) wins and no timer is set.
-  const isGet = !options?.method || options.method === 'GET';
+  // timeoutMs overrides the deadline for endpoints that legitimately
+  // take longer on a cold backend (Inbox conversations, 2026-12-26:
+  // the 8s abort killed every attempt while Render woke, so Recent
+  // sat on its skeleton for 75s+ and each retry re-hammered it).
+  const { timeoutMs, ...fetchOptions } = options || {};
+  const isGet = !fetchOptions.method || fetchOptions.method === 'GET';
   const controller = new AbortController();
-  const timer = isGet && !options?.signal ? setTimeout(() => controller.abort(), API_TIMEOUT_MS) : null;
+  const timer = isGet && !fetchOptions.signal ? setTimeout(() => controller.abort(), timeoutMs ?? API_TIMEOUT_MS) : null;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       headers: getAuthHeaders(),
-      ...options,
-      signal: options?.signal ?? controller.signal
+      ...fetchOptions,
+      signal: fetchOptions.signal ?? controller.signal
     });
   } catch (err: any) {
     // Network-level failure (server unreachable, CORS preflight blocked, DNS error, etc.)
@@ -168,7 +173,7 @@ async function apiFetchOnce<T>(path: string, options?: RequestInit): Promise<T> 
 // fires the same /users + /shouts reads from several components).
 // Mutations are never deduped. The auth identity is part of the
 // in-memory key only — nothing here is persisted.
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+async function apiFetch<T>(path: string, options?: RequestInit & { timeoutMs?: number }): Promise<T> {
   const isGet = !options?.method || options.method === 'GET';
   if (!isGet || options?.signal) return apiFetchOnce<T>(path, options);
   let identity = 'anon';
@@ -225,19 +230,20 @@ function createPoller<T>(
   fetchFn: () => Promise<T>,
   callback: (data: T) => void,
   intervalMs: number,
-  opts?: { socketEvents?: string[] }
+  opts?: { socketEvents?: string[]; onError?: (err: any) => void }
 ): () => void {
   let active = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let rerunQueued = false;
+  let consecutiveErrors = 0;
   let socketAttached: any = null;
   const isHidden = () => typeof document !== 'undefined' && document.hidden;
 
-  const schedule = () => {
+  const schedule = (delayMs = intervalMs) => {
     if (!active || isHidden()) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(run, intervalMs);
+    timer = setTimeout(run, delayMs);
   };
 
   const attachSocket = () => {
@@ -272,17 +278,27 @@ function createPoller<T>(
     if (running) { rerunQueued = true; return; }
     running = true;
     attachSocket();
+    let failed = false;
     try {
       const data = await fetchFn();
+      consecutiveErrors = 0;
       if (active) callback(data);
     } catch (err) {
-      // non-fatal — just retry next interval
+      // Non-fatal, but back off: retrying a waking/slow backend at the
+      // normal interval kept every attempt in the abort window and
+      // the page on its skeleton (Inbox Recent, 2026-12-26). Pages
+      // that care get onError so they can swap skeleton -> retry UI.
+      failed = true;
+      consecutiveErrors += 1;
+      if (active) { try { opts?.onError?.(err); } catch { /* page handler */ } }
     } finally {
       running = false;
     }
     if (!active) return;
     if (rerunQueued) { rerunQueued = false; run(); return; }
-    schedule();
+    schedule(failed
+      ? Math.min(intervalMs * 2 ** consecutiveErrors, 30_000)
+      : intervalMs);
   };
 
   if (typeof document !== 'undefined') {
@@ -867,12 +883,15 @@ export const mongoService = {
     }
   },
 
-  listenConversations: (userId: string, callback: (convs: any[]) => void): (() => void) => {
+  listenConversations: (userId: string, callback: (convs: any[]) => void, onError?: (err: any) => void): (() => void) => {
     return createPoller(
-      () => get<any[]>(`/messages/conversations/${userId}`),
+      // 30s deadline: a cold Render backend + profile/unread joins
+      // legitimately exceed the default 8s GET abort; aborting every
+      // attempt left Recent on its skeleton for 75s+ live.
+      () => apiFetch<any[]>(`/messages/conversations/${userId}`, { method: 'GET', timeoutMs: 30_000 }),
       callback,
       5000,
-      { socketEvents: ['inbox:message'] }
+      { socketEvents: ['inbox:message'], onError }
     );
   },
 
