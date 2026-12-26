@@ -227,6 +227,12 @@ router.post('/admin/tickets/:id/reply', authenticateToken, requirePermission('su
       `💬 Support replied to your ticket "${ticket.subject}". Open Help & Support to read the reply. [helpown]`,
       `support_${ticket.id}_${msg.id}`,
       now,
+      {
+        systemKind: 'support',
+        senderName: 'Support',
+        actionLink: `/support?tab=mine&ticket=${ticket.id}`,
+        ticketId: ticket.id,
+      },
     ).catch(() => null);
     await logAdminAction({
       byId: req.adminUser.id, byName: req.adminUser.name || req.adminUser.username,

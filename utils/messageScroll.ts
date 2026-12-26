@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ScrollMessage {
   id: string;
@@ -52,6 +52,7 @@ export function shouldAutoScrollOnNewMessages(newMessages: ScrollMessage[], near
  */
 export function useMessageScroll(conversationId: string | null | undefined, messages: ScrollMessage[]) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [newBelowCount, setNewBelowCount] = useState(0);
   const stateRef = useRef({
     conversationId: '' as string,
     initialized: false,
@@ -97,6 +98,7 @@ export function useMessageScroll(conversationId: string | null | undefined, mess
     const state = stateRef.current;
     const convId = conversationId || '';
     if (state.conversationId !== convId) {
+      setNewBelowCount(0);
       state.timers.forEach(clearTimeout);
       state.conversationId = convId;
       state.initialized = false;
@@ -125,12 +127,17 @@ export function useMessageScroll(conversationId: string | null | undefined, mess
     state.prevIds = new Set(messages.map((m) => String(m.id)));
     if (!newMessages.length) return; // polling / read-state re-render: no jump
     if (shouldAutoScrollOnNewMessages(newMessages, state.nearBottom)) {
+      setNewBelowCount(0);
       requestAnimationFrame(() => {
         const el = containerRef.current;
         if (el) scrollTo(el.scrollHeight, 'smooth');
       });
+    } else {
+      // Reading above: preserve position and offer the
+      // "New message ↓" pill instead of jumping.
+      const incoming = newMessages.filter((m) => !m.isMe).length;
+      if (incoming) setNewBelowCount((c) => c + incoming);
     }
-    // Otherwise: preserve the manual reading position.
   }, [conversationId, messages, positionInitial, scrollTo]);
 
   useEffect(() => () => {
@@ -142,8 +149,15 @@ export function useMessageScroll(conversationId: string | null | undefined, mess
     if (!el) return;
     const state = stateRef.current;
     state.nearBottom = isNearBottom(el.scrollTop, el.clientHeight, el.scrollHeight);
+    if (state.nearBottom) setNewBelowCount(0);
     if (Date.now() > state.programmaticUntil) state.userMoved = true;
   }, []);
 
-  return { containerRef, onScroll };
+  const scrollToBottom = useCallback(() => {
+    const el = containerRef.current;
+    setNewBelowCount(0);
+    if (el) scrollTo(el.scrollHeight, 'smooth');
+  }, [scrollTo]);
+
+  return { containerRef, onScroll, newBelowCount, scrollToBottom };
 }

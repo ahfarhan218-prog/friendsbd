@@ -27,6 +27,7 @@
 const Message = require('../models/Message');
 const Conversation = require('../models/Conversation');
 const Notification = require('../models/Notification');
+const { buildInboxArrival, emitInboxArrival } = require('./inboxArrival');
 
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
@@ -112,19 +113,18 @@ async function notifyStaffPinEvent(userId, kind) {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    // Instant circular popup parity with a normal DM (routes/
-    // messages.js): sender identity only, NO message text in payload.
-    try {
-      if (global.__socketEmitter) {
-        global.__socketEmitter.emitToUser(userId, 'inbox:message', {
-          senderId: CHATGIRL_ID,
-          senderName: CHATGIRL_NAME,
-          senderAvatar: CHATGIRL_AVATAR,
-          convId,
-          timestamp: now,
-        });
-      }
-    } catch (_) { /* popup is best-effort; badge poll still lands */ }
+    // Modern arrival toast parity with a normal DM. The PIN itself is
+    // never in the template text, so it cannot leak via the preview.
+    emitInboxArrival(userId, buildInboxArrival({
+      messageId,
+      senderId: CHATGIRL_ID,
+      senderName: CHATGIRL_NAME,
+      senderAvatar: CHATGIRL_AVATAR,
+      convId,
+      timestamp: now,
+      text,
+      systemKind: 'chatgirl',
+    }));
 
     return { convId, messageId, notificationId };
   } catch (err) {

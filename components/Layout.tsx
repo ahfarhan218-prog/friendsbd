@@ -12,7 +12,8 @@ import GlobalSearch from './GlobalSearch';
 import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import { getSocket, connectSocket } from '../services/socketService';
 import FriendsBDLogo from './FriendsBDLogo';
-import InboxCircularPopup from './InboxCircularPopup';
+import NewMessageArrivalToast from './NewMessageArrivalToast';
+import { NEW_MESSAGE_ARRIVAL_EVENT } from '../utils/newMessageArrival';
 // Template Shop (2026-12-10): sidebar + mobile nav variants.
 import TemplateProvider, { useTemplates } from './TemplateContext';
 import { sidebarTplClass, mobileNavTplClass } from './TemplateStyles';
@@ -126,6 +127,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   const { effective: tpl } = useTemplates();
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
+  const [msgBadgePulse, setMsgBadgePulse] = useState(0);
   const [goldActive, setGoldActive] = useState(false);
   const [silverActive, setSilverActive] = useState(false);
   const [colorActive, setColorActive] = useState(false);
@@ -306,17 +308,17 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     };
   }, [user.id]);
 
-  // Instant toast for incoming notifications (idea 5): the server emits
-  // 'notification:new' to the recipient (socket) — reuse the existing
-  // 'friends-bd-toast' channel NotificationToast already renders, so
-  // online users see it at once with no second toast system.
+  // Instant toast for incoming notifications: the server emits
+  // 'notification:new' to the recipient (socket). MESSAGE rows are
+  // skipped here — new DMs render only in NewMessageArrivalToast, so
+  // the old generic toast can never duplicate a message arrival.
   // 'notification:removed' needs no toast.
   useEffect(() => {
     if (!user.id) return;
     const socket = getSocket();
     if (!socket) return;
     const onNotif = (notif: any) => {
-      if (!notif) return;
+      if (!notif || notif.type === 'MESSAGE') return;
       triggerToast({
         id: notif.id || `notif-${Date.now()}`,
         senderId: notif.senderId || 'system',
@@ -380,6 +382,14 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     });
     return () => unsub();
   }, [user.id]);
+
+  // Messages badge pulses once per real new-message arrival; the
+  // count itself stays server-driven (counts poll/socket reconcile).
+  useEffect(() => {
+    const onArrival = () => setMsgBadgePulse((v) => v + 1);
+    window.addEventListener(NEW_MESSAGE_ARRIVAL_EVENT, onArrival);
+    return () => window.removeEventListener(NEW_MESSAGE_ARRIVAL_EVENT, onArrival);
+  }, []);
 
   // Reminders fire server-side (server/utils/reminderWatcher.js): the
   // watcher writes a SYSTEM notification and emits 'notification:new',
@@ -517,7 +527,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 <span className="nav-emoji">{item.emoji}</span>
                 {!sidebarCollapsed && <span className="nav-label">{item.label}</span>}
                 {!sidebarCollapsed && item.id === 'apps' && unreadMsgs > 0 && (
-                  <span className="nav-badge">{unreadMsgs}</span>
+                  <span key={msgBadgePulse} className={`nav-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{unreadMsgs}</span>
                 )}
                 {/* 2026-12-09 cleanup: the bottom "Notifications" button
                     (same /notifications destination) is removed, so the
@@ -695,7 +705,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                   <div className="mobile-icon-wrap">
                     <span className="mobile-emoji">{item.emoji}</span>
                     {item.id === 'apps' && unreadMsgs > 0 && (
-                      <span className="mobile-badge">{unreadMsgs > 9 ? '9+' : unreadMsgs}</span>
+                      <span key={msgBadgePulse} className={`mobile-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{unreadMsgs > 9 ? '9+' : unreadMsgs}</span>
                     )}
                     {item.id === 'notifications' && unreadNotifs > 0 && (
                       <span className="mobile-badge">{unreadNotifs > 9 ? '9+' : unreadNotifs}</span>
@@ -709,7 +719,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         </nav>
       </div>
 
-      <InboxCircularPopup userId={user.id} unreadCount={unreadMsgs} />
+      <NewMessageArrivalToast userId={user.id} unreadCount={unreadMsgs} />
 
       {/* ═══════════════════════════════════════════
           STYLES
@@ -719,6 +729,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         * { box-sizing: border-box; }
 
+        @keyframes fbd-badge-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.45); } 100% { transform: scale(1); } }
         .layout-root {
           display: flex;
           min-height: 100vh;

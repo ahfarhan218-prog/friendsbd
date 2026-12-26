@@ -38,10 +38,10 @@ ok('pending retry on no-grant call', util.includes('await flushChatgirlPending(u
 const cg = read('server/utils/chatgirlMessage.js');
 ok('chatgirl message deterministic id', cg.includes('const messageId = `M_${dedupeKey}`') && cg.includes('$setOnInsert'));
 ok('chatgirl no notification model/push', !cg.includes("require('../models/Notification')") && !cg.includes('pushSender') && !cg.includes('firePush'));
-ok('chatgirl inbox popup emitted', cg.includes("emitToUser(userId, 'inbox:message'"));
-ok('chatgirl popup only when created', cg.includes('if (created) {') && cg.indexOf("emitToUser(userId, 'inbox:message'") > cg.indexOf('if (created) {'));
+ok('chatgirl arrival toast emitted', cg.includes('emitInboxArrival(userId, buildInboxArrival({'));
+ok('chatgirl toast only when created', cg.includes('if (created) {') && cg.indexOf('emitInboxArrival(userId') > cg.indexOf('if (created) {'));
 const messagesRoute = read('server/routes/messages.js');
-ok('normal DM unchanged: popup + push + notification endpoint', messagesRoute.includes("emitToUser(otherId, 'inbox:message'") && messagesRoute.includes("firePush(otherId, 'inbox-message'") && messagesRoute.includes("type: 'MESSAGE'"));
+ok('normal DM unchanged: arrival toast + push + notification endpoint', messagesRoute.includes('emitInboxArrival(otherId, buildInboxArrival({') && messagesRoute.includes("firePush(otherId, 'inbox-message'") && messagesRoute.includes("type: 'MESSAGE'"));
 const layout = read('components/Layout.tsx');
 ok('alerts/inbox badges count Notification docs only', layout.includes('listenNotificationCounts') && read('server/routes/notifications.js').includes("type: 'MESSAGE'") && read('server/routes/notifications.js').includes("type: { $ne: 'MESSAGE' }"));
 const users = read('server/routes/users.js');

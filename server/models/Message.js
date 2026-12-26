@@ -21,7 +21,11 @@ const messageSchema = new mongoose.Schema({
   systemAction: String,
   pinEvent: String,
   actionLabel: String,
-  actionLink: String
+  actionLink: String,
+  attachmentId: String,
+  attachmentName: String,
+  attachmentType: String,
+  attachmentSize: Number
 }, { _id: false });
 
 messageSchema.index({ convId: 1, id: 1 }, { unique: true });

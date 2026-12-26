@@ -1,4 +1,3 @@
-import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -15,10 +14,12 @@ import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
 import { duelsApi, sfErr, sessionUser } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
-import { xpBadgeName } from '../utils/xpBadge';
 import { BBCodeParser } from '../components/BBCodeParser';
 import { getSocket, subscribeToConv, sendTyping } from '../services/socketService';
 import { useMessageScroll } from '../utils/messageScroll';
+import VerifiedTick from '../components/VerifiedTick';
+import { deriveAuthorStatus } from '../utils/authorStatus';
+import { NEW_MESSAGE_ARRIVAL_EVENT, setActiveInboxConvId } from '../utils/newMessageArrival';
 
 // BBCode in chat bubbles: only messages that actually contain a BBCode
 // tag go through BBCodeParser (it subscribes to the user list for
@@ -54,17 +55,6 @@ function saveConvCache(uid: string | undefined, convs: Conversation[]) {
   } catch {}
 }
 
-interface InboxLetter {
-  id: string;
-  sender: string;
-  senderAvatar: string;
-  senderRole: string;
-  title: string;
-  content: string;
-  timestamp: string;
-  isRead: boolean;
-}
-
 interface Message {
   id: string;
   sender: string;
@@ -82,22 +72,74 @@ interface Message {
   systemAction?: string;
   actionLabel?: string;
   actionLink?: string;
+  timestamp?: number;
+  attachmentId?: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentSize?: number;
+  attachmentLocalUrl?: string;
 }
 
 // ── Messenger-style panes (UI only — all data/logic lives in InboxInner) ──
 
 const QUICK_EMOJIS = ['😀', '😂', '❤️', '👍', '🙏', '🔥', '🎉', '😢', '😮', '👋', '💯', '🏏'];
 
-const toastComingSoon = (what: string) => triggerToast({
-  id: `soon-${Date.now()}`,
-  senderId: 'system',
-  senderName: 'FriendsBD',
-  senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
-  type: 'SYSTEM',
-  message: `${what} is coming soon!`,
-  timestamp: Date.now(),
-  isRead: false,
-});
+
+
+const formatBytes = (bytes?: number) => {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+const dateLabel = (ts?: number) => {
+  if (!ts) return '';
+  const d = new Date(ts); const now = new Date();
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+};
+const statusLabel = (u: any) => deriveAuthorStatus(u?.role, u?.user_role, u?.username)?.label || '';
+
+const AttachmentView: React.FC<{ chatId: string; msg: Message }> = ({ chatId, msg }) => {
+  const [url, setUrl] = useState(msg.attachmentLocalUrl || '');
+  const [failed, setFailed] = useState(false);
+  const isImage = !!msg.attachmentType?.startsWith('image/');
+  useEffect(() => {
+    if (msg.attachmentLocalUrl) { setUrl(msg.attachmentLocalUrl); return; }
+    if (!isImage || !msg.attachmentId) return;
+    let objectUrl = ''; let alive = true;
+    fetch(`${API_BASE}/messages/conv/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(msg.id)}/attachment`, { headers: getAuthHeaders() })
+      .then(async (res) => { if (!res.ok) throw new Error('attachment'); return res.blob(); })
+      .then((blob) => { if (!alive) return; objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); })
+      .catch(() => alive && setFailed(true));
+    return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [chatId, msg.id, msg.attachmentId, msg.attachmentLocalUrl, isImage]);
+  const download = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/messages/conv/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(msg.id)}/attachment`, { headers: getAuthHeaders() });
+      if (!res.ok) throw new Error('attachment');
+      const blob = await res.blob(); const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = objectUrl; a.download = msg.attachmentName || 'attachment'; a.click();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch { setFailed(true); }
+  };
+  if (isImage) return (
+    <button type="button" onClick={download} className="block mb-1.5 text-left" aria-label={`Download ${msg.attachmentName || 'photo'}`}>
+      {url ? <img src={url} alt={msg.attachmentName || 'Photo attachment'} loading="lazy" className="max-w-[240px] max-h-[260px] w-auto rounded-xl object-cover" />
+        : <span className={`block w-[220px] h-[150px] rounded-xl flex items-center justify-center text-xs font-black ${msg.isMe ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'}`}>{failed ? 'Photo unavailable' : 'Loading photo…'}</span>}
+    </button>
+  );
+  return (
+    <button type="button" onClick={download} className={`mb-1.5 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left ${msg.isMe ? 'bg-white/20 text-white' : 'bg-blue-50 text-slate-900'}`}>
+      <span className="text-2xl">📎</span>
+      <span className="min-w-0"><span className="block max-w-[210px] truncate text-[13px] font-black">{msg.attachmentName || 'File'}</span>
+      <span className={`block text-[11px] font-bold ${msg.isMe ? 'text-blue-100' : 'text-slate-500'}`}>{failed ? 'Download failed — tap to retry' : `${formatBytes(msg.attachmentSize)} · Download`}</span></span>
+    </button>
+  );
+};
 
 interface ChatPaneProps {
   chat: Conversation;
@@ -105,7 +147,7 @@ interface ChatPaneProps {
   newMessageText: string;
   setNewMessageText: (v: string) => void;
   isSending: boolean;
-  onSend: () => void;
+  onSend: (file?: File | null) => Promise<boolean> | boolean;
   onSendText: (text: string) => void;
   onBack?: () => void;
   showEmoji: boolean;
@@ -120,8 +162,46 @@ const ChatPane: React.FC<ChatPaneProps> = ({
   const navigate = useNavigate();
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [showBBCode, setShowBBCode] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { containerRef: messageListRef, onScroll: onMessageListScroll } = useMessageScroll(chat.id, messages);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentPreview, setAttachmentPreview] = useState('');
+  const [attachmentError, setAttachmentError] = useState('');
+  const [showOverflow, setShowOverflow] = useState(false);
+  useEffect(() => {
+    const el = inputRef.current; if (!el) return;
+    el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [newMessageText]);
+  useEffect(() => () => { if (attachmentPreview) URL.revokeObjectURL(attachmentPreview); }, [attachmentPreview]);
+  const pickAttachment = (file?: File) => {
+    setAttachmentError('');
+    if (!file) return;
+    const allowed = ['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','application/zip','video/mp4','video/webm'];
+    if (!allowed.includes(file.type) && !/\.(jpe?g|png|webp|gif|pdf|txt|zip|mp4|webm)$/i.test(file.name)) { setAttachmentError('Only image, PDF, TXT, ZIP, MP4 or WebM files are allowed.'); return; }
+    if (file.size > 5 * 1024 * 1024) { setAttachmentError('File too large. Maximum size is 5MB.'); return; }
+    setAttachmentFile(file);
+    setAttachmentPreview(file.type.startsWith('image/') ? URL.createObjectURL(file) : '');
+  };
+  const clearAttachment = () => { setAttachmentFile(null); setAttachmentPreview(''); setAttachmentError(''); if (fileRef.current) fileRef.current.value = ''; };
+  const submitMessage = async () => {
+    if ((!newMessageText.trim() && !attachmentFile) || isSending) return;
+    const ok = await onSend(attachmentFile);
+    if (ok) clearAttachment(); else setAttachmentError('Could not send. Please try again.');
+  };
+  const { containerRef: messageListRef, onScroll: onMessageListScroll, newBelowCount, scrollToBottom } = useMessageScroll(chat.id, messages);
+  const [freshIncomingId, setFreshIncomingId] = useState<string | null>(null);
+  const prevMsgIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const prev = prevMsgIdsRef.current;
+    const fresh = messages.filter((m) => !prev.has(String(m.id)) && !m.isMe);
+    if (prev.size && fresh.length) {
+      setFreshIncomingId(String(fresh[fresh.length - 1].id));
+      const t = setTimeout(() => setFreshIncomingId(null), 600);
+      prevMsgIdsRef.current = new Set(messages.map((m) => String(m.id)));
+      return () => clearTimeout(t);
+    }
+    prevMsgIdsRef.current = new Set(messages.map((m) => String(m.id)));
+  }, [messages]);
   const insertBBCode = (tag: string, placeholder = '') => {
     const el = inputRef.current;
     const start = el?.selectionStart ?? newMessageText.length;
@@ -192,57 +272,41 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 border-2 border-white rounded-full ${partnerPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />
           )}
         </div>
-        <div className="flex-1 min-w-0">
-          <h2 className="font-bold text-[15px] text-slate-900 truncate">{chatName}</h2>
-          <p className="text-xs font-semibold text-slate-500 truncate">
+        <button type="button" disabled={chat.isGroup || !partner?.id} onClick={() => partner?.id && navigate(`/profile/${partner.id}`)} className="flex-1 min-w-0 text-left">
+          <span className="flex items-center gap-1.5 min-w-0"><span className="font-bold text-[15px] text-slate-900 truncate">{chatName}</span><VerifiedTick tick={(partner as any)?.verifiedTick} size={15} /></span>
+          <span className="block text-xs font-semibold text-slate-500 truncate">
             {chat.isGroup
               ? `${chat.participants.length} members`
-              : online ? 'Online now' : partnerPresence === 'idle' ? '🟡 Idle' : seen ? `Active ${seen}` : 'Secure PM'}
-          </p>
+              : `${statusLabel(partner)}${statusLabel(partner) ? ' · ' : ''}${online ? 'Online now' : partnerPresence === 'idle' ? 'Idle' : seen ? `Active ${seen}` : 'Offline'}`}
+          </span>
+        </button>
+        <div className="relative shrink-0">
+          <button onClick={() => setShowOverflow(v => !v)} aria-label="Chat options" aria-expanded={showOverflow}
+            className="w-11 h-11 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center text-xl font-black">⋮</button>
+          {showOverflow && (<>
+            <button aria-label="Close chat options" onClick={() => setShowOverflow(false)} className="fixed inset-0 z-20 cursor-default" />
+            <div className="absolute right-0 top-12 z-30 w-64 rounded-2xl bg-white border border-[#cfe0f5] shadow-xl p-3 space-y-2">
+              {!chat.isGroup && partner && <button onClick={() => { setShowOverflow(false); navigate(`/profile/${partner.id}`); }} className="w-full h-11 rounded-xl bg-blue-50 text-blue-800 text-sm font-black">👤 View Profile</button>}
+              <button onClick={() => { setShowOverflow(false); navigate('/support?tab=new&category=Other&subject=Inbox%20help'); }} className="w-full h-11 rounded-xl bg-blue-50 text-blue-800 text-sm font-black">🎧 Support</button>
+              {!chat.isGroup && partner && (
+                <div className="border-t border-[#e3eefb] pt-2 space-y-2">
+                  <p className="text-[11px] font-black uppercase tracking-widest text-slate-400">Duel challenge</p>
+                  <div className="flex gap-1.5">
+                    <select value={duelGame} onChange={e => setDuelGame(e.target.value as any)} disabled={duelSent} className="flex-1 h-11 rounded-xl bg-blue-50 border border-blue-100 text-blue-700 text-sm font-black px-2 outline-none disabled:opacity-50" aria-label="Duel game">
+                      <option value="ludo">🎲 Ludo</option><option value="cricket">🏏 Cricket</option><option value="colorball">🎨 Color Ball</option>
+                    </select>
+                    {viewerElite && <button onClick={() => setEliteDuel(v => !v)} disabled={duelSent} aria-label="Elite duel arena" title="Elite arena" className={`h-11 px-3 rounded-xl text-sm font-black disabled:opacity-50 ${eliteDuel ? 'bg-amber-400 text-amber-950' : 'bg-amber-50 text-amber-700'}`}>👑</button>}
+                  </div>
+                  <button onClick={challengeDuel} disabled={duelBusy || duelSent} className="w-full h-11 rounded-xl bg-blue-600 text-white text-sm font-black disabled:opacity-50">{duelSent ? '⚔️ Challenge Sent' : '⚔️ Challenge to a Duel'}</button>
+                </div>
+              )}
+            </div>
+          </>)}
         </div>
-        <button
-          onClick={() => toastComingSoon('Voice calls')}
-          aria-label="Voice call"
-          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
-        >
-          <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-          </svg>
-        </button>
-        <button
-          onClick={() => toastComingSoon('Video calls')}
-          aria-label="Video call"
-          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
-        >
-          <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-          </svg>
-        </button>
-        {/* Duel challenge (47 site features) — 1:1 chats only */}
-        {!chat.isGroup && partner && (
-          <div className="flex items-center gap-1 shrink-0">
-            <select value={duelGame} onChange={e => setDuelGame(e.target.value as any)} disabled={duelSent}
-              className="h-11 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-black px-2 outline-none disabled:opacity-50" aria-label="Duel game">
-              <option value="ludo">🎲</option>
-              <option value="cricket">🏏</option>
-              <option value="colorball">🎨</option>
-            </select>
-            {viewerElite && (
-              <button onClick={() => setEliteDuel(v => !v)} disabled={duelSent} aria-label="Elite duel arena"
-                className={`h-11 px-2 shrink-0 rounded-full text-xs font-black uppercase tracking-wider transition-all disabled:opacity-50 ${eliteDuel ? 'bg-amber-400 text-amber-950' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'}`}
-                title="Elite arena — both duelists must be Elite, winner gets +40 RP + 20 golden">
-                👑
-              </button>
-            )}
-            <button onClick={challengeDuel} disabled={duelBusy || duelSent} aria-label="Challenge to a duel"
-              className="h-11 px-3 shrink-0 rounded-full bg-blue-600 text-white text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition-all disabled:opacity-50">
-              {duelSent ? '⚔️ Sent' : '⚔️ Duel'}
-            </button>
-          </div>
-        )}
       </header>
 
       {/* Message list */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
       <div ref={messageListRef} onScroll={onMessageListScroll} className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 no-scrollbar">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
@@ -252,8 +316,12 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           </div>
         ) : (
           messages.map((msg, index) => (
-            <div key={`${msg.id}-${index}`} data-message-id={msg.id} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[75%] px-3.5 py-2.5 rounded-[1.25rem] text-sm shadow-sm leading-relaxed break-words ${
+            <React.Fragment key={`${msg.id}-${index}`}>
+            {(index === 0 || dateLabel(msg.timestamp) !== dateLabel(messages[index - 1].timestamp)) && dateLabel(msg.timestamp) && (
+              <div className="flex justify-center py-1"><span className="bg-white border border-[#cfe0f5] text-slate-500 text-[11px] font-black rounded-full px-3 py-1 shadow-sm">{dateLabel(msg.timestamp)}</span></div>
+            )}
+            <div data-message-id={msg.id} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
+              <div className={`${freshIncomingId === String(msg.id) ? 'animate-[fbd-incoming_0.45s_ease-out]' : ''} max-w-[75%] px-3.5 py-2.5 rounded-[1.25rem] text-sm shadow-sm leading-relaxed break-words ${
                 msg.isMe
                   ? 'bg-blue-600 text-white rounded-br-md'
                   : 'bg-white text-slate-900 rounded-bl-md border border-[#cfe0f5]'
@@ -261,11 +329,12 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                 {!msg.isMe && (
                   <p className="font-bold text-xs text-blue-600 mb-0.5">{msg.sender}</p>
                 )}
-                {BBCODE_RE.test(msg.displayText || msg.text) ? (
+                {msg.attachmentId || msg.attachmentLocalUrl ? <AttachmentView chatId={chat.id} msg={msg} /> : null}
+                {!!(msg.displayText || msg.text)?.trim() && (BBCODE_RE.test(msg.displayText || msg.text) ? (
                   <div className="font-medium text-[14px] leading-snug break-words"><BBCodeParser rawText={msg.displayText || msg.text} inverse={msg.isMe} /></div>
                 ) : (
-                  <p className="font-medium text-[14px] leading-snug break-words"><SmileyText text={msg.displayText || msg.text} /></p>
-                )}
+                  <p className="font-medium text-[14px] leading-snug break-words whitespace-pre-wrap"><SmileyText text={msg.displayText || msg.text} /></p>
+                ))}
                 {/* Staff PIN notify: Ask Admin button. Rendered ONLY on
                     a Chatgirl-sent system message whose action link is
                     an in-app inbox deep link — never on member-sent
@@ -288,6 +357,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                 </div>
               </div>
             </div>
+            </React.Fragment>
           ))
         )}
 {typingName && (
@@ -303,105 +373,54 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           </div>
         )}
       </div>
+      {newBelowCount > 0 && (
+        <button type="button" onClick={scrollToBottom}
+          className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-[#2563eb] px-4 py-2 text-xs font-black text-white shadow-[0_10px_25px_rgba(37,99,235,0.35)] active:scale-95 transition-transform">
+          New message{newBelowCount > 1 ? ` (${newBelowCount})` : ''} ↓
+        </button>
+      )}
+      <style>{`@keyframes fbd-incoming { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }`}</style>
+      </div>
 
       {/* Composer */}
-      <div className="shrink-0 bg-white border-t border-[#cfe0f5] px-2 sm:px-3 pt-2 pb-2">
-        <p className="text-[11px] text-emerald-600 font-bold px-2 pb-1.5">🔒 End-to-end encrypted</p>
+      <div className="shrink-0 bg-white border-t border-[#d9e6f7] px-2.5 sm:px-3 py-2.5">
+        {attachmentFile && (
+          <div className="mb-2 flex items-center gap-3 rounded-2xl border border-[#cfe0f5] bg-[#f0f7ff] p-2">
+            {attachmentPreview ? <img src={attachmentPreview} alt="Attachment preview" className="w-14 h-14 rounded-xl object-cover" /> : <span className="w-14 h-14 rounded-xl bg-white flex items-center justify-center text-2xl">📎</span>}
+            <div className="flex-1 min-w-0"><p className="truncate text-sm font-black text-slate-900">{attachmentFile.name}</p><p className="text-xs font-bold text-slate-500">{formatBytes(attachmentFile.size)} · Ready to send</p></div>
+            <button type="button" onClick={clearAttachment} aria-label="Remove attachment" className="w-11 h-11 rounded-full bg-white text-rose-600 font-black">✕</button>
+          </div>
+        )}
+        {attachmentError && <p className="mb-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-black text-rose-700">{attachmentError}</p>}
         {showEmoji && (
-          <div className="flex flex-wrap gap-1 px-1 pb-2">
-            {QUICK_EMOJIS.map((e) => (
-              <button
-                key={e}
-                onClick={() => setNewMessageText(newMessageText + e)}
-                aria-label={`Emoji ${e}`}
-                className="w-11 h-11 rounded-xl hover:bg-blue-50 text-2xl flex items-center justify-center active:scale-90 transition-all"
-              >
-                {e}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1 px-1 pb-2">
+            {QUICK_EMOJIS.map((e) => <button key={e} onClick={() => { setNewMessageText(newMessageText + e); setShowEmoji(false); inputRef.current?.focus(); }} aria-label={`Emoji ${e}`} className="w-11 h-11 rounded-xl hover:bg-blue-50 text-2xl flex items-center justify-center active:scale-90 transition-all">{e}</button>)}
+            <button onClick={() => { setShowEmoji(false); setShowSmileyPicker(true); }} className="h-11 px-3 rounded-xl bg-blue-50 text-blue-700 text-xs font-black">🙂 Smileys</button>
           </div>
         )}
-        {showSmileyPicker && (
-          <div className="px-1 pb-2">
-            <SmileyPicker
-              onInsert={(code) => setNewMessageText(newMessageText + `:${code}: `)}
-              onSendSticker={(code) => onSendText(`:${code}:`)}
-              onClose={() => setShowSmileyPicker(false)}
-            />
-          </div>
-        )}
-{showBBCode && (
+        {showSmileyPicker && <div className="px-1 pb-2"><SmileyPicker onInsert={(code) => setNewMessageText(newMessageText + `:${code}: `)} onSendSticker={(code) => onSendText(`:${code}:`)} onClose={() => setShowSmileyPicker(false)} /></div>}
+        {showBBCode && (
           <div className="flex flex-wrap gap-1 px-1 pb-2">
-            {BBCODE_TOOLS.map(([label, tag, ph]) => (
-              <button key={tag} onClick={() => insertBBCode(tag, ph)} aria-label={`BBCode ${tag}`}
-                className="min-w-11 h-11 px-2 rounded-xl bg-[#f0f7ff] border border-[#cfe0f5] hover:bg-blue-100 text-blue-700 text-sm font-black flex items-center justify-center active:scale-90 transition-all">
-                {label}
-              </button>
-            ))}
+            {BBCODE_TOOLS.map(([label, tag, ph]) => <button key={tag} onClick={() => insertBBCode(tag, ph)} aria-label={`BBCode ${tag}`} className="min-w-11 h-11 px-2 rounded-xl bg-[#f0f7ff] border border-[#cfe0f5] hover:bg-blue-100 text-blue-700 text-sm font-black flex items-center justify-center active:scale-90 transition-all">{label}</button>)}
             <span className="text-[11px] font-bold text-slate-400 self-center px-1">BBCode supported</span>
           </div>
         )}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowBBCode(v => !v)}
-            aria-label="BBCode formatting"
-            title="BBCode formatting"
-            className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xs font-black text-blue-700 ${showBBCode ? 'bg-blue-100' : 'hover:bg-blue-50'}`}
-          >
-            [B]
+        <div className="flex items-end gap-1.5 sm:gap-2">
+          <button onClick={() => setShowEmoji(!showEmoji)} aria-label="Emoji" className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xl ${showEmoji ? 'bg-blue-100' : 'hover:bg-blue-50'}`}>😊</button>
+          <input ref={fileRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,application/zip,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,.zip,.mp4,.webm" onChange={(e) => pickAttachment(e.target.files?.[0])} />
+          <button onClick={() => fileRef.current?.click()} aria-label="Attach a file" title="Attach photo or file (max 5MB)" className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all ${attachmentFile ? 'bg-blue-600 text-white' : 'hover:bg-blue-50 text-slate-500'}`}>
+            <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.586-6.586a4 4 0 10-5.656-5.656l-6.586 6.586a6 6 0 108.486 8.486L20.5 13" /></svg>
           </button>
-          <button
-            onClick={() => setShowEmoji(!showEmoji)}
-            aria-label="Emoji"
-            className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xl ${
-              showEmoji ? 'bg-blue-100' : 'hover:bg-blue-50'
-            }`}
-          >
-            😊
-          </button>
-          <button
-            onClick={() => setShowSmileyPicker(v => !v)}
-            aria-label="Smiley picker"
-            title="Smiley picker"
-            className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition-all text-xl ${
-              showSmileyPicker ? 'bg-blue-100' : 'hover:bg-blue-50'
-            }`}
-          >
-            🙂
-          </button>
-          <button
-            onClick={() => toastComingSoon('Photo & file sharing')}
-            aria-label="Attach a file"
-            className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-slate-500 flex items-center justify-center active:scale-95 transition-all"
-          >
-            <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.586-6.586a4 4 0 10-5.656-5.656l-6.586 6.586a6 6 0 108.486 8.486L20.5 13" />
-            </svg>
-          </button>
-          <div className="flex-1 min-w-0 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full px-4 h-11 flex items-center focus-within:border-blue-400 focus-within:bg-white transition-all">
-            <input
-              ref={inputRef}
-              type="text"
-              value={newMessageText}
-              onChange={(e) => setNewMessageText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && onSend()}
-              placeholder="Write a message..."
-              className="w-full min-w-0 bg-transparent outline-none text-sm font-medium text-slate-900 placeholder:text-slate-400"
-            />
+          <button onClick={() => setShowBBCode(v => !v)} aria-label="BBCode formatting" title="BBCode formatting" className={`w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center active:scale-95 transition-all text-xs font-black text-[#1e3a8a] ${showBBCode ? 'bg-blue-100 border-blue-300' : 'bg-[#f7fbff] border-[#d9e6f7] hover:bg-blue-50'}`}>[B]</button>
+          <div className="flex-1 min-w-0 bg-[#f7fbff] border-[1.5px] border-[#d9e6f7] rounded-[21px] px-4 py-2.5 flex items-center focus-within:border-blue-400 focus-within:bg-white transition-all">
+            <textarea ref={inputRef} rows={1} value={newMessageText} onChange={(e) => setNewMessageText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submitMessage(); } }}
+              placeholder="Message..." aria-label={`Message ${chatName}`}
+              className="w-full min-w-0 max-h-[112px] resize-none bg-transparent outline-none text-sm font-medium leading-relaxed text-slate-900 placeholder:text-slate-400" />
           </div>
-          <button
-            onClick={onSend}
-            disabled={!newMessageText.trim() || isSending}
-            aria-label="Send message"
-            className="w-11 h-11 shrink-0 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shadow active:scale-90 disabled:opacity-50 transition-all"
-          >
-            {isSending ? (
-              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            ) : (
-              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-              </svg>
-            )}
+          <button onClick={() => void submitMessage()} disabled={(!newMessageText.trim() && !attachmentFile) || isSending} aria-label="Send message"
+            className="w-11 h-11 shrink-0 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white flex items-center justify-center shadow active:scale-90 disabled:opacity-50 transition-all">
+            {isSending ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>}
           </button>
         </div>
         <SmileySuggest beforeCaret={newMessageText} onPick={(code) => setNewMessageText(newMessageText + `:${code}: `)} />
@@ -410,56 +429,27 @@ const ChatPane: React.FC<ChatPaneProps> = ({
   );
 };
 
-interface LetterDetailPaneProps {
-  letter: InboxLetter;
-  onClose?: () => void;
-}
 
-const LetterDetailPane: React.FC<LetterDetailPaneProps> = ({ letter, onClose }) => (
-  <div className="flex flex-col flex-1 min-h-0 bg-white">
-    <header className="shrink-0 flex items-center gap-2 px-2 sm:px-3 h-[68px] border-b border-[#cfe0f5]">
-      {onClose && (
-        <button
-          onClick={onClose}
-          aria-label="Back to letters"
-          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all"
-        >
-          <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-      )}
-      <Avatar src={letter.senderAvatar} name={letter.sender} className="w-11 h-11 rounded-full object-cover border border-blue-200 shrink-0" />
-      <div className="flex-1 min-w-0">
-        <h2 className="font-bold text-[15px] text-slate-900 truncate">{letter.sender}</h2>
-        <p className="text-xs text-blue-600 font-bold uppercase tracking-wider truncate">{letter.senderRole}</p>
-      </div>
-      {onClose && (
-        <button
-          onClick={onClose}
-          aria-label="Close letter"
-          className="w-11 h-11 shrink-0 rounded-full hover:bg-blue-50 text-blue-700 flex items-center justify-center active:scale-95 transition-all text-sm font-black"
-        >
-          ✕
-        </button>
-      )}
-    </header>
-    <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 no-scrollbar">
-      <div>
-        <h3 className="text-lg font-black text-[#1e3a8a] leading-snug">{letter.title}</h3>
-        <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mt-1">{letter.timestamp}</p>
-      </div>
-      <div className="text-sm text-slate-700 font-medium whitespace-pre-wrap leading-relaxed bg-[#f0f7ff] p-4 rounded-2xl border border-[#cfe0f5] break-words">
-        <BBCodeParser rawText={letter.content} />
-      </div>
-    </div>
-  </div>
-);
+// Bandwidth-safe image attachment: shrink large photos client-side to
+// max 1600px WebP before upload; small images/files pass through.
+async function prepareAttachment(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < 500 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    if (scale >= 1 && file.size < 1024 * 1024) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '.webp'), { type: 'image/webp' });
+  } catch { return file; }
+}
 
 const InboxInner: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'pms' | 'letters' | 'requests'>('pms');
   const getSessionUser = (): User | null => {
     try { return JSON.parse(localStorage.getItem('user_session') || 'null'); }
     catch { return null; }
@@ -481,13 +471,37 @@ const InboxInner: React.FC = () => {
   const [showEmoji, setShowEmoji] = useState(false);
   const [myPublicKey, setMyPublicKey] = useState<JsonWebKey | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [highlightConvId, setHighlightConvId] = useState<string | null>(null);
+  const arrivalSeenRef = useRef<Set<string>>(new Set());
 
-  // Official Letter States
-  const [letters, setLetters] = useState<InboxLetter[]>([]);
-  const [activeLetter, setActiveLetter] = useState<InboxLetter | null>(null);
+  // Tell the global arrival toast which thread is open so it never
+  // duplicates feedback for the thread already on screen.
+  useEffect(() => {
+    setActiveInboxConvId(activeChat?.id || null);
+    return () => setActiveInboxConvId(null);
+  }, [activeChat?.id]);
 
-  // Request States
-  const [requests, setRequests] = useState<any[]>([]);
+  // New-message arrival: highlight the conversation row and bump its
+  // unread count once per message; the 5s conversation poll then
+  // reconciles with the server count (no double-count after sync).
+  useEffect(() => {
+    const onArrival = (e: any) => {
+      const a = e.detail;
+      if (!a?.convId || a.senderId === currentUser?.id) return;
+      const key = a.messageId ? `msg:${a.messageId}` : `${a.convId}:${a.timestamp}:${a.preview}`;
+      if (arrivalSeenRef.current.has(key)) return;
+      arrivalSeenRef.current.add(key);
+      setHighlightConvId(a.convId);
+      setTimeout(() => setHighlightConvId((cur) => (cur === a.convId ? null : cur)), 4000);
+      if (activeChat?.id !== a.convId) {
+        setConversations((prev) => prev.map((c) => c.id === a.convId
+          ? { ...c, unreadCount: (c.unreadCount || 0) + 1, lastMessage: a.preview || c.lastMessage, timestamp: 'Just now', lastTimestamp: a.timestamp || Date.now(), lastSenderId: a.senderId } as Conversation
+          : c));
+      }
+    };
+    window.addEventListener(NEW_MESSAGE_ARRIVAL_EVENT, onArrival);
+    return () => window.removeEventListener(NEW_MESSAGE_ARRIVAL_EVENT, onArrival);
+  }, [currentUser?.id, activeChat?.id]);
 
   // Load User, Conversations, Letters, and E2E keys
   useEffect(() => {
@@ -534,17 +548,8 @@ const InboxInner: React.FC = () => {
       setConversations([]);
     }
 
-    // 3. Official letters — WALLET AUDIT F1 (2026-12-10): the old code
-    // seeded three fake letters into localStorage (friends_bd_letters)
-    // — including a "Hi Mehedi" welcome letter with pointsReward 250
-    // and a 5-Golden-Coin letter — and claiming them added points /
-    // goldenCoins to user_session with NO server call, re-grantable by
-    // clearing site data. There is no server letters endpoint, so no
-    // letters are seeded and none can be claimed: the tab is an honest
-    // empty state until a real server-backed letters feature exists.
-    // Any previously stored fake letters are dropped on this load.
+    // Letters/Invites removed from Inbox (2026-12-26): purge legacy fake letters; invites live on /requests.
     localStorage.removeItem('friends_bd_letters');
-    setLetters([]);
   }, []);
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
@@ -566,8 +571,10 @@ const InboxInner: React.FC = () => {
   // device and not yet saved on the server.
   const formatConvTime = (ts: number) => {
     const diff = Date.now() - ts;
-    if (diff < 60 * 60 * 1000) return 'Just now';
-    if (diff < 24 * 60 * 60 * 1000) return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (diff < 60 * 1000) return 'Just now';
+    if (diff < 60 * 60 * 1000) return `${Math.max(1, Math.floor(diff / 60000))}m`;
+    if (diff < 24 * 60 * 60 * 1000 && new Date(ts).getDate() === new Date().getDate()) return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (diff < 48 * 60 * 60 * 1000) return 'Yesterday';
     return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
   };
   useEffect(() => {
@@ -602,6 +609,8 @@ const InboxInner: React.FC = () => {
             isGroup: !!sc.isGroup,
             groupName: sc.groupName,
             icon: sc.icon,
+            lastTimestamp: sc.lastTimestamp,
+            lastSenderId: sc.lastSenderId,
           } as Conversation;
         });
         // Keep local-only drafts (a chat just started on this device).
@@ -615,28 +624,6 @@ const InboxInner: React.FC = () => {
     // allUsers resolves participant ids to names/avatars; re-sync when it loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id, allUsers]);
-
-  // FIX-16: the Invites tab was never populated at all — `requests` was
-  // only ever filtered, never loaded — so it was always empty. Invites
-  // are FRIEND_REQ / SYSTEM notifications (a follow sends FRIEND_REQ to
-  // the other member, PR #16), so load the unread ones from the server.
-  useEffect(() => {
-    const uid = currentUser?.id;
-    if (!uid) return;
-    const unsub = mongoService.listenUserNotifications(uid, (notifs: any[]) => {
-      const invites = (notifs || [])
-        .filter((n: any) => ['FRIEND_REQ', 'SYSTEM'].includes(n.type) && !n.isRead)
-        .map((n: any) => ({
-          id: n.id, senderId: n.senderId,
-          avatar: n.senderAvatar || `https://picsum.photos/seed/${n.senderId || 'sys'}/100`,
-          type: n.type === 'FRIEND_REQ' ? 'Friend Request' : 'Invite',
-          name: n.senderName || 'System',
-          mutual: n.message || '',
-        }));
-      setRequests(invites);
-    });
-    return () => unsub();
-  }, [currentUser?.id]);
 
   // Typing indicator: join the conv room and listen for chat:typing
   // (server verifies membership + stamps sender). Emit throttled below.
@@ -698,6 +685,11 @@ const InboxInner: React.FC = () => {
             systemAction: m.systemAction,
             actionLabel: m.actionLabel,
             actionLink: m.actionLink,
+            timestamp: m.timestamp,
+            attachmentId: m.attachmentId,
+            attachmentName: m.attachmentName,
+            attachmentType: m.attachmentType,
+            attachmentSize: m.attachmentSize,
           };
         })
       );
@@ -729,17 +721,34 @@ const InboxInner: React.FC = () => {
 
   // Handle PM Send (E2E encrypted, no auto-reply). Parameterised so the
   // smiley picker can send a sticker (:code:) directly.
-  const handleSendText = useCallback(async (text: string) => {
-    if (!text.trim() || !activeChat || isSending || !currentUser) return;
+  const handleSendText = useCallback(async (text: string, attachmentFile?: File | null): Promise<boolean> => {
+    if ((!text.trim() && !attachmentFile) || !activeChat || isSending || !currentUser) return false;
 
     setIsSending(true);
-    setNewMessageText('');
 
     const msgId = `${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const nowTime = new Date().toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' });
     const myPubKey = myPublicKey || getStoredPublicKeyJwk();
     const recipientId = activeChat.isGroup ? null : activeChat.participants[0]?.id;
 
+    let uploadedAttachment: any = null;
+    let localAttachmentUrl = '';
+    if (attachmentFile) {
+      try {
+        const prepared = await prepareAttachment(attachmentFile);
+        if (prepared.type.startsWith('image/')) localAttachmentUrl = URL.createObjectURL(prepared);
+        const fd = new FormData(); fd.append('file', prepared);
+        const res = await fetch(`${API_BASE}/messages/conv/${encodeURIComponent(activeChat.id)}/attachments`, { method: 'POST', headers: getAuthHeaders(), body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.attachment?.id) throw new Error(data.error || 'Upload failed');
+        uploadedAttachment = data.attachment;
+      } catch (err: any) {
+        setIsSending(false);
+        triggerToast({ id: `attach-err-${Date.now()}`, senderId: 'system', senderName: 'Inbox', senderAvatar: '', type: 'SYSTEM', message: err?.message || 'Could not upload that file.', timestamp: Date.now(), isRead: false } as any);
+        return false;
+      }
+    }
+    setNewMessageText('');
     let ciphertext = text;
     let encrypted = false;
 
@@ -762,15 +771,31 @@ const InboxInner: React.FC = () => {
     setChatMessages(prev => [
       ...prev,
       { id: msgId, sender: currentUser.name, text: ciphertext, displayText: text,
-        time: nowTime, isMe: true, isRead: false, isEncrypted: encrypted }
+        time: nowTime, timestamp: Date.now(), isMe: true, isRead: false, isEncrypted: encrypted,
+        attachmentId: uploadedAttachment?.id, attachmentName: uploadedAttachment?.name,
+        attachmentType: uploadedAttachment?.type, attachmentSize: uploadedAttachment?.size,
+        attachmentLocalUrl: localAttachmentUrl || undefined }
     ]);
 
-    await mongoService.sendMessage(activeChat.id, {
-      id: msgId, senderId: currentUser.id, senderName: currentUser.name,
-      senderAvatar: currentUser.avatar, senderPublicKey: myPubKey,
-      text: ciphertext, time: nowTime, timestamp: Date.now(),
-      isMe: false, isRead: false, convId: activeChat.id, isEncrypted: encrypted,
-    });
+    try {
+      const res = await fetch(`${API_BASE}/messages/conv/${encodeURIComponent(activeChat.id)}/messages`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          id: msgId, senderId: currentUser.id, senderName: currentUser.name,
+          senderAvatar: currentUser.avatar, senderPublicKey: myPubKey,
+          text: ciphertext, time: nowTime, timestamp: Date.now(),
+          isMe: false, isRead: false, convId: activeChat.id, isEncrypted: encrypted,
+          attachmentId: uploadedAttachment?.id,
+        }),
+      });
+      if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || 'Could not send message.'); }
+    } catch (err: any) {
+      setChatMessages(prev => prev.filter(m => m.id !== msgId));
+      setNewMessageText(text);
+      setIsSending(false);
+      triggerToast({ id: `send-err-${Date.now()}`, senderId: 'system', senderName: 'Inbox', senderAvatar: '', type: 'SYSTEM', message: err?.message || 'Could not send message. Please try again.', timestamp: Date.now(), isRead: false } as any);
+      return false;
+    }
 
     // FIX-16: do NOT saveConversation here any more. The server now
     // maintains the Conversation row (lastMessage / lastTimestamp /
@@ -780,12 +805,12 @@ const InboxInner: React.FC = () => {
     // still sent so the recipient gets a MESSAGE alert.
     if (recipientId && recipientId !== currentUser.id) {
       mongoService.sendMessageNotification(recipientId, currentUser.id, currentUser.name,
-        currentUser.avatar || `https://picsum.photos/seed/${currentUser.id}/100`, text, activeChat.id);
+        currentUser.avatar || `https://picsum.photos/seed/${currentUser.id}/100`, text || (uploadedAttachment?.type?.startsWith('image/') ? '📷 Photo' : `📎 ${uploadedAttachment?.name || 'File'}`), activeChat.id);
     }
 
     setConversations(prev => {
       const updated = prev.map(c => c.id === activeChat.id
-        ? { ...c, lastMessage: encrypted ? '🔒 Encrypted message' : text, timestamp: 'Just now' } : c);
+        ? { ...c, lastMessage: uploadedAttachment ? `${uploadedAttachment.type?.startsWith('image/') ? '📷 Photo' : `📎 ${uploadedAttachment.name}`}${text.trim() && !encrypted ? ` · ${text}` : ''}` : encrypted ? '🔒 Encrypted message' : text, timestamp: 'Just now', lastTimestamp: Date.now(), lastSenderId: currentUser.id } as Conversation : c);
       saveConvCache(currentUser?.id, updated);
       return updated;
     });
@@ -794,9 +819,10 @@ const InboxInner: React.FC = () => {
     void recordUsage(extractSmileyCodes(text));
 
     setIsSending(false);
+    return true;
   }, [activeChat, currentUser, myPublicKey, isSending]);
 
-  const handleSendMessage = useCallback(() => void handleSendText(newMessageText), [handleSendText, newMessageText]);
+  const handleSendMessage = useCallback((file?: File | null) => handleSendText(newMessageText, file), [handleSendText, newMessageText]);
 
   // Start new chat with user from search
   const handleStartComposeChat = (friend: User) => {
@@ -829,15 +855,22 @@ const InboxInner: React.FC = () => {
     setIsComposing(false);
   };
 
-  // Deep link: /inbox?userId=<id> (circular popup tap, profile Message
-  // button, old /chat links) opens that sender's thread directly.
+  // Deep link: /inbox?userId=<id>&conv=<convId> (arrival toast View,
+  // profile Message button, old /chat links) opens that exact thread.
   const deepLinkDoneRef = useRef<string | null>(null);
   useEffect(() => {
     const uid = searchParams.get('userId');
+    const convParam = searchParams.get('conv');
     // The optional ts nonce (Ask Admin button) makes repeat clicks on
     // the same target re-open the thread instead of no-oping.
-    const deepLinkKey = uid ? `${uid}:${searchParams.get('ts') || ''}` : null;
-    if (!uid || !currentUser || deepLinkDoneRef.current === deepLinkKey) return;
+    const deepLinkKey = (uid || convParam) ? `${uid || ''}:${convParam || ''}:${searchParams.get('ts') || ''}` : null;
+    if ((!uid && !convParam) || !currentUser || deepLinkDoneRef.current === deepLinkKey) return;
+    if (convParam) {
+      const byConv = conversations.find(c => c.id === convParam);
+      if (byConv) { deepLinkDoneRef.current = deepLinkKey; setActiveChat(byConv); return; }
+      if (!uid) return;
+    }
+    if (!uid) return;
     const convId = getConvId(currentUser.id, uid);
     const existing = conversations.find(c => c.id === convId);
     if (existing) { deepLinkDoneRef.current = deepLinkKey; setActiveChat(existing); return; }
@@ -846,485 +879,140 @@ const InboxInner: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, currentUser?.id, conversations, allUsers]);
 
-  // Open letter
-  const handleOpenLetter = (letter: InboxLetter) => {
-    setActiveLetter(letter);
-
-    // Mark as read (in-memory only — letters are not persisted).
-    if (!letter.isRead) {
-      setLetters(prev => prev.map(l => l.id === letter.id ? { ...l, isRead: true } : l));
-    }
-  };
-
-  // Manage Request Actions
-  // Accept/reject run server-side in one ownership-checked call
-  // (POST /notifications/:userId/:notifId/respond — accepting a friend
-  // request follows the sender back). The row is removed and success
-  // is toasted only after the server confirms; on failure the row
-  // stays and the error is shown instead of a false success.
-  const handleRequestAction = async (id: string, name: string, approved: boolean) => {
-    if (!currentUser?.id) return;
-    try {
-      const res = await fetch(`${API_BASE}/notifications/${currentUser.id}/${id}/respond`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ action: approved ? 'accept' : 'reject' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Could not save your answer. Please try again.');
-      setRequests(prev => prev.filter(r => r.id !== id));
-      triggerToast({
-        id: `req-toast-${id}`,
-        senderId: 'system',
-        senderName: 'Notification Unit',
-        senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
-        type: 'SYSTEM',
-        message: data.message || (approved ? `You accepted ${name}'s request!` : `Declined request from ${name}.`),
-        timestamp: Date.now(),
-        isRead: false
-      });
-    } catch (e: any) {
-      triggerToast({
-        id: `req-toast-err-${id}-${Date.now()}`,
-        senderId: 'system',
-        senderName: 'Notification Unit',
-        senderAvatar: 'https://picsum.photos/seed/systemnotify/100',
-        type: 'SYSTEM',
-        message: e?.message || 'Could not save your answer. Please try again.',
-        timestamp: Date.now(),
-        isRead: false
-      });
-    }
-  };
-
   // ── Messenger layout: derived values (UI only, no new data) ──
   const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
-  const unreadLetters = letters.filter((l) => !l.isRead).length;
   const q = listSearch.trim().toLowerCase();
   const followingIds = new Set<string>((currentUser as any)?.following || []);
-  const filteredConversations = conversations.filter((c) => {
-    if (pmFilter === 'unread' && !(c.unreadCount > 0)) return false;
-    if (pmFilter === 'friends' && (c.isGroup || !followingIds.has(c.participants[0]?.id))) return false;
+  const isChatgirlConv = (c: Conversation) => !c.isGroup && c.participants[0]?.id === 'bot_chatgirl';
+  const chatgirlUser = allUsers.find(u => u.id === 'bot_chatgirl');
+  const chatgirlConv = conversations.find(isChatgirlConv) || (chatgirlUser ? {
+    id: currentUser ? getConvId(currentUser.id, chatgirlUser.id) : 'bot_chatgirl',
+    participants: [chatgirlUser], lastMessage: 'System · Always online', timestamp: '', unreadCount: 0, isGroup: false,
+  } as Conversation : null);
+  const matchesSearch = (c: Conversation) => {
     if (!q) return true;
     const name = c.isGroup ? (c.groupName || 'Group') : (c.participants[0]?.name || 'Member');
     return name.toLowerCase().includes(q) || stripBBCode(c.lastMessage || '').toLowerCase().includes(q);
+  };
+  const filteredConversations = conversations.filter((c) => {
+    if (isChatgirlConv(c)) return false;
+    if (pmFilter === 'unread' && !(c.unreadCount > 0)) return false;
+    if (pmFilter === 'friends' && (c.isGroup || !followingIds.has(c.participants[0]?.id))) return false;
+    return matchesSearch(c);
   });
-  const filteredLetters = q
-    ? letters.filter((l) => `${l.sender} ${l.title}`.toLowerCase().includes(q))
-    : letters;
-  const filteredRequests = q
-    ? requests.filter((r) => (r.name || '').toLowerCase().includes(q))
-    : requests;
-  const showChatMobile = activeTab === 'pms' && activeChat !== null;
-  const showLetterMobile = activeTab === 'letters' && activeLetter !== null;
+  const showPinned = pmFilter === 'all' && (!q || 'chatgirl support'.includes(q) || (chatgirlConv ? matchesSearch(chatgirlConv) : false));
+  const showChatMobile = activeChat !== null;
+  const renderConvRow = (conv: Conversation, pinned = false) => {
+    const isUnread = conv.unreadCount > 0;
+    const other = !conv.isGroup ? conv.participants[0] : undefined;
+    const otherPresence = other?.id === 'bot_chatgirl' ? 'online' : other ? presenceState(other) : 'offline';
+    const isActive = activeChat?.id === conv.id;
+    const ownLast = (conv as any).lastSenderId && currentUser && (conv as any).lastSenderId === currentUser.id;
+    return (
+      <button key={conv.id} data-conv-id={conv.id} onClick={() => setActiveChat(conv)}
+        className={`w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
+        <div className="relative shrink-0">
+          {conv.isGroup ? <div className="w-[46px] h-[46px] rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">{conv.icon || '👥'}</div>
+            : <Avatar src={other?.avatar} name={other?.name || 'Member'} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
+          {!conv.isGroup && otherPresence !== 'offline' && <span className={`absolute bottom-0 right-0 w-[13px] h-[13px] border-2 border-white rounded-full ${otherPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h4 className={`text-[14.5px] truncate ${isUnread ? 'font-black text-[#1e3a8a]' : 'font-bold text-slate-900'}`}>{conv.isGroup ? (conv.groupName || 'Group Chat') : (other?.name || 'Member')}</h4>
+            <VerifiedTick tick={(other as any)?.verifiedTick} size={14} />
+            {pinned && <span className="shrink-0 text-[10px]">📌</span>}
+          </div>
+          <p className="text-[11px] font-bold text-slate-400 truncate">{conv.isGroup ? `${conv.participants.length} members` : other?.id === 'bot_chatgirl' ? 'System · Always online' : statusLabel(other)}</p>
+          <p className={`text-[12.5px] truncate mt-0.5 ${isUnread ? 'font-bold text-[#1e3a8a]' : 'font-medium text-slate-500'}`}>{ownLast ? <span className="text-slate-400">You: </span> : null}{stripBBCode(conv.lastMessage)}</p>
+        </div>
+        <div className="shrink-0 flex flex-col items-end gap-1.5">
+          <span className={`text-[11px] font-bold ${isUnread ? 'text-blue-600' : 'text-slate-400'}`}>{conv.timestamp}</span>
+          {isUnread ? <span className="min-w-5 h-5 px-1.5 bg-[#2563eb] text-white text-[11px] font-black rounded-full flex items-center justify-center">{conv.unreadCount}</span>
+            : ownLast ? <span className="text-blue-600 text-xs font-black" title="Sent">✓✓</span> : <span className="h-5" />}
+        </div>
+      </button>
+    );
+  };
 
   return (
     <div className="bg-[#f0f7ff] text-slate-900 font-inter flex flex-col md:h-screen md:overflow-hidden">
       <div className="flex-1 flex min-h-0">
-        {/* ── LEFT: conversation list panel ── */}
-        <aside className="w-full md:w-[340px] lg:w-[380px] shrink-0 flex flex-col bg-white md:border-r md:border-[#cfe0f5] min-h-0">
-          {/* List header */}
-          <div className="shrink-0 flex items-center gap-2 px-3 pt-3 pb-2">
-            <button
-              onClick={() => navigate('/home')}
-              aria-label="Back to Home"
-              className="w-11 h-11 shrink-0 rounded-full bg-blue-50 border border-[#cfe0f5] text-blue-700 flex items-center justify-center hover:bg-blue-100 active:scale-95 transition-all"
-            >
-              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-              </svg>
+        <aside className="w-full md:w-[360px] shrink-0 flex flex-col bg-white md:border-r md:border-[#d9e6f7] min-h-0">
+          <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-2.5">
+            <button onClick={() => navigate('/home')} aria-label="Back to Home" className="w-11 h-11 shrink-0 rounded-xl bg-[#f7fbff] border border-[#d9e6f7] text-blue-700 flex items-center justify-center hover:bg-blue-50 active:scale-95 transition-all md:hidden">
+              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" /></svg>
             </button>
-            <div className="flex-1 min-w-0">
-              <h1 className="text-xl font-black tracking-tight text-[#1e3a8a] truncate">Chats</h1>
-              <p className="text-xs text-blue-700 font-bold truncate">
-                {xpBadgeName(currentUser?.points)} • {currentUser?.points || 0} pts
-              </p>
-            </div>
-            <span className="shrink-0 bg-amber-500/10 text-amber-700 font-black border border-amber-500/20 text-xs px-2.5 py-2 rounded-full whitespace-nowrap">
-              👑 {currentUser?.goldenCoins ?? 0}
-            </span>
-            <button
-              onClick={() => setIsComposing(true)}
-              aria-label="New message"
-              className="w-11 h-11 shrink-0 rounded-full bg-blue-600 text-white flex items-center justify-center shadow hover:bg-blue-500 active:scale-95 transition-all"
-            >
-              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
+            <h1 className="text-[21px] font-black tracking-tight text-[#1e3a8a]">Inbox</h1>
+            {totalUnread > 0 && <span className="bg-[#2563eb] text-white text-[11.5px] font-black rounded-full px-2.5 py-1">{totalUnread} unread</span>}
+            <div className="flex-1" />
+            <button onClick={() => setIsComposing(true)} aria-label="New message" className="w-11 h-11 shrink-0 rounded-xl bg-[#2563eb] text-white flex items-center justify-center shadow hover:bg-[#1d4ed8] active:scale-95 transition-all">
+              <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
             </button>
           </div>
-
-          {/* Search */}
-          <div className="shrink-0 px-3 pb-2">
-            <div className="flex items-center gap-2 bg-[#f0f7ff] border border-[#cfe0f5] rounded-full px-3.5 h-11 focus-within:border-blue-400 focus-within:bg-white transition-all">
-              <svg width="20" height="20" className="w-5 h-5 shrink-0 fill-none stroke-current text-slate-400" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                value={listSearch}
-                onChange={(e) => setListSearch(e.target.value)}
-                placeholder="Search chats, letters, invites..."
-                className="flex-1 min-w-0 bg-transparent outline-none text-sm font-semibold text-slate-900 placeholder:text-slate-400"
-              />
-              {listSearch && (
-                <button
-                  onClick={() => setListSearch('')}
-                  aria-label="Clear search"
-                  className="w-8 h-8 shrink-0 rounded-full hover:bg-blue-100 text-slate-500 flex items-center justify-center text-sm font-black"
-                >
-                  ✕
-                </button>
-              )}
+          <div className="shrink-0 px-4 pb-2.5">
+            <div className="flex items-center gap-2 bg-[#f7fbff] border border-[#d9e6f7] rounded-[13px] px-3.5 h-11 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all">
+              <svg width="20" height="20" className="w-5 h-5 shrink-0 fill-none stroke-current text-slate-400" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              <input type="text" value={listSearch} onChange={(e) => setListSearch(e.target.value)} placeholder="Search conversations" className="flex-1 min-w-0 bg-transparent outline-none text-sm font-semibold text-slate-900 placeholder:text-slate-400" />
+              {listSearch && <button onClick={() => setListSearch('')} aria-label="Clear search" className="w-8 h-8 shrink-0 rounded-full hover:bg-blue-100 text-slate-500 flex items-center justify-center text-sm font-black">✕</button>}
             </div>
           </div>
-
-          {/* Tabs */}
-          <div className="shrink-0 px-3 pb-2 flex gap-1.5" role="tablist" aria-label="Inbox tabs">
-            <button
-              role="tab"
-              aria-selected={activeTab === 'pms'}
-              onClick={() => { setActiveTab('pms'); setActiveChat(null); }}
-              className={`flex-1 min-w-0 h-11 rounded-full text-xs font-black uppercase tracking-wider transition-all truncate px-2 ${
-                activeTab === 'pms' ? 'bg-blue-600 text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-              }`}
-            >
-              💬 PMs{totalUnread > 0 ? ` (${totalUnread})` : ''}
-            </button>
-            <button
-              role="tab"
-              aria-selected={activeTab === 'letters'}
-              onClick={() => { setActiveTab('letters'); setActiveLetter(null); }}
-              className={`flex-1 min-w-0 h-11 rounded-full text-xs font-black uppercase tracking-wider transition-all truncate px-2 relative ${
-                activeTab === 'letters' ? 'bg-blue-600 text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-              }`}
-            >
-              📬 Letters
-              {unreadLetters > 0 && (
-                <span className="absolute top-1.5 right-2 w-2 h-2 bg-rose-500 rounded-full border border-white" />
-              )}
-            </button>
-            <button
-              role="tab"
-              aria-selected={activeTab === 'requests'}
-              onClick={() => setActiveTab('requests')}
-              className={`flex-1 min-w-0 h-11 rounded-full text-xs font-black uppercase tracking-wider transition-all truncate px-2 ${
-                activeTab === 'requests' ? 'bg-blue-600 text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-              }`}
-            >
-              👥 Invites{requests.length > 0 ? ` (${requests.length})` : ''}
-            </button>
-          </div>
-
-          {/* Inbox at a Glance */}
-          <div className="shrink-0 px-3 pb-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
-                {conversations.length} chats
-              </span>
-              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
-                {totalUnread} unread
-              </span>
-              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
-                {unreadLetters} unread letters
-              </span>
-              <span className="shrink-0 text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1.5 whitespace-nowrap">
-                {requests.length} invites
-              </span>
-              <button onClick={() => navigate('/duels')}
-                className="shrink-0 text-[11px] font-extrabold text-white bg-[#2563eb] rounded-full px-2.5 py-1.5 whitespace-nowrap hover:bg-blue-700 transition-all">
-                ⚔️ Duels
+          <div className="shrink-0 mx-4 mb-2 flex gap-1.5 bg-[#f7fbff] rounded-[13px] p-1" role="tablist" aria-label="Chat filter">
+            {(['all', 'unread', 'friends'] as const).map((f) => (
+              <button key={f} role="tab" aria-selected={pmFilter === f} onClick={() => setPmFilter(f)}
+                className={`flex-1 min-h-[38px] rounded-[10px] text-[13px] font-black transition-all ${pmFilter === f ? 'bg-[#2563eb] text-white shadow' : 'text-blue-700 hover:bg-blue-50'}`}>
+                {f === 'all' ? 'All' : f === 'unread' ? `Unread${totalUnread > 0 ? ` (${totalUnread})` : ''}` : 'Friends'}
               </button>
-            </div>
+            ))}
           </div>
-
-          {activeTab === 'pms' && (
-            <div className="shrink-0 px-3 pb-2 flex gap-1.5" role="tablist" aria-label="Chat filter">
-              {(['all', 'unread', 'friends'] as const).map((f) => (
-                <button key={f} role="tab" aria-selected={pmFilter === f} onClick={() => setPmFilter(f)}
-                  className={`h-9 px-3.5 rounded-full text-xs font-black uppercase tracking-wider transition-all ${pmFilter === f ? 'bg-[#1e3a8a] text-white shadow' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
-                  {f === 'all' ? 'All' : f === 'unread' ? `Unread${totalUnread > 0 ? ` (${totalUnread})` : ''}` : 'Friends'}
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
+            {showPinned && (
+              <>
+                <p className="px-4 pt-2 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">📌 Pinned</p>
+                {chatgirlConv && renderConvRow(chatgirlConv, true)}
+                <button onClick={() => navigate('/support')} className="w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
+                  <span className="w-[46px] h-[46px] shrink-0 rounded-full bg-[#1e3a8a] text-white flex items-center justify-center text-xl">🎧</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-1.5"><span className="text-[14.5px] font-bold text-slate-900">Support</span><span className="text-[10px]">📌</span></span>
+                    <span className="block text-[11px] font-bold text-slate-400">Support · Help desk</span>
+                    <span className="block text-[12.5px] font-medium text-slate-500 truncate">Need help? Open a support ticket.</span>
+                  </span>
                 </button>
-              ))}
-            </div>
-          )}
-
-          {/* List */}
-          <div className="flex-1 min-h-0 md:overflow-y-auto no-scrollbar pb-2">
-            {activeTab === 'pms' && (
-              filteredConversations.length === 0 ? (
-                <div className="text-center px-6 py-7 sm:py-14">
-                  <span className="text-5xl block mb-3 opacity-60">💬</span>
-                  <h4 className="font-black text-slate-900 text-sm uppercase tracking-wider mb-1">
-                    {q ? 'No matching chats' : 'No chats found'}
-                  </h4>
-                  <p className="text-sm text-slate-500 font-medium">
-                    {q ? `Nothing matches "${listSearch}".` : 'Tap + to start a new message.'}
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <p className="px-4 pt-1 pb-1 text-[11px] font-black uppercase tracking-widest text-slate-400">
-                    Active Threads
-                  </p>
-                  {filteredConversations.map((conv) => {
-                    const isUnread = conv.unreadCount > 0;
-                    const other = !conv.isGroup ? conv.participants[0] : undefined;
-                    const online = other ? isUserOnline(other) : false; const otherPresence = other ? presenceState(other) : 'offline';
-                    const isActive = activeChat?.id === conv.id;
-                    return (
-                      <button
-                        key={conv.id}
-                        onClick={() => setActiveChat(conv)}
-                        className={`w-full flex items-center gap-3 px-3 py-3 min-h-[76px] text-left transition-colors ${
-                          isActive ? 'bg-blue-50 md:border-r-[3px] md:border-blue-600' : 'hover:bg-blue-50/70'
-                        }`}
-                      >
-                        <div className="relative shrink-0">
-                          {conv.isGroup ? (
-                            <div className="w-12 h-12 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">
-                              {conv.icon || '👥'}
-                            </div>
-                          ) : (
-                            <Avatar
-                              src={other?.avatar}
-                              name={other?.name || 'Member'}
-                              className="w-12 h-12 rounded-full object-cover border border-blue-200"
-                            />
-                          )}
-                          {!conv.isGroup && otherPresence !== 'offline' && (
-                            <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 border-2 border-white rounded-full ${otherPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />
-                          )}
-                          {isUnread && (
-                            <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-blue-600 text-white text-[11px] font-black rounded-full flex items-center justify-center border-2 border-white">
-                              {conv.unreadCount}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <h4 className={`text-[15px] truncate ${isUnread ? 'font-black text-slate-900' : 'font-bold text-slate-900'}`}>
-                              {conv.isGroup ? (conv.groupName || 'Group Chat') : (other?.name || 'Member')}
-                            </h4>
-                            <span className={`shrink-0 text-xs font-semibold ${isUnread ? 'text-blue-600' : 'text-slate-400'}`}>
-                              {conv.timestamp}
-                            </span>
-                          </div>
-                          <p className={`text-sm truncate mt-0.5 ${isUnread ? 'font-bold text-slate-700' : 'font-medium text-slate-500'}`}>
-                            {stripBBCode(conv.lastMessage)}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )
+              </>
             )}
-
-            {activeTab === 'letters' && (
-              filteredLetters.length === 0 ? (
-                <div className="text-center px-6 py-7 sm:py-14">
-                  <span className="text-5xl block mb-3 opacity-60">📬</span>
-                  <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
-                    {q ? 'No matching letters' : 'No letters in your inbox'}
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <p className="px-4 pt-1 pb-1 text-[11px] font-black uppercase tracking-widest text-slate-400">
-                    My Community Mailbox
-                  </p>
-                  {filteredLetters.map((letter) => {
-                    const isActive = activeLetter?.id === letter.id;
-                    return (
-                      <button
-                        key={letter.id}
-                        onClick={() => handleOpenLetter(letter)}
-                        className={`w-full flex items-start gap-3 px-3 py-3 min-h-[76px] text-left transition-colors relative ${
-                          isActive ? 'bg-blue-50 md:border-r-[3px] md:border-blue-600' : 'hover:bg-blue-50/70'
-                        }`}
-                      >
-                        <div className="relative shrink-0">
-                          <Avatar
-                            src={letter.senderAvatar}
-                            name={letter.sender}
-                            className="w-12 h-12 rounded-full object-cover border border-blue-200"
-                          />
-                          {!letter.isRead && (
-                            <span className="absolute top-0 right-0 w-3 h-3 bg-blue-600 border-2 border-white rounded-full" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[13px] font-black text-blue-700 truncate">{letter.sender}</span>
-                            <span className="shrink-0 text-xs font-semibold text-slate-400">{letter.timestamp}</span>
-                          </div>
-                          <h4 className={`text-[15px] truncate mt-0.5 ${!letter.isRead ? 'font-black text-slate-900' : 'font-bold text-slate-800'}`}>
-                            {letter.title}
-                          </h4>
-                          <p className="text-sm text-slate-500 truncate mt-0.5">{stripBBCode(letter.content)}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )
-            )}
-
-            {activeTab === 'requests' && (
-              filteredRequests.length === 0 ? (
-                <div className="text-center px-6 py-7 sm:py-14">
-                  <span className="text-5xl block mb-3 opacity-60">✨</span>
-                  <p className="text-sm font-black text-slate-500 uppercase tracking-widest">
-                    {q ? 'No matching invites' : 'Inbox clean! No invites.'}
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <p className="px-4 pt-1 pb-1 text-[11px] font-black uppercase tracking-widest text-slate-400">
-                    Pending Requests
-                  </p>
-                  <AnimatePresence mode="popLayout">
-                    {filteredRequests.map((req) => (
-                      <motion.div
-                        key={req.id}
-                        layout
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, x: -50 }}
-                        className="flex items-center gap-3 px-3 py-3 min-h-[76px] hover:bg-blue-50/70 transition-colors"
-                      >
-                        <Avatar
-                          src={req.avatar}
-                          name={req.name}
-                          className="w-12 h-12 rounded-full object-cover border border-blue-200 shrink-0"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-[11px] font-black text-blue-600 uppercase tracking-widest block">
-                            {req.type}
-                          </span>
-                          <h4 className="font-bold text-[15px] text-slate-900 truncate">{req.name}</h4>
-                          <p className="text-xs text-slate-500 font-medium truncate">
-                            {req.mutual} {typeof req.mutual === 'number' ? 'Mutual Mates' : 'Activity'}
-                          </p>
-                        </div>
-                        <div className="flex gap-2 shrink-0">
-                          <button
-                            onClick={() => handleRequestAction(req.id, req.name, true)}
-                            aria-label={`Accept request from ${req.name}`}
-                            className="w-11 h-11 bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-600 border border-emerald-500/30 rounded-full flex items-center justify-center transition-all active:scale-95 text-base font-black"
-                          >
-                            ✓
-                          </button>
-                          <button
-                            onClick={() => handleRequestAction(req.id, req.name, false)}
-                            aria-label={`Decline request from ${req.name}`}
-                            className="w-11 h-11 bg-rose-500/15 hover:bg-rose-500/30 text-rose-600 border border-rose-500/30 rounded-full flex items-center justify-center transition-all active:scale-95 text-base font-black"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
-              )
+            {filteredConversations.length > 0 && <p className="px-4 pt-3 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">Recent</p>}
+            {filteredConversations.map((conv) => renderConvRow(conv))}
+            {filteredConversations.length === 0 && !showPinned && (
+              <div className="mx-4 mt-4 text-center px-6 py-8 rounded-2xl border border-dashed border-[#bcd3f4] bg-[#f7fbff]">
+                <span className="text-4xl block mb-3">💬</span>
+                <h4 className="font-black text-slate-900 text-sm mb-1">No conversations found</h4>
+                <p className="text-sm text-slate-500 font-medium">{q ? 'Try a different name or clear the search.' : pmFilter === 'unread' ? 'No unread chats.' : pmFilter === 'friends' ? 'No friend chats yet.' : 'Tap the pencil to start a new message.'}</p>
+              </div>
             )}
           </div>
         </aside>
 
-        {/* ── RIGHT: chat / detail pane (desktop) ── */}
         <main className="hidden md:flex flex-1 flex-col min-w-0 bg-[#f0f7ff]">
-          {activeTab === 'pms' && activeChat ? (
-            <ChatPane
-              key={activeChat.id}
-              chat={activeChat}
-              messages={chatMessages}
-              newMessageText={newMessageText}
-              setNewMessageText={handleTextChange}
-              typingName={typingName}
-              isSending={isSending}
-              onSend={handleSendMessage}
-              onSendText={handleSendText}
-              showEmoji={showEmoji}
-              setShowEmoji={setShowEmoji}
-            />
-          ) : activeTab === 'letters' && activeLetter ? (
-            <LetterDetailPane
-              letter={activeLetter}
-              onClose={() => setActiveLetter(null)}
-            />
+          {activeChat ? (
+            <ChatPane key={activeChat.id} chat={activeChat} messages={chatMessages} newMessageText={newMessageText}
+              setNewMessageText={handleTextChange} typingName={typingName} isSending={isSending}
+              onSend={handleSendMessage} onSendText={handleSendText} showEmoji={showEmoji} setShowEmoji={setShowEmoji} />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
               <span className="text-6xl mb-4">💬</span>
-              <h3 className="text-lg font-black text-[#1e3a8a]">
-                {activeTab === 'letters'
-                  ? 'Select a letter to read it'
-                  : activeTab === 'requests'
-                    ? 'Invites'
-                    : 'Select a conversation'}
-              </h3>
-              <p className="text-sm text-slate-500 font-medium mt-1 max-w-xs">
-                {activeTab === 'letters'
-                  ? 'Choose a letter from your mailbox to read the full message.'
-                  : activeTab === 'requests'
-                    ? 'Accept or decline pending friend requests and invites from the list.'
-                    : 'Choose a chat from the list, or start a new message with the + button.'}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2 mt-5">
-                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
-                  {conversations.length} chats
-                </span>
-                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
-                  {totalUnread} unread
-                </span>
-                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
-                  {letters.length} letters
-                </span>
-                <span className="text-xs font-extrabold text-blue-700 bg-white border border-[#cfe0f5] rounded-full px-3 py-2">
-                  {requests.length} invites
-                </span>
-              </div>
-              {activeTab === 'pms' && (
-                <button
-                  onClick={() => setIsComposing(true)}
-                  className="mt-5 h-11 px-5 rounded-full bg-blue-600 text-white text-xs font-black uppercase tracking-wider hover:bg-blue-500 active:scale-95 transition-all"
-                >
-                  ➕ New Message
-                </button>
-              )}
+              <h3 className="text-lg font-black text-[#1e3a8a]">Select a conversation</h3>
+              <p className="text-sm text-slate-500 font-medium mt-1 max-w-xs">Choose a chat from the list, or start a new message.</p>
+              <button onClick={() => setIsComposing(true)} className="mt-5 h-11 px-5 rounded-full bg-[#2563eb] text-white text-xs font-black uppercase tracking-wider hover:bg-[#1d4ed8] active:scale-95 transition-all">➕ New Message</button>
             </div>
           )}
         </main>
       </div>
 
-      {/* ── MOBILE: full-screen chat overlay ── */}
       {showChatMobile && activeChat && (
         <div className="fixed inset-0 z-[60] bg-[#f0f7ff] flex flex-col md:hidden">
-          <ChatPane
-            key={activeChat.id}
-            chat={activeChat}
-            messages={chatMessages}
-            newMessageText={newMessageText}
-            setNewMessageText={handleTextChange}
-              typingName={typingName}
-            isSending={isSending}
-            onSend={handleSendMessage}
-            onSendText={handleSendText}
-            onBack={() => setActiveChat(null)}
-            showEmoji={showEmoji}
-            setShowEmoji={setShowEmoji}
-          />
-        </div>
-      )}
-
-      {/* ── MOBILE: full-screen letter overlay ── */}
-      {showLetterMobile && activeLetter && (
-        <div className="fixed inset-0 z-[60] bg-white flex flex-col md:hidden">
-          <LetterDetailPane
-            letter={activeLetter}
-            onClose={() => setActiveLetter(null)}
-          />
+          <ChatPane key={activeChat.id} chat={activeChat} messages={chatMessages} newMessageText={newMessageText}
+            setNewMessageText={handleTextChange} typingName={typingName} isSending={isSending}
+            onSend={handleSendMessage} onSendText={handleSendText} onBack={() => setActiveChat(null)}
+            showEmoji={showEmoji} setShowEmoji={setShowEmoji} />
         </div>
       )}
 
