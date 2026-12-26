@@ -15,6 +15,7 @@ We're happy to have you in our community. Here's how to get started:
 📜 Before you begin, please read our [rules]Site Rules[/rules].
 🌱 New here? Follow the [rules=newbie]Newbie Guide[/rules] to explore FriendsBD step by step.
 🧠 For quiz participation, please check the [rules=quiz]Quiz Rules[/rules].
+🎧 Need help? [helpown]
 
 Be respectful, stay active and enjoy your journey with FriendsBD! 💙
 

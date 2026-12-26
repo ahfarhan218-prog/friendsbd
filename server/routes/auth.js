@@ -379,6 +379,20 @@ router.post('/login', async (req, res) => {
     if (user.approvalStatus === 'pending-approval') {
       return res.status(403).json({ error: 'pending-approval' });
     }
+    // Banned account: password is verified, so hand back a short-lived
+    // appeal token the login page can use to file a ban appeal
+    // (POST /api/appeals verifies JWT + tokenVersion and allows banned
+    // users). Normal APIs still reject banned accounts, and no session
+    // is created. Previously login issued a full token and the app
+    // then stranded the member with no appeal path.
+    if (user.isBanned) {
+      const appealToken = jwt.sign(
+        { id: user.id, purpose: 'ban-appeal', tv: user.tokenVersion ?? 0 },
+        JWT_SECRET,
+        { expiresIn: '15m' }
+      );
+      return res.status(403).json({ error: 'This account has been banned.', code: 'ACCOUNT_BANNED', appealToken });
+    }
     if (isDeactivated(user)) {
       return res.status(403).json({ error: `Your account is deactivated until ${new Date(user.deactivatedUntil).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}.`, code: 'ACCOUNT_DEACTIVATED', deactivatedUntil: user.deactivatedUntil });
     }

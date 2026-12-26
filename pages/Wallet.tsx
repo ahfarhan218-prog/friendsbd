@@ -4,6 +4,7 @@ import { API_BASE, mongoService } from '../services/mongoService';
 import { formatAp, formatBalance } from '../utils/formatNumber';
 import { fetchWithTimeout } from '../utils/loadTimeout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { SupportLink } from '../components/SupportLink';
 
 // AUDIT-A: an unwrapped JSON.parse at render top threw on a corrupt
 // stored session and blanked the whole page (no ErrorBoundary on
@@ -150,6 +151,9 @@ const WalletInner: React.FC = () => {
               </select>
               <input className="w-full bg-[#eff6ff] border border-[#cfe0f5] rounded-xl p-2.5 text-slate-900 text-sm" type="number" placeholder="Amount (min 10 taka)" value={amount} onChange={e => setAmount(e.target.value)} />
               <button onClick={handleDeposit} disabled={loading} className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold py-3 rounded-xl text-sm">{loading ? 'Processing...' : 'Deposit'}</button>
+              <div className="text-center">
+                <SupportLink label="Deposit problem? Contact Support" category="Payment" subject="Deposit problem" />
+              </div>
             </div>
           </div>
 
@@ -170,9 +174,17 @@ const WalletInner: React.FC = () => {
           ) : txnsError ? (
             <div className="text-center py-3 sm:py-6">
               <p className="text-slate-500 text-sm mb-3">Couldn&apos;t load transactions — check your connection and try again.</p>
-              <button onClick={loadTxns} className="bg-blue-600 text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={loadTxns} className="bg-blue-600 text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+                <SupportLink label="Need help? Open Support" category="Payment" subject="Transaction history problem" />
+              </div>
             </div>
-          ) : txns.length === 0 ? <p className="text-slate-500 text-sm text-center py-3 sm:py-6">No transactions yet</p> : (
+          ) : txns.length === 0 ? (
+            <div className="text-center py-3 sm:py-6">
+              <p className="text-slate-500 text-sm mb-3">No transactions yet</p>
+              <SupportLink label="Deposit missing? Contact Support" category="Payment" subject="Deposit problem" />
+            </div>
+          ) : (
             <div className="space-y-2 max-h-80 overflow-y-auto">
               {txns.map(t => (
                 <div key={t.id} className="flex items-center justify-between bg-[#eff6ff] rounded-xl p-3">

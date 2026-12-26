@@ -28,7 +28,7 @@ ok('staff reply notification', route.includes('notifyUser(ticket.userId'));
 ok('staff reply inbox popup', route.includes('sendChatgirlInboxMessage'));
 ok('audit log reply+update', route.includes("'Support Reply'") && route.includes("'Support Ticket Update'"));
 ok('assign validates support permission', route.includes("hasPermission(assignee, 'support.review')"));
-ok('attachment only uploads', route.includes("url.includes('/uploads/')"));
+ok('attachment only own uploads', route.includes('cleanAttachment') && route.includes('parsed.host === host'));
 ok('faq accordion', supportPage.includes('FAQ') && supportPage.includes('openFaq'));
 ok('new ticket form + screenshot upload', supportPage.includes('/support/tickets') && supportPage.includes('/upload'));
 ok('my tickets thread + reply + close', supportPage.includes('My Tickets') && supportPage.includes('/reply') && supportPage.includes('/close'));

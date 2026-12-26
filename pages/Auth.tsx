@@ -36,6 +36,13 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
   const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+  // Ban appeal from the login screen (2026-12-26): a banned account
+  // with the right password gets a short-lived appeal token back.
+  const [appealToken, setAppealToken] = useState<string | null>(null);
+  const [appealReason, setAppealReason] = useState('');
+  const [appealBusy, setAppealBusy] = useState(false);
+  const [appealMsg, setAppealMsg] = useState('');
+  const [deactivatedUntil, setDeactivatedUntil] = useState<number | null>(null);
 
   // Shared login completion: store the JWT, build the legacy session,
   // toast (including the new-device login alert) and hand off to App.
@@ -129,6 +136,12 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
           // {error:'pending-approval'} — say so plainly.
           if (data.error === 'pending-approval' || data.error === 'pending_approval') {
             setErrorMsg('Your account is waiting for admin approval. Please try again later.');
+          } else if (data.code === 'ACCOUNT_BANNED' && data.appealToken) {
+            setAppealToken(data.appealToken);
+            setErrorMsg('This account has been banned. You can file a ban appeal below.');
+          } else if (data.code === 'ACCOUNT_DEACTIVATED') {
+            setDeactivatedUntil(data.deactivatedUntil || null);
+            setErrorMsg(data.error || 'Your account is deactivated.');
           } else {
             setErrorMsg(data.error || 'Login failed.');
           }
@@ -246,8 +259,25 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
     }
   };
 
+  const submitAppeal = async () => {
+    if (!appealToken || !appealReason.trim() || appealBusy) return;
+    setAppealBusy(true); setAppealMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/appeals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${appealToken}` },
+        body: JSON.stringify({ reason: appealReason.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not send appeal. Please try again.');
+      setAppealMsg('✅ Appeal sent. Staff will review it — try logging in again later.');
+      setAppealReason('');
+    } catch (e: any) { setAppealMsg(e.message || 'Could not send appeal. Please try again.'); }
+    setAppealBusy(false);
+  };
+
   return (
-    <div 
+    <div
       className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 w-full max-w-lg md:max-w-xl mx-auto font-inter text-[#0f172a] overflow-x-hidden"
       style={{
         background: '#f0f7ff',
@@ -270,6 +300,29 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         {errorMsg && (
           <div className="mb-4 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-600 text-xs sm:text-sm font-bold text-center">
             ⚠️ {errorMsg}
+          </div>
+        )}
+
+        {appealToken && mode === 'login' && (
+          <div className="mb-4 p-4 bg-[#eff6ff] border border-[#cfe0f5] rounded-2xl space-y-3">
+            <p className="text-sm font-black text-[#1e3a8a]">📩 File Ban Appeal</p>
+            <textarea value={appealReason} onChange={(e) => setAppealReason(e.target.value)} rows={3} maxLength={1000}
+              placeholder="Why should your account be unbanned?"
+              className="w-full bg-white border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm outline-none focus:border-blue-500" />
+            {appealMsg && <p className="text-sm font-bold text-slate-600">{appealMsg}</p>}
+            <button type="button" onClick={submitAppeal} disabled={appealBusy || !appealReason.trim()}
+              className="w-full py-3 rounded-2xl bg-[#2563eb] text-white font-black text-sm disabled:opacity-50">
+              {appealBusy ? 'Sending…' : 'Send Appeal'}
+            </button>
+          </div>
+        )}
+
+        {deactivatedUntil && mode === 'login' && (
+          <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-2">
+            <p className="text-sm font-bold text-amber-800">
+              Your account returns on {new Date(deactivatedUntil).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (BDT). After that time, log in normally.
+            </p>
+            <Link to="/account-help" className="text-sm font-black text-[#2563eb] hover:underline">🎧 Account Support</Link>
           </div>
         )}
 
@@ -414,7 +467,10 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         </form>
         )}
 
-        <div className="text-center mt-6 text-sm font-medium text-blue-600">
+        <div className="text-center mt-4">
+          <Link to="/account-help" className="text-sm font-black text-[#2563eb] hover:underline">🎧 Account help</Link>
+        </div>
+        <div className="text-center mt-4 text-sm font-medium text-blue-600">
           {mode === 'login' ? (
             <>Don't have an account? <Link to="/signup" className="text-blue-600 font-bold ml-1 hover:text-blue-600">Sign Up</Link></>
           ) : (

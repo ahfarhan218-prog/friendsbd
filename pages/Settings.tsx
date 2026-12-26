@@ -15,6 +15,7 @@ import SecuritySettings from '../components/siteFeatures/SecuritySettings';
 import FriendsBDLogo from '../components/FriendsBDLogo';
 import { formatSerialUserId } from '../utils/serialUserId';
 import { xpBadgeName } from '../utils/xpBadge';
+import { supportUrl } from '../utils/supportLink';
 
 // ── Per-type notification preferences ──────────────────────────────────────
 // Reactions / Replies / Mentions are server-side preferences now (GET +
@@ -58,8 +59,9 @@ const Settings: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<{ label: string; to: string } | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string, action?: { label: string; to: string }) => { setToast(msg); setToastAction(action || null); setTimeout(() => { setToast(null); setToastAction(null); }, action ? 6000 : 2500); };
 
   const [editName, setEditName] = useState('');
   const [editBio, setEditBio] = useState('');
@@ -407,7 +409,9 @@ const Settings: React.FC = () => {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'Could not send support ticket');
-      showToast('✅ Support ticket sent. Replies appear in Help & Support → My Tickets.');
+      showToast('✅ Support ticket sent.', d.ticket?.id
+        ? { label: 'View Ticket', to: supportUrl({ tab: 'mine', ticket: d.ticket.id }) }
+        : { label: 'My Tickets', to: supportUrl({ tab: 'mine' }) });
       setSupportMessage('');
       setActiveModal(null);
     } catch (e: any) {
@@ -493,8 +497,12 @@ const Settings: React.FC = () => {
       `}</style>
 
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] px-4 sm:px-6 py-3 rounded-xl bg-[#1e3a8a] text-white text-sm font-bold shadow-lg shadow-blue-900/30">
-          {toast}
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] px-4 sm:px-6 py-3 rounded-xl bg-[#1e3a8a] text-white text-sm font-bold shadow-lg shadow-blue-900/30 flex items-center gap-3">
+          <span>{toast}</span>
+          {toastAction && (
+            <button onClick={() => { setToast(null); setToastAction(null); navigate(toastAction.to); }}
+              className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-black text-[#1e3a8a]">{toastAction.label}</button>
+          )}
         </div>
       )}
 
@@ -745,6 +753,8 @@ const Settings: React.FC = () => {
           <SectionHead icon="💬" title="Help & Support" subtitle="Get help when you need it" />
           <div className="p-2 space-y-1">
             <RowButton icon="💬" title="Contact Support" desc="Get in touch with our team" onClick={() => setActiveModal('support')} />
+            <RowButton icon="🎧" title="Open Full Support" desc="FAQ, new ticket with screenshot" onClick={() => navigate(supportUrl({ tab: 'new', category: 'Other', subject: 'Support request from Settings' }))} />
+            <RowButton icon="🎫" title="My Tickets" desc="See staff replies to your tickets" onClick={() => navigate(supportUrl({ tab: 'mine' }))} />
             <RowButton icon="📜" title="Rules" desc="Site, quiz and winner reward rules" onClick={() => navigate('/rules')} />
             <RowButton icon="ℹ️" title="About" desc="Version 1.0.0 - FriendsBD" onClick={() => setActiveModal('about')} />
           </div>
@@ -760,6 +770,11 @@ const Settings: React.FC = () => {
             </div>
           </div>
           <div className="p-2 pt-0 space-y-1">
+            <p className="px-4 pt-2 text-sm font-bold text-slate-600">
+              Account problem?{' '}
+              <button onClick={() => navigate(supportUrl({ category: 'Account', subject: 'Account problem' }))}
+                className="font-black text-[#2563eb] hover:underline">Contact Support before deleting</button>
+            </p>
             <button onClick={() => { setDeactivateDays(null); setActiveModal('deactivate'); }} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-amber-50 transition-all border border-[#cfe0f5]">
               <div className="flex items-center gap-4"><div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-lg">⏸️</div>
               <div className="text-left"><p className="text-sm font-black text-amber-700">Deactivate Account</p><p className="text-xs sm:text-sm text-slate-500">Pause your account for 7 or 15 days</p></div></div><span className="text-slate-400 font-black">›</span>
@@ -775,7 +790,10 @@ const Settings: React.FC = () => {
               <div className="p-4 bg-red-50 rounded-xl border border-red-200">
                 <p className="text-sm font-black text-red-600">Delete Request Pending</p>
                 <p className="text-xs sm:text-sm text-red-500/80 mt-1">Admin will review. Account deletes only if admin accepts.</p>
-                <button onClick={cancelDeleteRequest} disabled={dangerBusy} className="mt-3 px-4 py-2 rounded-xl bg-white border border-red-200 text-red-600 text-sm font-black disabled:opacity-50">Cancel request</button>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button onClick={cancelDeleteRequest} disabled={dangerBusy} className="px-4 py-2 rounded-xl bg-white border border-red-200 text-red-600 text-sm font-black disabled:opacity-50">Cancel request</button>
+                  <button onClick={() => navigate(supportUrl({ tab: 'mine' }))} className="px-4 py-2 rounded-xl bg-white border border-[#bfdbfe] text-[#2563eb] text-sm font-black">🎫 My Tickets</button>
+                </div>
               </div>
             ) : (
               <button onClick={() => setActiveModal('deleteRequest')} className="w-full flex items-center justify-between p-4 bg-white rounded-xl hover:bg-red-50 transition-all border border-[#cfe0f5]">
@@ -946,6 +964,10 @@ const Settings: React.FC = () => {
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button onClick={() => setActiveModal(null)} className="flex-1 px-4 py-3 rounded-xl font-bold text-gray-500 bg-white hover:bg-white text-sm border border-[#cfe0f5]">Cancel</button>
                   <button onClick={sendSupport} disabled={!supportMessage.trim() || supportBusy} className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-[#2563eb] hover:opacity-90 disabled:opacity-50 text-sm shadow-lg shadow-blue-900/20">{supportBusy ? 'Sending…' : 'Send Ticket'}</button>
+                </div>
+                <div className="mt-4 flex flex-wrap justify-center gap-4 text-sm font-black text-[#2563eb]">
+                  <button onClick={() => { setActiveModal(null); navigate(supportUrl({ tab: 'new', category: 'Other', subject: 'Support request from Settings' })); }} className="hover:underline">🎧 Open Full Support</button>
+                  <button onClick={() => { setActiveModal(null); navigate(supportUrl({ tab: 'mine' })); }} className="hover:underline">🎫 My Tickets</button>
                 </div>
               </div>
             )}

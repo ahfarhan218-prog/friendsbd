@@ -1,6 +1,6 @@
 import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 
 // Real Support (2026-12-23): FAQ + support tickets (category, subject,
@@ -32,15 +32,23 @@ async function api(path: string, init?: RequestInit) {
   return data;
 }
 
-const Support: React.FC = () => {
+const Support: React.FC<{ guest?: boolean }> = ({ guest = false }) => {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'faq' | 'new' | 'mine' | 'ai'>('faq');
+  const [searchParams] = useSearchParams();
+  // Deep-link / prefill (2026-12-26): /support?tab=new&category=Game&
+  // subject=...&message=... fills the form only — never auto-sends.
+  // /support?tab=mine&ticket=<id> opens that ticket directly.
+  const initialTab = guest ? 'faq'
+    : (['faq', 'new', 'mine', 'ai'].includes(searchParams.get('tab') || '')
+      ? (searchParams.get('tab') as 'faq' | 'new' | 'mine' | 'ai') : 'faq');
+  const [tab, setTab] = useState<'faq' | 'new' | 'mine' | 'ai'>(initialTab);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   // New ticket form
-  const [category, setCategory] = useState('Other');
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
+  const [category, setCategory] = useState(
+    CATEGORIES.includes(searchParams.get('category') || '') ? (searchParams.get('category') as string) : 'Other');
+  const [subject, setSubject] = useState((searchParams.get('subject') || '').slice(0, 120));
+  const [message, setMessage] = useState((searchParams.get('message') || '').slice(0, 2000));
   const [shotUrl, setShotUrl] = useState('');
   const [shotBusy, setShotBusy] = useState(false);
   const [sending, setSending] = useState(false);
@@ -51,6 +59,8 @@ const Support: React.FC = () => {
   const [ticketsLoaded, setTicketsLoaded] = useState(false);
   const [active, setActive] = useState<Ticket | null>(null);
   const [reply, setReply] = useState('');
+  const [replyShotUrl, setReplyShotUrl] = useState('');
+  const [replyShotBusy, setReplyShotBusy] = useState(false);
   const [replyBusy, setReplyBusy] = useState(false);
   const [listMsg, setListMsg] = useState('');
 
@@ -71,31 +81,52 @@ const Support: React.FC = () => {
     } catch (e: any) { setListMsg(e.message || 'Could not load tickets'); }
     setTicketsLoaded(true);
   }, []);
-  useEffect(() => { if (tab === 'mine') loadTickets(); }, [tab, loadTickets]);
+  useEffect(() => { if (tab === 'mine' && !guest) loadTickets(); }, [tab, loadTickets, guest]);
+  const deepTicketId = searchParams.get('ticket');
+  useEffect(() => {
+    if (guest || !deepTicketId || active) return;
+    const found = tickets.find((t) => t.id === deepTicketId);
+    if (found) openTicket(found);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tickets, deepTicketId, guest]);
 
-  const uploadShot = async (file: File) => {
-    setShotBusy(true); setFormMsg('');
+  // Screenshot is optional: an upload failure keeps the typed form and
+  // the member can still Send without a screenshot.
+  const uploadShot = async (file: File, kind: 'new' | 'reply' = 'new') => {
+    const setBusy = kind === 'new' ? setShotBusy : setReplyShotBusy;
+    const setUrl = kind === 'new' ? setShotUrl : setReplyShotUrl;
+    const setErr = kind === 'new' ? setFormMsg : setListMsg;
+    setBusy(true); setErr('');
     try {
       const fd = new FormData();
       fd.append('image', file);
       const res = await fetch(`${API_BASE}/upload`, { method: 'POST', headers: getAuthHeaders(), body: fd });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d?.data?.url) throw new Error(d.message || 'Upload failed');
-      setShotUrl(d.data.url);
-    } catch (e: any) { setFormMsg(e.message || 'Upload failed'); }
-    setShotBusy(false);
+      setUrl(d.data.url);
+    } catch (e: any) {
+      setErr(`${e.message || 'Upload failed'} — you can still send without a screenshot.`);
+    }
+    setBusy(false);
   };
 
   const submitTicket = async () => {
     setSending(true); setFormMsg('');
     try {
-      await api('/support/tickets', {
+      const d = await api('/support/tickets', {
         method: 'POST',
         body: JSON.stringify({ category, subject, message, attachmentUrl: shotUrl || undefined }),
       });
       setSubject(''); setMessage(''); setShotUrl('');
       setFormMsg('✅ Ticket sent. Staff will reply here — you will get a notification.');
+      // Land on My Tickets with the new ticket open so it is obvious
+      // the ticket really went through.
+      if (d.ticket) {
+        setTickets((prev) => [d.ticket, ...prev.filter((t) => t.id !== d.ticket.id)]);
+        setActive(d.ticket);
+      }
       setTicketsLoaded(false);
+      setTab('mine');
     } catch (e: any) { setFormMsg(e.message || 'Could not send ticket'); }
     setSending(false);
   };
@@ -113,10 +144,13 @@ const Support: React.FC = () => {
     if (!active || !reply.trim()) return;
     setReplyBusy(true); setListMsg('');
     try {
-      const d = await api(`/support/tickets/${active.id}/reply`, { method: 'POST', body: JSON.stringify({ message: reply }) });
+      const d = await api(`/support/tickets/${active.id}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ message: reply, attachmentUrl: replyShotUrl || undefined }),
+      });
       setActive(d.ticket);
       setTickets((prev) => prev.map((x) => (x.id === active.id ? d.ticket : x)));
-      setReply('');
+      setReply(''); setReplyShotUrl('');
     } catch (e: any) { setListMsg(e.message || 'Could not send reply'); }
     setReplyBusy(false);
   };
@@ -150,12 +184,14 @@ const Support: React.FC = () => {
     } finally { setAiLoading(false); }
   };
 
-  const tabs = [
-    { id: 'faq' as const, label: '❓ FAQ' },
-    { id: 'new' as const, label: '✉️ New Ticket' },
-    { id: 'mine' as const, label: `🎫 My Tickets${tickets.some((t) => t.unreadForUser) ? ' 🔴' : ''}` },
-    { id: 'ai' as const, label: '🤖 AI Help' },
-  ];
+  const tabs = guest
+    ? [{ id: 'faq' as const, label: '❓ Account Help & FAQ' }]
+    : [
+      { id: 'faq' as const, label: '❓ FAQ' },
+      { id: 'new' as const, label: '✉️ New Ticket' },
+      { id: 'mine' as const, label: `🎫 My Tickets${tickets.some((t) => t.unreadForUser) ? ' 🔴' : ''}` },
+      { id: 'ai' as const, label: '🤖 AI Help' },
+    ];
 
   return (
     <div className="w-full max-w-3xl mx-auto px-3 sm:px-6 pb-24 bg-[#f0f7ff] min-h-[calc(100vh-120px)]">
@@ -189,7 +225,14 @@ const Support: React.FC = () => {
               {openFaq === i && <p className="px-4 pb-4 text-sm text-slate-600 leading-relaxed">{f.a}</p>}
             </div>
           ))}
-          <button onClick={() => setTab('new')} className="w-full py-3.5 rounded-2xl bg-[#2563eb] text-white font-black text-sm shadow">Still need help? Open a ticket</button>
+          {guest ? (
+            <div className="bg-white border border-[#cfe0f5] rounded-2xl p-4 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-600">Banned account? Log in with your email and password — the login screen will offer a ban appeal form. Deactivated account? The login screen shows the date you can return. Support tickets need a logged-in account.</p>
+              <Link to="/login" className="inline-flex min-h-[44px] items-center justify-center px-6 rounded-2xl bg-[#2563eb] text-white font-black text-sm shadow">Go to Login</Link>
+            </div>
+          ) : (
+            <button onClick={() => setTab('new')} className="w-full py-3.5 rounded-2xl bg-[#2563eb] text-white font-black text-sm shadow">Still need help? Open a ticket</button>
+          )}
         </div>
       )}
 
@@ -208,11 +251,15 @@ const Support: React.FC = () => {
             className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm outline-none focus:border-blue-500" />
           <div className="flex flex-wrap items-center gap-3">
             <label className="px-4 py-2.5 rounded-xl bg-white border border-[#cfe0f5] text-xs font-black text-[#2563eb] cursor-pointer min-h-[44px] flex items-center">
-              {shotBusy ? 'Uploading…' : shotUrl ? '✅ Screenshot added' : '📷 Add screenshot'}
+              {shotBusy ? 'Uploading…' : shotUrl ? '✅ Screenshot added' : '📷 Add screenshot (optional)'}
               <input type="file" accept="image/*" className="hidden" disabled={shotBusy}
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadShot(f); }} />
             </label>
             {shotUrl && <img src={shotUrl} alt="Screenshot" className="h-14 rounded-xl border border-[#cfe0f5]" />}
+            {shotUrl && (
+              <button type="button" onClick={() => setShotUrl('')}
+                className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-black min-h-[44px]">Remove</button>
+            )}
           </div>
           {formMsg && <p className="text-sm font-bold text-slate-600">{formMsg}</p>}
           <button onClick={submitTicket} disabled={sending || subject.trim().length < 3 || message.trim().length < 5}
@@ -279,6 +326,18 @@ const Support: React.FC = () => {
                 <div className="mt-4 space-y-2">
                   <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={3} maxLength={2000} placeholder="Write a reply..."
                     className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm outline-none focus:border-blue-500" />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="px-4 py-2.5 rounded-xl bg-white border border-[#cfe0f5] text-xs font-black text-[#2563eb] cursor-pointer min-h-[44px] flex items-center">
+                      {replyShotBusy ? 'Uploading…' : replyShotUrl ? '✅ Screenshot added' : '📷 Add screenshot (optional)'}
+                      <input type="file" accept="image/*" className="hidden" disabled={replyShotBusy}
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadShot(f, 'reply'); }} />
+                    </label>
+                    {replyShotUrl && <img src={replyShotUrl} alt="Screenshot" className="h-14 rounded-xl border border-[#cfe0f5]" />}
+                    {replyShotUrl && (
+                      <button type="button" onClick={() => setReplyShotUrl('')}
+                        className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-black min-h-[44px]">Remove</button>
+                    )}
+                  </div>
                   <div className="flex gap-2">
                     <button onClick={sendReply} disabled={replyBusy || !reply.trim()} className="flex-1 py-3 rounded-xl bg-[#2563eb] text-white font-black text-sm disabled:opacity-50">{replyBusy ? 'Sending…' : 'Send Reply'}</button>
                     <button onClick={closeTicket} className="px-4 py-3 rounded-xl bg-white border border-[#cfe0f5] text-slate-600 font-black text-sm">Close Ticket</button>

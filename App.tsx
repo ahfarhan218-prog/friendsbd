@@ -146,7 +146,7 @@ import { mongoService } from './services/mongoService';
 import { disconnectSocket } from './services/socketService';
 import { registerServiceWorker } from './services/pushService';
 
-const PUBLIC_PATHS = ['/welcome', '/login', '/signup', '/verify-email', '/reset-password'];
+const PUBLIC_PATHS = ['/welcome', '/login', '/signup', '/verify-email', '/reset-password', '/account-help'];
 
 // Non-privileged guest placeholder for logged-out renders of the Layout
 // shell. It is NOT a user identity: empty id, plain 'user' role, no premium
@@ -201,6 +201,14 @@ const NotFoundPage: React.FC = () => {
             Go to Home
           </button>
         </div>
+        <button
+          onClick={() => navigate(localStorage.getItem('auth_token')
+            ? `/support?tab=new&category=Other&subject=${encodeURIComponent('Broken link: ' + window.location.hash.replace(/^#/, ''))}`
+            : '/account-help')}
+          className="text-sm font-black text-[#2563eb] hover:underline"
+        >
+          🎧 Contact Support
+        </button>
       </div>
     </div>
   );
@@ -426,6 +434,9 @@ const AppContent: React.FC = () => {
         <Route path="/signup"  element={<Auth mode="signup" onAuth={handleLogin} />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        {/* Public account help (2026-12-26): FAQ + ban/deactivation
+            guidance for logged-out members. No guest tickets. */}
+        <Route path="/account-help" element={<Support guest />} />
 
         {/* Authenticated pages — wrapped in Layout + ProtectedRoute */}
         <Route element={<Layout user={user || GUEST_USER} onLogout={handleLogout} />}>

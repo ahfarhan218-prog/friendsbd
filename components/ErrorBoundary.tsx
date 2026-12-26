@@ -39,6 +39,18 @@ export class ErrorBoundary extends React.Component<Props, State> {
     window.history.back();
   };
 
+  private handleReload = () => {
+    window.location.reload();
+  };
+
+  private handleSupport = () => {
+    const path = window.location.hash.replace(/^#/, '') || window.location.pathname;
+    window.location.hash = localStorage.getItem('auth_token')
+      ? `/support?tab=new&category=Other&subject=${encodeURIComponent('Page error: ' + path)}`
+      : '/account-help';
+    window.location.reload();
+  };
+
   public render() {
     if (this.state.hasError) {
       return (
@@ -62,6 +74,20 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 className="flex-1 px-5 py-3 bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-bold rounded-2xl text-sm shadow-lg transition-all"
               >
                 Try again
+              </button>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={this.handleReload}
+                className="flex-1 px-5 py-3 bg-white border border-[#cfe0f5] text-slate-700 font-bold rounded-2xl text-sm hover:bg-[#f0f7ff] transition-all"
+              >
+                🔄 Reload
+              </button>
+              <button
+                onClick={this.handleSupport}
+                className="flex-1 px-5 py-3 bg-white border border-[#bfdbfe] text-[#2563eb] font-black rounded-2xl text-sm hover:bg-[#eff6ff] transition-all"
+              >
+                🎧 Contact Support
               </button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { API_BASE, mongoService } from '../services/mongoService';
 import { formatAp, formatBalance } from '../utils/formatNumber';
 import { fetchWithTimeout } from '../utils/loadTimeout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { SupportLink } from '../components/SupportLink';
 
 // Currency Converter (2026-12-13): standalone /converter page, reached
 // from the Apps Center Convert tile and the Wallet link card. The
@@ -329,7 +330,10 @@ const ConverterInner: React.FC = () => {
           ) : ratesError ? (
             <div className="text-center py-6">
               <p className="text-slate-500 text-sm mb-3">Couldn&apos;t load exchange rates — check your connection and try again.</p>
-              <button onClick={loadRates} className="bg-[#2563eb] text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={loadRates} className="bg-[#2563eb] text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+                <SupportLink label="Conversion problem? Contact Support" category="Payment" subject="Converter problem" />
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
@@ -464,7 +468,10 @@ const ConverterInner: React.FC = () => {
           ) : historyError ? (
             <div className="text-center py-3 sm:py-6">
               <p className="text-slate-500 text-sm mb-3">Couldn&apos;t load exchange history — check your connection and try again.</p>
-              <button onClick={loadHistory} className="bg-[#2563eb] text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={loadHistory} className="bg-[#2563eb] text-white font-bold py-2 px-5 rounded-xl text-sm">Retry</button>
+                <SupportLink label="Conversion problem? Contact Support" category="Payment" subject="Converter problem" />
+              </div>
             </div>
           ) : history.length === 0 ? (
             <p className="text-slate-500 text-sm text-center py-3 sm:py-6">No exchanges yet</p>

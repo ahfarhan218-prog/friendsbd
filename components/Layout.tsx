@@ -595,6 +595,10 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
             <span className="action-icon">📜</span>
             {!sidebarCollapsed && <span className="action-label">Rules</span>}
           </button>
+          <button className={`sidebar-action-btn ${isActive('/support') ? 'nav-item-active' : ''}`} onClick={() => navigate('/support')} title={sidebarCollapsed ? 'Support' : undefined}>
+            <span className="action-icon">🎧</span>
+            {!sidebarCollapsed && <span className="action-label">Support</span>}
+          </button>
           <button className={`sidebar-action-btn ${isActive('/settings') ? 'nav-item-active' : ''}`} onClick={() => navigate('/settings')} title={sidebarCollapsed ? 'Settings' : undefined}>
             <span className="action-icon">⚙️</span>
             {!sidebarCollapsed && <span className="action-label">Settings</span>}

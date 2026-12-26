@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { supportUrl } from '../utils/supportLink';
 
 export type GameClosedTone = 'closed' | 'waiting' | 'completed' | 'live';
 
@@ -39,6 +40,10 @@ export interface GameClosedCardProps {
   actionTo?: string;
   onAction?: () => void;
   actionSolid?: boolean;
+  /** Support ticket subject prefill; defaults to "<name> problem". */
+  supportSubject?: string;
+  /** Hide the small secondary Support link (default: shown except live). */
+  hideSupport?: boolean;
   children?: React.ReactNode;
   className?: string;
 }
@@ -62,6 +67,8 @@ export const GameClosedCard: React.FC<GameClosedCardProps> = ({
   actionTo,
   onAction,
   actionSolid = false,
+  supportSubject,
+  hideSupport = false,
   children,
   className = '',
 }) => {
@@ -98,11 +105,27 @@ export const GameClosedCard: React.FC<GameClosedCardProps> = ({
             <b className="text-sm font-black tabular-nums tracking-wide text-[#1e3a8a]">{countdown}</b>
           </p>
         )}
-        {actionLabel && (actionTo ? (
-          <Link to={actionTo} className={`${actionClass} mt-2.5`}>{actionLabel}</Link>
-        ) : (
-          <button type="button" onClick={onAction} className={`${actionClass} mt-2.5`}>{actionLabel}</button>
-        ))}
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {actionLabel && (actionTo ? (
+            <Link to={actionTo} className={actionClass}>{actionLabel}</Link>
+          ) : (
+            <button type="button" onClick={onAction} className={actionClass}>{actionLabel}</button>
+          ))}
+          {/* Small secondary Support link on closed/completed/waiting
+              cards (2026-12-26) — prefilled with the game name, never
+              on a live/open card. */}
+          {!hideSupport && tone !== 'live' && (
+            <Link
+              to={supportUrl({
+                category: 'Game',
+                subject: supportSubject || (typeof name === 'string' ? `${name} problem` : 'Game problem'),
+              })}
+              className="inline-flex min-h-[36px] items-center justify-center rounded-full px-2 py-1.5 text-[13px] font-black text-[#2563eb] transition hover:underline active:scale-95"
+            >
+              🎧 Support
+            </Link>
+          )}
+        </div>
       </div>
     </section>
   );
