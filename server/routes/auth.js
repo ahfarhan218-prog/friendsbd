@@ -22,6 +22,7 @@ const { sanitizeDeviceId } = require('../utils/fakeId');
 const { getNextSerialUserId } = require('../utils/userSerial');
 const { effectiveTick } = require('../utils/verifiedTick');
 const { revokeStaffPinUnlock } = require('../utils/staffPin');
+const { buildWelcomeMessage } = require('../utils/welcomeMessage');
 
 const SALT_ROUNDS = 12;
 // Minimum password length is 6 characters (matches the registration UI).
@@ -111,7 +112,7 @@ async function sendWelcomeAutomation(newUser) {
     );
     const adminId = 'admin_user';
     const convId = `pm_${[adminId, newUser.id].sort().join('_')}`;
-    const guideText = `Welcome to FriendsBD, ${newUser.name}! 🎉\n\nHere's how to get started:\n• Shouts — post short updates on the Home feed.\n• Forum — join discussions and follow topics you like.\n• Games — play Color Ball, Monster Catcher and District Conquest BD to earn coins.\n• Rewards — spend points in the Rewards shop and spin the lucky wheel.\n\nHave fun, and be kind to each other! — System Admin`;
+    const guideText = buildWelcomeMessage(newUser.name);
     await Conversation.findOneAndUpdate(
       { id: convId },
       { $setOnInsert: { id: convId, participantIds: [adminId, newUser.id], isGroup: false }, $set: { lastMessage: guideText.slice(0, 200), lastTimestamp: now, lastSenderId: adminId } },
