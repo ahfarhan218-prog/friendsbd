@@ -49,7 +49,7 @@ const Skel: React.FC<{ className?: string }> = ({ className = '' }) => (
 
 const HighlightsSkeleton: React.FC = () => (
   <div aria-label="Loading highlights" className="space-y-4">
-    <div className="grid grid-cols-3 gap-2 sm:gap-3">
+    <div className="grid grid-cols-3 force-cols-3 gap-1.5 sm:gap-3">
       {[0, 1, 2].map(i => (
         <div key={i} className="bg-white rounded-[2rem] p-4 border border-[#cfe0f5] shadow-xl flex flex-col items-center gap-2">
           <Skel className="w-10 h-10 rounded-full" />
@@ -343,29 +343,29 @@ const Highlights: React.FC = () => {
       {!loading && (
         <div className="px-3 sm:px-5 mt-5">
           <h2 className="text-sm font-black text-[#1e3a8a] uppercase tracking-widest mb-2.5">🏆 Today's Champions</h2>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
-            <button onClick={() => setActiveTab('shouter')} aria-label="Open Top Shouters list" className="bg-gradient-to-b from-amber-50 to-white rounded-[2rem] p-3 sm:p-4 border-2 border-amber-300 shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
-              <span className="block text-2xl">🥇</span>
+          <div className="grid grid-cols-3 force-cols-3 gap-1.5 sm:gap-3 items-stretch">
+            <button onClick={() => setActiveTab('shouter')} aria-label="Open Top Shouters list" className="bg-gradient-to-b from-amber-50 to-white rounded-[1.25rem] sm:rounded-[2rem] p-2 sm:p-4 border-2 border-amber-300 shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
+              <span className="block text-xl sm:text-2xl">🥇</span>
               {shouters[0] ? (<>
-                <img src={shouters[0].avatar} className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-amber-400 mt-1" alt="" />
+                <img src={shouters[0].avatar} className="w-10 h-10 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-amber-400 mt-1" alt="" />
                 <span className="block truncate text-xs sm:text-sm font-black text-slate-900 mt-1.5">{shouters[0].user}</span>
                 <span className="block text-[11px] font-black text-amber-600">📢 {shouters[0].count} shouts</span>
               </>) : <span className="block text-xs font-bold text-slate-400 mt-2">No shouts yet</span>}
               <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mt-1">Top Shouter</span>
             </button>
-            <button onClick={() => setActiveTab('top-member')} aria-label="Open Top Members Today list" className="bg-gradient-to-b from-blue-50 to-white rounded-[2rem] p-3 sm:p-4 border border-[#cfe0f5] shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
-              <span className="block text-2xl">👑</span>
+            <button onClick={() => setActiveTab('top-member')} aria-label="Open Top Members Today list" className="bg-gradient-to-b from-blue-50 to-white rounded-[1.25rem] sm:rounded-[2rem] p-2 sm:p-4 border border-[#cfe0f5] shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
+              <span className="block text-xl sm:text-2xl">👑</span>
               {topMembers[0] ? (<>
-                <img src={topMembers[0].user.avatar} className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-[#2563eb] mt-1" alt="" />
+                <img src={topMembers[0].user.avatar} className="w-10 h-10 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-[#2563eb] mt-1" alt="" />
                 <span className="block truncate text-xs sm:text-sm font-black text-slate-900 mt-1.5">{topMembers[0].user.name}</span>
                 <span className="block text-[11px] font-black text-[#2563eb]">{topMembers[0].xpToday} XP · {formatAp(topMembers[0].apToday)} AP</span>
               </>) : <span className="block text-xs font-bold text-slate-400 mt-2">No activity yet today</span>}
               <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mt-1">Top Member</span>
             </button>
-            <button onClick={() => navigate('/highlights/top-online')} aria-label="Open Top Online Today ranking" className="bg-gradient-to-b from-emerald-50 to-white rounded-[2rem] p-3 sm:p-4 border border-emerald-200 shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
-              <span className="block text-2xl">🕐</span>
+            <button onClick={() => navigate('/highlights/top-online')} aria-label="Open Top Online Today ranking" className="bg-gradient-to-b from-emerald-50 to-white rounded-[1.25rem] sm:rounded-[2rem] p-2 sm:p-4 border border-emerald-200 shadow-xl text-center min-w-0 active:scale-[0.98] transition-transform">
+              <span className="block text-xl sm:text-2xl">🕐</span>
               {topOnline[0] ? (<>
-                <img src={topOnline[0].user.avatar} className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-emerald-400 mt-1" alt="" />
+                <img src={topOnline[0].user.avatar} className="w-10 h-10 sm:w-14 sm:h-14 mx-auto rounded-2xl object-cover border-2 border-emerald-400 mt-1" alt="" />
                 <span className="block truncate text-xs sm:text-sm font-black text-slate-900 mt-1.5">{topOnline[0].user.name}</span>
                 <span className="block text-[11px] font-black text-emerald-600">{formatTotalOnlineTime(topOnline[0].onlineSecondsToday)} online</span>
               </>) : <span className="block text-xs font-bold text-slate-400 mt-2">No online time yet today</span>}
