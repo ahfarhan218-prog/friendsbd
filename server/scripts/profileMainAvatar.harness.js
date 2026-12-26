@@ -1,0 +1,12 @@
+const fs=require('fs');let n=0,f=0;const ck=(name,c)=>{n++;if(!c){f++;console.log('FAIL',name)}};
+const av=fs.readFileSync('components/Avatar.tsx','utf8'),pr=fs.readFileSync('pages/Profile.tsx','utf8'),up=fs.readFileSync('pages/UserProfile.tsx','utf8');
+ck('candidate chain',av.includes('fallbackSrcs')&&av.includes('candidates[idx]'));
+ck('default only after candidates',av.includes('candidates[idx] || defaultAvatarUrl(gender)'));
+ck('error walks chain',av.includes('setIdx(idx + 1)'));
+ck('placeholder filtered',av.includes('!isPlaceholderAvatar(v)'));
+ck('profile candidates server+session',pr.includes('avatarCandidates = [userData.avatar, session?.avatar'));
+ck('profile passes candidates',pr.includes('fallbackSrcs={profile.avatarCandidates}'));
+ck('session photo not overwritten',pr.includes('stored.avatar = session.avatar'));
+ck('userprofile thumb fallback',up.includes('fallbackSrc={profile.avatarThumb}'));
+ck('userprofile own session fallback',up.includes('viewerSession?.avatar'));
+console.log(`profileMainAvatar ${n-f}/${n}`);process.exit(f?1:0);

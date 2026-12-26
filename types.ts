@@ -4,6 +4,9 @@ export interface User {
   name: string;
   username: string;
   avatar: string;
+  avatarThumb?: string;
+  avatarCandidates?: string[];
+  gender?: string;
   level: number;
   mutualFriends?: number;
   points: number;

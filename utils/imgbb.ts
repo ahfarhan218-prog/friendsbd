@@ -59,11 +59,7 @@ async function uploadToImgbb(file: File, apiKey: string): Promise<string> {
   );
   const data = await readJson(response);
   if (data?.success && data?.data?.url) return data.data.url as string;
-  const msg =
-    (typeof data?.error === 'object' ? data.error.message : data?.error) ||
-    data?.message ||
-    `imgbb upload failed (HTTP ${response.status})`;
-  throw new Error(msg);
+  throw new Error(`Photo upload failed (HTTP ${response.status}). Please try again.`);
 }
 
 // Fallback path: the backend /upload endpoint. Unlike the old code this
@@ -101,7 +97,7 @@ export async function uploadImageToImgBB(file: File): Promise<string> {
 // ImgBB API key is not configured this throws a clear, friendly
 // error instead of silently falling back to the backend.
 export const IMGBB_NOT_CONFIGURED =
-  'Profile photo upload is not ready yet: the ImgBB API key is not set. Please tell Admin to add VITE_IMGBB_API_KEY.';
+  'Profile photo upload is not available right now. Please try again later.';
 
 export function hasImgBBKey(): boolean {
   return !!IMGBB_API_KEY;
@@ -124,13 +120,9 @@ export function uploadProfilePicToImgBB(
       let data: any = null;
       try { data = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
       if (data?.success && data?.data?.url) { resolve(data.data.url as string); return; }
-      const msg =
-        (typeof data?.error === 'object' ? data.error.message : data?.error) ||
-        data?.message ||
-        `ImgBB upload failed (HTTP ${xhr.status})`;
-      reject(new Error(msg));
+      reject(new Error(`Photo upload failed (HTTP ${xhr.status}). Please try again.`));
     };
-    xhr.onerror = () => reject(new Error('Network error while uploading to ImgBB. Please try again.'));
+    xhr.onerror = () => reject(new Error('Network error while uploading your photo. Please try again.'));
     xhr.send(formData);
   });
 }

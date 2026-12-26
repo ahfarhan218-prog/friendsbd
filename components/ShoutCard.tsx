@@ -748,7 +748,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
 
                 {/* Reply input */}
                 <div className="flex flex-wrap items-center gap-2 bg-blue-50 border border-blue-100 rounded-2xl px-3 focus-within:border-blue-500/40 transition-colors">
-                  <Avatar src={currentUser.avatar} name={currentUser.name} gender={currentUser.gender} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" />
+                  <Avatar src={currentUser.avatar} fallbackSrc={currentUser.avatarThumb} fallbackSrcs={currentUser.avatarCandidates} name={currentUser.name} gender={currentUser.gender} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" />
                   <input value={replyText} onChange={e => handleReplyTextChange(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendReply(); } }}
                     placeholder={shout.isClosed ? "Write your answer..." : "Write a reply..."}

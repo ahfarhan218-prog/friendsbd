@@ -29,6 +29,7 @@ import SpecialDayBanner from '../components/SpecialDayBanner';
 import FriendsBDLogo from '../components/FriendsBDLogo';
 import { InboxUnreadBadge, useNotificationCounts, unreadMessagesLabel } from '../components/InboxUnreadBadge';
 import { getReactionEmoji } from '../utils/shoutReactions';
+import { avatarCandidates, mergeAvatarFields } from '../utils/defaultAvatar';
 import {
   mergePendingReplies, prunePendingReplies, PendingReplies,
   buildOptimisticReply, appendReply, removeReply,
@@ -71,7 +72,7 @@ const Home: React.FC = () => {
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState<string | null>(null);
   // Home quiz strip (2026-12-25): one line under News, counts only.
   // Server-authoritative Top Shouter today (all today's shouts, not
   // the latest-50 feed window which undercounts past 50/day).
@@ -269,7 +270,7 @@ const Home: React.FC = () => {
         const cfg = await res.json();
         if (!cancelled) {
           setAnnouncement(cfg?.announcementActive && typeof cfg.announcement === 'string'
-            ? cfg.announcement.trim()
+            ? cfg.announcement.trim().replace(/Frirnds\s*Bd/gi, 'FriendsBD').replace(/FriendsBd/g, 'FriendsBD')
             : '');
         }
       } catch {
@@ -431,6 +432,10 @@ const Home: React.FC = () => {
                 todayOnlineTime: parsed.todayOnlineTime,
                 lastOnlineDate: parsed.lastOnlineDate,
                 totalOnlineTime: parsed.totalOnlineTime,
+                avatar: mergeAvatarFields(prev, parsed).avatar,
+                avatarThumb: mergeAvatarFields(prev, parsed).avatarThumb,
+                avatarCandidates: avatarCandidates(prev, parsed),
+                gender: prev.gender || parsed.gender,
               }
             : parsed));
         } catch (e) {}
@@ -528,7 +533,7 @@ const Home: React.FC = () => {
       setProfileStatsLoaded(true);
       setActiveUser(prev => {
         if (!prev) return prev;
-        const merged = { ...prev, ...userData };
+        const merged = mergeAvatarFields({ ...prev, ...userData }, prev);
         // Persist the fresh server fields into the session snapshot too
         // (same as Profile does), so Layout's 1s session rewrite and any
         // other session reader carry today's AP/XP instead of the stale
@@ -822,8 +827,11 @@ const Home: React.FC = () => {
   };
 
   if (!activeUser) return (
-    <div className="min-h-screen bg-transparent flex items-center justify-center">
-      <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+    <div className="mx-auto w-full max-w-[1232px] space-y-4 px-3 py-4 sm:px-4 lg:px-0" aria-label="Loading home">
+      <div className="h-40 animate-pulse rounded-3xl bg-blue-100" />
+      <div className="h-24 animate-pulse rounded-2xl bg-white" />
+      <div className="h-32 animate-pulse rounded-2xl bg-white" />
+      <div className="h-48 animate-pulse rounded-2xl bg-white" />
     </div>
   );
 
@@ -983,7 +991,13 @@ const Home: React.FC = () => {
             );
           })()}
 
-          {announcement && (
+          {announcement === null && (
+            <div aria-label="Loading news" className="tpl-card-ticker bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
+              <span className="h-6 w-16 shrink-0 animate-pulse rounded bg-white/70" />
+              <span className="h-3.5 flex-1 animate-pulse rounded bg-white/40" />
+            </div>
+          )}
+          {!!announcement && (
             <div className="tpl-card-ticker bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden">
               <span className="tpl-card-ticker-tag text-sm font-black uppercase tracking-widest text-blue-900 bg-white px-2 py-0.5 rounded shrink-0">📢 News</span>
               <div className="flex-1 overflow-hidden">
@@ -1068,7 +1082,7 @@ const Home: React.FC = () => {
         {siteBanner && (
           <div className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] text-white rounded-2xl px-4 py-3 flex items-center gap-3 shadow-sm">
             <span className="text-lg shrink-0">📣</span>
-            <p className="text-sm font-bold leading-snug break-words flex-1 min-w-0">{siteBanner.text}</p>
+            <p className="text-sm font-bold leading-snug break-words flex-1 min-w-0">{siteBanner.text.replace(/Frirnds\s*Bd/gi, 'FriendsBD').replace(/FriendsBd/g, 'FriendsBD')}</p>
           </div>
         )}
 
@@ -1307,7 +1321,7 @@ const Home: React.FC = () => {
           )}
 
           <div className="flex items-center gap-2.5 px-3 pt-2.5">
-            <Avatar src={activeUser.avatar} name={activeUser.name} gender={activeUser.gender} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
+            <Avatar src={activeUser.avatar} fallbackSrc={activeUser.avatarThumb} fallbackSrcs={activeUser.avatarCandidates} name={activeUser.name} gender={activeUser.gender} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
             </div>
@@ -1441,8 +1455,14 @@ const Home: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <div className="w-8 h-8 mx-auto border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest mt-3">Loading shouts…</p>
+                    <div className="space-y-3 px-4 text-left" aria-label="Loading shouts">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="flex gap-3 rounded-2xl border border-blue-100 bg-[#f7fbff] p-3">
+                          <div className="h-10 w-10 shrink-0 animate-pulse rounded-xl bg-blue-100" />
+                          <div className="flex-1 space-y-2"><div className="h-3.5 w-32 animate-pulse rounded bg-blue-100" /><div className="h-3.5 w-full animate-pulse rounded bg-slate-100" /><div className="h-3.5 w-2/3 animate-pulse rounded bg-slate-100" /></div>
+                        </div>
+                      ))}
+                    </div>
                   </>
                 )}
               </div>

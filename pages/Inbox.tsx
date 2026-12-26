@@ -420,7 +420,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
       </div>
 
       {/* Composer */}
-      <div className="shrink-0 bg-white border-t border-[#d9e6f7] px-2.5 sm:px-3 py-2.5">
+      <div className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-[#d9e6f7] px-2.5 sm:px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
         {attachmentFile && (
           <div className="mb-2 flex items-center gap-3 rounded-2xl border border-[#cfe0f5] bg-[#f0f7ff] p-2">
             {attachmentPreview ? <img src={attachmentPreview} alt="Attachment preview" className="w-14 h-14 rounded-xl object-cover" /> : <span className="w-14 h-14 rounded-xl bg-white flex items-center justify-center text-2xl">📎</span>}
@@ -1060,7 +1060,7 @@ const InboxInner: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#f0f7ff] text-slate-900 font-inter flex flex-col md:h-screen md:overflow-hidden">
+    <div className="bg-[#f0f7ff] text-slate-900 font-inter flex flex-col md:h-[calc(100dvh-76px)] md:-mb-28 md:overflow-hidden">
       <div className="flex-1 flex min-h-0">
         <aside className="w-full md:w-[360px] max-w-full min-w-0 overflow-hidden shrink-0 flex flex-col bg-white md:border-r md:border-[#d9e6f7] min-h-0">
           <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-2.5">
@@ -1161,7 +1161,7 @@ const InboxInner: React.FC = () => {
       </div>
 
       {showChatMobile && activeChat && (
-        <div className="fixed inset-0 z-[60] bg-[#f0f7ff] flex flex-col md:hidden">
+        <div className="fixed inset-0 z-[60] h-[100dvh] bg-[#f0f7ff] flex flex-col md:hidden">
           <ChatPane key={activeChat.id} chat={activeChat} messages={chatMessages} newMessageText={newMessageText}
             setNewMessageText={handleTextChange} typingName={typingName} isSending={isSending}
             onSend={handleSendMessage} onSendText={handleSendText} onBack={() => setActiveChat(null)}

@@ -121,6 +121,8 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
       <div style={{ position: 'relative', flexShrink: 0, width: avatarSize, height: avatarSize, borderRadius: avatarRadius, background: AVATAR_GRADIENT, boxShadow: avatarRing }}>
         <Avatar
           src={user.avatar}
+          fallbackSrc={user.avatarThumb}
+          fallbackSrcs={user.avatarCandidates}
           name={user.name}
           gender={user.gender}
           className="object-cover"

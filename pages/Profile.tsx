@@ -19,7 +19,7 @@ import { formatSerialUserId } from '../utils/serialUserId';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 import ProfileAvatarUpload from '../components/ProfileAvatarUpload';
-import { profileGenderTheme, defaultAvatarUrl, preferRealAvatar } from '../utils/defaultAvatar';
+import { profileGenderTheme, defaultAvatarUrl, preferRealAvatar, isPlaceholderAvatar } from '../utils/defaultAvatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
 import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
@@ -316,6 +316,10 @@ const Profile: React.FC = () => {
               // token/expiry must survive the profile refresh.
               merged.avatar = preferRealAvatar(userData.avatar, session?.avatar);
               merged.avatarThumb = preferRealAvatar(userData.avatarThumb, session?.avatarThumb);
+              // Server avatar may be a dead URL while the session copy
+              // (sidebar photo) still loads: keep every real candidate
+              // for the header Avatar chain before gender default.
+              merged.avatarCandidates = [userData.avatar, session?.avatar, userData.avatarThumb, session?.avatarThumb];
               if (session?.sessionToken) merged.sessionToken = session.sessionToken;
               if (session?.sessionExpiry) merged.sessionExpiry = session.sessionExpiry;
             }
@@ -323,7 +327,15 @@ const Profile: React.FC = () => {
             setProfile(profileData);
             setBioText(profileData.bio || '');
             if (profileData.customStatus) setStatusInput(profileData.customStatus);
-            if (isOwnProfile) localStorage.setItem('user_session', JSON.stringify(profileData));
+            if (isOwnProfile) {
+              // Never let a dead server avatar overwrite the session's
+              // real photo (sidebar/main header would silhouette).
+              const stored = { ...profileData };
+              delete stored.avatarCandidates;
+              if (!isPlaceholderAvatar(session?.avatar) && session.avatar !== profileData.avatar) stored.avatar = session.avatar;
+              if (!isPlaceholderAvatar(session?.avatarThumb) && session.avatarThumb !== profileData.avatarThumb) stored.avatarThumb = session.avatarThumb;
+              localStorage.setItem('user_session', JSON.stringify(stored));
+            }
             
           } else {
             if (isOwnProfile) { const safeSession = normalizeProfile(session); setProfile(safeSession); setBioText(safeSession?.bio || ''); }
@@ -616,6 +628,7 @@ const Profile: React.FC = () => {
           open={avatarUploadOpen}
           gender={profile.gender}
           currentAvatar={profile.avatar}
+          fallbackAvatars={profile.avatarCandidates}
           onClose={() => setAvatarUploadOpen(false)}
           onSaved={handleAvatarSaved}
           onRemoved={handleAvatarRemoved}
@@ -629,9 +642,9 @@ const Profile: React.FC = () => {
             {/* Profile Card — Elite Tools (Phase 2): the owner's Elite
                 theme tints the card's top border and adds a gradient
                 strip + theme chip; non-Elite renders the default. */}
-            <div className="pf-card p-4 sm:p-6 text-center" style={{ borderTop: `4px solid ${profileTheme.id !== 'default' ? profileTheme.accent : genderTheme.accent}` }}>
+            <div className="pf-card p-4 sm:p-6 text-center" style={{ borderTop: `5px solid ${genderTheme.accent}`, boxShadow: `0 12px 32px ${genderTheme.accent}22` }}>
               {profileTheme.id !== 'default' && (
-                <div className="h-2 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-4 rounded-t-2xl" style={{ background: profileTheme.gradient }} />
+                <div className="h-1.5 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-4" style={{ background: profileTheme.gradient }} />
               )}
               <div className="relative inline-block" onClick={() => { if (isOwnProfile) { setAvatarUploadOpen(true); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
@@ -647,7 +660,7 @@ const Profile: React.FC = () => {
                         ? profile.rpCosmetics.frame
                         : undefined)
                   }>
-                    <Avatar src={profile.avatar} fallbackSrc={profile.avatarThumb} name={profile.name} gender={profile.gender} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
+                    <Avatar src={profile.avatar} fallbackSrc={profile.avatarThumb} fallbackSrcs={profile.avatarCandidates} name={profile.name} gender={profile.gender} className="w-24 h-24 rounded-2xl object-cover mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite', border: `3px solid ${genderTheme.accent}`, boxShadow: `0 10px 28px ${genderTheme.accent}45` }} />
                   </ProfileAvatarFrame>
                                     {isOwnProfile && (
                     <button onClick={(e) => { e.stopPropagation(); setAvatarUploadOpen(true); }} style={{ background: genderTheme.accent }} className="absolute -bottom-1 -right-1 w-8 h-8 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
@@ -670,7 +683,7 @@ const Profile: React.FC = () => {
               </div>
 
               <p className="text-sm font-bold text-slate-500 mt-1.5">@{profile.username}</p>
-              <span className="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black" style={{ background: genderTheme.chipBg, color: genderTheme.chipText }}>{genderTheme.symbol} {genderTheme.label}</span>
+              <span className="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black" style={{ background: genderTheme.accent, color: '#fff', boxShadow: `0 4px 14px ${genderTheme.accent}55` }}>{genderTheme.symbol} {genderTheme.label}</span>
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${presence === 'online' ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : presence === 'idle' ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' : 'bg-red-500/10 text-red-600 border-red-500/20'}`}>
                   <span className={`w-2 h-2 rounded-full ${presence === 'online' ? 'bg-emerald-500 animate-pulse' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} />

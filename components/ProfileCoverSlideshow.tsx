@@ -57,11 +57,12 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
     return () => clearInterval(t);
   }, [reducedMotion, slides.length]);
   const safeIndex = Math.min(index, slides.length - 1);
+  const genderTheme = profileGenderTheme(gender);
 
   return (
-    <div className="relative h-[180px] overflow-hidden shadow-lg sm:h-[230px]" style={{ background: profileGenderTheme(gender).coverGradient }}>
+    <div className="relative h-[180px] overflow-hidden shadow-lg sm:h-[230px]" style={{ background: genderTheme.coverGradient }}>
       {!coverPhoto && (
-        <div className="absolute inset-0 flex items-center justify-center text-[120px] font-black text-white/15 select-none" aria-hidden="true">{profileGenderTheme(gender).symbol}</div>
+        <div className="absolute inset-0 flex items-center justify-center text-[120px] font-black text-white/15 select-none" aria-hidden="true">{genderTheme.symbol}</div>
       )}
       {slides.map((src, i) => {
         // Slide 1 is the member's own cover: a <video> when it is an
@@ -91,6 +92,11 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
           />
         );
       })}
+      {/* Gender identity stays visible over custom/Elite covers. */}
+      <div className="absolute inset-x-0 bottom-0 h-2 pointer-events-none" style={{ background: genderTheme.coverGradient }} />
+      <div className="absolute bottom-4 left-4 z-10 rounded-full px-3 py-1 text-xs font-black text-white shadow-lg pointer-events-none" style={{ background: genderTheme.accent }}>
+        {genderTheme.symbol} {genderTheme.label}
+      </div>
       {/* dark gradient shade (template) */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent pointer-events-none" />
       <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
