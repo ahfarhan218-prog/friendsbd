@@ -15,6 +15,7 @@ const InboxAttachment = require('../models/InboxAttachment');
 const { MAX_ATTACHMENT_SIZE, validateAttachment, attachmentPreview } = require('../utils/inboxAttachment');
 const { buildInboxArrival, emitInboxArrival } = require('../utils/inboxArrival');
 const { effectiveTick } = require('../utils/verifiedTick');
+const { effectiveUnreadByConv } = require('../utils/effectiveUnread');
 
 const privateUploadDir = process.env.VERCEL === '1'
   ? path.join('/tmp', 'private-inbox-uploads')
@@ -308,7 +309,31 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     // render immediately — the client used to resolve ids against the
     // 15s lite user poll and showed generic "Member" rows until it
     // landed (and forever for anyone missing from that list).
-    const otherIds = [...new Set(convs.flatMap(c => (c.participantIds || []).filter(id => id !== req.params.userId)))];
+    // Normalize participant shapes: legacy rows may carry null/empty/
+    // duplicate ids, a missing participantIds array, or ONLY the
+    // caller (self-only) — the client then had no "other" to resolve
+    // and rendered an eternal "Loading name" skeleton (live recheck
+    // 2026-12-26 after PR #270: 1 row left, preview "You: hi").
+    const uid0 = req.params.userId;
+    const normIds = c => [...new Set((Array.isArray(c.participantIds) ? c.participantIds : [])
+      .filter(id => typeof id === 'string' && id.trim()))];
+    for (const c of convs) c.participantIds = normIds(c);
+    // Self-only / participant-less 1:1 rows: derive the other party
+    // from the latest message not sent by the caller; if there is
+    // none, a Deleted-user placeholder participant is returned so
+    // every conversation has a resolvable other profile.
+    const selfOnly = convs.filter(c => !c.isGroup && !c.participantIds.some(id => id !== uid0));
+    if (selfOnly.length) {
+      const msgs = await Message.find({ convId: { $in: selfOnly.map(c => c.id) }, senderId: { $ne: uid0 } })
+        .sort({ timestamp: -1 }).limit(200).lean();
+      const derived = {};
+      for (const m of msgs) if (!derived[m.convId] && m.senderId) derived[m.convId] = m.senderId;
+      for (const c of selfOnly) {
+        const other = derived[c.id] || `deleted_${c.id}`;
+        c.participantIds = [uid0, other];
+      }
+    }
+    const otherIds = [...new Set(convs.flatMap(c => c.participantIds.filter(id => id !== uid0)))];
     const profiles = {};
     if (otherIds.length) {
       const users = await User.find({ id: { $in: otherIds } }).lean();
@@ -351,16 +376,9 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     // derive it from the latest message). Header/tab/badge/filter and
     // the unread-count endpoint all read this same value.
     const uid = req.params.userId;
-    const needSender = convs.filter(c => !c.lastSenderId).map(c => c.id);
-    const latestSender = {};
-    if (needSender.length) {
-      const msgs = await Message.find({ convId: { $in: needSender } })
-        .sort({ timestamp: -1 }).limit(500).lean();
-      for (const m of msgs) if (!latestSender[m.convId]) latestSender[m.convId] = m.senderId;
-    }
+    const { byConv } = await effectiveUnreadByConv(convs, uid, Message);
     res.json(convs.map(c => {
-      const lastSenderId = c.lastSenderId || latestSender[c.id] || null;
-      const unreadCount = lastSenderId === uid ? 0 : (c[`unread_${uid}`] || 0);
+      const { lastSenderId, unreadCount } = byConv[c.id];
       return {
         ...c,
         lastSenderId,
@@ -385,19 +403,7 @@ router.get('/conversations/:userId/unread-count', authenticateToken, async (req,
     const convs = await Conversation.find({ participantIds: req.params.userId }).lean();
     // Same effective-unread rule as the conversation list: my own last
     // message means the stored counter is stale and counts as 0.
-    const uid = req.params.userId;
-    const needSender = convs.filter(c => !c.lastSenderId && (c[`unread_${uid}`] || 0) > 0).map(c => c.id);
-    const latestSender = {};
-    if (needSender.length) {
-      const msgs = await Message.find({ convId: { $in: needSender } })
-        .sort({ timestamp: -1 }).limit(500).lean();
-      for (const m of msgs) if (!latestSender[m.convId]) latestSender[m.convId] = m.senderId;
-    }
-    let count = 0;
-    convs.forEach(c => {
-      const lastSenderId = c.lastSenderId || latestSender[c.id] || null;
-      if (lastSenderId !== uid) count += (c[`unread_${uid}`] || 0);
-    });
+    const { total: count } = await effectiveUnreadByConv(convs, req.params.userId, Message);
     res.json({ count });
   } catch (err) {
     res.status(500).json({ error: err.message });

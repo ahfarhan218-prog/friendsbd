@@ -4,6 +4,9 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const paging = require('../utils/notificationPaging');
+const Conversation = require('../models/Conversation');
+const Message = require('../models/Message');
+const { effectiveUnreadByConv } = require('../utils/effectiveUnread');
 
 async function isAdminUser(userId) {
   const u = await User.findOne({ id: userId }).lean();
@@ -110,10 +113,14 @@ router.post('/', authenticateToken, async (req, res) => {
 router.get('/:userId/counts', authenticateToken, requireSelf, async (req, res) => {
   try {
     const userId = req.params.userId;
-    const [unread, unreadMsg] = await Promise.all([
+    // unreadMsg is the conversation effective unread (same helper as
+    // the Inbox list/tab/filter), NOT unread MESSAGE notifications —
+    // the two sources raced live (nav 1 vs Unread tab 0, then gone).
+    const [unread, convs] = await Promise.all([
       Notification.countDocuments({ userId, isRead: { $ne: true }, type: { $ne: 'MESSAGE' } }),
-      Notification.countDocuments({ userId, isRead: { $ne: true }, type: 'MESSAGE' }),
+      Conversation.find({ participantIds: userId }).lean(),
     ]);
+    const { total: unreadMsg } = await effectiveUnreadByConv(convs, userId, Message);
     res.json({ unread, unreadMsg });
   } catch (err) {
     res.status(500).json({ error: err.message });

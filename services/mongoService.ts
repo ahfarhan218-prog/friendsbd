@@ -775,7 +775,7 @@ export const mongoService = {
       },
       callback,
       15000,
-      { socketEvents: ['notification:new', 'notification:removed'] }
+      { socketEvents: ['notification:new', 'notification:removed', 'inbox:message'] }
     );
   },
 
@@ -871,7 +871,8 @@ export const mongoService = {
     return createPoller(
       () => get<any[]>(`/messages/conversations/${userId}`),
       callback,
-      5000
+      5000,
+      { socketEvents: ['inbox:message'] }
     );
   },
 

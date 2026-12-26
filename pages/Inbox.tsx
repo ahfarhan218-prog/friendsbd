@@ -38,9 +38,10 @@ const stripBBCode = (t: string) => (t || '').replace(/\[\s*(?:refresh|refreshqz)
 // the legacy global key is purged unread (its owner is unknown), and a
 // cached row is only shown when it provably belongs to the signed-in
 // user (pm id encodes them, or a group row stamped with their ownerId).
-// v2: pre-fix caches hold generic "Member"/empty participant names and
-// stale unread counters — never paint those again.
-const convCacheKey = (uid: string) => `friends_bd_conversations:v2:${uid}`;
+// v3: v2 caches can still hold one empty-name row (self-only/legacy
+// participant shape) that painted an eternal "Loading name" skeleton
+// — never paint those again.
+const convCacheKey = (uid: string) => `friends_bd_conversations:v3:${uid}`;
 const msgDisplayKey = (uid: string, msgId: string) => `msg_display_${uid}_${msgId}`;
 function convBelongsToUser(c: any, uid: string): boolean {
   if (!c || !uid) return false;
@@ -434,7 +435,19 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           <button onClick={() => setShowBBCode(v => !v)} aria-label="BBCode formatting" title="BBCode formatting" className={`w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center active:scale-95 transition-all text-xs font-black text-[#1e3a8a] ${showBBCode ? 'bg-blue-100 border-blue-300' : 'bg-[#f7fbff] border-[#d9e6f7] hover:bg-blue-50'}`}>[B]</button>
           <div className="flex-1 min-w-0 bg-[#f7fbff] border-[1.5px] border-[#d9e6f7] rounded-[21px] px-4 py-2.5 flex items-center focus-within:border-blue-400 focus-within:bg-white transition-all">
             <textarea ref={inputRef} rows={1} wrap="soft" value={newMessageText} onChange={(e) => { setNewMessageText(e.target.value); requestAnimationFrame(growComposer); }} onInput={growComposer}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submitMessage(); } }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || (e.nativeEvent as any).isComposing) return;
+                e.preventDefault();
+                if (e.shiftKey) {
+                  // Explicit newline at the caret — relying on the
+                  // native textarea default concatenated lines live.
+                  const el = e.currentTarget;
+                  const start = el.selectionStart ?? newMessageText.length;
+                  const end = el.selectionEnd ?? newMessageText.length;
+                  setNewMessageText(newMessageText.substring(0, start) + '\n' + newMessageText.substring(end));
+                  requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + 1, start + 1); growComposer(); });
+                } else void submitMessage();
+              }}
               placeholder="Message..." aria-label={chatName ? `Message ${chatName}` : 'Message'}
               className="w-full min-w-0 min-h-[24px] max-h-[120px] resize-none overflow-x-hidden whitespace-pre-wrap break-words bg-transparent outline-none text-sm font-medium leading-relaxed text-slate-900 placeholder:text-slate-400" />
           </div>
@@ -478,6 +491,7 @@ const InboxInner: React.FC = () => {
 
   // PM Conversation States
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [convsLoading, setConvsLoading] = useState(true);
   const [activeChat, setActiveChat] = useState<Conversation | null>(null);
   const [chatMessages, setChatMessages] = useState<Message[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
@@ -549,7 +563,10 @@ const InboxInner: React.FC = () => {
     // global key and legacy plaintext display copies unread.
     try {
       localStorage.removeItem('friends_bd_conversations');
-      if (user?.id) localStorage.removeItem(`friends_bd_conversations:${user.id}`);
+      if (user?.id) {
+        localStorage.removeItem(`friends_bd_conversations:${user.id}`);
+        localStorage.removeItem(`friends_bd_conversations:v2:${user.id}`);
+      }
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
         if (k && k.startsWith('msg_display_') && user?.id && !k.startsWith(`msg_display_${user.id}_`)) {
@@ -561,8 +578,17 @@ const InboxInner: React.FC = () => {
     if (savedConvs && user?.id) {
       try {
         const parsed = JSON.parse(savedConvs);
-        const own = (Array.isArray(parsed) ? parsed : []).filter((c: any) => convBelongsToUser(c, user.id));
+        const own = (Array.isArray(parsed) ? parsed : [])
+          .filter((c: any) => convBelongsToUser(c, user.id))
+          // v3 rows are only written post-sync with resolved names;
+          // an empty/Member name here is terminal, never a skeleton.
+          .map((c: any) => ({
+            ...c,
+            participants: (c.participants || []).map((p: any) => (p.name && p.name !== 'Member' ? p
+              : { ...p, name: p.id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user', isDeleted: true })),
+          }));
         setConversations(own);
+        if (own.length) setConvsLoading(false);
         saveConvCache(user.id, own);
       } catch (e) {
         setConversations([]);
@@ -576,8 +602,9 @@ const InboxInner: React.FC = () => {
   }, []);
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  const allUsersRef = useRef<User[]>([]);
   useEffect(() => {
-    const unsub = mongoService.listenUsers(setAllUsers);
+    const unsub = mongoService.listenUsers((users) => { allUsersRef.current = users; setAllUsers(users); });
     return () => unsub();
   }, []);
   const filteredFriends = allUsers.filter(f => 
@@ -604,32 +631,37 @@ const InboxInner: React.FC = () => {
     const uid = currentUser?.id;
     if (!uid) return;
     const unsub = mongoService.listenConversations(uid, (serverConvs: any[]) => {
+      setConvsLoading(false);
       setConversations(prev => {
         const localById = new Map(prev.map(c => [c.id, c]));
         const merged: Conversation[] = (serverConvs || []).map((sc: any) => {
           const others = (sc.participantIds || []).filter((id: string) => id !== uid);
           const local = localById.get(sc.id);
           const participants = others.map((id: string) => {
-            const u = sc.participantProfiles?.[id] || allUsers.find(x => x.id === id)
+            const u = sc.participantProfiles?.[id] || allUsersRef.current.find(x => x.id === id)
               || local?.participants?.find((x: any) => x.id === id && x.name && x.name !== 'Member');
             if (u) return u;
-            // Server sync landed (profiles ride with the list) or the
-            // member list loaded and this id is in neither: deleted/
-            // legacy participant. Resolve terminally — no eternal
-            // "Member"/loading skeleton.
-            if (sc.participantProfiles || allUsers.length > 0) {
-              return { id, name: id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user', username: id, avatar: '', isDeleted: true } as unknown as User;
-            }
-            return { id, name: '', username: id, avatar: '' } as unknown as User;
+            // This callback IS the server sync: profiles ride with
+            // the list, so an id resolved by neither profiles, the
+            // member list, nor the local copy is deleted/legacy.
+            // Resolve terminally and immediately — no eternal
+            // "Member"/loading skeleton, whatever the shape
+            // (null/missing/self/legacy id).
+            return { id, name: id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user', username: id, avatar: '', isDeleted: true } as unknown as User;
           });
           // AUDIT-A: participants MUST never be empty — the list and the
           // chat header read participants[0].avatar/.name, and an empty
           // array (server conv with no other participant and no local
           // copy) threw during render and blanked the whole page.
+          // Self-only/participant-less rows also land here: the local
+          // copy may carry an empty name, so sanitize it terminally.
           const safeParticipants = participants.length > 0
             ? participants
-            : (local?.participants?.length ? local.participants : [{
-                id: others[0] || sc.id, name: '', username: others[0] || sc.id, avatar: '',
+            : (local?.participants?.length
+              ? local.participants.map((p: any) => (p.name && p.name !== 'Member' ? p
+                : { ...p, name: p.id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user', isDeleted: true }))
+              : [{
+                id: others[0] || sc.id, name: 'Deleted user', username: others[0] || sc.id, avatar: '', isDeleted: true,
               } as unknown as User]);
           return {
             id: sc.id,
@@ -647,16 +679,30 @@ const InboxInner: React.FC = () => {
           } as Conversation;
         });
         // Keep local-only drafts (a chat just started on this device).
+        // A draft whose participant name never resolved (stale cache
+        // row the server no longer lists) resolves terminally too —
+        // it must not keep an eternal loading skeleton.
         const serverIds = new Set(merged.map(c => c.id));
-        for (const c of prev) if (!serverIds.has(c.id) && convBelongsToUser(c, uid)) merged.push(c);
+        for (const c of prev) if (!serverIds.has(c.id) && convBelongsToUser(c, uid)) {
+          merged.push({
+            ...c,
+            participants: (c.participants || []).map((p: any) => {
+              if (p.name && p.name !== 'Member') return p;
+              const u = allUsersRef.current.find(x => x.id === p.id);
+              return u || { ...p, name: p.id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user', isDeleted: true };
+            }),
+          });
+        }
         saveConvCache(uid, merged);
         return merged;
       });
     });
     return () => unsub();
-    // allUsers resolves participant ids to names/avatars; re-sync when it loads.
+    // allUsers is read via ref: depending on it restarted this poller
+    // on every 15s user-list refresh, cancelling in-flight conversation
+    // fetches and leaving pinned-only rows for ~1 minute live.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id, allUsers]);
+  }, [currentUser?.id]);
 
   // Typing indicator: join the conv room and listen for chat:typing
   // (server verifies membership + stamps sender). Emit throttled below.
@@ -962,7 +1008,7 @@ const InboxInner: React.FC = () => {
     const ownLast = (conv as any).lastSenderId && currentUser && (conv as any).lastSenderId === currentUser.id;
     return (
       <button key={conv.id} data-conv-id={conv.id} onClick={() => setActiveChat(conv)}
-        className={`w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
+        className={`w-full max-w-full min-w-0 overflow-hidden flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
         <div className="relative shrink-0">
           {conv.isGroup ? <div className="w-[46px] h-[46px] rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">{conv.icon || '👥'}</div>
             : <Avatar src={other?.avatar} name={displayName(other)} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
@@ -975,10 +1021,10 @@ const InboxInner: React.FC = () => {
             {pinned && <span className="shrink-0 text-[10px]">📌</span>}
           </div>
           <p className="text-[11px] font-bold text-slate-400 truncate">{conv.isGroup ? `${conv.participants.length} members` : other?.id === 'bot_chatgirl' ? 'System · Always online' : statusLabel(other)}</p>
-          <p className={`text-[12.5px] truncate mt-0.5 ${isUnread ? 'font-bold text-[#1e3a8a]' : 'font-medium text-slate-500'}`}>{ownLast ? <span className="text-slate-400">You: </span> : null}{stripBBCode(conv.lastMessage)}</p>
+          <p className={`block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] truncate mt-0.5 ${isUnread ? 'font-bold text-[#1e3a8a]' : 'font-medium text-slate-500'}`}>{ownLast ? <span className="text-slate-400">You: </span> : null}{stripBBCode(conv.lastMessage)}</p>
         </div>
         <div className="shrink-0 flex flex-col items-end gap-1.5">
-          <span className={`text-[11px] font-bold ${isUnread ? 'text-blue-600' : 'text-slate-400'}`}>{conv.timestamp}</span>
+          <span className={`whitespace-nowrap text-[11px] font-bold ${isUnread ? 'text-blue-600' : 'text-slate-400'}`}>{conv.timestamp}</span>
           {isUnread ? <span className="min-w-5 h-5 px-1.5 bg-[#2563eb] text-white text-[11px] font-black rounded-full flex items-center justify-center">{unread}</span>
             : ownLast ? <span className="text-blue-600 text-xs font-black" title="Sent">✓✓</span> : <span className="h-5" />}
         </div>
@@ -989,7 +1035,7 @@ const InboxInner: React.FC = () => {
   return (
     <div className="bg-[#f0f7ff] text-slate-900 font-inter flex flex-col md:h-screen md:overflow-hidden">
       <div className="flex-1 flex min-h-0">
-        <aside className="w-full md:w-[360px] shrink-0 flex flex-col bg-white md:border-r md:border-[#d9e6f7] min-h-0">
+        <aside className="w-full md:w-[360px] max-w-full min-w-0 overflow-hidden shrink-0 flex flex-col bg-white md:border-r md:border-[#d9e6f7] min-h-0">
           <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-2.5">
             <button onClick={() => navigate('/home')} aria-label="Back to Home" className="w-11 h-11 shrink-0 rounded-xl bg-[#f7fbff] border border-[#d9e6f7] text-blue-700 flex items-center justify-center hover:bg-blue-50 active:scale-95 transition-all md:hidden">
               <svg width="20" height="20" className="w-5 h-5 fill-none stroke-current" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" /></svg>
@@ -1016,12 +1062,12 @@ const InboxInner: React.FC = () => {
               </button>
             ))}
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
+          <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-3">
             {showPinned && (
               <>
                 <p className="px-4 pt-2 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">📌 Pinned</p>
                 {showChatgirlPinned && chatgirlConv && renderConvRow(chatgirlConv, true)}
-                {showSupportPinned && <button onClick={() => navigate('/support')} className="w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
+                {showSupportPinned && <button onClick={() => navigate('/support')} className="w-full max-w-full min-w-0 overflow-hidden flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
                   <span className="w-[46px] h-[46px] shrink-0 rounded-full bg-[#1e3a8a] text-white flex items-center justify-center text-xl">🎧</span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5"><span className="text-[14.5px] font-bold text-slate-900">Support</span><span className="text-[10px]">📌</span></span>
@@ -1030,6 +1076,20 @@ const InboxInner: React.FC = () => {
                   </span>
                 </button>}
               </>
+            )}
+            {convsLoading && filteredConversations.length === 0 && pmFilter === 'all' && !q && (
+              <div aria-label="Loading conversations">
+                <p className="px-4 pt-3 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">Recent</p>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex items-center gap-3 px-4 py-2.5 min-h-[64px]">
+                    <div className="w-[46px] h-[46px] shrink-0 rounded-full bg-blue-100 animate-pulse" />
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="h-3.5 w-32 max-w-full rounded bg-blue-100 animate-pulse" />
+                      <div className="h-3 w-48 max-w-full rounded bg-slate-100 animate-pulse" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
             {filteredConversations.length > 0 && <p className="px-4 pt-3 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">Recent</p>}
             {filteredConversations.map((conv) => renderConvRow(conv))}
