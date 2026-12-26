@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { mongoService } from '../services/mongoService';
@@ -266,7 +267,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
     }
 
     if (lower === '[avatar]') {
-      const avatarUrl = currentUser?.avatar || 'https://picsum.photos/seed/anon/100';
+      const avatarUrl = avatarSrc(currentUser?.avatar, currentUser?.gender);
       return (
         <img
           key={index}

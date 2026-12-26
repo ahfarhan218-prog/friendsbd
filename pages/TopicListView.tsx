@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -130,7 +131,7 @@ const TopicListView: React.FC = () => {
         tags,
         authorId: currentUser.id,
         authorName: currentUser.username,
-        authorAvatar: currentUser.avatar || 'https://picsum.photos/seed/anon/200',
+        authorAvatar: avatarSrc(currentUser.avatar, currentUser.gender),
         replyCount: 0,
         views: 0,
         isPinned: isPinned && isStaff,
@@ -146,7 +147,7 @@ const TopicListView: React.FC = () => {
           threadId,
           authorId: currentUser.id,
           authorName: currentUser.username,
-          authorAvatar: currentUser.avatar || 'https://picsum.photos/seed/anon/200',
+          authorAvatar: avatarSrc(currentUser.avatar, currentUser.gender),
           content: newContent.trim(),
           timestamp: Date.now(),
           reactions: {},

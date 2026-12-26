@@ -136,7 +136,7 @@ function sanitizeUser(user, includeEmail = false, includePermissions = false) {
 // mobile nav / home), not how their profile renders, so a visitor must
 // never receive them. profileTheme/coverPhoto/coverType/activeCosmetics
 // stay: they are what renders the visited profile's appearance.
-const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset', 'weeklyAp', 'lastWeeklyReset', 'weeklyPoints', 'currentLocation', 'lotto_active_until'];
+const PUBLIC_FIELDS = ['id', 'name', 'username', 'avatar', 'avatarThumb', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'bio', 'fromCountry', 'country', 'education', 'work', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'dateOfBirth', 'coverPhoto', 'coverType', 'profileTheme', 'musicStatus', 'activeCosmetics', 'rpCosmetics', 'receivedGifts', 'badges', 'points', 'ap', 'totalAp', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'rpWins', 'balance_taka', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'onlineHourGrantDay', 'onlineHourGrantsToday', 'todayAp', 'todayApDate', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset', 'weeklyAp', 'lastWeeklyReset', 'weeklyPoints', 'currentLocation', 'lotto_active_until'];
 
 // Profile Design card = Only Me (2026-12-12): the card's data — owned
 // design ids (cosmetics) and the owner's site-template choices
@@ -180,7 +180,7 @@ function publicUser(user) {
 // name colour) and drops profile-only weight. Full profile
 // (GET /users/:id), AdminPanel (plain GET /users) and wallet surfaces
 // are unchanged.
-const LITE_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'fromCountry', 'country', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'activeCosmetics', 'points', 'ap', 'totalAp', 'todayAp', 'todayApDate', 'weeklyAp', 'lastWeeklyReset', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'dailyGoldenCoins', 'weeklyGoldenCoins', 'dailySilverPoints', 'weeklySilverPoints', 'dailyColorBalls', 'weeklyColorBalls', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
+const LITE_FIELDS = ['id', 'name', 'username', 'avatar', 'avatarThumb', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'fromCountry', 'country', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'activeCosmetics', 'points', 'ap', 'totalAp', 'todayAp', 'todayApDate', 'weeklyAp', 'lastWeeklyReset', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'dailyGoldenCoins', 'weeklyGoldenCoins', 'dailySilverPoints', 'weeklySilverPoints', 'dailyColorBalls', 'weeklyColorBalls', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
 
 function liteUser(user, requesterId) {
   if (!user) return user;
@@ -1009,7 +1009,7 @@ router.post('/', authenticateToken, async (req, res) => {
     // become a free rename (Home calls addUser on every session restore
     // with the full session user, username included). Username is only
     // set on INSERT for a doc that does not exist yet.
-    const allowedFields = ['name', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus'];
+    const allowedFields = ['name', 'avatar', 'avatarThumb', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus'];
     const safeData = {};
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
@@ -1056,11 +1056,11 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'You can only update your own profile.' });
     }
     const ALLOWED_UPDATE_FIELDS = [
-      'name', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation',
+      'name', 'avatar', 'avatarThumb', 'bio', 'gender', 'fromCountry', 'currentLocation',
       'customStatus', 'ghostMode', 'hiddenVisit', 'education', 'work',
       'e2ePublicKey',
     ];
-    const STRING_FIELDS = ['name', 'avatar', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus', 'education', 'work', 'e2ePublicKey'];
+    const STRING_FIELDS = ['name', 'avatar', 'avatarThumb', 'bio', 'gender', 'fromCountry', 'currentLocation', 'customStatus', 'education', 'work', 'e2ePublicKey'];
     const BOOLEAN_FIELDS = ['ghostMode', 'hiddenVisit'];
     for (const f of STRING_FIELDS) {
       if (req.body[f] !== undefined && typeof req.body[f] !== 'string') {

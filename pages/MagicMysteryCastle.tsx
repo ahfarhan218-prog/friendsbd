@@ -364,7 +364,7 @@ const MagicMysteryCastle: React.FC = () => {
           onClick={() => holder.id && navigate(`/profile/${holder.id}`)}
           style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 56, textAlign: 'left', background: '#f0f7ff', border: `1.5px solid ${BORDER}`, borderRadius: 16, padding: '10px 14px', cursor: 'pointer' }}
         >
-          <Avatar src={holder.avatar} name={holder.name} className="object-cover" style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0 }} />
+          <Avatar src={holder.avatar} name={holder.name} gender={holder.gender} className="object-cover" style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0 }} />
           <span style={{ minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 11, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '.07em', color: BLUE }}>🔑 Key Holder</span>
             <span style={{ display: 'block', fontSize: 15, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -633,7 +633,7 @@ const MagicMysteryCastle: React.FC = () => {
                         <span style={{ fontWeight: 900, color: '#b45309', width: 26, textAlign: 'center', flexShrink: 0 }}>
                           {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
                         </span>
-                        <Avatar src={user.avatar} name={user.name} className="object-cover" style={{ width: 38, height: 38, borderRadius: 10, flexShrink: 0 }} />
+                        <Avatar src={user.avatar} name={user.name} gender={user.gender} className="object-cover" style={{ width: 38, height: 38, borderRadius: 10, flexShrink: 0 }} />
                         <span style={{ flex: 1, minWidth: 0 }}>
                           <span style={{ display: 'block', fontWeight: 900, color: NAVY, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {user.name || 'Member'} {user.username ? <span style={{ color: '#64748b', fontWeight: 700 }}>@{user.username}</span> : null}

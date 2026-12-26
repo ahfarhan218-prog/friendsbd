@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -55,7 +56,7 @@ const SiteStatsDashboard: React.FC = () => {
             id: u.id,
             username: u.username || u.name || 'Anonymous',
             plusses,
-            avatar: u.avatar || 'https://picsum.photos/seed/anon/200',
+            avatar: avatarSrc(u.avatar, u.gender),
             role: u.role || 'user'
           });
         });

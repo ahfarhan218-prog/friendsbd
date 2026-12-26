@@ -748,7 +748,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
 
                 {/* Reply input */}
                 <div className="flex flex-wrap items-center gap-2 bg-blue-50 border border-blue-100 rounded-2xl px-3 focus-within:border-blue-500/40 transition-colors">
-                  <Avatar src={currentUser.avatar} name={currentUser.name} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" />
+                  <Avatar src={currentUser.avatar} name={currentUser.name} gender={currentUser.gender} className="w-7 h-7 rounded-lg object-cover border border-blue-100 shrink-0" />
                   <input value={replyText} onChange={e => handleReplyTextChange(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendReply(); } }}
                     placeholder={shout.isClosed ? "Write your answer..." : "Write a reply..."}
@@ -833,7 +833,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                         onClick={() => setShowReactionsModal(false)}
                         className="flex flex-wrap items-center gap-3 min-w-0"
                       >
-                        <Avatar src={entry.avatar} name={entry.name} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
+                        <Avatar src={entry.avatar} name={entry.name} gender={entry.gender} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate"><EliteName user={{ isPremium: entry.isPremium, activeCosmetics: { nameColor: entry.nameColor } }} name={entry.name} showBadge className="text-sm font-black" /></p>
                           <p className="text-sm text-blue-600 font-bold">@{entry.username}</p>
@@ -850,7 +850,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                     id: userId,
                     name: 'User',
                     username: 'user_' + userId.substring(0, 4),
-                    avatar: `https://picsum.photos/seed/${userId}/100`
+                    avatar: ''
                   };
                   const type = getReactionEmoji(entry);
                   const reactIcon = REACTION_ICON[type || ''] || '👍';
@@ -861,7 +861,7 @@ const ShoutCard: React.FC<Props> = ({ shout, currentUser, onReact, onReply, onDe
                         onClick={() => setShowReactionsModal(false)}
                         className="flex flex-wrap items-center gap-3 min-w-0"
                       >
-                        <Avatar src={u.avatar} name={u.name} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
+                        <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-9 h-9 rounded-xl object-cover border border-blue-100 shrink-0" />
                         <div className="min-w-0">
                           {/* Elite Tools (Phase 2): crown for active Elite
                               reactors, from the cached user record (an

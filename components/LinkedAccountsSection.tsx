@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { mongoService, LinkedAccount, LoginHistoryEntry } from '../services/mongoService';
@@ -177,10 +178,10 @@ const LinkedAccountsSection: React.FC<{
                   <div key={link.user.id} className="flex flex-col gap-3 p-3 rounded-2xl bg-[#f0f7ff] border border-[#dbeafe]">
                     <div className="flex items-start gap-3 min-w-0">
                       <img
-                        src={link.user.avatar || `https://picsum.photos/seed/${link.user.id}/100`}
+                        src={avatarSrc(link.user.avatar, link.user.gender)}
                         className="w-11 h-11 rounded-xl object-cover border border-[#cfe0f5] shrink-0"
                         alt=""
-                        onError={(e) => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${link.user.id}/100`; }}
+                        onError={(e) => { (e.target as HTMLImageElement).src = defaultAvatarUrl(link.user.gender); }}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">

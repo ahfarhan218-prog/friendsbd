@@ -16,6 +16,7 @@ import FriendsBDLogo from '../components/FriendsBDLogo';
 import { formatSerialUserId } from '../utils/serialUserId';
 import { xpBadgeName } from '../utils/xpBadge';
 import { supportUrl } from '../utils/supportLink';
+import Avatar from '../components/Avatar';
 
 // ── Per-type notification preferences ──────────────────────────────────────
 // Reactions / Replies / Mentions are server-side preferences now (GET +
@@ -65,7 +66,6 @@ const Settings: React.FC = () => {
 
   const [editName, setEditName] = useState('');
   const [editBio, setEditBio] = useState('');
-  const [editAvatar, setEditAvatar] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editGender, setEditGender] = useState('');
@@ -126,7 +126,6 @@ const Settings: React.FC = () => {
       setCurrentUser(parsed);
       setEditName(parsed.name || '');
       setEditBio(parsed.bio || '');
-      setEditAvatar(parsed.avatar || '');
       setEditUsername(parsed.username || '');
       setEditEmail(parsed.email || '');
       setEditGender(parsed.gender || '');
@@ -337,7 +336,6 @@ const Settings: React.FC = () => {
     const updates: any = {};
     if (editName !== currentUser.name) updates.name = editName;
     if (editBio !== currentUser.bio) updates.bio = editBio;
-    if (editAvatar !== currentUser.avatar) updates.avatar = editAvatar;
     if (editGender !== currentUser.gender) updates.gender = editGender;
     if (editCountry !== currentUser.fromCountry) updates.fromCountry = editCountry;
     if (editEducation !== (currentUser.education || '')) updates.education = editEducation;
@@ -531,13 +529,7 @@ const Settings: React.FC = () => {
                   <p className="text-xs text-slate-500 font-medium truncate max-w-[160px]">@{currentUser.username || 'username'}</p>
                 </div>
                 <button onClick={() => setActiveModal('profile')} className="px-4 py-2 rounded-xl bg-[#2563eb] text-white text-sm font-black">Edit Profile</button>
-                {currentUser.avatar ? (
-                  <img src={currentUser.avatar} alt="" className="w-11 h-11 rounded-full object-cover border-2 border-[#cfe0f5]" />
-                ) : (
-                  <div className="w-11 h-11 rounded-full bg-[#2563eb] text-white flex items-center justify-center text-lg font-black">
-                    {(currentUser.name || 'U').charAt(0).toUpperCase()}
-                  </div>
-                )}
+                <Avatar src={currentUser.avatar} name={currentUser.name} gender={currentUser.gender} className="w-11 h-11 rounded-full object-cover border-2 border-[#cfe0f5]" />
               </div>
             )}
           </div>
@@ -841,7 +833,7 @@ const Settings: React.FC = () => {
                 <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar">
                   <Field label="Display Name" value={editName} onChange={setEditName} placeholder="Your name" />
                   <Field label="Bio" value={editBio} onChange={setEditBio} textarea placeholder="Tell us about yourself" />
-                  <Field label="Avatar URL" value={editAvatar} onChange={setEditAvatar} placeholder="https://..." />
+                  <button type="button" onClick={() => navigate('/profile')} className="w-full rounded-xl border border-[#cfe0f5] bg-[#eff6ff] px-4 py-3 text-left text-sm font-black text-[#1d4ed8]">📷 Change profile picture from your Profile</button>
                   {/* Elite Tools (Phase 2): the server caps custom status
                       at 80 plain-text characters, no HTML — the input
                       enforces the same limit so the save cannot fail. */}

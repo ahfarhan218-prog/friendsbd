@@ -322,6 +322,11 @@ export interface ConferenceRoom {
   invites: string[];
   createdAt: number;
   lastMessage?: string;
+  lastMessageAt?: number;
+  lastSenderName?: string;
+  unreadCount?: number;
+  pinnedCount?: number;
+  memberProfiles?: { id: string; name: string; avatar: string; username?: string; lastActiveTime?: number; lastInteractionAt?: number; isBot?: boolean }[];
 }
 
 export interface ShoutReply {

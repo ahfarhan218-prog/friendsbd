@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -110,7 +111,7 @@ const ForumCreateThread: React.FC = () => {
       categoryId: categoryId || '1',
       authorId: activeUser.id,
       authorName: activeUser.username,
-      authorAvatar: activeUser.avatar || 'https://picsum.photos/seed/anon/200',
+      authorAvatar: avatarSrc(activeUser.avatar, activeUser.gender),
       title: title.trim(),
       tags: tagsList,
       isPinned: false,
@@ -126,7 +127,7 @@ const ForumCreateThread: React.FC = () => {
       threadId,
       authorId: activeUser.id,
       authorName: activeUser.username,
-      authorAvatar: activeUser.avatar || 'https://picsum.photos/seed/anon/200',
+      authorAvatar: avatarSrc(activeUser.avatar, activeUser.gender),
       content: content.trim(),
       timestamp: Date.now(),
       reactions: {},

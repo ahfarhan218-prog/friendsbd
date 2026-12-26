@@ -18,6 +18,7 @@ const Conference: React.FC = () => {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const [room, setRoom] = useState<ConferenceRoom | null>(null);
+  const [rooms, setRooms] = useState<ConferenceRoom[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -56,6 +57,7 @@ const Conference: React.FC = () => {
           const rooms = await roomRes.json();
           const found = (Array.isArray(rooms) ? rooms : []).find((r: ConferenceRoom) => r.id === roomId);
           if (!found) { navigate('/conference'); return; }
+          setRooms(Array.isArray(rooms) ? rooms : []);
           setRoom(found);
         }
         const msgRes = await fetch(`${API_BASE}/conference/rooms/${roomId}/messages`, { headers: getAuthHeaders() });
@@ -215,7 +217,12 @@ const Conference: React.FC = () => {
     } catch (err) { console.error('Error deleting room', err); }
   };
 
-  if (!room || !activeUser) return null;
+  if (!room || !activeUser) return (
+    <div className="min-h-screen bg-[#f0f7ff] px-3 pt-3"><div className="max-w-3xl mx-auto space-y-3" aria-label="Loading conference">
+      <div className="h-16 bg-white border border-[#cfe0f5] rounded-3xl animate-pulse" />
+      {[1,2,3].map(i => <div key={i} className="h-28 bg-white border border-[#cfe0f5] rounded-3xl animate-pulse" />)}
+    </div></div>
+  );
 
   const isOwner = room.creatorId === activeUser.id;
   const isAdmin = activeUser.role === 'admin';
@@ -235,7 +242,7 @@ const Conference: React.FC = () => {
     const canDelete = isMe || isOwner || isAdmin;
     const canPin = isOwner || isAdmin;
     return (
-      <article key={(pinned ? 'pin-' : '') + m.id} className={`w-full bg-white rounded-3xl border p-4 sm:p-5 shadow-sm ${pinned ? 'border-amber-300 bg-amber-50/60' : 'border-[#cfe0f5]'}`}>
+      <article key={(pinned ? 'pin-' : '') + m.id} className={`w-full bg-white rounded-2xl border p-3.5 sm:p-4 shadow-sm ${pinned ? 'border-amber-300 bg-amber-50/60' : 'border-[#cfe0f5]'}`}>
         <div className="flex items-start gap-3">
           <img src={m.senderAvatar || userById(m.senderId)?.avatar || ''} className="w-10 h-10 rounded-2xl border border-[#cfe0f5] shrink-0 object-cover" alt="" />
           <div className="flex-1 min-w-0">
@@ -270,10 +277,48 @@ const Conference: React.FC = () => {
     );
   };
 
+  const dayLabel = (ts: number) => {
+    const d = new Date(ts), now = new Date();
+    const same = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    if (same(d, now)) return 'Today';
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (same(d, y)) return 'Yesterday';
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  let lastDay = '';
+
   return (
     <div className="min-h-screen bg-[#f0f7ff] font-inter text-slate-900">
-      <header className="bg-white/90 backdrop-blur border-b border-[#cfe0f5] p-4 sm:p-6">
-        <div className="max-w-4xl mx-auto flex items-center gap-3">
+    <div className="max-w-6xl mx-auto lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-4 lg:px-4 lg:pt-3">
+      {/* PC conference list column (demo two-column); mobile uses list page */}
+      <aside className="hidden lg:block">
+        <div className="bg-white border border-[#cfe0f5] rounded-3xl shadow-sm overflow-hidden sticky top-3">
+          <div className="px-4 py-3 bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white flex items-center justify-between">
+            <span className="font-black">🛡️ Conference</span>
+            <button onClick={() => navigate('/conference')} className="text-xs font-black bg-white text-[#1e3a8a] px-2.5 py-1.5 rounded-xl">All</button>
+          </div>
+          <div className="max-h-[calc(100vh-140px)] overflow-y-auto divide-y divide-blue-50">
+            {rooms.map(rm => (
+              <button key={rm.id} onClick={() => navigate(`/conference/${rm.id}`)}
+                className={`w-full text-left px-3.5 py-3 flex items-center gap-2.5 ${rm.id === room.id ? 'bg-blue-50' : 'hover:bg-blue-50/60'}`}>
+                <span className="flex -space-x-2 shrink-0">
+                  {(rm.memberProfiles || []).slice(0, 2).map(pr => pr.avatar
+                    ? <img key={pr.id} src={pr.avatar} alt="" className="w-8 h-8 rounded-full border-2 border-white object-cover bg-blue-50" />
+                    : <span key={pr.id} className="w-8 h-8 rounded-full border-2 border-white bg-gradient-to-br from-[#2563eb] to-[#1e3a8a] text-white text-[11px] font-black flex items-center justify-center">{(pr.name || '?').charAt(0).toUpperCase()}</span>)}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-black text-sm text-[#1e3a8a] truncate">{rm.name}{rm.creatorId === activeUser.id ? ' 👑' : ''}</span>
+                  <span className="block text-xs font-bold text-slate-500 truncate">{rm.lastMessage || 'No posts yet'}</span>
+                </span>
+                {(rm.unreadCount || 0) > 0 && rm.id !== room.id && <span className="shrink-0 min-w-5 h-5 px-1 rounded-full bg-[#2563eb] text-white text-[11px] font-black flex items-center justify-center">{rm.unreadCount}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      </aside>
+      <div className="min-w-0">
+      <header className="bg-white/90 backdrop-blur border-b lg:border border-[#cfe0f5] p-3 sm:p-4 lg:rounded-3xl">
+        <div className="flex items-center gap-3">
           <button onClick={() => navigate('/conference')} className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-xl shrink-0" aria-label="Back">
             <svg className="w-5 h-5 text-[#2563eb]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           </button>
@@ -286,12 +331,14 @@ const Conference: React.FC = () => {
               <button onClick={() => setMenuOpen(o => !o)} className="w-10 h-10 bg-blue-50 border border-[#cfe0f5] rounded-xl text-xl font-black text-[#1e3a8a]" aria-label="Conference options">⋮</button>
               {menuOpen && (
                 <div className="absolute right-0 top-12 z-50 w-56 bg-white border border-[#cfe0f5] rounded-2xl shadow-xl p-2">
+                  {isOwner && <p className="px-3 pt-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">Creator</p>}
                   {isOwner && (
                     <>
                       <button onClick={() => { setRenameText(room.name); setShowRename(true); setMenuOpen(false); }} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50 font-bold text-sm">✏️ Change name</button>
                       <button onClick={() => { setShowAdd(true); setMenuOpen(false); }} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50 font-bold text-sm">➕ Add member</button>
                     </>
                   )}
+                  {isAdmin && <p className="px-3 pt-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">Admin</p>}
                   <button onClick={() => { setMenuOpen(false); handleDeleteRoom(); }} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-rose-50 font-bold text-sm text-rose-600">🗑️ Delete conference</button>
                 </div>
               )}
@@ -300,7 +347,25 @@ const Conference: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 pb-24 w-full">
+      <main className="px-3 sm:px-4 lg:px-0 py-3 space-y-3 pb-24 w-full">
+        {/* Member strip */}
+        <div className="bg-white border border-[#cfe0f5] rounded-2xl px-3 py-2.5 flex items-center gap-2 overflow-x-auto shadow-sm">
+          {room.members.slice(0, 12).map(mid => {
+            const mu: any = userById(mid);
+            const pr = presenceState(mu || {});
+            return (
+              <span key={mid} className="relative shrink-0" title={mu?.name || 'Member'}>
+                {mu?.avatar
+                  ? <img src={mu.avatar} alt="" className="w-9 h-9 rounded-full border border-[#cfe0f5] object-cover" />
+                  : <span className="w-9 h-9 rounded-full bg-gradient-to-br from-[#2563eb] to-[#1e3a8a] text-white text-xs font-black flex items-center justify-center">{(mu?.name || '?').charAt(0).toUpperCase()}</span>}
+                <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${pr === 'online' ? 'bg-emerald-400' : pr === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} />
+                {mid === room.creatorId && <span className="absolute -top-2 -left-1 text-[11px]">👑</span>}
+              </span>
+            );
+          })}
+          <span className="text-xs font-black text-slate-500 shrink-0">{room.members.length} members · {onlineCount} online</span>
+          {isOwner && <button onClick={() => setShowAdd(true)} className="ml-auto shrink-0 text-xs font-black text-[#2563eb] bg-blue-50 border border-[#cfe0f5] px-2.5 py-1.5 rounded-xl">➕ Add</button>}
+        </div>
         {pinnedMessages.length > 0 && (
           <section className="space-y-3">
             {pinnedMessages.map(m => postCard(m, true))}
@@ -315,7 +380,16 @@ const Conference: React.FC = () => {
           </div>
         ) : (
           <section className="space-y-3 w-full">
-            {pageMessages.map(m => postCard(m))}
+            {pageMessages.map(m => {
+              const label = dayLabel(m.timestamp);
+              const showDay = label !== lastDay; lastDay = label;
+              return (
+                <React.Fragment key={m.id}>
+                  {showDay && <div className="flex justify-center"><span className="text-[11px] font-black text-slate-500 bg-white border border-[#cfe0f5] px-3 py-1 rounded-full">{label}</span></div>}
+                  {postCard(m)}
+                </React.Fragment>
+              );
+            })}
           </section>
         )}
 
@@ -352,7 +426,12 @@ const Conference: React.FC = () => {
             className="w-full bg-[#f0f7ff] border border-[#cfe0f5] focus:border-[#2563eb] rounded-2xl p-4 text-[15px] outline-none resize-y"
           />
           <div className="flex items-center justify-between gap-3 mt-3">
-            <p className="text-sm font-bold text-slate-500 break-words">Posting as {activeUser.name}</p>
+            <div className="flex items-center gap-1 min-w-0">
+              {['😊','👍','❤️','🎉','🔥'].map(e => (
+                <button key={e} onClick={() => setInputText(t => t + e)} className="w-8 h-8 rounded-lg bg-blue-50 border border-[#cfe0f5] text-base shrink-0" aria-label={`Insert ${e}`}>{e}</button>
+              ))}
+              <p className="text-xs font-bold text-slate-500 truncate ml-1 hidden sm:block">Posting as {activeUser.name}</p>
+            </div>
             <div className="flex gap-2 shrink-0">
               {editingId && (
                 <button onClick={() => { setEditingId(null); setInputText(''); }} className="px-4 py-2.5 rounded-full bg-blue-50 border border-[#cfe0f5] font-black text-sm text-slate-600">Cancel</button>
@@ -397,6 +476,8 @@ const Conference: React.FC = () => {
           )}
         </section>
       </main>
+      </div>
+    </div>
 
       {/* Add member modal (creator only) */}
       {showAdd && isOwner && (

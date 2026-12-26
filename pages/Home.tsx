@@ -921,10 +921,8 @@ const Home: React.FC = () => {
                   ⚙️
                 </button>
               )}
-              <button onClick={() => navigate('/notifications')} aria-label="Notifications"
-                className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
-              </button>
+              {/* Notifications bell lives only in the nav (mobile bottom
+                  ALERTS / PC sidebar Alerts) — no duplicate Home bell. */}
               <button onClick={() => navigate('/inbox')} aria-label={unreadMessagesLabel(unreadMsgs)}
                 className="tpl-title-icon relative w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
@@ -1293,7 +1291,7 @@ const Home: React.FC = () => {
           )}
 
           <div className="flex items-center gap-2.5 px-3 pt-2.5">
-            <Avatar src={activeUser.avatar} name={activeUser.name} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
+            <Avatar src={activeUser.avatar} name={activeUser.name} gender={activeUser.gender} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-black text-slate-900 truncate">{activeUser.name}</p>
             </div>
@@ -1554,7 +1552,7 @@ const Home: React.FC = () => {
               <div className="flex gap-2.5 overflow-x-auto pb-1.5 no-scrollbar w-full">
                 {suggested.map(u => (
                   <button key={u.id} onClick={() => navigate(`/profile/${u.username}`)} className="w-24 p-2.5 text-center shrink-0 bg-blue-50/60 border border-blue-100 hover:border-blue-300 rounded-xl min-w-0">
-                    <Avatar src={u.avatar} name={u.name} className="w-10 h-10 rounded-full mx-auto border border-blue-200 mb-1.5 object-cover" />
+                    <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-10 h-10 rounded-full mx-auto border border-blue-200 mb-1.5 object-cover" />
                     <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{u.name}</p>
                     <p className="text-sm text-slate-500 truncate">@{u.username}</p>
                   </button>

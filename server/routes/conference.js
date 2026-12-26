@@ -46,7 +46,41 @@ router.get('/rooms', authenticateToken, async (req, res) => {
       ? await User.find({ id: { $in: creatorIds } }).select('id userId').lean()
       : [];
     const serialById = new Map(creators.map(u => [u.id, u.userId]));
-    res.json(rooms.map(r => ({ ...r, creatorSerialUserId: serialById.get(r.creatorId) })));
+    // Redesign enrichment: member profiles (avatar stack/online),
+    // last message preview/time, unread + pinned counts. One batch
+    // query each; avatar capped so data-URL avatars cannot bloat list.
+    const roomIds = rooms.map(r => r.id);
+    const memberIds = [...new Set(rooms.flatMap(r => r.members || []))];
+    const [profiles, msgs] = await Promise.all([
+      memberIds.length ? User.find({ id: { $in: memberIds } }).select('id name username avatar lastActiveTime lastInteractionAt isBot').lean() : [],
+      roomIds.length ? ConferenceMessage.find({ roomId: { $in: roomIds } }).select('roomId senderId senderName text timestamp seenBy isPinned').sort({ timestamp: -1 }).lean() : [],
+    ]);
+    const profileById = new Map(profiles.map(u => [u.id, {
+      id: u.id, name: u.name || u.username || 'Member', username: u.username || '',
+      avatar: u.avatar && u.avatar.length <= 300 ? u.avatar : '',
+      lastActiveTime: u.lastActiveTime, lastInteractionAt: u.lastInteractionAt, isBot: !!u.isBot,
+    }]));
+    const byRoom = new Map();
+    for (const m of msgs) {
+      const a = byRoom.get(m.roomId) || { last: null, unread: 0, pinned: 0 };
+      if (!a.last) a.last = m;
+      if (m.senderId !== userId && !(m.seenBy || []).includes(userId)) a.unread++;
+      if (m.isPinned) a.pinned++;
+      byRoom.set(m.roomId, a);
+    }
+    res.json(rooms.map(r => {
+      const a = byRoom.get(r.id) || { last: null, unread: 0, pinned: 0 };
+      return {
+        ...r,
+        creatorSerialUserId: serialById.get(r.creatorId),
+        memberProfiles: (r.members || []).map(id => profileById.get(id) || { id, name: 'Member', avatar: '' }),
+        lastMessage: a.last ? String(a.last.text || '').replace(/\[[^\]]*\]/g, '').slice(0, 140) : '',
+        lastSenderName: a.last?.senderName || '',
+        lastMessageAt: a.last?.timestamp || r.createdAt || 0,
+        unreadCount: a.unread,
+        pinnedCount: a.pinned,
+      };
+    }));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

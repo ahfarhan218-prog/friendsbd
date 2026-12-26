@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -221,10 +222,10 @@ const NotificationsInner: React.FC = () => {
         {/* Avatar */}
         <div className="notif-avatar-wrap">
           <img
-            src={n.senderAvatar || `https://picsum.photos/seed/${n.senderId || 'sys'}/100`}
+            src={avatarSrc(n.senderAvatar)}
             alt={n.senderName}
             className="notif-avatar"
-            onError={(e) => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${n.senderId}/100`; }}
+            onError={(e) => { (e.target as HTMLImageElement).src = defaultAvatarUrl(); }}
           />
           <div
             className="notif-type-badge"

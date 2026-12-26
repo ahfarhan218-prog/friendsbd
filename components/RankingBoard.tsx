@@ -15,6 +15,7 @@ export interface RankingRowData {
   name: string;
   username?: string;
   avatar?: string;
+  gender?: string;
   scoreLabel: string;
   subLabel?: string;
   /** Object carrying presence fields (lastInteractionAt/lastActiveTime/isBot). */
@@ -56,6 +57,7 @@ export const RankingPodium: React.FC<{ rows: RankingRowData[] }> = ({ rows }) =>
               <Avatar
                 src={row.avatar}
                 name={row.name}
+                gender={row.gender ?? row.presenceUser?.gender}
                 className={`${place === 0 ? 'w-12 h-12 sm:w-16 sm:h-16' : 'w-10 h-10 sm:w-12 sm:h-12'} rounded-full object-cover ring-[3px] ${RING[place]}`}
                 textClassName={place === 0 ? 'text-lg' : 'text-sm'}
               />
@@ -95,7 +97,7 @@ export const RankingListRow: React.FC<{ row: RankingRowData }> = ({ row }) => {
         {row.rank <= 3 ? MEDAL[row.rank - 1] : `#${row.rank}`}
       </span>
       <span className="relative shrink-0">
-        <Avatar src={row.avatar} name={row.name} className="w-9 h-9 rounded-full object-cover ring-2 ring-[#cfe0f5]" textClassName="text-xs" />
+        <Avatar src={row.avatar} name={row.name} gender={row.gender ?? row.presenceUser?.gender} className="w-9 h-9 rounded-full object-cover ring-2 ring-[#cfe0f5]" textClassName="text-xs" />
         <PresenceDot user={row.presenceUser ?? row} className="w-3 h-3" />
       </span>
       <span className="min-w-0 flex-1">

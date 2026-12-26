@@ -15,6 +15,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 // coverType 'video' for active Elite, and hasAnimatedCover() gates the
 // render on live Elite status too.
 import { isVideoCoverUrl } from './EliteIdentity';
+import { profileGenderTheme } from '../utils/defaultAvatar';
 
 export const DEFAULT_COVERS = [
   '/covers/cover-dhaka.webp',
@@ -24,6 +25,7 @@ export const DEFAULT_COVERS = [
 
 interface Props {
   coverPhoto?: string | null;
+  gender?: string | null;
   coverType?: string | null;
   isElite?: boolean;
   isOwner?: boolean;
@@ -35,11 +37,11 @@ interface Props {
 }
 
 export const ProfileCoverSlideshow: React.FC<Props> = ({
-  coverPhoto, coverType, isElite, isOwner, coverUploading, shareCopied, onBack, onShare, onChangeCover,
+  coverPhoto, gender, coverType, isElite, isOwner, coverUploading, shareCopied, onBack, onShare, onChangeCover,
 }) => {
   const isVideo = coverType === 'video' && !!isElite && isVideoCoverUrl(coverPhoto);
   const slides = useMemo(
-    () => (coverPhoto ? [coverPhoto, ...DEFAULT_COVERS] : DEFAULT_COVERS),
+    () => (coverPhoto ? [coverPhoto, ...DEFAULT_COVERS] : []),
     [coverPhoto],
   );
   const [index, setIndex] = useState(0);
@@ -57,7 +59,10 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
   const safeIndex = Math.min(index, slides.length - 1);
 
   return (
-    <div className="relative h-[180px] overflow-hidden bg-gradient lg:rounded-3xl-to-br from-[#172f6e] via-[#1e3a8a] to-[#0ea5e9] shadow-lg sm:h-[230px]">
+    <div className="relative h-[180px] overflow-hidden shadow-lg sm:h-[230px]" style={{ background: profileGenderTheme(gender).coverGradient }}>
+      {!coverPhoto && (
+        <div className="absolute inset-0 flex items-center justify-center text-[120px] font-black text-white/15 select-none" aria-hidden="true">{profileGenderTheme(gender).symbol}</div>
+      )}
       {slides.map((src, i) => {
         // Slide 1 is the member's own cover: a <video> when it is an
         // Elite animated cover, an <img> otherwise.
@@ -99,13 +104,13 @@ export const ProfileCoverSlideshow: React.FC<Props> = ({
         </button>
       )}
       {/* dots + counter (template) */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2">
+      {slides.length > 0 && (<div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2">
         {slides.map((_, i) => (
           <button key={i} aria-label={`Cover ${i + 1}`} onClick={() => setIndex(i)}
             className={`h-2 rounded-full transition-all ${i === safeIndex ? 'w-[22px] bg-white' : 'w-2 bg-white/50 hover:bg-white/70'}`} />
         ))}
         <span className="ml-1 rounded-full bg-slate-950/55 px-2 py-0.5 text-xs font-bold text-white shadow">📷 {safeIndex + 1} / {slides.length}</span>
-      </div>
+      </div>)}
     </div>
   );
 };

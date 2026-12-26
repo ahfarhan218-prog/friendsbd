@@ -122,6 +122,7 @@ export const HomeProfileCard: React.FC<HomeProfileCardProps> = ({ user, design, 
         <Avatar
           src={user.avatar}
           name={user.name}
+          gender={user.gender}
           className="object-cover"
           style={{ width: '100%', height: '100%', borderRadius: avatarRadius }}
         />

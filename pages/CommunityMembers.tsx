@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -130,9 +131,9 @@ const MemberCard: React.FC<{ u: User; isOnline: boolean; timeTick: number; activ
           below it, centered. PC keeps the same centered card. */}
       <div className="flex flex-col items-center text-center w-full">
         <div className="relative shrink-0">
-          <img src={u.avatar || `https://picsum.photos/seed/${u.id}/100`}
+          <img src={avatarSrc(u.avatar, u.gender)}
             className={`w-[88px] h-[88px] rounded-full object-cover ring-2 ring-offset-2 ring-offset-white ${presence === 'online' ? 'ring-emerald-400' : presence === 'idle' ? 'ring-amber-400' : 'ring-slate-200'}`} alt=""
-            onError={e => { (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${u.id}/100`; }} />
+            onError={e => { (e.target as HTMLImageElement).src = defaultAvatarUrl(u.gender); }} />
           <span className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-white rounded-full ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`}
             style={presence === 'online' ? { animation: 'pulse-dot 2s infinite' } : {}} />
         </div>
@@ -520,7 +521,7 @@ const CommunityMembers: React.FC = () => {
             <div className="flex gap-2.5 overflow-x-auto pb-1 mt-3 no-scrollbar">
               {suggestions.map(s => (
                 <button key={s.userId} onClick={() => navigate(`/profile/${s.username}`)} className="w-28 p-3 text-center shrink-0 bg-[#f0f7ff] border border-[#dbeafe] hover:border-blue-300 rounded-2xl min-w-0">
-                  <img src={s.avatar || `https://picsum.photos/seed/${s.userId}/100`} alt="" className="w-11 h-11 rounded-full mx-auto border-2 border-blue-200 object-cover" />
+                  <img src={avatarSrc(s.avatar, s.gender)} alt="" className="w-11 h-11 rounded-full mx-auto border-2 border-blue-200 object-cover" />
                   <p className="text-xs sm:text-sm font-bold text-slate-900 truncate mt-1.5">{s.name || s.username}</p>
                   <p className="text-[11px] text-slate-500 truncate">@{s.username}</p>
                   <p className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2 py-0.5 mt-1.5 truncate">{s.reason}</p>
