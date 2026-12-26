@@ -16,6 +16,7 @@ import {
 import { getConvId } from '../utils/convId';
 import { BBCodeParser } from '../components/BBCodeParser';
 import { PresenceDot } from '../components/PresenceDot';
+import { stripBBCode } from '../utils/textUtils';
 
 interface Message {
   id: string;
@@ -454,7 +455,7 @@ const Chat: React.FC = () => {
                       </div>
                       <p className="text-xs sm:text-sm text-slate-900/50 truncate font-medium flex flex-wrap items-center gap-1">
                         {conv.lastMessage?.startsWith('🔒') && <span className="text-emerald-600/70">🔒</span>}
-                        {conv.lastMessage?.replace('🔒 ', '') || 'No messages yet'}
+                        {stripBBCode(conv.lastMessage?.replace('🔒 ', '') || '') || 'No messages yet'}
                       </p>
                     </div>
                   </button>
