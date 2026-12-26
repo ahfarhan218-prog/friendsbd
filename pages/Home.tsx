@@ -65,6 +65,8 @@ const Home: React.FC = () => {
   // poll; after 5s without one, show a retry instead of the empty state.
   // The poller keeps running, so a late response still fills the feed.
   const [shoutsLoaded, setShoutsLoaded] = useState(false);
+  const [shoutsError, setShoutsError] = useState(false);
+  const [shoutRetryKey, setShoutRetryKey] = useState(0);
   const feedTimedOut = useLoadTimeout(!shoutsLoaded);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [editingShout, setEditingShout] = useState<ShoutEntry | null>(null);
@@ -384,7 +386,8 @@ const Home: React.FC = () => {
       pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);
       setShouts(merged);
       setShoutsLoaded(true);
-    });
+      setShoutsError(false);
+    }, () => { if (!shoutsRef.current.length) setShoutsError(true); });
     const socket = getSocket();
     if (socket) {
       socket.on('shout:updated', (s: ShoutEntry) => {
@@ -494,6 +497,19 @@ const Home: React.FC = () => {
       // or District income when leaving Home for another page.
     };
   }, []);
+
+  // In-place shout retry: fresh poller without a full page reload.
+  useEffect(() => {
+    if (!shoutRetryKey) return;
+    const unsub = mongoService.listenShouts(s => {
+      const merged = mergePendingReplies(s, pendingRepliesRef.current);
+      pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);
+      setShouts(merged);
+      setShoutsLoaded(true);
+      setShoutsError(false);
+    }, () => { if (!shoutsRef.current.length) setShoutsError(true); });
+    return unsub;
+  }, [shoutRetryKey]);
 
   // AP live fix (2026-12-11): the Home card showed a frozen localStorage
   // `user_session` snapshot — XP / Today AP lagged the Profile page by
@@ -1417,11 +1433,11 @@ const Home: React.FC = () => {
               // yet" empty state before the first poll resolves, and
               // never a permanent spinner: retry after 5s.
               <div className="py-6 sm:py-12 text-center bg-white rounded-2xl border border-blue-100 shadow-sm shadow-blue-200/40 w-full">
-                {feedTimedOut ? (
+                {(feedTimedOut || shoutsError) ? (
                   <>
                     <span className="text-3xl block mb-2">⏱️</span>
-                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Shouts are taking too long to load</p>
-                    <button onClick={() => window.location.reload()} className="mt-3 bg-blue-600 text-white font-bold text-sm px-6 py-2.5 rounded-xl hover:bg-blue-500">Retry</button>
+                    <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Could not load shouts</p>
+                    <button onClick={() => { setShoutsError(false); setShoutRetryKey(k => k + 1); }} className="mt-3 bg-blue-600 text-white font-bold text-sm px-6 py-2.5 rounded-xl hover:bg-blue-500">Retry</button>
                   </>
                 ) : (
                   <>

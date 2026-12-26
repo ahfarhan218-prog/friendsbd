@@ -1014,6 +1014,13 @@ router.post('/', authenticateToken, async (req, res) => {
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
     }
+    // Session-restore upsert must never erase a real uploaded photo:
+    // Home posts the local session snapshot on mount, and a stale
+    // empty/placeholder avatar there used to overwrite the ImgBB
+    // photo in DB (own profile fell back to the gender silhouette).
+    const isPlaceholder = (v) => !v || /picsum\.photos\/seed\//i.test(String(v)) || /ui-avatars\.com/i.test(String(v)) || /robohash\.org/i.test(String(v));
+    if (isPlaceholder(safeData.avatar)) delete safeData.avatar;
+    if (isPlaceholder(safeData.avatarThumb)) delete safeData.avatarThumb;
     safeData.id = req.body.id;
     if (!safeData.id) return res.status(400).json({ error: 'User ID required' });
     if (safeData.id !== req.user.id) {

@@ -76,6 +76,18 @@ let tokenCheckInFlight: Promise<TokenVerdict> | null = null;
 let lastTokenVerdict: TokenVerdict | null = null;
 let lastTokenVerdictAt = 0;
 
+export async function handleUnauthorized(path: string): Promise<boolean> {
+  const verdict = await checkTokenWithMe();
+  console.warn(`[apiFetch] 401 on ${path} — /auth/me verdict: ${verdict} (${verdict === 'dead' ? 'logging out' : 'keeping session'}).`);
+  if (verdict !== 'dead') return false;
+  clearSiteCache();
+  localStorage.removeItem('auth_token');
+  localStorage.removeItem('user_session');
+  try { sessionStorage.removeItem('staff_pin_unlock'); } catch { /* ignore */ }
+  if (!window.location.hash.startsWith('#/login')) window.location.hash = '#/login';
+  return true;
+}
+
 async function checkTokenWithMe(): Promise<TokenVerdict> {
   const now = Date.now();
   // Home mount fires ~6 apiFetch calls in the first second, so one bad
@@ -144,17 +156,7 @@ async function apiFetchOnce<T>(path: string, options?: RequestInit & { timeoutMs
     // Diagnostic breadcrumb: the next live repro will show in the console
     // WHICH endpoint 401'd and whether the token was alive — that is how
     // the underlying trigger gets identified.
-    const verdict = await checkTokenWithMe();
-    console.warn(`[apiFetch] 401 on ${path} — /auth/me verdict: ${verdict} (${verdict === 'dead' ? 'logging out' : 'keeping session'}).`);
-    if (verdict === 'dead') {
-      clearSiteCache();
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('user_session');
-      try { sessionStorage.removeItem('staff_pin_unlock'); } catch { /* ignore */ }
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
-      }
-    }
+    await handleUnauthorized(path);
     throw new Error('Session expired. Please log in again.');
   }
   if (!res.ok) {
@@ -341,6 +343,7 @@ function createCachedPoller<T>(
   transform: (data: any) => T = (d) => d as T,
   allowPaint: () => boolean = cachePaintAllowed,
   socketEvents?: string[],
+  opts?: { timeoutMs?: number; onError?: (err: any) => void },
 ): () => void {
   if (allowPaint()) {
     const cached = readSiteCache<any>(path, ttlMs);
@@ -350,13 +353,13 @@ function createCachedPoller<T>(
   }
   return createPoller(
     async () => {
-      const fresh = await get<any>(path);
+      const fresh = opts?.timeoutMs ? await apiFetch<any>(path, { method: 'GET', timeoutMs: opts.timeoutMs }) : await get<any>(path);
       if (fresh != null) writeSiteCache(path, fresh);
       return fresh;
     },
     (data) => callback(transform(data)),
     intervalMs,
-    socketEvents ? { socketEvents } : undefined,
+    { ...(socketEvents ? { socketEvents } : {}), ...(opts?.onError ? { onError: opts.onError } : {}) },
   );
 }
 
@@ -623,10 +626,14 @@ export const mongoService = {
   // consumer (Home, Highlights, ShoutHistory, Admin) agrees.
   // Bandwidth Phase 1: socket events refresh instantly; the poll is
   // only a 30s reconcile (was a full latest-50 fetch every 3s).
-  listenShouts: (callback: (shouts: ShoutEntry[]) => void): (() => void) => {
+  listenShouts: (callback: (shouts: ShoutEntry[]) => void, onError?: (err: any) => void): (() => void) => {
+    // Cold Render can exceed the normal 8s GET deadline; shouts get
+    // the same 30s window as Inbox conversations, and Home receives
+    // onError for an in-place retry instead of a stuck spinner.
     return createCachedPoller<ShoutEntry[]>('/shouts', CACHE_TTL.shouts, callback, 30000, normalizeShouts,
       cachePaintAllowed,
-      ['shout:updated', 'shout:deleted', 'shout:reacted', 'shout:reply-reacted', 'shout:created']);
+      ['shout:updated', 'shout:deleted', 'shout:reacted', 'shout:reply-reacted', 'shout:created'],
+      { timeoutMs: 30000, onError });
   },
 
   listenPhotos: (callback: (photos: HighlightPhoto[]) => void): (() => void) => {

@@ -19,7 +19,7 @@ import { formatSerialUserId } from '../utils/serialUserId';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
 import ProfileAvatarUpload from '../components/ProfileAvatarUpload';
-import { profileGenderTheme, defaultAvatarUrl } from '../utils/defaultAvatar';
+import { profileGenderTheme, defaultAvatarUrl, preferRealAvatar } from '../utils/defaultAvatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
 import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
@@ -308,7 +308,18 @@ const Profile: React.FC = () => {
             // value in any of them throws "Objects are not valid as a React
             // child". Coerce the record back to its declared types here,
             // the single point where API/session data enters profile state.
-            const profileData = normalizeProfile(isOwnProfile ? { ...session, ...userData } : userData);
+            const merged = isOwnProfile ? { ...session, ...userData } : userData;
+            if (isOwnProfile) {
+              // Preserve local session identity + a real uploaded
+              // photo: server placeholder/empty avatar must not erase
+              // the ImgBB photo held in the session, and session
+              // token/expiry must survive the profile refresh.
+              merged.avatar = preferRealAvatar(userData.avatar, session?.avatar);
+              merged.avatarThumb = preferRealAvatar(userData.avatarThumb, session?.avatarThumb);
+              if (session?.sessionToken) merged.sessionToken = session.sessionToken;
+              if (session?.sessionExpiry) merged.sessionExpiry = session.sessionExpiry;
+            }
+            const profileData = normalizeProfile(merged);
             setProfile(profileData);
             setBioText(profileData.bio || '');
             if (profileData.customStatus) setStatusInput(profileData.customStatus);
@@ -636,7 +647,7 @@ const Profile: React.FC = () => {
                         ? profile.rpCosmetics.frame
                         : undefined)
                   }>
-                    <Avatar src={profile.avatar} name={profile.name} gender={profile.gender} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
+                    <Avatar src={profile.avatar} fallbackSrc={profile.avatarThumb} name={profile.name} gender={profile.gender} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
                   </ProfileAvatarFrame>
                                     {isOwnProfile && (
                     <button onClick={(e) => { e.stopPropagation(); setAvatarUploadOpen(true); }} style={{ background: genderTheme.accent }} className="absolute -bottom-1 -right-1 w-8 h-8 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">

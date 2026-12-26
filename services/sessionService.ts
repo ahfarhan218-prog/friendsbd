@@ -111,11 +111,18 @@ export async function validateSession(): Promise<'no_session' | 'expired' | 'oth
       // requiresPasswordChange() and the UI can see it.
       try {
         const data = await res.clone().json().catch(() => null as any);
-        if (data && typeof (data as any).mustChangePassword === 'boolean') {
+        if (data) {
+          // Sliding session: /auth/me returns a fresh token when the
+          // current one is near expiry, so an active user is not
+          // bounced to login every hour.
+          if (typeof data.refreshedToken === 'string' && data.refreshedToken) {
+            localStorage.setItem('auth_token', data.refreshedToken);
+          }
           const stored = localStorage.getItem(SESSION_KEY);
           if (stored) {
             const sess = JSON.parse(stored);
-            sess.mustChangePassword = (data as any).mustChangePassword;
+            if (typeof data.mustChangePassword === 'boolean') sess.mustChangePassword = data.mustChangePassword;
+            if (typeof data.sessionExpiry === 'number') sess.sessionExpiry = data.sessionExpiry;
             localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
           }
         }
