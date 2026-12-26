@@ -172,11 +172,13 @@ function publicUser(user) {
 // every field those consumers render (identity, avatar, role/premium,
 // presence timestamps, gender, country, serial, tick, XP/AP/coin
 // leaderboard figures incl. weekly/daily coin fields the coin
-// leaderboards read, today online/AP/XP, current page label, equipped
+// leaderboards read, today online/AP/XP, dailyPoints/lastDailyReset
+// (Top Members Today XP in Home/Highlights reads those two — dropping
+// them made XP always show 0), current page label, equipped
 // name colour) and drops profile-only weight. Full profile
 // (GET /users/:id), AdminPanel (plain GET /users) and wallet surfaces
 // are unchanged.
-const LITE_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'fromCountry', 'country', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'activeCosmetics', 'points', 'ap', 'totalAp', 'todayAp', 'todayApDate', 'weeklyAp', 'lastWeeklyReset', 'todayXp', 'todayXpDate', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'dailyGoldenCoins', 'weeklyGoldenCoins', 'dailySilverPoints', 'weeklySilverPoints', 'dailyColorBalls', 'weeklyColorBalls', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
+const LITE_FIELDS = ['id', 'name', 'username', 'avatar', 'level', 'role', 'user_role', 'isPremium', 'premiumExpiry', 'premiumUntil', 'isOnline', 'fromCountry', 'country', 'lastActiveTime', 'lastInteractionAt', 'ghostMode', 'isBot', 'gender', 'isVerified', 'userId', 'customStatus', 'createdAt', 'status', 'mood', 'activeCosmetics', 'points', 'ap', 'totalAp', 'todayAp', 'todayApDate', 'weeklyAp', 'lastWeeklyReset', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset', 'goldenCoins', 'silverPoints', 'colorBalls', 'goldenBalls', 'plusses', 'reputation_points', 'dailyGoldenCoins', 'weeklyGoldenCoins', 'dailySilverPoints', 'weeklySilverPoints', 'dailyColorBalls', 'weeklyColorBalls', 'dailyStreakCount', 'totalOnlineTime', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation'];
 
 function liteUser(user, requesterId) {
   if (!user) return user;

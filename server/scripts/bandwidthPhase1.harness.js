@@ -23,7 +23,8 @@ t('public fields parsed', PUBLIC.length >= 60);
 t('lite fields parsed', LITE.length >= 40 && LITE.length < PUBLIC.length);
 for (const required of ['id', 'name', 'username', 'avatar', 'role', 'isPremium', 'premiumUntil',
   'lastInteractionAt', 'lastActiveTime', 'gender', 'userId', 'createdAt', 'points', 'ap',
-  'todayAp', 'todayOnlineTime', 'currentLocation', 'goldenCoins', 'silverPoints', 'colorBalls',
+  'todayAp', 'todayApDate', 'todayXp', 'todayXpDate', 'dailyPoints', 'lastDailyReset',
+  'weeklyAp', 'lastWeeklyReset', 'todayOnlineTime', 'lastOnlineDate', 'currentLocation', 'goldenCoins', 'silverPoints', 'colorBalls',
   'weeklyGoldenCoins', 'dailyGoldenCoins', 'weeklySilverPoints', 'dailySilverPoints',
   'weeklyColorBalls', 'dailyColorBalls', 'activeCosmetics', 'fromCountry']) {
   t(`lite keeps ${required}`, LITE.includes(required));
