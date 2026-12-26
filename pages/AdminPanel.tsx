@@ -329,6 +329,8 @@ const AdminPanel: React.FC = () => {
   const [supportStatus, setSupportStatus] = useState('all');
   const [supportActive, setSupportActive] = useState<any>(null);
   const [supportReply, setSupportReply] = useState('');
+  const [supportShotUrl, setSupportShotUrl] = useState('');
+  const [supportShotBusy, setSupportShotBusy] = useState(false);
   const [supportError, setSupportError] = useState<string | null>(null);
   const [categories, setCategories] = useState<ForumCategory[]>([]);
   const [threads, setThreads] = useState<ForumThread[]>([]);
@@ -496,17 +498,29 @@ const AdminPanel: React.FC = () => {
       } catch { /* read-mark is best-effort */ }
     }
   };
+  const uploadSupportShot = async (file: File) => {
+    setSupportShotBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await fetch(`${API_BASE}/upload`, { method: 'POST', headers: getAuthHeaders(), body: fd });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d?.data?.url) throw new Error(d.message || 'Upload failed');
+      setSupportShotUrl(d.data.url);
+    } catch (e) { fail('Screenshot upload failed — you can still reply without it', e); }
+    setSupportShotBusy(false);
+  };
   const replySupportTicket = async () => {
     if (!supportActive || !supportReply.trim()) return;
     await withBusy(`sup-${supportActive.id}`, async () => {
       try {
         const d = await adminApi<any>(`/support/admin/tickets/${supportActive.id}/reply`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: supportReply.trim() }),
+          body: JSON.stringify({ message: supportReply.trim(), attachmentUrl: supportShotUrl || undefined }),
         });
         setSupportActive(d.ticket);
         setSupportTickets(prev => prev.map(x => x.id === d.ticket.id ? d.ticket : x));
-        setSupportReply('');
+        setSupportReply(''); setSupportShotUrl('');
         toast('💬 Support reply sent — member notified.');
       } catch (e) { fail('Support reply failed', e); }
     });
@@ -1750,6 +1764,18 @@ const AdminPanel: React.FC = () => {
                     </div>
                     <textarea value={supportReply} onChange={e => setSupportReply(e.target.value)} rows={3} maxLength={2000} placeholder="Write a reply to the member..."
                       className="w-full bg-[#f0f7ff] border border-[#cfe0f5] rounded-2xl px-4 py-3 text-sm outline-none focus:border-blue-500" />
+                    <div className="flex flex-wrap items-center gap-3 mt-2">
+                      <label className="px-4 py-2.5 rounded-xl bg-white border border-[#cfe0f5] text-xs font-black text-[#2563eb] cursor-pointer min-h-[44px] flex items-center">
+                        {supportShotBusy ? 'Uploading…' : supportShotUrl ? '✅ Screenshot added' : '📷 Add screenshot (optional)'}
+                        <input type="file" accept="image/*" className="hidden" disabled={supportShotBusy}
+                          onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadSupportShot(f); }} />
+                      </label>
+                      {supportShotUrl && <img src={supportShotUrl} alt="Screenshot" className="h-14 rounded-xl border border-[#cfe0f5]" />}
+                      {supportShotUrl && (
+                        <button type="button" onClick={() => setSupportShotUrl('')}
+                          className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-black min-h-[44px]">Remove</button>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-2 mt-3">
                       <button disabled={busy === `sup-${supportActive.id}` || !supportReply.trim()} onClick={replySupportTicket} className="flex-1 min-w-[140px] py-3 rounded-xl bg-[#2563eb] text-white font-black text-sm disabled:opacity-50">Send Reply</button>
                       <select value={supportActive.status} onChange={e => updateSupportTicket({ status: e.target.value })} className="bg-white border border-[#cfe0f5] rounded-xl px-3 py-3 text-sm font-bold min-h-[44px]" aria-label="Ticket status">

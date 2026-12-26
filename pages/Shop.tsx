@@ -6,6 +6,7 @@ import ElitePack from '../components/ElitePack';
 import { shopApi, sfErr, ShopItem } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
 import { formatAp } from '../utils/formatNumber';
+import { SupportLink } from '../components/SupportLink';
 
 // Profile Shop — server-backed cosmetics catalog (GET /shop/catalog).
 // Buy deducts server-side (atomic, 409 when insufficient/already owned);
@@ -221,7 +222,10 @@ const Shop: React.FC = () => {
         ) : error ? (
           <div className="shop-card p-6 text-center">
             <p className="text-sm font-bold text-red-600">{error}</p>
-            <button onClick={load} className="mt-3 bg-[#2563eb] text-white font-bold text-sm px-6 py-2.5 min-h-[44px] rounded-xl">Retry</button>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button onClick={load} className="bg-[#2563eb] text-white font-bold text-sm px-6 py-2.5 min-h-[44px] rounded-xl">Retry</button>
+              <SupportLink label="Payment Support" category="Payment" subject="Shop problem" />
+            </div>
           </div>
         ) : filtered.length === 0 ? (
           <div className="shop-card p-12 text-center">

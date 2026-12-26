@@ -7,6 +7,7 @@ import { isUserOnline, lastSeenLabel, isBotUser, presenceState } from '../servic
 import { isPremiumActive } from '../services/membership';
 import PublicRewardHistoryTab from '../components/PublicRewardHistoryTab';
 import AllRewardHistory from '../components/AllRewardHistory';
+import { SupportLink } from '../components/SupportLink';
 import { uploadImageToImgBB } from '../utils/imgbb';
 import ShoutModal from '../components/ShoutModal';
 import { triggerToast } from '../components/NotificationToast';
@@ -1137,6 +1138,18 @@ const Profile: React.FC = () => {
             {/* Admin Control Panel card removed from profile
                 (2026-12-22) — Admin Tools stay available elsewhere
                 (sidebar / Admin Panel page / 🛡️ Manage link). */}
+
+            {/* Help & Support (own profile only, 2026-12-26) */}
+            {isOwnProfile && (
+              <div className="pf-card p-5 flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-black text-[#1e3a8a]">🎧 Help &amp; Support</p>
+                  <p className="text-xs text-slate-500">Reward missing, payment or account problem? Open a ticket.</p>
+                </div>
+                <SupportLink label="🎧 Help & Support" tab="faq" />
+                <SupportLink label="Reward missing? Contact Support" category="Reward" subject="Missing reward" />
+              </div>
+            )}
 
             {/* All Reward History (owner; admin can view others with Staff PIN) + public RP history */}
             <div className="min-w-0"><AllRewardHistory /></div>

@@ -21,6 +21,7 @@ We're happy to have you in our community. Here's how to get started:
 📜 Before you begin, please read our [rules]Site Rules[/rules].
 🌱 New here? Follow the [rules=newbie]Newbie Guide[/rules] to explore FriendsBD step by step.
 🧠 For quiz participation, please check the [rules=quiz]Quiz Rules[/rules].
+🎧 Need help? [helpown]
 
 Be respectful, stay active and enjoy your journey with FriendsBD! 💙
 
@@ -29,6 +30,7 @@ Be respectful, stay active and enjoy your journey with FriendsBD! 💙
 const text = buildWelcomeMessage('Tania rag');
 ok('exact approved text', text === expected);
 ok('name bbcode cannot inject', buildWelcomeMessage('[rules]Bad[/rules]').includes('Welcome to FriendsBD, (rules)Bad(/rules)!'));
+ok('welcome support link', text.includes('🎧 Need help? [helpown]'));
 ok('external blocker allows welcome tags', !policy.findExternalLink(text));
 
 const auth = read('server/routes/auth.js');

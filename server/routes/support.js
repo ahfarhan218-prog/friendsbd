@@ -20,9 +20,29 @@ const MAX_MESSAGES_PER_TICKET = 100;
 const uid = (p) => `${p}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 const clean = (v, max) => String(v || '').trim().slice(0, max);
 // Screenshots come from POST /api/upload only — never an arbitrary URL.
-const cleanAttachment = (v) => {
+// Attachment is fully optional: empty is fine, but a non-empty value
+// must be our own /uploads/ path (relative, or absolute on this API
+// host). An external URL that merely contains /uploads/ is rejected
+// with a friendly message instead of being silently dropped.
+const cleanAttachment = (v, host) => {
   const url = clean(v, 500);
-  return url && url.includes('/uploads/') ? url : '';
+  if (!url) return { url: '' };
+  const pathOk = (path) => /^\/uploads\/[\w.\-\/]+$/.test(path) && !path.includes('..');
+  if (url.startsWith('/')) return pathOk(url) ? { url } : { error: true };
+  try {
+    const parsed = new URL(url);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:')
+      && host && parsed.host === host && pathOk(parsed.pathname)) {
+      return { url };
+    }
+  } catch { /* fall through to error */ }
+  return { error: true };
+};
+const ATTACHMENT_ERROR = 'Please upload the screenshot again.';
+// Raw server errors never reach the member; the real error is logged.
+const fail = (res, err, message) => {
+  console.error('[support]', err);
+  return res.status(500).json({ error: message });
 };
 // Start of today in Asia/Dhaka as epoch ms (UTC+6, no DST).
 function dhakaDayStart(now = Date.now()) {
@@ -48,6 +68,8 @@ router.post('/tickets', authenticateToken, async (req, res) => {
     if (!category) return res.status(400).json({ error: 'Choose a valid category.' });
     if (subject.length < 3) return res.status(400).json({ error: 'Subject is too short.' });
     if (message.length < 5) return res.status(400).json({ error: 'Message is too short.' });
+    const attachment = cleanAttachment(req.body?.attachmentUrl, req.get('host'));
+    if (attachment.error) return res.status(400).json({ error: ATTACHMENT_ERROR });
     const todayCount = await SupportTicket.countDocuments({
       userId: req.user.id, createdAt: { $gte: dhakaDayStart() },
     });
@@ -63,14 +85,23 @@ router.post('/tickets', authenticateToken, async (req, res) => {
       messages: [{
         id: uid('msg'), senderId: req.user.id, senderName: me?.name || me?.username || 'Member',
         senderRole: 'user', text: message,
-        attachmentUrl: cleanAttachment(req.body?.attachmentUrl) || undefined, timestamp: now,
+        attachmentUrl: attachment.url || undefined, timestamp: now,
       }],
       unreadForStaff: true, unreadForUser: false,
       createdAt: now, updatedAt: now, lastReplyAt: now,
     };
-    await SupportTicket.create(ticket);
-    res.json({ success: true, ticket: pub(ticket) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    // findOneAndUpdate upsert — SupportTicket.create() calls save(),
+    // which throws "document must have an _id before saving" on this
+    // model's {_id: false} schema (same proven pattern as Appeal /
+    // Activity / Notification). That bug failed EVERY new ticket,
+    // with or without a screenshot.
+    const saved = await SupportTicket.findOneAndUpdate(
+      { id: ticket.id },
+      { $setOnInsert: ticket },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+    res.json({ success: true, ticket: pub(saved || ticket) });
+  } catch (err) { return fail(res, err, 'Could not send ticket. Please try again.'); }
 });
 
 // ── User: my tickets ──────────────────────────────────────────────────
@@ -79,7 +110,7 @@ router.get('/tickets', authenticateToken, async (req, res) => {
     const tickets = await SupportTicket.find({ userId: req.user.id })
       .sort({ updatedAt: -1 }).limit(100).lean();
     res.json({ tickets: tickets.map(pub) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── User: one ticket (owner only; reading clears user-unread) ────────
@@ -94,7 +125,7 @@ router.get('/tickets/:id', authenticateToken, async (req, res) => {
       ticket.unreadForUser = false;
     }
     res.json({ ticket: pub(ticket) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── User: reply (rate-limited; reopens an answered ticket) ───────────
@@ -102,6 +133,8 @@ router.post('/tickets/:id/reply', authenticateToken, async (req, res) => {
   try {
     const text = clean(req.body?.message, 2000);
     if (text.length < 1) return res.status(400).json({ error: 'Message is empty.' });
+    const attachment = cleanAttachment(req.body?.attachmentUrl, req.get('host'));
+    if (attachment.error) return res.status(400).json({ error: ATTACHMENT_ERROR });
     const ticket = await SupportTicket.findOne({ id: req.params.id }).lean();
     if (!ticket || ticket.userId !== req.user.id) {
       return res.status(404).json({ error: 'Ticket not found.' });
@@ -120,7 +153,7 @@ router.post('/tickets/:id/reply', authenticateToken, async (req, res) => {
     const msg = {
       id: uid('msg'), senderId: req.user.id, senderName: ticket.name || ticket.username || 'Member',
       senderRole: 'user', text,
-      attachmentUrl: cleanAttachment(req.body?.attachmentUrl) || undefined, timestamp: now,
+      attachmentUrl: attachment.url || undefined, timestamp: now,
     };
     await SupportTicket.updateOne(
       { id: ticket.id },
@@ -128,7 +161,7 @@ router.post('/tickets/:id/reply', authenticateToken, async (req, res) => {
     );
     const fresh = await SupportTicket.findOne({ id: ticket.id }).lean();
     res.json({ success: true, ticket: pub(fresh) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── User: close own ticket ────────────────────────────────────────────
@@ -140,7 +173,7 @@ router.patch('/tickets/:id/close', authenticateToken, async (req, res) => {
     );
     if (!r.matchedCount) return res.status(404).json({ error: 'Ticket not found.' });
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── Staff: unread count for the Admin Panel tab badge ────────────────
@@ -148,7 +181,7 @@ router.get('/admin/unread-count', authenticateToken, requirePermission('support.
   try {
     const count = await SupportTicket.countDocuments({ unreadForStaff: true, status: { $ne: 'closed' } });
     res.json({ count });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── Staff: ticket list with category/status filters ──────────────────
@@ -160,7 +193,7 @@ router.get('/admin/tickets', authenticateToken, requirePermission('support.revie
     const tickets = await SupportTicket.find(filter).sort({ updatedAt: -1 }).limit(200).lean();
     const unreadCount = await SupportTicket.countDocuments({ unreadForStaff: true, status: { $ne: 'closed' } });
     res.json({ tickets: tickets.map(pub), unreadCount });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── Staff: reply (notification + inbox popup to the member) ──────────
@@ -168,6 +201,8 @@ router.post('/admin/tickets/:id/reply', authenticateToken, requirePermission('su
   try {
     const text = clean(req.body?.message, 2000);
     if (text.length < 1) return res.status(400).json({ error: 'Message is empty.' });
+    const attachment = cleanAttachment(req.body?.attachmentUrl, req.get('host'));
+    if (attachment.error) return res.status(400).json({ error: ATTACHMENT_ERROR });
     const ticket = await SupportTicket.findOne({ id: req.params.id }).lean();
     if (!ticket) return res.status(404).json({ error: 'Ticket not found.' });
     if ((ticket.messages || []).length >= MAX_MESSAGES_PER_TICKET) {
@@ -177,7 +212,8 @@ router.post('/admin/tickets/:id/reply', authenticateToken, requirePermission('su
     const msg = {
       id: uid('msg'), senderId: req.adminUser.id,
       senderName: req.adminUser.name || req.adminUser.username || 'Support',
-      senderRole: 'staff', text, timestamp: now,
+      senderRole: 'staff', text,
+      attachmentUrl: attachment.url || undefined, timestamp: now,
     };
     await SupportTicket.updateOne(
       { id: ticket.id },
@@ -185,10 +221,10 @@ router.post('/admin/tickets/:id/reply', authenticateToken, requirePermission('su
     );
     // Member gets a notification AND a Chatgirl inbox message with the
     // inbox popup. Both best-effort; the reply itself already landed.
-    await notifyUser(ticket.userId, `💬 Support replied to your ticket: ${ticket.subject}`, '/support');
+    await notifyUser(ticket.userId, `💬 Support replied to your ticket: ${ticket.subject}`, `/support?tab=mine&ticket=${ticket.id}`);
     await sendChatgirlInboxMessage(
       ticket.userId,
-      `💬 Support replied to your ticket "${ticket.subject}". Open Help & Support to read the reply.`,
+      `💬 Support replied to your ticket "${ticket.subject}". Open Help & Support to read the reply. [helpown]`,
       `support_${ticket.id}_${msg.id}`,
       now,
     ).catch(() => null);
@@ -199,7 +235,7 @@ router.post('/admin/tickets/:id/reply', authenticateToken, requirePermission('su
     });
     const fresh = await SupportTicket.findOne({ id: ticket.id }).lean();
     res.json({ success: true, ticket: pub(fresh) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── Staff: status / assign moderator ──────────────────────────────────
@@ -239,7 +275,7 @@ router.patch('/admin/tickets/:id', authenticateToken, requirePermission('support
     });
     const fresh = await SupportTicket.findOne({ id: ticket.id }).lean();
     res.json({ success: true, ticket: pub(fresh) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 // ── Staff: mark read (clears the unread badge for this ticket) ───────
@@ -247,7 +283,8 @@ router.post('/admin/tickets/:id/read', authenticateToken, requirePermission('sup
   try {
     await SupportTicket.updateOne({ id: req.params.id }, { $set: { unreadForStaff: false } });
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { return fail(res, err, 'Something went wrong. Please try again.'); }
 });
 
 module.exports = router;
+module.exports._test = { cleanAttachment, ATTACHMENT_ERROR };

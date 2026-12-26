@@ -1,6 +1,7 @@
 import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SupportLink } from '../components/SupportLink';
 import { API_BASE, getAuthHeaders, mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { VerifiedTick } from '../components/VerifiedTick';
@@ -1436,6 +1437,7 @@ const Marketplace: React.FC = () => {
                     <div className="flex flex-wrap justify-center gap-2 pt-1">
                       <Link to="/inventory" className="mp-btn mp-btn-primary !px-6 !py-3">🎒 Open Inventory</Link>
                       <button type="button" onClick={closeDetail} className="mp-btn mp-btn-ghost !px-6 !py-3">Continue shopping</button>
+                      <SupportLink label="Order Support" category="Payment" subject={`Marketplace order problem: ${purchase.title}`} />
                     </div>
                   </div>
                 ) : confirming ? (

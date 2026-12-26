@@ -25,7 +25,7 @@ import { useMessageScroll } from '../utils/messageScroll';
 // mentions, heavy per-bubble); plain messages keep the light SmileyText.
 // BBCodeParser renders React nodes (no dangerouslySetInnerHTML) with
 // link/image/color allow-lists, so raw HTML in a message stays inert text.
-const BBCODE_RE = /\[(b|i|u|big|small|center|quote|url|img|clr|color|size|rules|rule|user|mention|topic|fbdmember|fbdmeber|refresh|refreshqz)(=[^\]]+)?\]/i;
+const BBCODE_RE = /\[(b|i|u|big|small|center|quote|url|img|clr|color|size|rules|rule|user|mention|topic|fbdmember|fbdmeber|refresh|refreshqz|helpown)(=[^\]]+)?\]/i;
 const stripBBCode = (t: string) => (t || '').replace(/\[\s*(?:refresh|refreshqz)\s*\]([^[]*?)\[\s*\/(?:refresh|refreshqz)\s*\]/gi, '$1').replace(/\[\s*(?:refresh|refreshqz)\s*\/?\s*\]/gi, '🔄 Refresh').replace(/\[\s*\/?\s*[a-z]+(=[^\]]+)?\s*\/?\s*\]/gi, '');
 
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
 import RevealPacks from '../components/RevealPacks';
+import { SupportLink } from '../components/SupportLink';
 
 // Subscribe page (2026-12-24 swap): Coin & Ball Reveal Packs live
 // here now. The FriendsBD Elite membership pack moved to the
@@ -68,6 +69,9 @@ const Subscribe: React.FC = () => {
         <RevealPacks user={user} onUserUpdate={setUser} />
 
         <button onClick={() => navigate('/shop')} className="w-full bg-white border border-amber-300 text-amber-800 text-sm font-black py-3 min-h-[44px] rounded-2xl hover:bg-amber-50 transition-all">👑 FriendsBD Elite Pack — Shop page →</button>
+        <div className="text-center">
+          <SupportLink label="Payment problem? Contact Support" category="Payment" subject="Subscribe payment problem" />
+        </div>
       </div>
     </div>
   );
