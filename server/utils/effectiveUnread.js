@@ -12,7 +12,7 @@ async function effectiveUnreadByConv(convs, uid, Message) {
   const latestSender = {};
   if (needSender.length && Message) {
     const msgs = await Message.find({ convId: { $in: needSender } })
-      .sort({ timestamp: -1 }).limit(500).lean();
+      .sort({ timestamp: -1 }).limit(500).select('convId senderId').lean();
     for (const m of msgs) if (!latestSender[m.convId]) latestSender[m.convId] = m.senderId;
   }
   const byConv = {};

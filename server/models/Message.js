@@ -29,5 +29,12 @@ const messageSchema = new mongoose.Schema({
 }, { _id: false });
 
 messageSchema.index({ convId: 1, id: 1 }, { unique: true });
+// Inbox list joins: latest message per conversation (effective
+// unread / self-only derivation) and stored sender profile for
+// deleted participants — both sorted by timestamp. Without these
+// the conversations endpoint scanned/sorted the messages collection
+// on every 5s poll (Recent skeleton 75s+, 2026-12-26).
+messageSchema.index({ convId: 1, timestamp: -1 });
+messageSchema.index({ senderId: 1, timestamp: -1 });
 
 module.exports = mongoose.model('Message', messageSchema);

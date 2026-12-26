@@ -27,6 +27,7 @@ import HomeQuizCard from '../components/HomeQuizCard';
 import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 import SpecialDayBanner from '../components/SpecialDayBanner';
 import FriendsBDLogo from '../components/FriendsBDLogo';
+import { InboxUnreadBadge, useNotificationCounts, unreadMessagesLabel } from '../components/InboxUnreadBadge';
 import { getReactionEmoji } from '../utils/shoutReactions';
 import {
   mergePendingReplies, prunePendingReplies, PendingReplies,
@@ -128,6 +129,9 @@ const Home: React.FC = () => {
   const [showStylePicker, setShowStylePicker] = useState(false);
   // Per-shout mute (idea 6): fetched once, passed down to ShoutCard.
   const [mutedShouts, setMutedShouts] = useState<string[]>([]);
+  // Inbox icon unread badge: shared effective-unread store (same
+  // count as Inbox header/tab, socket instant + counts poll).
+  const { unreadMsg: unreadMsgs, pulse: msgBadgePulse } = useNotificationCounts(activeUser?.id);
 
   // Same-day birthdays only: /users/birthdays returns this month's list,
   // so matching the Dhaka day-of-month is exactly "birthday is today".
@@ -921,9 +925,10 @@ const Home: React.FC = () => {
                 className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
               </button>
-              <button onClick={() => navigate('/inbox')} aria-label="Messages"
-                className="tpl-title-icon w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
+              <button onClick={() => navigate('/inbox')} aria-label={unreadMessagesLabel(unreadMsgs)}
+                className="tpl-title-icon relative w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0 bg-white/[0.16] hover:bg-white/25 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-all text-white">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+                <InboxUnreadBadge count={unreadMsgs} pulse={msgBadgePulse} className="absolute -top-1.5 -right-1.5" />
               </button>
             </div>
           </div>

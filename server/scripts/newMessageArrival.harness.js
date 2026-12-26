@@ -57,7 +57,7 @@ ok('quick reply support ticket endpoint', arrival.includes('/support/tickets/') 
 ok('view exact thread deep link', arrival.includes('&conv=') && arrival.includes('group.actionLink'));
 
 // Badge / row / thread
-ok('badge pulse once event', layout.includes('NEW_MESSAGE_ARRIVAL_EVENT') && layout.includes('fbd-badge-pulse') && layout.includes('msgBadgePulse'));
+ok('badge pulse once event', read('components/InboxUnreadBadge.tsx').includes('NEW_MESSAGE_ARRIVAL_EVENT') && layout.includes('fbd-badge-pulse') && layout.includes('msgBadgePulse'));
 const inbox = read('pages/Inbox.tsx');
 ok('row highlight unread bump', inbox.includes('highlightConvId') && inbox.includes('unreadCount: (c.unreadCount || 0) + 1') && inbox.includes('data-conv-id'));
 ok('active thread registry', inbox.includes('setActiveInboxConvId(activeChat?.id'));

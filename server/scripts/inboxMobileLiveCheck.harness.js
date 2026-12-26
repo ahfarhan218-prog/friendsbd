@@ -16,12 +16,12 @@ const helper = read('server/utils/effectiveUnread.js');
 // 1. One effective-unread source everywhere
 ok('helper zeroes own-last', helper.includes('lastSenderId === uid ? 0'));
 ok('helper derives legacy sender', helper.includes('latestSender[m.convId]'));
-ok('list uses helper', messages.includes('effectiveUnreadByConv(convs, uid, Message)'));
+ok('list uses helper', messages.includes('effectiveUnreadByConv(convs, uid0, Message)'));
 ok('count endpoint uses helper', messages.includes('total: count } = await effectiveUnreadByConv'));
 ok('nav counts use helper not MESSAGE notifs', notifs.includes('total: unreadMsg } = await effectiveUnreadByConv')
   && !notifs.includes("type: 'MESSAGE' })"));
 ok('counts refresh on inbox:message', mongo.includes("'notification:removed', 'inbox:message'"));
-ok('conversations refresh on inbox:message', mongo.includes("{ socketEvents: ['inbox:message'] }"));
+ok('conversations refresh on inbox:message', mongo.includes("{ socketEvents: ['inbox:message'], onError }"));
 ok('pinned in unread filter', inbox.includes("pmFilter === 'unread' && effectiveUnread(chatgirlConv) > 0"));
 
 // Helper simulation: own-last stale counter 0, incoming counts, legacy derived
@@ -35,21 +35,21 @@ ok('sim legacy derived own', sim([{ id: 'a', unread_me: 2 }], 'me', { a: 'me' })
 ok('sim legacy derived incoming', sim([{ id: 'a', unread_me: 2 }], 'me', { a: 'x' }) === 2);
 
 // 2. Shift+Enter explicit newline, Enter sends, IME guarded
-ok('shift newline at caret', inbox.includes("if (e.shiftKey)") && inbox.includes("+ '\\n' +"));
-ok('caret restored after newline', inbox.includes('setSelectionRange(start + 1, start + 1)'));
+ok('shift newline at caret', inbox.includes("if (e.shiftKey)") && inbox.includes("el.setRangeText('\\n', start, end, 'end')"));
+ok('caret restored after newline', inbox.includes("new Event('input', { bubbles: true })"));
 ok('enter sends', inbox.includes('else void submitMessage()'));
 ok('ime composing guarded', inbox.includes('isComposing'));
 
 // 3. No pinned-only minute: poller decoupled from allUsers + skeleton
 ok('allUsers via ref in sync', inbox.includes('allUsersRef.current.find'));
-ok('sync effect not dependent on allUsers', inbox.includes('}, [currentUser?.id]);')
+ok('sync effect not dependent on allUsers', inbox.includes('}, [currentUser?.id, convsRetryKey]);')
   && !inbox.includes('}, [currentUser?.id, allUsers]);'));
 ok('convs loading state', inbox.includes('convsLoading') && inbox.includes('setConvsLoading(false)'));
 ok('recent skeleton shown', inbox.includes('Loading conversations'));
 ok('cache paint skips skeleton', inbox.includes('if (own.length) setConvsLoading(false)'));
 
 // 4. Row truncation / timestamp guards
-ok('row overflow hidden min-w-0', inbox.includes('max-w-full min-w-0 overflow-hidden flex items-center gap-3'));
+ok('row overflow hidden min-w-0', inbox.includes('grid grid-cols-[46px_minmax(0,1fr)_auto]'));
 ok('preview ellipsis nowrap', inbox.includes('overflow-hidden text-ellipsis whitespace-nowrap'));
 ok('timestamp nowrap shrink column', inbox.includes('whitespace-nowrap text-[11px] font-bold')
   && inbox.includes('shrink-0 flex flex-col items-end'));

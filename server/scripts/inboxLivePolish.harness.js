@@ -44,7 +44,7 @@ ok('loading passed both panes', (inbox.match(/loading=\{messagesLoading\}/g) || 
 ok('layout grow', inbox.includes('useLayoutEffect(growComposer') && inbox.includes('onInput={growComposer}'));
 ok('wrap soft break words', inbox.includes('wrap="soft"') && inbox.includes('whitespace-pre-wrap break-words') && inbox.includes('overflow-x-hidden'));
 ok('grow max height scroll', inbox.includes('Math.min(el.scrollHeight, 120)') && inbox.includes("el.style.overflowY = el.scrollHeight > 120 ? 'auto' : 'hidden'"));
-ok('shift enter newline kept', inbox.includes('if (e.shiftKey)') && inbox.includes("+ '\\n' +"));
+ok('shift enter newline kept', inbox.includes('if (e.shiftKey)') && inbox.includes("el.setRangeText('\\n'"));
 
 // 6. Modern security toast, same corner as arrival toast
 ok('toast bottom right pc', toast.includes('sm:top-auto sm:bottom-5'));

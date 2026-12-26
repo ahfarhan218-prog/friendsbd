@@ -301,10 +301,20 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     // Bigger Inbox (Elite, Group D): the conversation list shows the
     // latest 50 for everyone, 200 for active Elite — decided from the
     // caller's live DB record, never a client/JWT claim.
-    const caller = await User.findOne({ id: req.user.id }).lean();
+    // Projections everywhere: full User docs (data-URL avatars, wallet,
+    // history) made this endpoint slow enough on a cold backend that
+    // the client's GET deadline aborted every attempt and Recent sat
+    // on its skeleton for 75s+ (2026-12-26).
+    const caller = await User.findOne({ id: req.user.id })
+      .select('isPremium premiumExpiry premiumUntil').lean();
     const limit = isPremiumActive(caller) ? 200 : 50;
+    const uidSafe = /^[A-Za-z0-9_-]+$/.test(req.params.userId);
     const convs = await Conversation.find({ participantIds: req.params.userId })
-      .sort({ lastTimestamp: -1 }).limit(limit).lean();
+      .sort({ lastTimestamp: -1 }).limit(limit)
+      .select(uidSafe
+        ? `id participantIds lastMessage lastTimestamp lastSenderId isGroup groupName icon unread_${req.params.userId}`
+        : undefined)
+      .lean();
     // Participant profiles ride with the list so real names/avatars
     // render immediately — the client used to resolve ids against the
     // 15s lite user poll and showed generic "Member" rows until it
@@ -325,7 +335,7 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     const selfOnly = convs.filter(c => !c.isGroup && !c.participantIds.some(id => id !== uid0));
     if (selfOnly.length) {
       const msgs = await Message.find({ convId: { $in: selfOnly.map(c => c.id) }, senderId: { $ne: uid0 } })
-        .sort({ timestamp: -1 }).limit(200).lean();
+        .sort({ timestamp: -1 }).limit(200).select('convId senderId').lean();
       const derived = {};
       for (const m of msgs) if (!derived[m.convId] && m.senderId) derived[m.convId] = m.senderId;
       for (const c of selfOnly) {
@@ -335,8 +345,13 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     }
     const otherIds = [...new Set(convs.flatMap(c => c.participantIds.filter(id => id !== uid0)))];
     const profiles = {};
+    // Effective unread only needs the conv rows — run it in parallel
+    // with the profile join instead of after it.
+    const unreadPromise = effectiveUnreadByConv(convs, uid0, Message);
     if (otherIds.length) {
-      const users = await User.find({ id: { $in: otherIds } }).lean();
+      const users = await User.find({ id: { $in: otherIds } })
+        .select('id name username avatar role user_role isPremium premiumExpiry premiumUntil isBot lastInteractionAt lastActiveTime verifiedBought verifiedBlueApplied')
+        .lean();
       for (const u of users) {
         profiles[u.id] = {
           id: u.id,
@@ -355,7 +370,7 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
       if (missingIds.length) {
         const stored = {};
         const msgs = await Message.find({ senderId: { $in: missingIds } })
-          .sort({ timestamp: -1 }).limit(200).lean();
+          .sort({ timestamp: -1 }).limit(200).select('senderId senderName senderAvatar').lean();
         for (const m of msgs) {
           if (!stored[m.senderId] && m.senderName && m.senderName !== 'Unknown') {
             stored[m.senderId] = { name: m.senderName, avatar: m.senderAvatar || '' };
@@ -376,11 +391,19 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     // derive it from the latest message). Header/tab/badge/filter and
     // the unread-count endpoint all read this same value.
     const uid = req.params.userId;
-    const { byConv } = await effectiveUnreadByConv(convs, uid, Message);
+    const { byConv } = await unreadPromise;
+    // Slim rows only — spreading the whole Conversation doc shipped
+    // every participant's unread counter and legacy fields per row.
     res.json(convs.map(c => {
       const { lastSenderId, unreadCount } = byConv[c.id];
       return {
-        ...c,
+        id: c.id,
+        participantIds: c.participantIds,
+        lastMessage: c.lastMessage,
+        lastTimestamp: c.lastTimestamp,
+        isGroup: !!c.isGroup,
+        groupName: c.groupName,
+        icon: c.icon,
         lastSenderId,
         unreadCount,
         [`unread_${uid}`]: unreadCount,
@@ -400,7 +423,9 @@ router.get('/conversations/:userId/unread-count', authenticateToken, async (req,
     if (req.params.userId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied.' });
     }
-    const convs = await Conversation.find({ participantIds: req.params.userId }).lean();
+    const uidSafe = /^[A-Za-z0-9_-]+$/.test(req.params.userId);
+    const convs = await Conversation.find({ participantIds: req.params.userId })
+      .select(uidSafe ? `id lastSenderId unread_${req.params.userId}` : undefined).lean();
     // Same effective-unread rule as the conversation list: my own last
     // message means the stored counter is stale and counts as 0.
     const { total: count } = await effectiveUnreadByConv(convs, req.params.userId, Message);

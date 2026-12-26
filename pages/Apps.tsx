@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { APP_DRAWER_DATA } from '../constants';
 import { triggerToast } from '../components/NotificationToast';
@@ -6,14 +6,16 @@ import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService
 import { shoutNotifApi } from '../services/siteFeatures';
 import { countOnline } from '../services/presence';
 import { NumberSkeleton } from '../components/LoadingSkeleton';
+import { useNotificationCounts, formatUnreadBadge } from '../components/InboxUnreadBadge';
 import { QUIZ_SYSTEM_HIDDEN } from '../utils/quizVisibility';
 
 const Apps: React.FC = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
-  const [unreadNotifs, setUnreadNotifs] = useState(0);
-  const [unreadMsgs, setUnreadMsgs] = useState(0);
+  // Shared effective-unread store: Inbox tile badge = same count as
+  // Home header / sidebar / Inbox page, socket instant + poll.
+  const { unread: unreadNotifs, unreadMsg: unreadMsgs, pulse: msgBadgePulse } = useNotificationCounts();
   const [onlineUsers, setOnlineUsers] = useState<number>(0);
   const [totalUsers, setTotalUsers] = useState<number>(0);
   const [forumCount, setForumCount] = useState<number>(0);
@@ -26,21 +28,6 @@ const Apps: React.FC = () => {
   // Zero-flash fix: header Online/Members are skeleton until the
   // first counts fetch settles; a real 0 shows only after that.
   const [countsLoaded, setCountsLoaded] = useState(false);
-
-  // Define valid routes configured in App.tsx
-  const currentUserId = useCallback(() => {
-    try { return JSON.parse(localStorage.getItem('user_session') || '{}').id; } catch { return null; }
-  }, [])();
-
-  useEffect(() => {
-    const uid = currentUserId;
-    if (!uid) return;
-    const unsub = mongoService.listenNotificationCounts(uid, (counts) => {
-      setUnreadNotifs(counts.unread);
-      setUnreadMsgs(counts.unreadMsg);
-    });
-    return () => unsub();
-  }, [currentUserId]);
 
   // AUDIT-B: the old fetch called GET /users with NO auth header, but
   // that route requires authenticateToken (H-7) — it always 401'd, so
@@ -415,7 +402,7 @@ const Apps: React.FC = () => {
                         {/* Pill Badge (real data overrides mock) */}
                         {(() => {
                           const badgeMap: Record<string, string> = {
-                            'inbox': `${unreadMsgs}`,
+                            'inbox': formatUnreadBadge(unreadMsgs) || '0',
                             'notifications': `${unreadNotifs}`,
                             'conference': `${onlineUsers}`,
                             // AUDIT-B: real online-friends count (following
@@ -443,7 +430,7 @@ const Apps: React.FC = () => {
                           const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!(app as any).badge;
                           if (!showBadge) return null;
                           return (
-                            <span className="absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-md z-10 whitespace-nowrap">
+                            <span key={app.id === 'inbox' ? msgBadgePulse : undefined} role={app.id === 'inbox' ? 'status' : undefined} aria-label={app.id === 'inbox' ? `${unreadMsgs} unread messages` : undefined} className={`absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-md z-10 whitespace-nowrap ${app.id === 'inbox' && msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>
                               {realBadge !== undefined ? realBadge : (app as any).badge}
                             </span>
                           );
