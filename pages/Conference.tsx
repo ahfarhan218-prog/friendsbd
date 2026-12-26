@@ -1,3 +1,4 @@
+import Avatar from '../components/Avatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ConferenceRoom, RoomMessage, User } from '../types';
@@ -496,7 +497,7 @@ const Conference: React.FC = () => {
             <div className="overflow-y-auto space-y-2">
               {addCandidates.slice(0, 50).map(u => (
                 <button key={u.id} onClick={() => handleAddMember(u.id)} className="w-full flex items-center gap-3 p-3 bg-blue-50/60 hover:bg-blue-50 rounded-2xl border border-[#cfe0f5] text-left">
-                  <img src={u.avatar} className="w-9 h-9 rounded-xl border border-[#cfe0f5] object-cover" alt="" />
+                  <Avatar src={u.avatar} fallbackSrc={u.avatarThumb} gender={u.gender} name={u.name} className="w-9 h-9 rounded-xl border border-[#cfe0f5] object-cover" />
                   <span className="flex-1 min-w-0">
                     <span className="block font-black text-sm break-words">{u.name}</span>
                     <span className="block text-xs font-bold text-slate-500 break-words">@{u.username}</span>

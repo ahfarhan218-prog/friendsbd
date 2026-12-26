@@ -4,6 +4,7 @@ import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { useStaffPinAction, isStaffPinRequiredError } from '../components/StaffPinGate';
 import { GameClosedCard, formatDhakaDateTime } from '../components/GameClosedCard';
+import Avatar from '../components/Avatar';
 
 // Tournament Announcement (2026-12-25): match schedule board.
 // Staff create a tournament (teams, captain/vice, player lists), then
@@ -12,7 +13,7 @@ import { GameClosedCard, formatDhakaDateTime } from '../components/GameClosedCar
 // given after the tournament ends. One player, one team per
 // tournament (server-enforced; the picker mirrors it).
 type Tab = 'all' | 'upcoming' | 'running' | 'closed';
-interface Person { userId: string; name: string; username?: string; avatar?: string }
+interface Person { userId: string; name: string; username?: string; avatar?: string; avatarThumb?: string; gender?: string }
 interface Team { id: string; name: string; captain: Person | null; viceCaptain: Person | null; players: Person[] }
 interface Tournament {
   id: string; fullName: string; shortName: string; season: number;
@@ -102,7 +103,7 @@ const UserPicker: React.FC<{
       try {
         const data = await api(`/search?q=${encodeURIComponent(q.trim())}&type=users`);
         setResults((data.users || []).map((u: any) => ({
-          userId: u.id, name: u.name || u.username, username: u.username, avatar: u.avatar,
+          userId: u.id, name: u.name || u.username, username: u.username, avatar: u.avatar, avatarThumb: u.avatarThumb, gender: u.gender,
         })));
         setOpen(true);
       } catch { setResults([]); }
@@ -114,9 +115,7 @@ const UserPicker: React.FC<{
       <label className={labelCls}>{label}</label>
       {value ? (
         <div className="mt-1 flex items-center gap-2 rounded-xl border border-[#cfe0f5] bg-white px-3 py-2">
-          {value.avatar
-            ? <img src={value.avatar} alt="" className="h-6 w-6 rounded-full object-cover" />
-            : <span className="grid h-6 w-6 place-items-center rounded-full bg-[#dbeafe] text-xs">👤</span>}
+          <Avatar src={value.avatar} fallbackSrc={value.avatarThumb} gender={value.gender} name={value.name} className="h-6 w-6 rounded-full object-cover" />
           <span className="flex-1 min-w-0 truncate text-sm font-black text-[#1e3a8a]">{value.name}</span>
           <button type="button" onClick={() => onPick(null)} className="text-red-500 font-black text-sm px-1" aria-label={`Remove ${label}`}>✕</button>
         </div>
@@ -132,9 +131,7 @@ const UserPicker: React.FC<{
               <button key={u.userId} type="button" disabled={used}
                 onClick={() => { onPick(u); setQ(''); setOpen(false); }}
                 className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[#eff6ff] disabled:opacity-40">
-                {u.avatar
-                  ? <img src={u.avatar} alt="" className="h-6 w-6 rounded-full object-cover" />
-                  : <span className="grid h-6 w-6 place-items-center rounded-full bg-[#dbeafe] text-xs">👤</span>}
+                <Avatar src={u.avatar} fallbackSrc={u.avatarThumb} gender={u.gender} name={u.name} className="h-6 w-6 rounded-full object-cover" />
                 <span className="flex-1 min-w-0 truncate text-sm font-bold text-[#1e3a8a]">{u.name}</span>
                 {used && <span className="text-[10px] font-black uppercase text-red-500">Already in a team</span>}
               </button>
