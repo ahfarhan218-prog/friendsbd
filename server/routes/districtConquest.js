@@ -11,6 +11,7 @@ const Notification = require('../models/Notification');
 const Shout = require('../models/Shout');
 const DistrictConquest = require('../models/DistrictConquest');
 const game = require('../utils/districtConquest');
+const { grantDistrictWeeklyReward } = require('../utils/districtWeeklyReward');
 const { sendPushToUser } = require('../utils/pushSender');
 const { postSystemShout } = require('../utils/systemShout');
 
@@ -60,6 +61,14 @@ async function mutate(req, fn, idempotencyKey) {
     }
     const result = fn(state, me, now) || { ok: true };
     result.effects = [...(seasonFx.effects || []), ...(result.effects || [])];
+    // Retry a weekly winner auto-reward whose grant/history/state-mark
+    // did not finish on an earlier request. The User claim key makes
+    // this safe on every game load/action; dedupe within this request.
+    for (const fx of game.pendingWeeklyRewardEffects(state)) {
+      if (!result.effects.some((e) => e.kind === fx.kind && e.prizeId === fx.prizeId)) {
+        result.effects.push(fx);
+      }
+    }
     if (idempotencyKey) {
       state.idempotency[idempotencyKey] = { userId: me.id, at: now, result: { ok: result.ok, message: result.message, price: result.price } };
       const keys = Object.keys(state.idempotency);
@@ -79,6 +88,25 @@ async function mutate(req, fn, idempotencyKey) {
     // CAS conflict: someone else committed first — re-read and re-validate.
   }
   throw { status: 409, error: 'The map changed just now. Please try again.' };
+}
+async function markWeeklyRewardPaid(fx, grant) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const doc = await DistrictConquest.findById(DOC_ID).lean();
+    if (!doc) return;
+    const prize = (doc.state.prizes || []).find((p) => p.id === fx.prizeId);
+    if (!prize || prize.status === 'paid-auto') return;
+    prize.status = 'paid-auto';
+    prize.paidAt = Date.now();
+    prize.balancesAfter = grant.balances;
+    prize.idempotencyKey = grant.idempotencyKey;
+    const saved = await DistrictConquest.findOneAndUpdate(
+      { _id: DOC_ID, version: doc.version },
+      { $set: { state: doc.state, version: doc.version + 1, updatedAt: Date.now() } },
+      { new: true },
+    ).lean();
+    if (saved) return;
+  }
+  throw new Error('Weekly reward paid marking conflict; retry required.');
 }
 async function runEffects(effects, actor) {
   for (const fx of effects || []) {
@@ -100,6 +128,9 @@ async function runEffects(effects, actor) {
         await postSystemShout({ content: fx.message, source: 'district-conquest', subjectId: fx.userId });
       } else if (fx.kind === 'division-badge') {
         await User.updateOne({ id: fx.userId }, { $addToSet: { badges: 'Division War Winner' } });
+      } else if (fx.kind === 'district-weekly-reward') {
+        const grant = await grantDistrictWeeklyReward(fx);
+        await markWeeklyRewardPaid(fx, grant);
       } else if (fx.kind === 'champion-badge') {
         await User.updateOne({ id: fx.userId }, {
           $addToSet: { badges: 'District Champion' },
@@ -149,10 +180,13 @@ router.post('/action', authenticateToken, actionLimiter, (req, res) => {
     idempotencyKey ? `${req.user.id}:${String(idempotencyKey).slice(0, 80)}` : null));
 });
 router.post('/quiz/start', authenticateToken, (req, res) => {
-  handle(res, mutate(req, (state, me, now) => { game.startQuiz(state, me, now); return { ok: true, message: 'Quiz started. 30 seconds per question.', effects: [] }; }));
+  handle(res, mutate(req, (state, me, now) => { game.startQuiz(state, me, now); return { ok: true, message: 'Quiz started. 1 minute per question.', effects: [] }; }));
 });
 router.post('/quiz/answer', authenticateToken, quizLimiter, (req, res) => {
-  handle(res, mutate(req, (state, me, now) => game.answerQuiz(state, me, (req.body || {}).optionIndex, now)));
+  const body = req.body || {};
+  handle(res, mutate(req, (state, me, now) => game.answerQuiz(
+    state, me, body.optionIndex, now, body.questionId, body.currentIndex,
+  )));
 });
 router.post('/missions/claim', authenticateToken, (req, res) => {
   handle(res, mutate(req, (state, me, now) => game.claimMission(state, me, String((req.body || {}).missionId || ''), now)));
@@ -241,7 +275,7 @@ router.post('/admin/freeze', ...adminGate, (req, res) => {
     const { entry, effects } = game.finalizeSeason(state, now);
     state.audit.push({ by: me.id, action: 'season:freeze', at: now });
     logAdminAction({ byId: me.id, byName: me.name, action: 'district-conquest-freeze', targetType: 'game', details: entry.championName || '' });
-    return { ok: true, message: `Season frozen. Champion: ${entry.championName || 'none'}. RP prize is manual.`, effects };
+    return { ok: true, message: `Season frozen. Champion: ${entry.championName || 'none'}. Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses.`, effects };
   }));
 });
 router.post('/admin/reset-season', ...adminGate, (req, res) => {

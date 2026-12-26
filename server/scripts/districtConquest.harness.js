@@ -2,6 +2,7 @@
 // Run: node server/scripts/districtConquest.harness.js
 const assert = require('assert');
 const game = require('../utils/districtConquest');
+const { grantDistrictWeeklyReward } = require('../utils/districtWeeklyReward');
 
 const SAT = Date.UTC(2026, 11, 19, 0, 0, 0) - 6 * 3600000; // Sat 2026-12-19 00:00 Dhaka
 let now = SAT + 3600000;
@@ -744,5 +745,169 @@ test('1000 Bangladesh quiz questions: bank quality + merge preserves admin edits
   assert.ok(!JSON.stringify(pub.quiz).includes('correctIndex'), 'no correctIndex anywhere in public quiz');
 });
 
+test('Daily Quiz: 1 minute deadline, stale answer guard and timeout skip', () => {
+  const s = freshState();
+  const a = player(s, 'quiz60', 9);
+  const t0 = tick();
+  game.startQuiz(s, a, t0);
+  assert.strictEqual(game.QUIZ_QUESTION_MS, 60 * 1000, 'question time is exactly 60 seconds');
+  assert.strictEqual(game.QUIZ_ANSWER_GRACE_MS, 5 * 1000, 'only a short arrival grace after the visible minute');
+  assert.strictEqual(a.quiz.questionStartedAt, t0);
+  let pub = game.buildPublicState(s, a.id, t0 + 1000, false);
+  assert.strictEqual(pub.quiz.questionTimeMs, 60000);
+  assert.strictEqual(pub.quiz.deadlineAt, t0 + 60000, 'public countdown deadline is start + 1 minute');
+  assert.ok(pub.quiz.question && pub.quiz.question.correctIndex === undefined, 'correct answer still hidden');
 
-console.log(`\n${passed} District Conquest harness tests passed.`);
+  const firstId = a.quiz.questionIds[0];
+  const first = s.quizBank.find((q) => q.id === firstId);
+  // Refresh/re-entry inside the minute keeps the original deadline.
+  game.startQuiz(s, a, t0 + 30000);
+  assert.strictEqual(a.quiz.questionStartedAt, t0, 'refresh does not reset/extend the minute');
+  assert.throws(
+    () => game.answerQuiz(s, a, first.correctIndex, t0 + 30000, 'stale-question', 0),
+    (err) => err.status === 409 && /already moved on/.test(err.error),
+    'a lost-response retry cannot answer the wrong question',
+  );
+  assert.strictEqual(a.quiz.answers.length, 0, 'stale retry does not advance');
+  const answered = game.answerQuiz(s, a, first.correctIndex, t0 + 31000, firstId, 0);
+  assert.strictEqual(answered.ok, true);
+  assert.strictEqual(a.quiz.answers.length, 1, 'next question is ready/re-enabled');
+  assert.strictEqual(a.quiz.questionStartedAt, t0 + 31000);
+  pub = game.buildPublicState(s, a.id, t0 + 32000, false);
+  assert.strictEqual(pub.quiz.deadlineAt, t0 + 31000 + 60000);
+
+  // Explicit timeout skip is rejected before 60s and accepted at 60s.
+  const secondId = a.quiz.questionIds[1];
+  assert.throws(
+    () => game.answerQuiz(s, a, -1, t0 + 31000 + 59999, secondId, 1),
+    (err) => /still has time left/.test(err.error),
+  );
+  const skipped = game.answerQuiz(s, a, -1, t0 + 31000 + 60000, secondId, 1);
+  assert.strictEqual(skipped.correct, false);
+  assert.strictEqual(skipped.timedOut, true);
+  assert.strictEqual(a.quiz.answers.length, 2, 'timeout advances to next question');
+
+  // A tap just before the deadline may arrive inside the 5s grace;
+  // after that, a real option is timed out and does not score/advance.
+  const thirdId = a.quiz.questionIds[2];
+  const third = s.quizBank.find((q) => q.id === thirdId);
+  const thirdStart = a.quiz.questionStartedAt;
+  const grace = game.answerQuiz(s, a, third.correctIndex, thirdStart + 64000, thirdId, 2);
+  assert.strictEqual(grace.correct, true, 'answer arriving in grace still counts');
+  const fourthId = a.quiz.questionIds[3];
+  const fourth = s.quizBank.find((q) => q.id === fourthId);
+  const fourthStart = a.quiz.questionStartedAt;
+  const late = game.answerQuiz(s, a, fourth.correctIndex, fourthStart + 65001, fourthId, 3);
+  assert.strictEqual(late.correct, false, 'late real option does not score');
+  assert.strictEqual(late.timedOut, true);
+  assert.strictEqual(a.quiz.answers.length, 4, 'late option records that one question as timed out');
+});
+
+test('Weekly winner: pending auto-reward, duplicate finalize/reset, no winner', () => {
+  const s = freshState();
+  const a = player(s, 'weeklywin', 9);
+  const b = player(s, 'weeklysecond', 1);
+  give(s, a, 500); give(s, b, 100);
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  const seasonId = s.season.id;
+  const fin = game.adminControl(s, { id: 'admin', name: 'Admin' }, { action: 'season-freeze' }, tick());
+  const rewardFx = fin.effects.filter((e) => e.kind === 'district-weekly-reward');
+  assert.strictEqual(rewardFx.length, 1, 'one weekly reward effect');
+  assert.deepStrictEqual(rewardFx[0].reward, { rp: 2, goldenBalls: 2, plusses: 10 });
+  assert.strictEqual(rewardFx[0].userId, a.id);
+  const prize = s.prizes.find((p) => p.kind === 'district-weekly-auto');
+  assert.ok(prize && prize.status === 'pending-auto' && prize.rp === 2 && prize.goldenBalls === 2 && prize.plusses === 10);
+  assert.strictEqual(s.hallOfFame.filter((h) => h.seasonId === seasonId).length, 1);
+  assert.ok(fin.effects.some((e) => e.kind === 'shout' && /\+2 RP, \+2 Golden Balls and \+10 Plusses/.test(e.message)));
+  assert.ok(fin.effects.some((e) => e.kind === 'notify' && /Weekly winner reward added/.test(e.message)));
+  assert.ok(fin.effects.some((e) => e.kind === 'champion-badge'), 'champion badge preserved');
+  assert.strictEqual(a.championFrame, true, 'champion frame preserved');
+
+  const again = game.adminControl(s, { id: 'admin', name: 'Admin' }, { action: 'champion-ceremony' }, tick());
+  assert.strictEqual(again.effects.filter((e) => e.kind === 'district-weekly-reward').length, 1, 'retry re-offers pending reward only');
+  assert.strictEqual(again.effects.filter((e) => e.kind === 'shout' || e.kind === 'notify').length, 0, 'duplicate ceremony does not re-shout/notify');
+  assert.strictEqual(s.hallOfFame.filter((h) => h.seasonId === seasonId).length, 1, 'duplicate finalize does not duplicate Hall of Fame');
+  assert.strictEqual(s.prizes.filter((p) => p.kind === 'district-weekly-auto' && p.seasonId === seasonId).length, 1);
+
+  // Admin manual extra prize stays separate; auto status cannot be toggled.
+  const manual = game.adminControl(s, { id: 'admin', name: 'Admin' }, { action: 'prize-select', targetId: a.id, rp: 5 }, tick());
+  assert.ok(manual.message.includes('separate from the weekly winner auto-reward'));
+  assert.strictEqual(s.prizes.filter((p) => p.kind === 'manual-extra').length, 1);
+  assert.throws(
+    () => game.adminControl(s, { id: 'admin', name: 'Admin' }, { action: 'prize-status', prizeId: prize.id }, tick()),
+    (err) => /system-controlled/.test(err.error),
+  );
+
+  game.adminControl(s, { id: 'admin', name: 'Admin' }, { action: 'season-reset', confirm: true }, tick());
+  assert.strictEqual(game.pendingWeeklyRewardEffects(s).length, 1, 'pending reward survives reset for retry');
+  assert.strictEqual(s.hallOfFame.filter((h) => h.seasonId === seasonId).length, 1);
+  assert.ok(s.announcement && /Weekly reward/.test(s.announcement.text), 'champion announcement survives reset');
+
+  const empty = freshState();
+  const noWinner = game.adminControl(empty, { id: 'admin', name: 'Admin' }, { action: 'season-freeze' }, tick());
+  assert.strictEqual(noWinner.effects.filter((e) => e.kind === 'district-weekly-reward').length, 0, 'no valid winner = no reward');
+  assert.strictEqual(empty.prizes.length, 0);
+});
+
+async function weeklyGrantTest() {
+  const users = new Map([['winner1', {
+    id: 'winner1', reputation_points: 10, total_rp: 20,
+    goldenBalls: 3, plusses: 40, total_plusses: 100,
+    districtWeeklyRewardKeys: [],
+  }]]);
+  const history = { ReputationLog: new Map(), RewardHistory: new Map(), WalletTransaction: new Map() };
+  const fakeUser = {
+    findOneAndUpdate: (filter, update) => {
+      const user = users.get(filter.id);
+      if (!user) return { lean: async () => null };
+      if ((user.districtWeeklyRewardKeys || []).includes(filter.districtWeeklyRewardKeys.$ne)) {
+        return { lean: async () => null };
+      }
+      for (const [k, v] of Object.entries(update.$inc)) user[k] = (user[k] || 0) + v;
+      const key = update.$addToSet.districtWeeklyRewardKeys;
+      if (!user.districtWeeklyRewardKeys.includes(key)) user.districtWeeklyRewardKeys.push(key);
+      return { lean: async () => ({ ...user, districtWeeklyRewardKeys: [...user.districtWeeklyRewardKeys] }) };
+    },
+    findOne: (filter) => ({ lean: async () => {
+      const user = users.get(filter.id);
+      return user ? { ...user, districtWeeklyRewardKeys: [...user.districtWeeklyRewardKeys] } : null;
+    } }),
+  };
+  const fakeHistory = (name) => ({
+    findOneAndUpdate: (filter, update) => {
+      const key = filter.idempotencyKey || filter.id;
+      if (!history[name].has(key)) history[name].set(key, update.$setOnInsert);
+      return { lean: async () => history[name].get(key) };
+    },
+  });
+  const deps = {
+    User: fakeUser,
+    ReputationLog: fakeHistory('ReputationLog'),
+    RewardHistory: fakeHistory('RewardHistory'),
+    WalletTransaction: fakeHistory('WalletTransaction'),
+  };
+  const prize = { seasonId: 'season-week-1', seasonName: 'Season Week 1', userId: 'winner1', name: 'Winner' };
+  const first = await grantDistrictWeeklyReward(prize, deps, now);
+  assert.strictEqual(first.alreadyGranted, false);
+  assert.deepStrictEqual(first.balances, { rp: 12, goldenBalls: 5, plusses: 50 });
+  const retry = await grantDistrictWeeklyReward(prize, deps, now + 1000);
+  assert.strictEqual(retry.alreadyGranted, true, 'retry sees claim key');
+  assert.deepStrictEqual(retry.balances, { rp: 12, goldenBalls: 5, plusses: 50 }, 'retry does not double-pay');
+  const user = users.get('winner1');
+  assert.strictEqual(user.total_rp, 22);
+  assert.strictEqual(user.total_plusses, 110);
+  assert.strictEqual(history.ReputationLog.size, 1, 'one RP history row');
+  assert.strictEqual(history.RewardHistory.size, 3, 'RP + Golden Balls + Plusses All Reward History rows');
+  assert.strictEqual(history.WalletTransaction.size, 3, 'three wallet history rows');
+  assert.deepStrictEqual(
+    [...history.RewardHistory.values()].map((r) => [r.currency, r.amount]).sort(),
+    [['goldenBall', 2], ['plusses', 10], ['rp', 2]].sort(),
+  );
+  assert.ok([...history.RewardHistory.values()].every((r) => r.sourceType === 'district_weekly_winner'));
+  passed++;
+  console.log('ok - Weekly winner grant: balances/history exactly once on retry');
+}
+
+weeklyGrantTest()
+  .then(() => console.log(`\n${passed} District Conquest harness tests passed.`))
+  .catch((err) => { console.error(err); process.exit(1); });

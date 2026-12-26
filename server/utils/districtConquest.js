@@ -3,7 +3,8 @@
 // state as one document with a version CAS, so every action is atomic
 // and idempotent, and this file is harness-testable without a database.
 // Jela Points are a season-only currency (milli-points internally) and
-// never convert to RP/AP/coins. RP prizes stay manual/admin-approved.
+// never convert to RP/AP/coins. RP prizes stay manual/admin-approved,
+// except the user-approved weekly champion auto-reward below.
 // Backend deploys server/ only (Render root/Docker COPY server/), so the
 // district data must live inside server/ — requiring ../../shared crashes
 // startup with MODULE_NOT_FOUND on Render. Slim copy without polygons;
@@ -17,6 +18,16 @@ const LOCK_TOTAL = { 1: 40, 2: 60, 3: 80 };
 const SIEGE_PRICE = { 1: 75, 2: 100, 3: 125 }; // user rule 2026-12-23
 const REVENGE_PROTECTION_MS = 12 * 60 * 60 * 1000;
 const DISTRICT_VALUE = { 1: 100, 2: 60, 3: 40 };
+// User rule 2026-12-26: one full minute for every Daily Quiz question.
+// The short grace only covers a tap made before the deadline whose
+// request reaches the server just after it; it does not extend the
+// visible countdown or allow a fresh answer to be chosen late.
+const QUIZ_QUESTION_MS = 60 * 1000;
+const QUIZ_ANSWER_GRACE_MS = 5 * 1000;
+// User rule 2026-12-26: weekly/season winner auto-reward. This is the
+// only automatic District Conquest RP grant; extra season prizes remain
+// manual/admin-approved.
+const WEEKLY_WINNER_REWARD = { rp: 2, goldenBalls: 2, plusses: 10 };
 
 const LEGACY_QUIZ_SEED = [
   ['What is the capital of Bangladesh?', ['Dhaka', 'Chattogram', 'Khulna', 'Rajshahi'], 0, 'Bangladesh'],
@@ -766,7 +777,14 @@ function claimMission(state, player, missionId, now) {
 function startQuiz(state, player, now) {
   assertNotFrozen(player);
   const today = dhakaDateStr(now);
-  if (player.quiz && player.quiz.date === today) return player.quiz;
+  if (player.quiz && player.quiz.date === today) {
+    // Heal only a missing/invalid start stamp. A refresh or re-entry must
+    // never restart the current question's server-side minute.
+    if (!player.quiz.finished && !Number.isFinite(player.quiz.questionStartedAt)) {
+      player.quiz.questionStartedAt = now;
+    }
+    return player.quiz;
+  }
   const bank = state.quizBank.filter((q) => q.active !== false);
   if (bank.length < 10) throw { status: 400, error: 'Quiz question bank is not ready yet.' };
   const seed = hashStr(`${state.season.id}|${today}|${player.id}`);
@@ -777,16 +795,36 @@ function startQuiz(state, player, now) {
   };
   return player.quiz;
 }
-function answerQuiz(state, player, optionIndex, now) {
+function answerQuiz(state, player, optionIndex, now, expectedQuestionId, expectedIndex) {
   assertNotFrozen(player);
   const quiz = startQuiz(state, player, now);
   if (quiz.finished) throw { status: 400, error: 'Today\'s quiz is already finished.' };
-  const qid = quiz.questionIds[quiz.answers.length];
+  const currentIndex = quiz.answers.length;
+  const qid = quiz.questionIds[currentIndex];
+  // The client names the exact question it tapped. If that answer already
+  // landed but its response was lost, a retry must not answer (and skip)
+  // the next question.
+  if ((expectedQuestionId !== undefined && expectedQuestionId !== null && String(expectedQuestionId) !== String(qid))
+    || (expectedIndex !== undefined && expectedIndex !== null && Number(expectedIndex) !== currentIndex)) {
+    throw { status: 409, error: 'That quiz question has already moved on. Please answer the current question.' };
+  }
   const question = state.quizBank.find((q) => q.id === qid);
   if (!question) throw { status: 400, error: 'Quiz question missing.' };
+  const picked = Number(optionIndex);
+  const elapsed = now - quiz.questionStartedAt;
+  // -1 is the client's explicit no-answer timeout skip. It is accepted
+  // only after the visible minute has ended; a real option gets the
+  // small network grace above.
+  const timeoutSkip = picked === -1;
+  if (timeoutSkip && elapsed < QUIZ_QUESTION_MS) {
+    throw { status: 409, error: 'That quiz question still has time left.' };
+  }
+  if (!timeoutSkip && (!Number.isInteger(picked) || picked < 0 || picked >= (question.options || []).length)) {
+    throw { status: 400, error: 'Choose one of the quiz answers.' };
+  }
   if (quiz.answers.length && now - quiz.answers[quiz.answers.length - 1].at < 500) throw { status: 429, error: 'Too fast. Please wait a moment.' };
-  const timedOut = now - quiz.questionStartedAt > 35000;
-  const correct = !timedOut && Number(optionIndex) === question.correctIndex;
+  const timedOut = timeoutSkip || elapsed > QUIZ_QUESTION_MS + QUIZ_ANSWER_GRACE_MS;
+  const correct = !timedOut && picked === question.correctIndex;
   let earned = 0;
   if (correct) {
     earned = is2xAt(state, now) ? 20 : 10;
@@ -794,7 +832,7 @@ function answerQuiz(state, player, optionIndex, now) {
     credit(state, player, earned, 'Daily quiz', now);
     missionCounter(state, player, 'quizCorrect', now);
   }
-  quiz.answers.push({ qid, optionIndex: Number(optionIndex), correct, timedOut, at: now });
+  quiz.answers.push({ qid, optionIndex: timeoutSkip ? null : picked, correct, timedOut, at: now });
   quiz.questionStartedAt = now;
   if (quiz.answers.length >= quiz.questionIds.length) quiz.finished = true;
   markActive(state, player, now);
@@ -897,7 +935,39 @@ function squadAlliance(state, player, otherSquadId) {
   return { ok: true, message: `Alliance formed with ${other.name}.`, effects: other.memberIds.map((id) => ({ kind: 'notify', userId: id, message: `Squad ${squad.name} formed an alliance with your squad.` })) };
 }
 // ── Season lifecycle ────────────────────────────────────────────────
+function weeklyRewardEffect(prize) {
+  return {
+    kind: 'district-weekly-reward',
+    prizeId: prize.id,
+    seasonId: prize.seasonId,
+    seasonName: prize.seasonName,
+    userId: prize.userId,
+    name: prize.name,
+    reward: { ...WEEKLY_WINNER_REWARD },
+  };
+}
+function pendingWeeklyRewardEffects(state) {
+  return (state.prizes || [])
+    .filter((p) => p.kind === 'district-weekly-auto' && p.status === 'pending-auto')
+    .map(weeklyRewardEffect);
+}
 function finalizeSeason(state, now) {
+  const existingEntry = (state.hallOfFame || []).find((h) => h.seasonId === state.season.id);
+  if (state.season.finalizedAt || existingEntry) {
+    // Duplicate freeze/ceremony/reset retries only re-offer a still
+    // pending auto-reward; Hall of Fame, shout, notify and war log are
+    // never duplicated.
+    return {
+      entry: existingEntry || {
+        seasonId: state.season.id, seasonName: state.season.name,
+        championId: state.season.championId || null,
+        championName: state.season.championName || null,
+        score: state.season.championScore || 0,
+      },
+      effects: pendingWeeklyRewardEffects(state),
+      alreadyFinalized: true,
+    };
+  }
   for (const p of Object.values(state.players)) settlePlayer(state, p, Math.min(now, state.season.freezeAt));
   const rows = leaderboard(state);
   const champion = rows[0] || null;
@@ -908,6 +978,7 @@ function finalizeSeason(state, now) {
     squad: s, score: s.memberIds.reduce((sum, id) => sum + (state.players[id] ? scoreOf(state, state.players[id]) : 0), 0),
   })).sort((a, b) => b.score - a.score);
   const entry = {
+    seasonId: state.season.id,
     seasonName: state.season.name, at: now,
     championId: champion ? champion.player.id : null, championName: champion ? champion.player.name : null,
     score: champion ? champion.score : 0,
@@ -915,22 +986,48 @@ function finalizeSeason(state, now) {
     bestSquadName: squadRows[0] ? squadRows[0].squad.name : null,
     quizMasterName: quizMaster && quizMaster.quizCorrectTotal > 0 ? quizMaster.name : null,
     bestRevengeName: bestRevenge && bestRevenge.revengeCount > 0 ? bestRevenge.name : null,
-    prizeNote: 'RP prizes are given manually by Admin.',
+    autoReward: champion ? { ...WEEKLY_WINNER_REWARD } : null,
+    prizeNote: champion
+      ? 'Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses. Extra season prizes are manual by Admin.'
+      : 'No weekly winner this season. Extra season prizes are manual by Admin.',
   };
   state.hallOfFame.unshift(entry);
+  state.season.finalizedAt = now;
+  state.season.championId = entry.championId;
+  state.season.championName = entry.championName;
+  state.season.championScore = entry.score;
   const effects = [];
-  if (champion && !state.season.ceremonyDone) {
-    state.season.ceremonyDone = true;
-    if (!state.prizes.some((p) => p.seasonId === state.season.id && p.userId === champion.player.id)) {
-      state.prizes.unshift({ id: uid('prize'), seasonId: state.season.id, seasonName: state.season.name, userId: champion.player.id, name: champion.player.name, rp: 0, note: 'Champion prize — Admin sets and gives RP manually.', status: 'pending-manual', at: now, by: 'system' });
-    }
-    effects.push({ kind: 'shout', userId: champion.player.id, message: `🏆 District Conquest Champion: ${champion.player.name} won ${state.season.name}! RP prize will be given manually by Admin.` });
-    state.announcement = { text: `${champion.player.name} won ${state.season.name}! RP prize is manual by Admin.`, expiresAt: now + 3 * DAY, by: 'system', at: now };
-  }
   if (champion) {
+    state.season.ceremonyDone = true;
+    // Replace the old system-created pending-manual champion record with
+    // the auto-reward record. Admin-created manual prizes stay separate
+    // extra prizes and are never converted or double-counted as this one.
+    let prize = (state.prizes || []).find((p) => p.seasonId === state.season.id
+      && p.userId === champion.player.id
+      && (p.kind === 'district-weekly-auto' || p.by === 'system'));
+    if (!prize) {
+      prize = {
+        id: uid('prize'), seasonId: state.season.id, seasonName: state.season.name,
+        userId: champion.player.id, name: champion.player.name, at: now, by: 'system',
+      };
+      state.prizes.unshift(prize);
+    }
+    if (prize.status !== 'paid-auto') {
+      Object.assign(prize, {
+        kind: 'district-weekly-auto',
+        rp: WEEKLY_WINNER_REWARD.rp,
+        goldenBalls: WEEKLY_WINNER_REWARD.goldenBalls,
+        plusses: WEEKLY_WINNER_REWARD.plusses,
+        note: 'Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses.',
+        status: 'pending-auto',
+      });
+      effects.push(weeklyRewardEffect(prize));
+    }
+    effects.push({ kind: 'shout', userId: champion.player.id, message: `🏆 District Conquest Champion: ${champion.player.name} won ${state.season.name}! Weekly winner reward: +2 RP, +2 Golden Balls and +10 Plusses.` });
+    state.announcement = { text: `${champion.player.name} won ${state.season.name}! Weekly reward: +2 RP, +2 Golden Balls and +10 Plusses.`, expiresAt: now + 3 * DAY, by: 'system', at: now };
     champion.player.championFrame = true;
     effects.push({ kind: 'champion-badge', userId: champion.player.id });
-    effects.push({ kind: 'notify', userId: champion.player.id, message: `You are the District Conquest BD champion of ${state.season.name}! RP prize will be given manually by Admin.` });
+    effects.push({ kind: 'notify', userId: champion.player.id, message: `You are the District Conquest BD champion of ${state.season.name}! Weekly winner reward added: +2 RP, +2 Golden Balls and +10 Plusses.` });
     war(state, 'season', champion.player, null, null, 0, `${champion.player.name} won ${state.season.name}.`, now);
   }
   return { entry, effects };
@@ -951,6 +1048,7 @@ function resetSeason(state, now, immediate = false) {
   fresh.adminIds = state.adminIds || [];
   fresh.economy = state.economy || fresh.economy;
   fresh.audit = state.audit || [];
+  fresh.announcement = state.announcement || null;
   fresh.championFrames = championFrames;
   Object.assign(state, fresh);
   war(state, 'season', null, null, null, 0, `${state.season.name} has started. Empty districts claim for 30 points, occupied capture is 60.`, now);
@@ -1152,13 +1250,14 @@ function adminControl(state, admin, payload, now) {
   } else if (action === 'prize-select') {
     const p = targetPlayer();
     const rp = clampInt(payload.rp, 0, 10000, 0);
-    const prize = { id: uid('prize'), seasonId: state.season.id, seasonName: state.season.name, userId: p.id, name: p.name, rp, note: String(payload.note || 'Season prize — RP given manually by Admin.').slice(0, 200), status: 'pending-manual', at: now, by: admin.id };
+    const prize = { id: uid('prize'), kind: 'manual-extra', seasonId: state.season.id, seasonName: state.season.name, userId: p.id, name: p.name, rp, note: String(payload.note || 'Extra season prize — RP given manually by Admin.').slice(0, 200), status: 'pending-manual', at: now, by: admin.id };
     state.prizes.unshift(prize);
-    effects.push({ kind: 'notify', userId: p.id, message: `Admin selected you for a District Conquest season prize${rp ? ` (${rp} RP)` : ''}. RP is given manually by Admin.` });
-    message = `Prize recorded for ${p.name} (pending manual RP — nothing auto-granted).`;
+    effects.push({ kind: 'notify', userId: p.id, message: `Admin selected you for an extra District Conquest season prize${rp ? ` (${rp} RP)` : ''}. RP is given manually by Admin.` });
+    message = `Extra prize recorded for ${p.name} (pending manual RP — separate from the weekly winner auto-reward).`;
   } else if (action === 'prize-status') {
     const prize = (state.prizes || []).find((x) => x.id === payload.prizeId);
     if (!prize) throw { status: 404, error: 'Prize not found.' };
+    if (prize.kind === 'district-weekly-auto') throw { status: 400, error: 'Weekly winner auto-reward status is system-controlled and cannot be marked manually.' };
     prize.status = payload.status === 'paid-manual' ? 'paid-manual' : 'pending-manual';
     prize.statusBy = admin.id; prize.statusAt = now;
     message = `Prize marked ${prize.status}. (RP transfer itself is manual, outside the game.)`;
@@ -1172,7 +1271,7 @@ function adminControl(state, admin, payload, now) {
     if (state.season.status === 'frozen') throw { status: 400, error: 'Season is already frozen.' };
     state.season.status = 'frozen';
     const fin = finalizeSeason(state, now); effects.push(...fin.effects);
-    message = `Season frozen. Champion: ${fin.entry.championName || 'none'}. RP prize is manual.`;
+    message = `Season frozen. Champion: ${fin.entry.championName || 'none'}. Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses.`;
   } else if (action === 'season-reset') {
     if (!payload.confirm) throw { status: 400, error: 'Reset needs explicit confirmation.' };
     if (state.season.status === 'frozen') state.season.status = 'archived';
@@ -1180,7 +1279,7 @@ function adminControl(state, admin, payload, now) {
     message = `New season started: ${state.season.name}.`;
   } else if (action === 'champion-ceremony') {
     const fin = finalizeSeason(state, now); effects.push(...fin.effects);
-    message = `Champion ceremony done: ${fin.entry.championName || 'no champion yet'}. Badge, frame, Hall of Fame and pending manual prize recorded.`;
+    message = `Champion ceremony done: ${fin.entry.championName || 'no champion yet'}. Badge, frame, Hall of Fame and weekly winner auto-reward recorded.`;
   } else if (action === 'quiz-add' || action === 'quiz-edit') {
     const opts = Array.isArray(payload.options) ? payload.options.map((o) => String(o || '').trim()).filter(Boolean) : [];
     const text = String(payload.text || '').trim().slice(0, 300);
@@ -1361,11 +1460,12 @@ function buildPublicState(state, meId, now, canManage = false) {
       correct: quizToday ? quizToday.correct : 0, total: 10, earned: quizToday ? quizToday.earned : 0,
       currentIndex: quizToday ? quizToday.answers.length : 0,
       question: currentQuestion ? { id: currentQuestion.id, text: currentQuestion.text, options: currentQuestion.options, category: currentQuestion.category } : null,
-      deadlineAt: quizToday && !quizToday.finished ? quizToday.questionStartedAt + 30000 : null,
+      questionTimeMs: QUIZ_QUESTION_MS,
+      deadlineAt: quizToday && !quizToday.finished ? quizToday.questionStartedAt + QUIZ_QUESTION_MS : null,
     },
     missions: missionsFor(me, now),
     hallOfFame: state.hallOfFame.slice(0, 10),
-    prizeNote: 'Season RP prizes are given manually by Admin after the freeze. Jela Points never convert to RP/AP/coins.',
+    prizeNote: 'Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses. Extra season prizes are manual by Admin. Jela Points never convert to RP/AP/coins.',
     ledger: state.ledger.filter((l) => l.userId === meId).slice(-30).reverse(),
     announcement: state.announcement && (!state.announcement.expiresAt || state.announcement.expiresAt > now) ? state.announcement : null,
     boss: state.boss ? { districtId: state.boss.districtId, districtName: BY_ID[state.boss.districtId]?.name, bonus: state.boss.bonus } : null,
@@ -1375,8 +1475,8 @@ function buildPublicState(state, meId, now, canManage = false) {
   };
 }
 module.exports = {
-  DISTRICTS, BY_ID, QUIZ_SEED, mergeQuizSeed, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
-  performAction, claimMission, startQuiz, answerQuiz, claimUnderdog,
+  DISTRICTS, BY_ID, QUIZ_SEED, QUIZ_QUESTION_MS, QUIZ_ANSWER_GRACE_MS, WEEKLY_WINNER_REWARD, mergeQuizSeed, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
+  performAction, claimMission, startQuiz, answerQuiz, claimUnderdog, pendingWeeklyRewardEffects,
   createSquad, inviteSquad, respondSquad, leaveSquad, removeFromSquad, squadChat, squadAlliance,
   finalizeSeason, resetSeason, buildPublicState, leaderboard, scoreOf, ownedIds,
   dhakaDateStr, dhakaMidnight, is2x, is2xAt, seasonWindow, incomeMilli, treasureDistrictId, war, credit,
