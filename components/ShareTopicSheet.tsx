@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ForumThread, ShoutEntry, User } from '../types';
@@ -159,10 +160,10 @@ const ShareTopicSheet: React.FC<ShareTopicSheetProps> = ({ thread, currentUser, 
         <div className="bg-[#f0f7ff] border border-[#cfe0f5] rounded-3xl p-4">
           <div className="flex items-center gap-3">
             <img
-              src={currentUser.avatar || 'https://picsum.photos/seed/anon/200'}
+              src={avatarSrc(currentUser.avatar, currentUser.gender)}
               alt={currentUser.username || currentUser.name}
               className="forum-avatar-ring w-10 h-10"
-              onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
+              onError={e => { (e.target as HTMLImageElement).src = defaultAvatarUrl(currentUser.gender); }}
             />
             <div className="min-w-0">
               <p className="text-sm font-black text-slate-900 truncate">

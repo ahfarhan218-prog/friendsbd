@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import RpGiveRewardModal from '../components/RpGiveRewardModal';
@@ -137,10 +138,10 @@ const PostCard: React.FC<PostCardProps> = ({ post, index, isMainPost, currentUse
           {/* Avatar */}
           <Link to={`/profile/${profileName}`} className="relative shrink-0 block cursor-pointer transition-transform hover:scale-105 active:scale-95">
             <img
-              src={post.authorAvatar || 'https://picsum.photos/seed/anon/200'}
+              src={avatarSrc(post.authorAvatar)}
               alt={post.authorName}
               className="w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-full object-cover"
-              onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
+              onError={e => { (e.target as HTMLImageElement).src = defaultAvatarUrl(); }}
             />
           </Link>
 
@@ -676,7 +677,7 @@ const TopicThreadDetails: React.FC = () => {
               <div>
                 <div className="flex items-center gap-[9px]">
                   <img
-                    src={currentUser.avatar || 'https://picsum.photos/seed/anon/200'}
+                    src={avatarSrc(currentUser.avatar, currentUser.gender)}
                     alt={currentUser.username}
                     className="w-8 h-8 rounded-full object-cover shrink-0"
                   />

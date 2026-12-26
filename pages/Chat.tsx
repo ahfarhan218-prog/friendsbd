@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -249,7 +250,7 @@ const Chat: React.FC = () => {
       id: msgId,
       senderId: currentUser.id,
       senderName: currentUser.name,
-      senderAvatar: currentUser.avatar || `https://picsum.photos/seed/${currentUser.id}/100`,
+      senderAvatar: avatarSrc(currentUser.avatar, currentUser.gender),
       senderPublicKey: myPubKey, // recipient needs this to decrypt
       text: ciphertext,
       time: nowTime,
@@ -327,7 +328,7 @@ const Chat: React.FC = () => {
         recipientId,
         currentUser.id,
         currentUser.name,
-        currentUser.avatar || `https://picsum.photos/seed/${currentUser.id}/100`,
+        avatarSrc(currentUser.avatar, currentUser.gender),
         text, // send plaintext in notification preview
         activeChat.id
       );

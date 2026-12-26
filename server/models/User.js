@@ -7,6 +7,7 @@ const userSchema = new mongoose.Schema({
   name: String,
   username: { type: String, index: true },
   avatar: String,
+  avatarThumb: String,
   level: { type: Number, default: 1 },
   points: { type: Number, default: 0 },
   claimedRewards: [{ type: String }], // Rewards Hub items redeemed via POST /api/rewards/redeem

@@ -18,6 +18,8 @@ import { isSystemAdminAccount } from '../utils/systemAdmin';
 import { formatSerialUserId } from '../utils/serialUserId';
 import { useLoadTimeout, PAGE_LOAD_TIMEOUT_MS } from '../utils/loadTimeout';
 import Avatar from '../components/Avatar';
+import ProfileAvatarUpload from '../components/ProfileAvatarUpload';
+import { profileGenderTheme, defaultAvatarUrl } from '../utils/defaultAvatar';
 // Profile Design 2026-12-07: category cards + Last Show box.
 import ProfileLastShow from '../components/ProfileLastShow';
 import ProfileFeatureCategories from '../components/ProfileFeatureCategories';
@@ -125,8 +127,7 @@ const Profile: React.FC = () => {
   const [editWork, setEditWork] = useState('');
 
   const [statusInput, setStatusInput] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarUploadOpen, setAvatarUploadOpen] = useState(false);
   const [avatarShoutId, setAvatarShoutId] = useState<string | null>(null);
   const [showShoutModal, setShowShoutModal] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
@@ -404,29 +405,28 @@ const Profile: React.FC = () => {
     return () => { cancelled = true; };
   }, [profile?.id, profile?.role, profile?.activeCosmetics?.frame, profile?.rpCosmetics?.frame, isOwnProfile]);
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !profile) return;
-    setUploadingAvatar(true);
-    try {
-      const imageUrl = await uploadImageToImgBB(file);
-      // updateUser swallows PATCH failures (returns false) — a failed save
-      // must NOT toast success or post the avatar shout: throw before
-      // either, so the catch below tells the user it didn't save.
-      const saved = await mongoService.updateUser(profile.id, { avatar: imageUrl });
-      if (!saved) throw new Error('Photo uploaded but could not be saved to your profile. Please try again.');
-      const newShout = { id: 'sh_' + Date.now(), displayId: Date.now(), user: profile.name, username: profile.username, userId: profile.id, avatar: imageUrl, content: `Updated their profile picture \n\n [img]${imageUrl}[/img]`, time: 'Just now', timestamp: Date.now(), userReactions: {}, replies: [], isPremium: !!profile.isPremium, isPinned: false, isClosed: false };
-      await mongoService.addShout(newShout as any);
-      triggerToast({ id: 'avatar-update', type: 'SYSTEM', message: 'Profile picture updated!', senderId: 'system', senderName: 'System', senderAvatar: imageUrl, timestamp: Date.now(), isRead: false });
-      setProfile({ ...profile, avatar: imageUrl });
-      const s = JSON.parse(localStorage.getItem('user_session') || '{}');
-      if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, avatar: imageUrl }));
-    } catch (err: any) {
-      // Was an empty catch — the upload 401'd silently and nothing happened
-      // at all. Surface the real error like the cover handler does.
-      triggerToast({ id: 'avatar-fail', type: 'SYSTEM', message: sfErr(err), senderId: 'system', senderName: 'System', senderAvatar: profile.avatar, timestamp: Date.now(), isRead: false });
-    }
-    finally { setUploadingAvatar(false); if (fileInputRef.current) fileInputRef.current.value = ''; }
+  // Profile pic (2026-12-26): crop modal uploads 512 WebP + thumb to
+  // ImgBB only, then this saves the URL (server auto-posts Gallery),
+  // posts the existing update shout, and syncs the session.
+  const handleAvatarSaved = async (imageUrl: string, thumbUrl: string) => {
+    if (!profile) return;
+    const saved = await mongoService.updateUser(profile.id, { avatar: imageUrl, avatarThumb: thumbUrl });
+    if (!saved) throw new Error('Photo uploaded but could not be saved to your profile. Please try again.');
+    const newShout = { id: 'sh_' + Date.now(), displayId: Date.now(), user: profile.name, username: profile.username, userId: profile.id, avatar: imageUrl, content: `Updated their profile picture
+
+ [img]${imageUrl}[/img]`, time: 'Just now', timestamp: Date.now(), userReactions: {}, replies: [], isPremium: !!profile.isPremium, isPinned: false, isClosed: false };
+    await mongoService.addShout(newShout as any);
+    triggerToast({ id: 'avatar-update', type: 'SYSTEM', message: 'Profile picture updated!', senderId: 'system', senderName: 'System', senderAvatar: imageUrl, timestamp: Date.now(), isRead: false });
+    setProfile({ ...profile, avatar: imageUrl, avatarThumb: thumbUrl });
+    try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, avatar: imageUrl, avatarThumb: thumbUrl })); } catch {}
+  };
+  const handleAvatarRemoved = async () => {
+    if (!profile) return;
+    const saved = await mongoService.updateUser(profile.id, { avatar: '', avatarThumb: '' });
+    if (!saved) throw new Error('Could not remove the photo. Please try again.');
+    triggerToast({ id: 'avatar-remove', type: 'SYSTEM', message: 'Profile picture removed. Default avatar is back.', senderId: 'system', senderName: 'System', senderAvatar: defaultAvatarUrl(profile.gender), timestamp: Date.now(), isRead: false });
+    setProfile({ ...profile, avatar: '', avatarThumb: '' });
+    try { const s = JSON.parse(localStorage.getItem('user_session') || '{}'); if (s.id === profile.id) localStorage.setItem('user_session', JSON.stringify({ ...s, avatar: '', avatarThumb: '' })); } catch {}
   };
 
   const saveBio = useCallback(async () => {
@@ -482,6 +482,7 @@ const Profile: React.FC = () => {
   // Elite Tools (Phase 2): the profile theme the owner actually renders
   // — the stored id, but only while the owner is active Elite.
   const profileTheme = effectiveProfileTheme(profile);
+  const genderTheme = profileGenderTheme(profile.gender);
   const earned = unlockedAchievements(profile);
   const badge = xpBadgeForPoints(profile.points);
   const progress = badge.progress;
@@ -588,6 +589,7 @@ const Profile: React.FC = () => {
       <input type="file" accept="image/*,video/mp4,video/webm" ref={coverInputRef} onChange={handleCoverUpload} hidden />
       <ProfileCoverSlideshow
         coverPhoto={profile.coverPhoto}
+        gender={profile.gender}
         coverType={profile.coverType}
         isElite={premiumActive}
         isOwner={!!isOwnProfile}
@@ -598,6 +600,16 @@ const Profile: React.FC = () => {
         onChangeCover={() => coverInputRef.current?.click()}
       />
 
+      {isOwnProfile && (
+        <ProfileAvatarUpload
+          open={avatarUploadOpen}
+          gender={profile.gender}
+          currentAvatar={profile.avatar}
+          onClose={() => setAvatarUploadOpen(false)}
+          onSaved={handleAvatarSaved}
+          onRemoved={handleAvatarRemoved}
+        />
+      )}
       <div className="relative z-10 mx-auto -mt-16 w-full max-w-[1232px] px-4 sm:px-6 lg:px-0">
         <div className="flex flex-col lg:flex-row gap-6">
 
@@ -606,12 +618,11 @@ const Profile: React.FC = () => {
             {/* Profile Card — Elite Tools (Phase 2): the owner's Elite
                 theme tints the card's top border and adds a gradient
                 strip + theme chip; non-Elite renders the default. */}
-            <div className="pf-card p-4 sm:p-6 text-center" style={profileTheme.id !== 'default' ? { borderTop: `4px solid ${profileTheme.accent}` } : undefined}>
+            <div className="pf-card p-4 sm:p-6 text-center" style={{ borderTop: `4px solid ${profileTheme.id !== 'default' ? profileTheme.accent : genderTheme.accent}` }}>
               {profileTheme.id !== 'default' && (
                 <div className="h-2 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-4 rounded-t-2xl" style={{ background: profileTheme.gradient }} />
               )}
-              <input type="file" accept="image/*" ref={fileInputRef} onChange={handleAvatarUpload} hidden />
-              <div className="relative inline-block" onClick={() => { if (isOwnProfile) { fileInputRef.current?.click(); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
+              <div className="relative inline-block" onClick={() => { if (isOwnProfile) { setAvatarUploadOpen(true); } else if (avatarShoutId) { setShowShoutModal(avatarShoutId); } }} style={{ cursor: isOwnProfile || avatarShoutId ? 'pointer' : 'default' }}>
                 <div className="relative">
                   {/* Wallet audit M6: equipped frame — the Profile Shop
                       frame (activeCosmetics.frame) wins; the RP-shop
@@ -625,11 +636,10 @@ const Profile: React.FC = () => {
                         ? profile.rpCosmetics.frame
                         : undefined)
                   }>
-                    <Avatar src={profile.avatar} name={profile.name} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
+                    <Avatar src={profile.avatar} name={profile.name} gender={profile.gender} className="w-24 h-24 rounded-2xl object-cover border-2 border-blue-500/30 mx-auto shadow-xl" textClassName="text-2xl" style={{ animation: 'float 4s ease-in-out infinite' }} />
                   </ProfileAvatarFrame>
-                  {uploadingAvatar && <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
-                  {isOwnProfile && (
-                    <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="absolute -bottom-1 -right-1 w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
+                                    {isOwnProfile && (
+                    <button onClick={(e) => { e.stopPropagation(); setAvatarUploadOpen(true); }} style={{ background: genderTheme.accent }} className="absolute -bottom-1 -right-1 w-8 h-8 text-white rounded-xl flex items-center justify-center border-2 border-[#f0f7ff] shadow-lg hover:bg-blue-500 transition-all">
                       <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                     </button>
                   )}
@@ -649,6 +659,7 @@ const Profile: React.FC = () => {
               </div>
 
               <p className="text-sm font-bold text-slate-500 mt-1.5">@{profile.username}</p>
+              <span className="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black" style={{ background: genderTheme.chipBg, color: genderTheme.chipText }}>{genderTheme.symbol} {genderTheme.label}</span>
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${presence === 'online' ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : presence === 'idle' ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' : 'bg-red-500/10 text-red-600 border-red-500/20'}`}>
                   <span className={`w-2 h-2 rounded-full ${presence === 'online' ? 'bg-emerald-500 animate-pulse' : presence === 'idle' ? 'bg-amber-400' : 'bg-red-500'}`} />

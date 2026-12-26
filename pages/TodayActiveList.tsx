@@ -172,6 +172,7 @@ const TodayActiveList: React.FC = () => {
                     <Avatar
                       src={user.avatar}
                       name={user.name || user.username}
+          gender={user.gender}
                       className="w-12 h-12 rounded-2xl object-cover border border-[#cfe0f5]"
                     />
                     <span

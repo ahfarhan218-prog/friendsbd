@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import { stripBBCode } from '../utils/textUtils';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -106,7 +107,7 @@ const Requests: React.FC = () => {
           ) : reqs.length > 0 ? reqs.map((r) => (
             <motion.div key={r.id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, x: 50 }}
               className="bg-white p-5 rounded-[2.5rem] border border-[#cfe0f5] flex flex-wrap items-center gap-4 shadow-md hover:border-blue-500/30 transition-all">
-              <img src={r.senderAvatar || `https://picsum.photos/seed/${r.senderId || 'system'}/100`} className="w-14 h-14 rounded-2xl border-2 border-blue-500/30 object-cover" alt="" />
+              <img src={avatarSrc(r.senderAvatar)} className="w-14 h-14 rounded-2xl border-2 border-blue-500/30 object-cover" alt="" />
               <div className="flex-1 min-w-0">
                 <p className="text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest mb-1">{r.type === 'FRIEND_REQ' ? 'Friend Request' : 'System Request'}</p>
                 <h3 className="text-sm font-black text-slate-900 truncate">{r.senderName}</h3>

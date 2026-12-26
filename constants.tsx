@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from './utils/defaultAvatar';
 import React from 'react';
 import { User, Conversation, AppRoute } from './types';
 import { QUIZ_SYSTEM_HIDDEN } from './utils/quizVisibility';
@@ -42,7 +43,7 @@ export const syncContextWithSession = () => {
           id: o.id,
           name: o.name,
           username: o.username || o.name.toLowerCase().replace(/\s/g, '_'),
-          avatar: o.avatar || `https://picsum.photos/seed/${o.id}/200`,
+          avatar: avatarSrc(o.avatar, o.gender),
           level: o.level || 1,
           points: o.points || 100,
           silverPoints: o.silverPoints || 30,

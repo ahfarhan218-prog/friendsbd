@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -288,10 +289,10 @@ const TopicOptionsPane: React.FC<TopicOptionsPaneProps> = ({
                 {/* Author card */}
                 <div className="flex items-center gap-[9px] px-2 pt-1.5 pb-2.5">
                   <img
-                    src={thread.authorAvatar || 'https://picsum.photos/seed/anon/200'}
+                    src={avatarSrc(thread.authorAvatar)}
                     alt={thread.authorName}
                     className="w-[38px] h-[38px] rounded-full object-cover shrink-0"
-                    onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
+                    onError={e => { (e.target as HTMLImageElement).src = defaultAvatarUrl(); }}
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-[#12233f] truncate">@{thread.authorName}</p>

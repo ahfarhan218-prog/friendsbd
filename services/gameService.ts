@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import { triggerToast } from '../components/NotificationToast';
 import { GameLog, CoinStats } from '../types';
 import { mongoService, API_BASE, getAuthHeaders } from './mongoService';
@@ -207,7 +208,7 @@ export const gameService = {
               id: `${gameId.toUpperCase()}-${data.spawnTime}`,
               userId: data.claimedBy,
               username: data.claimedByName || 'Unknown',
-              avatar: data.claimedByAvatar || 'https://picsum.photos/seed/user/100',
+              avatar: avatarSrc(data.claimedByAvatar),
               pointsWon: 1,
               grabTime: data.claimTime - data.spawnTime,
               timestamp: data.claimTime

@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -206,7 +207,7 @@ const BBCodeDashboard: React.FC = () => {
               <motion.div key={post.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
                 className="bg-white rounded-[2.5rem] p-4 sm:p-6 border border-[#cfe0f5] shadow-md hover:border-blue-500/30 transition-all">
                 <div className="flex flex-wrap items-center gap-4 mb-5">
-                  <img src={post.authorAvatar || `https://picsum.photos/seed/${post.authorId}/100`} className="w-12 h-12 rounded-2xl border-2 border-blue-500/30 object-cover" alt="" />
+                  <img src={avatarSrc(post.authorAvatar)} className="w-12 h-12 rounded-2xl border-2 border-blue-500/30 object-cover" alt="" />
                   <div className="flex-1">
                     <div className="flex justify-between items-start">
                       <h3 className="text-sm font-black text-slate-900">{post.authorName || post.author}</h3>

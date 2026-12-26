@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { forumService } from '../services/forumService';
@@ -668,10 +669,10 @@ const ForumPostCard: React.FC<{
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img
-            src={post.authorAvatar || 'https://picsum.photos/seed/anon/200'}
+            src={avatarSrc(post.authorAvatar)}
             alt={post.authorName}
             style={{ width: 26, height: 26, borderRadius: 8, objectFit: 'cover', border: '1px solid #cfe0f5' }}
-            onError={e => { (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/anon/200'; }}
+            onError={e => { (e.target as HTMLImageElement).src = defaultAvatarUrl(); }}
           />
           <div>
             <span style={{ fontSize: 11, fontWeight: 800, color: isBat ? '#34d399' : post.postType === 'bowl_digit' ? '#2563eb' : '#cfe0f5' }}>

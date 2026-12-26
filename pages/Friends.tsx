@@ -217,7 +217,7 @@ const Friends: React.FC = () => {
             <div key={friend.id} className="bg-white p-5 rounded-[2rem] border border-[#cfe0f5] hover:border-blue-500/30 transition-all cursor-pointer group" onClick={() => navigate(`/profile/${friend.username}`)}>
               <div className="flex flex-wrap items-center gap-4 mb-4">
                 <div className="relative">
-                  <Avatar src={friend.avatar} name={friend.name} className="w-14 h-14 rounded-2xl object-cover border-2 border-[#cfe0f5] group-hover:border-blue-500/40 transition-all" />
+                  <Avatar src={friend.avatar} name={friend.name} gender={friend.gender} className="w-14 h-14 rounded-2xl object-cover border-2 border-[#cfe0f5] group-hover:border-blue-500/40 transition-all" />
                   <PresenceDot user={friend} className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -277,7 +277,7 @@ const Friends: React.FC = () => {
                       on click — same pattern as the friend cards above
                       (navigate to /profile/:username). */}
                   <button onClick={() => navigate(`/profile/${sug.username}`)} title={`View ${sug.name}'s profile`} aria-label={`View ${sug.name}'s profile`} className="cursor-pointer active:scale-95 transition-transform">
-                    <Avatar src={sug.avatar} name={sug.name} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" />
+                    <Avatar src={sug.avatar} name={sug.name} gender={sug.gender} className="w-14 h-14 rounded-2xl mb-3 object-cover border-2 border-blue-500/30" />
                   </button>
                   <p className="text-xs sm:text-sm font-black text-slate-700 truncate w-full mb-3">{sug.name}</p>
                   <button onClick={() => handleAddFriend(sug.id, sug.name)}

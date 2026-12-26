@@ -208,6 +208,7 @@ const TopMembers: React.FC = () => {
                     <Avatar
                       src={viewer.avatar}
                       name={viewer.name || viewer.username}
+          gender={viewer.gender}
                       className="w-12 h-12 rounded-full object-cover ring-2 ring-white/60"
                     />
                     {presenceDot(viewer)}

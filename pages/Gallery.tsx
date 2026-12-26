@@ -333,7 +333,7 @@ const Gallery: React.FC = () => {
                 <li key={u.userId}>
                   <button className="w-full flex items-center gap-3 py-3 text-left"
                     onClick={() => { setUploaderFilter(u); setTab('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-                    <Avatar src={u.avatar} name={u.name} className="w-11 h-11 rounded-full object-cover border border-[#cfe0f5] shrink-0" />
+                    <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-11 h-11 rounded-full object-cover border border-[#cfe0f5] shrink-0" />
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm font-black text-[#1e3a8a] truncate">
                         {u.name}{u.isVerified && <span className="text-[#2563eb]"> ✓</span>}

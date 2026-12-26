@@ -220,7 +220,7 @@ const Leaderboard: React.FC = () => {
                   <span className="w-7 text-center text-sm font-black text-slate-500 shrink-0">
                     {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
                   </span>
-                  <span className="relative shrink-0"><Avatar src={entry.avatar} name={entry.name || entry.username} className="w-9 h-9 rounded-xl object-cover border border-blue-100" /><PresenceDot user={entry} className="w-3 h-3" /></span>
+                  <span className="relative shrink-0"><Avatar src={entry.avatar} name={entry.name || entry.username} gender={entry.gender} className="w-9 h-9 rounded-xl object-cover border border-blue-100" /><PresenceDot user={entry} className="w-3 h-3" /></span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-black text-slate-900 truncate"><EliteName user={{ isPremium: entry.isPremium, activeCosmetics: { nameColor: entry.nameColor } }} name={entry.name || entry.username} showBadge className="text-sm font-black" /></span>
                     <span className="block text-xs text-blue-600 font-bold truncate">@{entry.username} · <PresenceLabel user={entry} /></span>
@@ -253,7 +253,7 @@ const Leaderboard: React.FC = () => {
                   <span className="w-7 text-center text-sm font-black text-slate-500 shrink-0">
                     {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${entry.rank}`}
                   </span>
-                  <span className="relative shrink-0"><Avatar src={entry.avatar} name={entry.name || entry.username} className="w-9 h-9 rounded-xl object-cover border border-amber-200" /><PresenceDot user={entry} className="w-3 h-3" /></span>
+                  <span className="relative shrink-0"><Avatar src={entry.avatar} name={entry.name || entry.username} gender={entry.gender} className="w-9 h-9 rounded-xl object-cover border border-amber-200" /><PresenceDot user={entry} className="w-3 h-3" /></span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-black text-slate-900 truncate"><EliteName user={entry} name={entry.name || entry.username} showBadge className="text-sm font-black" /></span>
                     <span className="block text-xs text-blue-600 font-bold truncate">@{entry.username} · <PresenceLabel user={entry} /></span>

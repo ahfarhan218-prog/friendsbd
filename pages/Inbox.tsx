@@ -1,3 +1,4 @@
+import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -918,7 +919,7 @@ const InboxInner: React.FC = () => {
     // still sent so the recipient gets a MESSAGE alert.
     if (recipientId && recipientId !== currentUser.id) {
       mongoService.sendMessageNotification(recipientId, currentUser.id, currentUser.name,
-        currentUser.avatar || `https://picsum.photos/seed/${currentUser.id}/100`, text || (uploadedAttachment?.type?.startsWith('image/') ? '📷 Photo' : `📎 ${uploadedAttachment?.name || 'File'}`), activeChat.id);
+        avatarSrc(currentUser.avatar, currentUser.gender), text || (uploadedAttachment?.type?.startsWith('image/') ? '📷 Photo' : `📎 ${uploadedAttachment?.name || 'File'}`), activeChat.id);
     }
 
     setConversations(prev => {
@@ -1037,7 +1038,7 @@ const InboxInner: React.FC = () => {
         className={`w-full max-w-full overflow-hidden grid grid-cols-[46px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
         <div className="relative shrink-0">
           {conv.isGroup ? <div className="w-[46px] h-[46px] rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">{conv.icon || '👥'}</div>
-            : <Avatar src={other?.avatar} name={displayName(other)} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
+            : <Avatar src={other?.avatar} name={displayName(other)} gender={other.gender} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
           {!conv.isGroup && otherPresence !== 'offline' && <span className={`absolute bottom-0 right-0 w-[13px] h-[13px] border-2 border-white rounded-full ${otherPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />}
         </div>
         <div className="min-w-0 overflow-hidden">
@@ -1217,7 +1218,7 @@ const InboxInner: React.FC = () => {
                       onClick={() => handleStartComposeChat(friend)}
                       className="w-full bg-white/70 min-h-[64px] p-3.5 rounded-2xl border border-blue-500/20 flex items-center gap-3.5 hover:bg-blue-500/10 hover:border-blue-500/30 text-left transition-all active:scale-[0.98] group"
                     >
-                      <Avatar src={friend.avatar} name={friend.name} className="w-11 h-11 rounded-full object-cover border border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
+                      <Avatar src={friend.avatar} name={friend.name} gender={friend.gender} className="w-11 h-11 rounded-full object-cover border border-blue-500/30 group-hover:border-blue-400 shrink-0 transition-all" />
                       <div className="flex-1 min-w-0">
                         <h4 className="font-extrabold text-sm text-slate-900 truncate">{friend.name}</h4>
                         <p className="text-xs text-slate-600 font-bold truncate">@{friend.username}</p>

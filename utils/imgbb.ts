@@ -95,3 +95,42 @@ export async function uploadImageToImgBB(file: File): Promise<string> {
   if (IMGBB_API_KEY) return uploadToImgbb(file, IMGBB_API_KEY);
   return uploadToBackend(file);
 }
+
+// ── Profile picture: ImgBB ONLY (2026-12-26 user rule) ─────────────
+// Profile pics must never land on Render's ephemeral disk. When the
+// ImgBB API key is not configured this throws a clear, friendly
+// error instead of silently falling back to the backend.
+export const IMGBB_NOT_CONFIGURED =
+  'Profile photo upload is not ready yet: the ImgBB API key is not set. Please tell Admin to add VITE_IMGBB_API_KEY.';
+
+export function hasImgBBKey(): boolean {
+  return !!IMGBB_API_KEY;
+}
+
+export function uploadProfilePicToImgBB(
+  file: File | Blob,
+  onProgress?: (percent: number) => void,
+): Promise<string> {
+  if (!IMGBB_API_KEY) return Promise.reject(new Error(IMGBB_NOT_CONFIGURED));
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.imgbb.com/1/upload?key=${encodeURIComponent(IMGBB_API_KEY)}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let data: any = null;
+      try { data = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
+      if (data?.success && data?.data?.url) { resolve(data.data.url as string); return; }
+      const msg =
+        (typeof data?.error === 'object' ? data.error.message : data?.error) ||
+        data?.message ||
+        `ImgBB upload failed (HTTP ${xhr.status})`;
+      reject(new Error(msg));
+    };
+    xhr.onerror = () => reject(new Error('Network error while uploading to ImgBB. Please try again.'));
+    xhr.send(formData);
+  });
+}

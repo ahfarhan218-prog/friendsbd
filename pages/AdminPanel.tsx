@@ -1574,7 +1574,7 @@ const AdminPanel: React.FC = () => {
                       {(adminStats?.topUsersByAp || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                           <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByAp || []).map(x => x.ap ?? 0), i)}</span>
-                          <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
+                          <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatAp(u.ap)} AP · {xpBadgeName((u as any).points)}</span>
                         </div>
@@ -1588,7 +1588,7 @@ const AdminPanel: React.FC = () => {
                       {(adminStats?.topUsersByPoints || []).map((u, i) => (
                         <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                           <span className="text-xs font-black text-slate-500 w-5">#{topRank((adminStats?.topUsersByPoints || []).map(x => x.points ?? 0), i)}</span>
-                          <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
+                          <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                           <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name}</span>
                           <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts · {xpBadgeName(u.points)}</span>
                         </div>
@@ -1640,7 +1640,7 @@ const AdminPanel: React.FC = () => {
                           setSelectedUsers(next);
                         }} className="w-4 h-4 accent-[#2563eb] shrink-0" aria-label={`Select ${u.username}`} />
                         <div className="relative shrink-0">
-                          <Avatar src={u.avatar} name={u.name} className="w-11 h-11 rounded-xl object-cover border-2 border-[#cfe0f5]" />
+                          <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-11 h-11 rounded-xl object-cover border-2 border-[#cfe0f5]" />
                           <div className={`absolute -bottom-1 -right-1 w-3 h-3 border-2 border-white rounded-full ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-slate-300'}`} title={presenceLabel(u, now)} />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -2258,7 +2258,7 @@ const AdminPanel: React.FC = () => {
                     {[...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map((u, i) => (
                       <div key={u.id} className="flex flex-wrap items-center gap-3 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                         <span className="text-xs font-black text-slate-500 w-5">#{topRank([...usersList].sort((a, b) => ((b as any).goldenCoins || 0) - ((a as any).goldenCoins || 0)).slice(0, 5).map(x => (x as any).goldenCoins || 0), i)}</span>
-                        <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
+                        <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                         <span className="text-sm font-black text-slate-900 flex-1">{u.name}</span>
                         <span className="text-xs font-black text-amber-600">🥇 {(u as any).goldenCoins || 0}</span>
                         <span className="text-xs font-black text-slate-500">🥈 {(u as any).silverPoints || 0}</span>
@@ -2409,7 +2409,7 @@ const AdminPanel: React.FC = () => {
                             {adminStats.topUsersByAp.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                                 <span className="text-xs font-black text-slate-500 w-5">#{topRank(adminStats.topUsersByAp.map(x => x.ap ?? 0), i)}</span>
-                                <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
+                                <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatAp(u.ap)} AP</span>
                               </div>
@@ -2422,7 +2422,7 @@ const AdminPanel: React.FC = () => {
                             {adminStats.topUsersByPoints.map((u, i) => (
                               <div key={u.id} className="flex items-center gap-3 p-2 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
                                 <span className="text-xs font-black text-slate-500 w-5">#{topRank(adminStats.topUsersByPoints.map(x => x.points ?? 0), i)}</span>
-                                <Avatar src={u.avatar} name={u.name} className="w-7 h-7 rounded-lg object-cover shrink-0" />
+                                <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-7 h-7 rounded-lg object-cover shrink-0" />
                                 <span className="text-sm font-black text-slate-900 flex-1 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></span>
                                 <span className="text-xs font-black text-[#2563eb]">{formatBalance(u.points)} pts</span>
                               </div>
@@ -2470,7 +2470,7 @@ const AdminPanel: React.FC = () => {
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {usersList.filter(isStaffUser).map(u => (
                       <div key={u.id} className="flex flex-wrap items-center gap-2 p-2.5 bg-[#f0f7ff] rounded-xl border border-[#cfe0f5]">
-                        <Avatar src={u.avatar} name={u.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
+                        <Avatar src={u.avatar} name={u.name} gender={u.gender} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></p>
                           <p className="text-xs text-slate-500 font-medium">{(u as any).user_role || (u as any).role} · {presenceState(u, now) === 'offline' ? (lastSeenLabel(u) || 'Offline') : presenceLabel(u, now)}</p>
