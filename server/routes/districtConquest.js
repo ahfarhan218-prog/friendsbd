@@ -25,7 +25,7 @@ async function loadUser(req) {
   // Only fields District Conquest uses; the full user document carries
   // unrelated profile/settings data on every game request.
   return User.findOne({ id: req.user.id })
-    .select('id name username avatar userId role permissions trialModeratorUntil lastLoginIp deviceFingerprints lastInteractionAt districtIncomeWindows districtIncomeOfflineAt')
+    .select('id name username avatar userId role permissions trialModeratorUntil lastLoginIp deviceFingerprints lastInteractionAt chatBan districtIncomeWindows districtIncomeOfflineAt')
     .lean();
 }
 // Mutate the season state atomically. fn(state, me, now) returns a

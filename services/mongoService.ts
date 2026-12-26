@@ -521,6 +521,32 @@ export const mongoService = {
     }
   },
 
+  // Today's Top Shouters (2026-12-26): server-authoritative counts
+  // over ALL of today's shouts — the latest-50 feed window undercounts
+  // once 50+ shouts exist today. Null on failure so callers can fall
+  // back to the local window count during a deploy gap.
+  getTodayTopShouters: async (): Promise<{ total: number; shouters: any[] } | null> => {
+    try {
+      const data = await get<any>('/shouts/today-top');
+      if (!data || !Array.isArray(data.shouters)) return null;
+      return { total: Number(data.total) || 0, shouters: data.shouters };
+    } catch {
+      return null;
+    }
+  },
+
+  // All of one member's eligible shouts today (click-through list);
+  // length always equals their Top Shouter count.
+  getTodayShoutsByUser: async (userId: string): Promise<ShoutEntry[] | null> => {
+    try {
+      const data = await get<any>(`/shouts/today-top/${encodeURIComponent(userId)}/shouts`);
+      if (!data || !Array.isArray(data.shouts)) return null;
+      return normalizeShouts(data.shouts);
+    } catch {
+      return null;
+    }
+  },
+
   // Shout History paging (2026-12-23): page 1 = latest 50, every
   // following page = 10, all older shouts reachable. Server computes
   // limit/offset/totalPages and applies filter + search + blocked

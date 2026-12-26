@@ -31,8 +31,8 @@ t('lotto winner shout', read('server/routes/lotto.js').includes('won the Lotto p
 const hl = read('utils/highlightsToday.ts');
 t('top shouter excludes system', hl.includes('memberShouts(Array.isArray(todayShouts)'));
 t('top member excludes system', hl.includes('memberShouts(todayShouts || [])'));
-t('home excludes system', read('pages/Home.tsx').includes('memberShouts(shouts.filter'));
-t('highlights count member only', read('pages/Highlights.tsx').includes('memberShouts(todayShouts).length'));
+t('home excludes system', read('pages/Home.tsx').includes('memberShouts(filterTodayDhaka(shouts'));
+t('highlights count member only', read('pages/Highlights.tsx').includes('shoutsTodayTotal') && read('server/utils/todayShouters.js').includes('isSystem: { $ne: true }'));
 t('stats top-shouters excludes', read('server/routes/stats.js').includes("$match: { isSystem: { $ne: true }"));
 t('profile shoutCount excludes', read('server/routes/users.js').includes('isSystem: { $ne: true }'));
 t('model fields', read('server/models/Shout.js').includes('systemSource'));

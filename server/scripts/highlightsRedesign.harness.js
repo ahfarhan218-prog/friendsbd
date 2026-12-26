@@ -9,7 +9,7 @@ let pass = 0, fail = 0;
 const t = (name, ok) => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 
 t('gradient hero 24H + Dhaka date + reset countdown', page.includes('Highlights 24H') && page.includes('dhakaDateLabel(now)') && page.includes('resetCountdownLabel(now)') && page.includes('Resets at 11:59 PM (Dhaka time)'));
-t('hero stats real counts', page.includes('memberShouts(todayShouts).length} shouts today') && page.includes('activeMembers.length} active today') && page.includes('todayPhotos.length} new photos'));
+t('hero stats real counts', page.includes('shoutsTodayTotal} shouts today') && page.includes('activeMembers.length} active today') && page.includes('todayPhotos.length} new photos'));
 t('champions podium real #1s', page.includes("Today's Champions") && page.includes('shouters[0].count') && page.includes('topMembers[0].xpToday') && page.includes('formatTotalOnlineTime(topOnline[0].onlineSecondsToday)'));
 t('champion clicks preserved', page.includes("setActiveTab('shouter')") && page.includes("setActiveTab('top-member')") && page.includes("navigate('/highlights/top-online')"));
 t('5 tabs one line with count badges', ['shouter','top-member','online','photos','active'].every(id => page.includes(`id: '${id}'`)) && page.includes('tab.count') && page.includes('overflow-x-auto'));

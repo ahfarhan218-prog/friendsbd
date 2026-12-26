@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoutEntry, User } from '../types';
 import ShoutCard from './ShoutCard';
-import { mongoService, API_BASE } from '../services/mongoService';
-import { getReactionEmoji } from '../utils/shoutReactions';
+import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
 
 interface ShoutModalProps {
   shoutId: string | null;
@@ -68,17 +67,8 @@ const ShoutModal: React.FC<ShoutModalProps> = ({ shoutId, onClose, currentUser }
                 shout={shout}
                 activeUser={currentUser}
                 onReact={async (id, type) => {
-                  const existingReacts = shout.userReactions || {};
-                  // Normalise: legacy rows store plain strings, new rows
-                  // store {reaction, at} objects.
-                  const currentReaction = getReactionEmoji(existingReacts[currentUser.id]);
-                  let newReacts = { ...existingReacts };
-                  if (currentReaction === type) {
-                    delete newReacts[currentUser.id];
-                  } else {
-                    newReacts[currentUser.id] = type;
-                  }
-                  await fetch(`${API_BASE}/shouts/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userReactions: newReacts }) });
+                  const res = await fetch(`${API_BASE}/shouts/${id}/react`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify({ reaction: type }) });
+                  if (res.ok) { const { userReactions } = await res.json(); setShout(prev => prev ? { ...prev, userReactions } : prev); }
                 }}
                 onReply={() => {
                   // Re-use ShoutCard's internal reply state if possible, or we may need to handle it.

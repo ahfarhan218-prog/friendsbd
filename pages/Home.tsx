@@ -10,7 +10,7 @@ import { isUserOnline } from '../services/presence';
 import { selectTodayActive } from '../utils/todayActive';
 import { isRewardSpotlightVisible } from '../utils/rewardSpotlightWindow';
 import { isMaleGender, isFemaleGender } from '../utils/gender';
-import { filterTodayDhaka, topMembersToday, topOnlineToday, memberShouts } from '../utils/highlightsToday';
+import { filterTodayDhaka, topMembersToday, topOnlineToday, memberShouts, shouterStats } from '../utils/highlightsToday';
 import { selectNewestMember, joinedAgoLabel } from '../utils/newestMember';
 import { formatAp } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
@@ -70,6 +70,9 @@ const Home: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<ShoutEntry | null>(null);
   const [announcement, setAnnouncement] = useState('');
   // Home quiz strip (2026-12-25): one line under News, counts only.
+  // Server-authoritative Top Shouter today (all today's shouts, not
+  // the latest-50 feed window which undercounts past 50/day).
+  const [serverTopShouter, setServerTopShouter] = useState<{ name: string; count: number; counts: Map<string, number> } | null>(null);
   const [quizCounts, setQuizCounts] = useState<{ running: number; upcoming: number; nextStartAt: number | null; runningEndsAt: number | null } | null>(null);
   // Home tournament strip (2026-12-25): one line under the quiz strip.
   const [tournamentCounts, setTournamentCounts] = useState<{ running: number; upcoming: number; nextStartAt: number | null } | null>(null);
@@ -358,6 +361,20 @@ const Home: React.FC = () => {
     };
     fetchOnlineIds();
     const onlineIdsTimer = setInterval(fetchOnlineIds, 15000);
+    const loadTopShouter = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      mongoService.getTodayTopShouters().then(d => {
+        if (!d) return;
+        const top = d.shouters[0];
+        setServerTopShouter({
+          name: top?.user || 'N/A',
+          count: top?.count || 0,
+          counts: new Map(d.shouters.map((sh: any) => [sh.userId, sh.count])),
+        });
+      }).catch(() => {});
+    };
+    loadTopShouter();
+    const topShouterTimer = setInterval(loadTopShouter, 30000);
     const unsubShouts = mongoService.listenShouts(s => {
       const merged = mergePendingReplies(s, pendingRepliesRef.current);
       pendingRepliesRef.current = prunePendingReplies(pendingRepliesRef.current, s);
@@ -465,6 +482,7 @@ const Home: React.FC = () => {
       window.removeEventListener('beforeunload', markOffline);
       unsubUsers(); unsubShouts(); unsubPhotos(); unsubActs();
       if (socket) { socket.off('shout:updated'); socket.off('shout:deleted'); socket.off('shout:reacted'); }
+      clearInterval(topShouterTimer);
       clearInterval(cleanupInterval);
       clearInterval(presenceInterval);
       clearInterval(onlineIdsTimer);
@@ -845,23 +863,21 @@ const Home: React.FC = () => {
   const todayActiveCount = selectTodayActive(usersList, nowMs, socketOnlineIds).length;
   // Home Highlights option rows (below Top Shouter): same real-data
   // helpers as the Highlights page, so #1 here always matches the list.
-  const topMemberToday = topMembersToday(usersList, filterTodayDhaka(shouts, nowMs), filterTodayDhaka(photos, nowMs), nowMs)[0];
+  const topMemberToday = topMembersToday(usersList, filterTodayDhaka(shouts, nowMs), filterTodayDhaka(photos, nowMs), nowMs, serverTopShouter?.counts || null)[0];
   const topOnlineTodayRow = topOnlineToday(usersList, nowMs)[0];
   
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  const midnightTime = midnight.getTime();
-  
-  const todayShouts = memberShouts(shouts.filter(s => s.timestamp >= midnightTime));
-  const todayPhotos = photos.filter(p => p.timestamp >= midnightTime);
-  
-  const topShouter = (() => {
-    if (!todayShouts.length) return { name: 'N/A', count: 0 };
-    const counts: Record<string, number> = {};
-    todayShouts.forEach(s => { counts[s.user] = (counts[s.user] || 0) + 1; });
-    const [name, count] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] || ['N/A', 0];
-    return { name, count };
-  })();
+  // Dhaka calendar day (same window as Highlights), counted by
+  // userId — never device-local midnight or display name. Server
+  // count wins; local latest-50 window is only a deploy-gap fallback.
+  const todayShouts = memberShouts(filterTodayDhaka(shouts, nowMs));
+  const todayPhotos = filterTodayDhaka(photos, nowMs);
+
+  const topShouter = serverTopShouter
+    ? { name: serverTopShouter.name, count: serverTopShouter.count }
+    : (() => {
+        const top = shouterStats(todayShouts)[0];
+        return top ? { name: top.user, count: top.count } : { name: 'N/A', count: 0 };
+      })();
 
   const formattedTime = currentTime.toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const formattedDate = currentTime.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });

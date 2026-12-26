@@ -28,6 +28,7 @@ const { resolvePaging } = require('../utils/shoutPaging');
 const { recordMmcShoutCreated, recordMmcShoutDeleted } = require('../utils/magicMysteryCastle');
 const { dhakaWeekKey } = require('../utils/periodKeys');
 const { reorderReplyShoutContent } = require('../utils/shoutReplyOrder');
+const { todayShouterMatch, todayShouterPipeline, shapeTodayShouters } = require('../utils/todayShouters');
 // Chatgirl system shouts never enter Top Shout / Most Loved lists.
 function isSystemShout(s) { return !!s && (s.isSystem === true || s.userId === 'bot_chatgirl' || /^(dcshout_|sysshout_)/.test(String(s.id || ''))); }
 
@@ -255,6 +256,43 @@ router.get('/count', async (req, res) => {
   try {
     const total = await Shout.countDocuments({ status: { $ne: 'pending' } });
     res.json({ total });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/shouts/today-top — server-authoritative Today's Top
+// Shouters. Counts ALL of today's (Asia/Dhaka) eligible member
+// shouts in Mongo; the feed's latest-50 window must never decide
+// this count (a member with 17 shouts showed 7 once 50+ shouts
+// existed today). System/anonymous/pending excluded; viewer's
+// blocked authors excluded, matching the feed they see.
+router.get('/today-top', optionalAuth, async (req, res) => {
+  try {
+    const hidden = req.user ? await blockedUserIds(req.user.id) : new Set();
+    const rows = await Shout.aggregate(todayShouterPipeline(Date.now(), [...hidden]));
+    const ids = rows.map(r => r._id).filter(Boolean);
+    const users = ids.length
+      ? await User.find({ id: { $in: ids } }).lean()
+          .select('id name username avatar isPremium premiumExpiry premiumUntil')
+      : [];
+    const byId = new Map(users.map(u => [u.id, u]));
+    res.json(shapeTodayShouters(rows, byId, isPremiumActive));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/shouts/today-top/:userId/shouts — ALL of one member's
+// eligible shouts today, newest first, so the click-through list
+// length always equals the Top Shouter count.
+router.get('/today-top/:userId/shouts', optionalAuth, async (req, res) => {
+  try {
+    const hidden = req.user ? await blockedUserIds(req.user.id) : new Set();
+    if (hidden.has(req.params.userId)) return res.json({ count: 0, shouts: [] });
+    const match = { ...todayShouterMatch(Date.now(), [...hidden]), userId: req.params.userId };
+    const rows = await Shout.find(match).sort({ timestamp: -1 }).lean();
+    res.json({ count: rows.length, shouts: await enrichShoutElite(rows) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
