@@ -11,6 +11,7 @@ import { selectTodayActive } from '../utils/todayActive';
 import { isRewardSpotlightVisible } from '../utils/rewardSpotlightWindow';
 import { isMaleGender, isFemaleGender } from '../utils/gender';
 import { filterTodayDhaka, topMembersToday, topOnlineToday, memberShouts } from '../utils/highlightsToday';
+import { selectNewestMember, joinedAgoLabel } from '../utils/newestMember';
 import { formatAp } from '../utils/formatNumber';
 import { formatTotalOnlineTime } from '../utils/formatOnlineTime';
 import { isStaffUser, isPremiumActive } from '../services/membership';
@@ -833,7 +834,11 @@ const Home: React.FC = () => {
   // total only — never guessed into Male or Female.
   const maleOnlineCount = onlineUsers.filter(u => isMaleGender(u.gender)).length;
   const femaleOnlineCount = onlineUsers.filter(u => isFemaleGender(u.gender)).length;
-  const newestUser = usersList.length > 0 ? usersList[usersList.length - 1] : activeUser;
+  // Newest member by real registration time/serial (utils/newestMember),
+  // never array position — GET /users is unsorted. usersList polls
+  // every 5s, so a new registration replaces this row on the next poll;
+  // currentTime ticks every second, so the joined-ago label ages live.
+  const newestUser = selectNewestMember(usersList) || activeUser;
   // Today Active List row count — same selector/source as the
   // /today-active page, so the row number always equals the list length.
   const todayActiveCount = selectTodayActive(usersList, nowMs, socketOnlineIds).length;
@@ -1492,17 +1497,19 @@ const Home: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-2 w-full">
-            {[
+            {([
               { icon: '🏆', label: 'Top Shouter', value: topShouter.name, sub: `${topShouter.count} shouts`, onClick: () => navigate('/highlights?tab=shouter') },
               { icon: '👑', label: 'Top Members Today', value: topMemberToday ? `🥇 ${topMemberToday.user.name || topMemberToday.user.username}` : 'No activity yet today', sub: topMemberToday ? `${topMemberToday.xpToday} XP · ${formatAp(topMemberToday.apToday)} AP` : '', onClick: () => navigate('/highlights?tab=top-member') },
               { icon: '🕐', label: 'Top Online Today', value: topOnlineTodayRow ? `🥇 ${topOnlineTodayRow.user.name || topOnlineTodayRow.user.username}` : 'No online time yet today', sub: topOnlineTodayRow ? `${formatTotalOnlineTime(topOnlineTodayRow.onlineSecondsToday)} online` : '', onClick: () => navigate('/highlights/top-online') },
-              { icon: '👥', label: 'Newest Member', value: newestUser.username || newestUser.name, sub: 'Just joined!', onClick: () => navigate(`/profile/${encodeURIComponent(newestUser.username || newestUser.id)}`) },
+              { icon: '👥', label: 'Newest Member', value: newestUser.username || newestUser.name, sub: joinedAgoLabel(newestUser.createdAt, nowMs), avatar: newestUser.avatar, avatarName: newestUser.name || newestUser.username, onClick: () => navigate(`/profile/${encodeURIComponent(newestUser.username || newestUser.id)}`) },
               { icon: '📸', label: 'Gallery', value: `${todayPhotos.length} photos`, sub: 'View photos', onClick: () => navigate('/highlights?tab=photos') },
               { icon: '🟢', label: 'Today Active List', value: `${todayActiveCount} Active Today`, sub: 'View list →', onClick: () => navigate('/today-active') },
-            ].map(item => (
+            ] as Array<{ icon: string; label: string; value: string; sub: string; avatar?: string; avatarName?: string; onClick: () => void }>).map(item => (
               <button key={item.label} onClick={item.onClick}
                 className="w-full flex items-center gap-3 p-3 rounded-xl bg-blue-50/60 border border-blue-100 hover:bg-blue-50 hover:border-blue-300 text-left min-w-0">
-                <span className="text-xl shrink-0">{item.icon}</span>
+                {item.avatar !== undefined
+                  ? <Avatar src={item.avatar} name={item.avatarName} className="w-9 h-9 rounded-full shrink-0 border border-blue-200 object-cover" textClassName="text-xs" />
+                  : <span className="text-xl shrink-0">{item.icon}</span>}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-slate-500 font-bold uppercase tracking-wider">{item.label}</p>
                   <p className="text-sm font-black text-slate-900 truncate break-all">{item.value}</p>
