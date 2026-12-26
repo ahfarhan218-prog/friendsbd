@@ -129,6 +129,11 @@ const CSS = `
 .dc-quiz-option{background:#fff!important;color:${NAVY}!important;-webkit-text-fill-color:${NAVY};opacity:1!important}
 .dc-quiz-option:disabled{opacity:1!important;cursor:wait}
 .dc-quiz-option-selected{background:linear-gradient(135deg,#3b82f6,${BLUE} 55%,${NAVY})!important;color:#fff!important;-webkit-text-fill-color:#fff;border-color:${NAVY}!important}
+.dc-quiz-option-correct{background:linear-gradient(135deg,#10b981,#059669)!important;color:#fff!important;-webkit-text-fill-color:#fff;border-color:#047857!important}
+.dc-quiz-option-wrong{background:linear-gradient(135deg,#ef4444,#dc2626)!important;color:#fff!important;-webkit-text-fill-color:#fff;border-color:#991b1b!important}
+.dc-quiz-feedback{margin:12px 0 0;padding:12px 14px;border-radius:14px;font-weight:900;text-align:center;font-size:17px}
+.dc-quiz-feedback-ok{background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7}
+.dc-quiz-feedback-bad{background:#fef2f2;color:#991b1b;border:1px solid #fca5a5}
 .dc-btn-gold{background:linear-gradient(135deg,#fbbf24,${GOLD} 55%,#d97706);border-color:#d97706;box-shadow:0 6px 16px rgba(245,158,11,.35)}
 .dc-btn-red{background:linear-gradient(135deg,#ef4444,#dc2626 60%,#991b1b);border-color:#991b1b;box-shadow:0 6px 16px rgba(220,38,38,.28)}
 .dc-chip{min-height:44px;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid ${BORDER};
@@ -275,12 +280,12 @@ const CSS = `
 function Avatar({ src, name, champ, size }: Any) {
   const [bad, setBad] = useState(false);
   const st: Any = size ? { width: size, height: size } : undefined;
-  if (src && !bad) return <img className={`dc-avatar${champ ? ' dc-champ' : ''}`} style={st} src={src} alt="" onError={() => setBad(true)} />;
+  if (src && !bad) return <img className={`dc-avatar${champ ? ' dc-champ' : ''}`} style={st} src={src} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} />;
   return <span className={`dc-avatar${champ ? ' dc-champ' : ''}`} style={st}>{String(name || '?').trim().charAt(0).toUpperCase() || '?'}</span>;
 }
 
 /* ---------------- Canvas map: tap select, drag pan, pinch/wheel zoom ---------------- */
-function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onSelect }: Any) {
+const DistrictMap = React.memo(function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onSelect }: Any) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef({ k: 100, x: 0, y: 0, fit: 100, fitted: false, moved: false });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -414,7 +419,7 @@ function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onS
     }
   }, []);
 
-  useEffect(() => { draw(); });
+  useEffect(() => { draw(); }, [draw, districts, me, selectedId, division, layer, attackFx]);
   useEffect(() => {
     const onResize = () => draw();
     window.addEventListener('resize', onResize);
@@ -525,7 +530,7 @@ function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onS
     };
     canvas.addEventListener('wheel', handler, { passive: false });
     return () => canvas.removeEventListener('wheel', handler);
-  });
+  }, [draw]);
   const fullMap = () => { viewRef.current.moved = false; viewRef.current.fitted = false; draw(); setTick((t) => t + 1); };
 
   return (
@@ -546,7 +551,7 @@ function DistrictMap({ districts, me, selectedId, division, layer, attackFx, onS
       </div>
     </div>
   );
-}
+});
 
 /* ---------------- Main page ---------------- */
 export default function DistrictConquest() {
@@ -566,6 +571,9 @@ export default function DistrictConquest() {
   const [serverOffset, setServerOffset] = useState(0);
   const [sound, setSound] = useState(() => { try { return localStorage.getItem('dc_sound') === '1'; } catch { return false; } });
   const toastTimer = useRef<Any>(null);
+  const fetchInFlightRef = useRef<Promise<Any> | null>(null);
+  const stateSeqRef = useRef(0);
+  const busyRef = useRef('');
 
   const showToast = useCallback((msg: string) => {
     if (!msg) return;
@@ -574,35 +582,67 @@ export default function DistrictConquest() {
     toastTimer.current = setTimeout(() => setToast(''), 4200);
   }, []);
 
-  const fetchState = useCallback(async (silent = false) => {
+  const fetchState = useCallback((silent = false): Promise<Any> => {
+    // One state request at a time: the 30s poll, manual refresh and
+    // post-action reconcile used to race each other through the same
+    // server CAS document and could also overwrite newer answer state.
+    if (fetchInFlightRef.current) return fetchInFlightRef.current;
+    const seq = stateSeqRef.current;
     if (!silent) setLoading(true);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const res = await fetch(`${API_BASE}/district-conquest/state`, { headers: getAuthHeaders(), signal: controller.signal });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Could not load the game (${res.status}).`);
-      if (Number.isFinite(data?.serverNow)) setServerOffset(data.serverNow - Date.now());
-      setState(data); setError('');
-      return data;
-    } catch (e: Any) {
-      if (!silent) setError(e?.message || 'Could not load District Conquest. Check your connection and retry.');
-      return null;
-    } finally { clearTimeout(timer); if (!silent) setLoading(false); }
+    const run = (async () => {
+      const controller = new AbortController();
+      // Render free tier cold start alone can take ~14s; the old 15s
+      // abort killed normal slow loads and leaked Chrome's raw
+      // abort message as the page error.
+      const timer = setTimeout(() => controller.abort(), 45000);
+      try {
+        const res = await fetch(`${API_BASE}/district-conquest/state`, { headers: getAuthHeaders(), signal: controller.signal });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || `Could not load the game (${res.status}).`);
+        if (Number.isFinite(data?.serverNow)) setServerOffset(data.serverNow - Date.now());
+        // A POST that returned fresh state while this GET was in flight
+        // wins; never roll the quiz back to the pre-answer question.
+        if (seq === stateSeqRef.current) { setState(data); setError(''); }
+        return data;
+      } catch (e: Any) {
+        if (!silent) {
+          setError(e?.name === 'AbortError'
+            ? 'The game server took too long to respond (it may be waking up). Please tap Retry.'
+            : (e?.message || 'Could not load District Conquest. Check your connection and retry.'));
+        }
+        return null;
+      } finally { clearTimeout(timer); if (!silent) setLoading(false); }
+    })();
+    fetchInFlightRef.current = run;
+    void run.finally(() => { if (fetchInFlightRef.current === run) fetchInFlightRef.current = null; });
+    return run;
   }, []);
 
   useEffect(() => { fetchState(); }, [fetchState]);
   useEffect(() => {
-    const t = setInterval(() => fetchState(true), 30000);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => { clearInterval(t); clearInterval(tick); };
+    // Full state is the expensive request: poll once a minute, never
+    // while the tab is hidden, and refresh once when it returns.
+    // Own actions/quiz answers return fresh state or a patch directly.
+    const t = setInterval(() => { if (!document.hidden) fetchState(true); }, 60000);
+    const onVisible = () => { if (!document.hidden) fetchState(true); };
+    document.addEventListener('visibilitychange', onVisible);
+    // Page-level countdowns only need a coarse clock. The quiz owns a
+    // fast local clock, so the map/page no longer re-renders (and the
+    // canvas no longer redraws) every second.
+    const tick = setInterval(() => setNow(Date.now()), 15000);
+    return () => { clearInterval(t); clearInterval(tick); document.removeEventListener('visibilitychange', onVisible); };
   }, [fetchState]);
   useEffect(() => { try { localStorage.setItem('dc_sound', sound ? '1' : '0'); } catch { /* ignore */ } }, [sound]);
 
   const post = useCallback(async (path: string, body: Any = {}, opts: Any = {}) => {
-    setBusy(opts.busyKey || path);
+    const busyKey = opts.busyKey || path;
+    busyRef.current = busyKey;
+    setBusy(busyKey);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 15000);
+    // 45s, not 15s: a sleeping/slow Render backend must not have a
+    // normal answer aborted client-side (the answer may still land
+    // server-side, leaving the UI stale on the old question).
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 45000);
     try {
       const res = await fetch(`${API_BASE}/district-conquest${path}`, {
         method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body), signal: controller.signal,
@@ -611,38 +651,82 @@ export default function DistrictConquest() {
       if (!res.ok || data?.error) {
         showToast(data?.error || `Action failed (${res.status}).`);
         if (sound) beep('error');
-        await fetchState(true);
+        // Reconcile in the background; never keep the caller (quiz
+        // "Checking your answer…") blocked on a second state fetch.
+        void fetchState(true);
         return null;
       }
       if (Number.isFinite(data?.state?.serverNow)) setServerOffset(data.state.serverNow - Date.now());
-      if (data?.state) setState(data.state);
-      if (data?.message) showToast(data.message);
+      if (Number.isFinite(data?.patch?.serverNow)) setServerOffset(data.patch.serverNow - Date.now());
+      if (data?.patch) {
+        stateSeqRef.current += 1;
+        setState((prev: Any) => prev ? {
+          ...prev,
+          serverNow: data.patch.serverNow,
+          quiz: data.patch.quiz,
+          missions: data.patch.missions || prev.missions,
+          me: { ...prev.me, ...(data.patch.me || {}) },
+        } : prev);
+        setError('');
+      }
+      if (data?.state) {
+        stateSeqRef.current += 1;
+        setState((prev: Any) => ({
+          ...data.state,
+          me: {
+            ...data.state.me,
+            canManage: prev?.me?.canManage ?? data.state.me?.canManage,
+            isAdmin: prev?.me?.isAdmin ?? data.state.me?.isAdmin,
+          },
+        }));
+        setError('');
+      }
+      if (data?.message && !opts.quiet) showToast(data.message);
       else if (opts.success) showToast(opts.success);
       if (opts.fx) {
         setAttackFx({ ...opts.fx, at: Date.now() });
         if (sound) beep('win');
         setTimeout(() => setAttackFx(null), 2800);
       } else if (sound && opts.beep) beep('tap');
-      await fetchState(true);
+      // Quiz start/answer return a lightweight patch in the same
+      // response, so no second request is needed before feedback/next.
+      if (!data?.state && !data?.patch) void fetchState(true);
       return data;
     } catch {
-      showToast('Network error. Please try again.');
+      // The request may still have landed server-side. Reconcile state
+      // in the background so a landed answer advances the quiz instead
+      // of leaving the old question on screen for a duplicate retry
+      // (the server's exact-question guard prevents double scoring).
+      showToast('Network error. Checking the latest game state — retry if your answer did not move on.');
+      void fetchState(true);
       return null;
-    } finally { clearTimeout(timer); setBusy(''); }
+    } finally {
+      clearTimeout(timer);
+      if (busyRef.current === busyKey) { busyRef.current = ''; setBusy(''); }
+    }
   }, [fetchState, showToast, sound]);
 
   const me = state?.me || {};
   const districts: Any[] = state?.districts || [];
-  const selected = districts.find((d) => d.id === selectedId) || null;
+  const districtById = useMemo(() => Object.fromEntries(districts.map((d: Any) => [d.id, d])), [districts]);
+  const selected = selectedId ? districtById[selectedId] || null : null;
   const wallet = Number(me.walletPoints ?? Math.floor((me.walletMilli || 0) / 1000));
   const walletExact = fmtPts(me.walletMilli ?? wallet * 1000);
   const nextPointMins = me.nextPointAt ? Math.max(1, Math.ceil((me.nextPointAt - now) / 60000)) : null;
+  const incomePaused = !!me.incomePaused;
+  const incomeRate = Number(me.incomeRatePerMinute ?? me.incomePerMinute ?? 0);
   const season = state?.season || {};
   const searchHits = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
     return districts.filter((d) => d.name.toLowerCase().includes(q) || (d.ownerName || '').toLowerCase().includes(q)).slice(0, 8);
   }, [search, districts]);
+
+  const activeEvents: Any[] = useMemo(() => (state?.events || []).filter((e: Any) => e.active), [state?.events]);
+  const top5: Any[] = useMemo(
+    () => [...(state?.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 5),
+    [state?.players],
+  );
 
   const doAction = (action: Any, district: Any) => {
     const price = Number(action.price || 0);
@@ -686,9 +770,6 @@ export default function DistrictConquest() {
       </div></div></div>
   );
 
-  const activeEvents: Any[] = (state?.events || []).filter((e: Any) => e.active);
-  const top5: Any[] = [...(state?.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 5);
-
   return (
     <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
       {/* Attractive hero (demo look, live data) */}
@@ -717,7 +798,7 @@ export default function DistrictConquest() {
       {/* Colorful stat cards (live values only) */}
       <div className="dc-stats" aria-label="Your status">
         <div className="dc-stat dc-stat-gold"><div className="dc-stat-icon">💰</div><div className="dc-stat-value">{walletExact} pts</div><div className="dc-stat-label">Jela Points</div></div>
-        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">+{fmt(me.incomePerMinute ?? 0)}/min</div><div className="dc-stat-label">Income +{fmt(me.incomePerHour)}/hr{nextPointMins ? ` · next +1 in ~${nextPointMins}m` : ''}</div></div>
+        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">{incomePaused ? 'Paused' : `+${fmt(me.incomePerMinute ?? 0)}/min`}</div><div className="dc-stat-label">{incomePaused ? `Income paused · +${fmt(incomeRate)}/min while active` : `Income +${fmt(me.incomePerHour)}/hr${nextPointMins ? ` · next +1 in ~${nextPointMins}m` : ''}`}</div></div>
         <div className="dc-stat dc-stat-blue"><div className="dc-stat-icon">🏰</div><div className="dc-stat-value">{fmt((me.districts || []).length)}</div><div className="dc-stat-label">Districts</div></div>
         <div className="dc-stat dc-stat-violet"><div className="dc-stat-icon">⭐</div><div className="dc-stat-value">{fmt(me.score)}{me.rank ? ` · #${me.rank}` : ''}</div><div className="dc-stat-label">Score · Rank</div></div>
         <div className="dc-stat dc-stat-orange"><div className="dc-stat-icon">🔥</div><div className="dc-stat-value">{fmt(me.streak)}</div><div className="dc-stat-label">Day Streak</div></div>
@@ -725,7 +806,7 @@ export default function DistrictConquest() {
       </div>
 
       {/* Banners */}
-      {season.is2x && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>⚡ 2X INCOME is LIVE — every district pays double right now!</p>}
+      {season.is2x && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>⚡ 2X INCOME is LIVE — districts pay double while you are active!</p>}
       {state?.announcement?.text && (
         <p className="dc-banner" style={{ background: 'linear-gradient(90deg,#1e3a8a,#2563eb)', color: '#fff', border: '1px solid #1e3a8a' }}>
           📢 <b>Admin Announcement:</b> {state.announcement.text}
@@ -849,14 +930,14 @@ export default function DistrictConquest() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 12, marginTop: 12 }}>
             <section className="dc-card dc-feature-card">
               <h3 style={{ marginTop: 0, color: NAVY }}>🏰 My Empire</h3>
-              <p style={{ margin: '4px 0' }}>Balance <b>{walletExact} pts</b> · Income <b>+{fmt(me.incomePerMinute ?? 0)}/min</b> (+{fmt(me.incomePerHour)}/hr{nextPointMins ? `, next +1 in ~${nextPointMins}m` : ''}) · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
+              <p style={{ margin: '4px 0' }}>Balance <b>{walletExact} pts</b> · Income <b>{incomePaused ? 'Paused' : `+${fmt(me.incomePerMinute ?? 0)}/min`}</b> {incomePaused ? `(idle/offline · +${fmt(incomeRate)}/min while active)` : `(+${fmt(me.incomePerHour)}/hr${nextPointMins ? `, next +1 in ~${nextPointMins}m` : ''})`} · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
               {(me.districts || []).length === 0
                 ? <p>{wallet < 30
                     ? <>Not enough Jela Points to claim yet — need 30, you have {fmt(wallet)}. Earn from the <b>Daily Quiz</b> and <b>Missions</b> tabs first.</>
                     : me.firstPickUsed ? 'You hold no district. Claim an empty one or take revenge to re-enter!' : 'Claim any empty district for 30 points!'}</p>
                 : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {(me.districts || []).map((id: string) => {
-                      const d = districts.find((x) => x.id === id);
+                      const d = districtById[id];
                       return <button key={id} className="dc-chip" style={{ cursor: 'pointer' }}
                         onClick={() => { setSelectedId(id); (window as Any).__dcZoomTo?.(id); }}>
                         {d?.tier === 1 ? '★ ' : ''}{d?.name || id}{d?.shield ? ' 🛡' : ''}{d?.lockLevel ? ` L${d.lockLevel}` : ''}{d?.revengeProtectedUntil ? ' 🔥' : ''}
@@ -897,7 +978,7 @@ export default function DistrictConquest() {
         </>
       )}
 
-      {tab === 'quiz' && <QuizTab quiz={state?.quiz} streak={me.streak} now={now + serverOffset} post={post} />}
+      {tab === 'quiz' && <QuizTab quiz={state?.quiz} streak={me.streak} serverOffset={serverOffset} post={post} />}
       {tab === 'missions' && <MissionsTab missions={state?.missions || []} busy={busy} post={post} />}
       {tab === 'squad' && <SquadTab state={state} me={me} busy={busy} post={post} />}
       {tab === 'rankings' && <RankingsTab state={state} />}
@@ -928,18 +1009,19 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
     <aside className="dc-card dc-panel dc-panel-empty">
       <h3 style={{ marginTop: 0, color: NAVY }}>Select a district</h3>
       <p>Tap any district on the map to see its owner, income, defences and actions. Gold dashed borders are its neighbours — capture needs a border, and empty claims need a border unless the whole division is completely empty.</p>
-      <p>★ Tier 1 pays 12 pts/hr · Tier 2 pays 6/hr · Tier 3 pays 3/hr.</p>
+      <p>★ Tier 1 pays 12 pts/hr · Tier 2 pays 6/hr · Tier 3 pays 3/hr while you are active.</p>
     </aside>
   );
   const mine = d.ownerId && String(d.ownerId) === String(me.id);
-  const neighbors = (d.neighbors || []).map((id: string) => districts.find((x: Any) => x.id === id)).filter(Boolean);
+  const districtById = Object.fromEntries(districts.map((x: Any) => [x.id, x]));
+  const neighbors = (GEO_BY_ID[d.id]?.neighbors || d.neighbors || []).map((id: string) => districtById[id]).filter(Boolean);
   return (
     <aside className="dc-card dc-panel" aria-label={`${d.name} details`}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <span style={{ width: 18, height: 18, borderRadius: 5, background: ownerColor(d.ownerId), flex: '0 0 auto', marginTop: 4, border: `1px solid ${BORDER}` }} />
         <div style={{ flex: 1 }}>
           <h3 style={{ margin: 0, color: NAVY, fontSize: 20, overflowWrap: 'anywhere' }}>{d.tier === 1 ? '★ ' : ''}{d.name}{d.treasure ? ' ◆' : ''}</h3>
-          <div style={{ color: '#475569', fontSize: 14 }}>{d.division} Division · Tier {d.tier} · +{INCOME_HR[d.tier] || 3} pts/hr{d.boss ? ` · 👑 Boss +${d.bossBonus}` : ''}{d.gift ? ` · 🎁 Gift +${d.giftBonus}` : ''}{d.ownerIsAdmin ? ' · 👑 Admin district' : ''}</div>
+          <div style={{ color: '#475569', fontSize: 14 }}>{d.division} Division · Tier {d.tier} · +{INCOME_HR[d.tier] || 3} pts/hr while active{d.boss ? ` · 👑 Boss +${d.bossBonus}` : ''}{d.gift ? ` · 🎁 Gift +${d.giftBonus}` : ''}{d.ownerIsAdmin ? ' · 👑 Admin district' : ''}</div>
         </div>
         <button className="dc-btn dc-btn-ghost" aria-label="Close district panel" onClick={onClose}>✕</button>
       </div>
@@ -1001,93 +1083,163 @@ function DistrictPanel({ district: d, me, wallet, now, busy, onAction, onClose, 
 }
 
 /* ---------------- Quiz ---------------- */
-function QuizTab({ quiz, streak, now, post }: Any) {
+function QuizTab({ quiz, streak, serverOffset, post }: Any) {
   const q = quiz || {};
   const [picked, setPicked] = useState<number | null>(null);
   const [answering, setAnswering] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [feedback, setFeedback] = useState<Any>(null);
+  const [now, setNow] = useState(() => Date.now() + (serverOffset || 0));
   const submitKeyRef = useRef('');
   const timeoutAttemptRef = useRef(0);
+  const feedbackTimerRef = useRef<Any>(null);
+
+  // Fast clock lives only in the quiz tab; the rest of the game page
+  // and canvas do not re-render/redraw every second.
+  useEffect(() => {
+    const tick = () => setNow(Date.now() + (serverOffset || 0));
+    tick();
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [serverOffset]);
+  useEffect(() => () => clearTimeout(feedbackTimerRef.current), []);
+
   const questionKey = q.question ? `${q.date || ''}:${q.currentIndex || 0}:${q.question.id}` : '';
-  useEffect(() => { setPicked(null); }, [questionKey]);
+  const startsAt = q.startsAt ? new Date(q.startsAt).getTime() : 0;
   const deadline = q.deadlineAt ? new Date(q.deadlineAt).getTime() : 0;
-  const remain = deadline ? Math.max(0, deadline - now) : 0;
   const questionTimeMs = Number(q.questionTimeMs) > 0 ? Number(q.questionTimeMs) : 60000;
-  const pct = deadline ? Math.min(100, (remain / questionTimeMs) * 100) : 100;
-  const remainSeconds = Math.ceil(remain / 1000);
-  const timerText = `${Math.floor(remainSeconds / 60)}:${String(remainSeconds % 60).padStart(2, '0')}`;
+  const waitingFeedback = !!feedback || (startsAt > now && !!q.question);
+  const remain = deadline ? Math.min(questionTimeMs, Math.max(0, deadline - now)) : 0;
+
+  // During brief feedback, keep the answered question on screen even
+  // though the same-response patch already contains the next one.
+  const refreshFeedback = !feedback && startsAt > now && q.lastAnswer?.question
+    ? { question: q.lastAnswer.question, currentIndex: q.lastAnswer.currentIndex || 0, total: q.total }
+    : null;
+  const display = feedback?.snapshot || refreshFeedback || q;
+  const displayQuestion = display.question;
+  const displayIndex = display.currentIndex || 0;
 
   const submitAnswer = useCallback(async (optionIndex: number) => {
-    if (!q.question || answering || picked !== null) return;
+    if (!q.question || answering || feedback || picked !== null || startsAt > Date.now() + (serverOffset || 0)) return;
     const key = questionKey;
+    const snapshot = {
+      ...q,
+      question: q.question ? { ...q.question, options: [...(q.question.options || [])] } : null,
+    };
     submitKeyRef.current = key;
-    setPicked(optionIndex);
+    setPicked(optionIndex >= 0 ? optionIndex : null);
     setAnswering(true);
     try {
-      await post('/quiz/answer', {
+      const data = await post('/quiz/answer', {
         optionIndex,
         questionId: q.question.id,
         currentIndex: q.currentIndex || 0,
-      }, { busyKey: 'quiz-answer' });
+      }, { busyKey: 'quiz-answer', quiet: true });
+      if (data?.ok && submitKeyRef.current === key) {
+        const fb = {
+          snapshot,
+          picked: optionIndex >= 0 ? optionIndex : null,
+          correct: !!data.correct,
+          wrong: data.wrong !== undefined ? !!data.wrong : !data.correct,
+          timedOut: !!data.timedOut,
+          earned: Number(data.earned || 0),
+          remainMs: remain,
+          finished: !!data.finished,
+        };
+        setFeedback(fb);
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => setFeedback(null), Number(data.feedbackMs || q.feedbackMs || 900));
+      }
+      // On network/API failure post() reconciles state in the
+      // background. If the answer landed, the patch/state has already
+      // advanced; if not, finally below re-enables this same question.
     } finally {
-      // Always release this question after success, an API error, or a
-      // network timeout. Previously a failed request left picked set, so
-      // every option stayed pale/disabled and no answer could be retried.
       if (submitKeyRef.current === key) {
         submitKeyRef.current = '';
         setPicked(null);
         setAnswering(false);
       }
     }
-  }, [answering, picked, post, q.currentIndex, q.question, questionKey]);
+  }, [answering, feedback, picked, post, q, questionKey, remain, serverOffset, startsAt]);
 
   useEffect(() => {
-    if (!q.question || q.finished || answering || picked !== null || !deadline || remain > 0) return;
+    if (!q.question || q.finished || answering || feedback || picked !== null || !deadline || remain > 0) return;
     if (Date.now() - timeoutAttemptRef.current < 3000) return;
     timeoutAttemptRef.current = Date.now();
     void submitAnswer(-1);
-  }, [answering, deadline, picked, q.finished, q.question, remain, submitAnswer]);
+  }, [answering, deadline, feedback, now, picked, q.finished, q.question, remain, submitAnswer]);
+
+  const displayRemain = feedback ? Number(feedback.remainMs || 0) : refreshFeedback ? Math.max(0, startsAt - now) : remain;
+  const displayRemainSeconds = Math.ceil(displayRemain / 1000);
+  const displayTimerText = `${Math.floor(displayRemainSeconds / 60)}:${String(displayRemainSeconds % 60).padStart(2, '0')}`;
+  const displayPct = Math.min(100, (displayRemain / questionTimeMs) * 100);
+  const lastAnswer = !feedback && startsAt > now ? q.lastAnswer : null;
+  const feedbackView = feedback || (lastAnswer ? {
+    picked: lastAnswer.optionIndex,
+    correct: !!lastAnswer.correct,
+    wrong: !!lastAnswer.wrong,
+    timedOut: !!lastAnswer.timedOut,
+    earned: Number(lastAnswer.earned || 0),
+  } : null);
+
   return (
     <section className="dc-card" style={{ maxWidth: 640, margin: '0 auto' }}>
       <h3 style={{ marginTop: 0, color: NAVY }}>❓ Daily Quiz {q.date ? `· ${q.date}` : ''}</h3>
       <p style={{ margin: '4px 0 12px' }}>🔥 Streak <b>{fmt(streak)} days</b> · Earned today <b>{fmt(q.earned)} pts</b>
         {q.total ? <> · Correct <b>{fmt(q.correct)}/{fmt(q.total)}</b></> : null}</p>
-      {q.finished ? (
+      {q.finished && !feedback ? (
         <div style={{ textAlign: 'center', padding: '18px 0' }}>
           <div style={{ fontSize: 44 }}>🎉</div>
           <p style={{ fontSize: 17 }}>Quiz finished! You got <b>{fmt(q.correct)}/{fmt(q.total)}</b> correct and earned <b>{fmt(q.earned)} points</b>. Come back tomorrow to keep your streak.</p>
         </div>
-      ) : q.question ? (
+      ) : displayQuestion ? (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, color: NAVY, flexWrap: 'wrap', gap: 6 }}>
-            <span>Question {fmt((q.currentIndex || 0) + 1)} of {fmt(q.total)}</span>
-            <span>{q.question.category || 'General'}</span>
-            {deadline > 0 && <span style={{ color: remain < 6000 ? '#dc2626' : NAVY }}>⏱ {timerText}</span>}
+            <span>Question {fmt(displayIndex + 1)} of {fmt(display.total || q.total)}</span>
+            <span>{displayQuestion.category || 'General'}</span>
+            {deadline > 0 && <span style={{ color: displayRemain < 6000 ? '#dc2626' : NAVY }}>⏱ {displayTimerText}</span>}
           </div>
-          <div className="dc-bar" style={{ margin: '8px 0 14px' }}><div style={{ width: `${pct}%`, background: remain < 6000 ? '#dc2626' : BLUE }} /></div>
-          <p style={{ fontSize: 19, fontWeight: 700, overflowWrap: 'anywhere' }}>{q.question.text}</p>
+          <div className="dc-bar" style={{ margin: '8px 0 14px' }}><div style={{ width: `${displayPct}%`, background: displayRemain < 6000 ? '#dc2626' : BLUE }} /></div>
+          <p style={{ fontSize: 19, fontWeight: 700, overflowWrap: 'anywhere' }}>{displayQuestion.text}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {(q.question.options || []).map((opt: string, i: number) => (
-              <button key={i} type="button"
-                className={`dc-btn dc-quiz-option${picked === i ? ' dc-quiz-option-selected' : ''}`}
-                style={{ minHeight: 56, justifyContent: 'flex-start', textAlign: 'left', fontSize: 16, overflowWrap: 'anywhere', whiteSpace: 'normal' }}
-                disabled={answering || picked !== null}
-                onClick={() => void submitAnswer(i)}>
-                <b>{'ABCD'[i] || i + 1}.</b>&nbsp;{opt}
-              </button>
-            ))}
+            {(displayQuestion.options || []).map((opt: string, i: number) => {
+              const isPicked = feedbackView ? feedbackView.picked === i : picked === i;
+              const resultClass = feedbackView && isPicked
+                ? (feedbackView.correct ? ' dc-quiz-option-correct' : ' dc-quiz-option-wrong')
+                : (isPicked ? ' dc-quiz-option-selected' : '');
+              return (
+                <button key={i} type="button"
+                  className={`dc-btn dc-quiz-option${resultClass}`}
+                  style={{ minHeight: 56, justifyContent: 'flex-start', textAlign: 'left', fontSize: 16, overflowWrap: 'anywhere', whiteSpace: 'normal' }}
+                  disabled={answering || picked !== null || waitingFeedback}
+                  onClick={() => void submitAnswer(i)}>
+                  <b>{'ABCD'[i] || i + 1}.</b>&nbsp;{opt}
+                  {feedbackView && isPicked ? (feedbackView.correct ? ' ✅' : ' ❌') : ''}
+                </button>
+              );
+            })}
           </div>
-          {answering && <p style={{ margin: '10px 0 0', color: '#475569', fontWeight: 700 }}>Checking your answer…</p>}
+          {answering && !feedbackView && <p style={{ margin: '10px 0 0', color: '#475569', fontWeight: 700 }}>Checking your answer…</p>}
+          {feedbackView && (
+            <div className={`dc-quiz-feedback ${feedbackView.correct ? 'dc-quiz-feedback-ok' : 'dc-quiz-feedback-bad'}`} role="status">
+              {feedbackView.timedOut
+                ? '⏰ Time up — counted as wrong.'
+                : feedbackView.correct
+                  ? `✅ Correct! +${fmt(feedbackView.earned)} Jela Points.`
+                  : '❌ Wrong answer.'}
+            </div>
+          )}
         </>
       ) : (
         <div style={{ textAlign: 'center', padding: '14px 0' }}>
-          <p style={{ fontSize: 16 }}>Answer today&apos;s questions to earn Jela Points for claims, shields and captures. You get <b>1 minute for each question</b>.</p>
+          <p style={{ fontSize: 16 }}>Answer today&apos;s questions to earn Jela Points for claims, shields and captures. You get <b>1 minute for each question</b>. Time up counts as wrong.</p>
           <button className="dc-btn" style={{ minHeight: 54, fontSize: 17, width: '100%', maxWidth: 360 }}
             disabled={starting}
             onClick={async () => {
               if (starting) return;
               setStarting(true);
-              try { await post('/quiz/start', {}, { busyKey: 'quiz-start' }); }
+              try { await post('/quiz/start', {}, { busyKey: 'quiz-start', quiet: true }); }
               finally { setStarting(false); }
             }}>
             {starting ? 'Starting…' : q.attempted ? 'Continue Quiz' : 'Start Today\'s Quiz'}
@@ -1364,11 +1516,12 @@ function RulesTab({ prizeNote }: Any) {
       <ol style={{ paddingLeft: 22, lineHeight: 1.65, marginTop: 0 }}>
         <li>Claim an empty district for 30 points — always. Capturing a district someone else owns costs 60 points.</li>
         <li>If a whole division is completely empty, you can claim a district there with no border needed. Once anyone owns a district in that division, empty claims there must border your own district.</li>
-        <li>Districts earn income every minute, even while you are offline: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. During 2X windows income doubles.</li>
+        <li>Districts earn income only while you are online and active: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. If you are idle for more than 5 minutes or offline, income pauses and that time is not paid later. During 2X windows active income doubles.</li>
         <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
         <li>Only the player who first occupied a district this season can take revenge on it, and only once. If it is captured from them, they get a 24-hour window to reclaim it for 30 points from anywhere. After that revenge, the district has 12-hour protection — nobody can claim, capture, siege or revenge it back.</li>
         <li>Defend with Shields and Locks. A 24-hour Shield blocks everything; after it expires there is a short shield cooldown.</li>
         <li>Earn more from the Daily Quiz (1 minute per question), Daily Missions, treasure districts and events like Border Rush and Supply Drop.</li>
+        <li>Your Jela Point balance carries into the next week — it does not reset, and there is no weekly 100-point grant. A new player receives 100 points only when first joining District Conquest.</li>
         <li>The weekly season winner automatically receives 2 RP, 2 Golden Balls and 10 Plusses when the season resets.</li>
         <li>Form a 3-player squad, chat, and make alliances. Score comes from districts held over time — hold more, hold longer.</li>
         <li>When the season freezes, the champion enters the Hall of Fame and wears the champion frame next season.</li>
@@ -1377,7 +1530,7 @@ function RulesTab({ prizeNote }: Any) {
       <table className="dc-table"><tbody>
         {prices.map(([a, b]) => <tr key={a}><td>{a}</td><td style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap' }}>{b}</td></tr>)}
       </tbody></table>
-      <p style={{ fontSize: 14, color: '#475569' }}>Exact prices are always shown on the action button before you pay, including event discounts. Jela Points are season-only and do not convert into RP, AP, Plusses, coins or Taka.</p>
+      <p style={{ fontSize: 14, color: '#475569' }}>Exact prices are always shown on the action button before you pay, including event discounts. Jela Points carry from week to week and do not convert into RP, AP, Plusses, coins or Taka.</p>
       {prizeNote && <p className="dc-banner" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>🎁 {prizeNote}</p>}
     </section>
   );

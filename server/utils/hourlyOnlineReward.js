@@ -30,6 +30,29 @@ const RATES = {
   standard: { ap: 10, plusses: 10, xp: 5 },
   elite: { ap: 15, plusses: 15, xp: 5 },
 };
+// District Conquest income activity: an interaction heartbeat opens or
+// extends a five-minute earning window. Idle heartbeats do not extend
+// it; explicit offline closes it at once. Windows are server-stamped
+// here so income can settle later without backfilling idle/offline gaps.
+const DISTRICT_INCOME_IDLE_MS = 5 * 60 * 1000;
+function districtIncomeWindowsForHeartbeat(user, now, { offline = false, activeInteraction = false } = {}) {
+  let windows = (Array.isArray(user && user.districtIncomeWindows) ? user.districtIncomeWindows : [])
+    .map((w) => ({ from: Number(w && w.from), until: Number(w && w.until) }))
+    .filter((w) => Number.isFinite(w.from) && Number.isFinite(w.until) && w.until > w.from && w.until > now - 14 * 24 * 60 * 60 * 1000)
+    .sort((a, b) => a.from - b.from || a.until - b.until);
+  if (offline) {
+    windows = windows.map((w) => ({ from: w.from, until: Math.min(w.until, now) })).filter((w) => w.until > w.from);
+  } else if (activeInteraction && !(user && user.isBot)) {
+    windows.push({ from: now, until: now + DISTRICT_INCOME_IDLE_MS });
+  }
+  const merged = [];
+  for (const w of windows.sort((a, b) => a.from - b.from || a.until - b.until)) {
+    const last = merged[merged.length - 1];
+    if (last && w.from <= last.until) last.until = Math.max(last.until, w.until);
+    else merged.push({ ...w });
+  }
+  return merged.slice(-500);
+}
 
 function dhakaDay(now = Date.now()) {
   return new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
@@ -171,6 +194,7 @@ async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false
   const sameDay = user.lastOnlineDate === day;
   const credit = offline || user.isBot ? 0 : creditSeconds(user.lastOnlineHeartbeatAt, now);
   const todaySeconds = (sameDay ? Math.max(0, user.todayOnlineTime || 0) : 0) + credit;
+  const districtIncomeWindows = districtIncomeWindowsForHeartbeat(user, now, { offline, activeInteraction });
   const stampFilter = Number.isFinite(user.lastOnlineHeartbeatAt)
     ? { lastOnlineHeartbeatAt: user.lastOnlineHeartbeatAt }
     : { $or: [{ lastOnlineHeartbeatAt: { $exists: false } }, { lastOnlineHeartbeatAt: null }] };
@@ -181,6 +205,8 @@ async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false
       totalOnlineTime: { $add: [{ $ifNull: ['$totalOnlineTime', 0] }, credit] },
       lastOnlineDate: day, lastOnlineHeartbeatAt: now,
       lastActiveTime: now, isOnline: !offline,
+      districtIncomeWindows,
+      ...(offline ? { districtIncomeOfflineAt: now } : {}),
       ...(activeInteraction && !offline ? { lastInteractionAt: now } : {}),
     } }],
     { new: true },
@@ -203,5 +229,5 @@ async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false
 module.exports = {
   HOUR_SECONDS, MAX_BUCKETS_PER_DAY, HEARTBEAT_CREDIT_CAP_SECONDS, RATES,
   dhakaDay, creditSeconds, eligibleBuckets, rewardProgress, rateFor, stateOf,
-  grantEligibleBuckets, recordOnlineHeartbeat, hourlyRewardMessage, flushChatgirlPending,
+  grantEligibleBuckets, recordOnlineHeartbeat, hourlyRewardMessage, flushChatgirlPending, DISTRICT_INCOME_IDLE_MS, districtIncomeWindowsForHeartbeat,
 };

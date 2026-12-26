@@ -15,6 +15,10 @@ function player(state, id, serial = 1) {
   return game.ensurePlayer(state, { id, name: `P${id}`, username: `p${id}`, avatar: '', userId: serial }, now);
 }
 function give(state, p, points) { game.credit(state, p, points, 'Harness grant', now, false, true); }
+function activeFor(p, from, to) {
+  for (let t = from; t <= to; t += 4 * 60000) game.recordIncomeActivity(p, t);
+  game.recordIncomeActivity(p, to);
+}
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log(`ok - ${name}`); }
 
@@ -119,6 +123,7 @@ test('non-first owner gets no revenge; first owner right survives third-party ca
   assert.throws(() => game.performAction(s, c, 'capture', 'dhaka', tick()), (e) => /Revenge protection/.test(e.error || ''));
   // Legacy state: strip fields, ensureStateShape infers from war log.
   delete s.districts.dhaka.firstOwnerId; delete s.districts.dhaka.revengeUsed;
+  delete s.revengeMigrationVersion; // simulate a pre-migration persisted state
   s.revengeRights.push({ id: 'legacy', districtId: 'dhaka', holderId: 'c', expiresAt: now + 3600000, used: false });
   game.ensureStateShape(s, now);
   assert.strictEqual(s.districts.dhaka.firstOwnerId, 'a');
@@ -170,7 +175,9 @@ test('income fractional + 2X Wed-Thu split', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1 0.20/min
   const before = a.walletMilli;
+  const activeFrom = now;
   now += 61 * 60000; // 61 min Saturday normal, Tier1 0.20/min = 12.2 points exact
+  activeFor(a, activeFrom, now);
   game.settlePlayer(s, a, now);
   assert.strictEqual(a.walletMilli - before, 12200);
   // Wednesday 2X: 1h = 24 points
@@ -269,7 +276,7 @@ test('underdog after 48h outside top10, discount applied once', () => {
   assert.throws(() => game.claimUnderdog(s, last, 'credit', now), (e) => /already used/.test(e.error || ''));
 });
 
-test('season reset Saturday, hall of fame, champion frame, wallets reset', () => {
+test('season reset Saturday: districts/score reset, balance+ledger carry, no weekly 100', () => {
   const s = freshState(); const a = player(s, 'a'); const b = player(s, 'b', 2);
   give(s, a, 500);
   game.performAction(s, a, 'claim', 'dhaka', tick());
@@ -281,10 +288,20 @@ test('season reset Saturday, hall of fame, champion frame, wallets reset', () =>
   assert.ok(effects.some((e) => e.kind === 'champion-badge' && e.userId === 'a'));
   assert.strictEqual(s.districts.dhaka.ownerId, null);
   const a2 = game.ensurePlayer(s, { id: 'a', name: 'Pa', username: 'pa' }, now);
-  assert.strictEqual(a2.walletMilli, 100000);
+  assert.ok(a2.walletMilli >= 570000 && a2.walletMilli < 571000, `existing balance carries (570 + first active minutes), got ${a2.walletMilli}; no weekly +100`);
+  assert.ok(s.players.b.walletMilli >= 70000 && s.players.b.walletMilli < 71000, 'second existing balance also carries');
+  const carriedA = a2.walletMilli; const carriedB = s.players.b.walletMilli;
+  game.resetSeason(s, now + 1000, true);
+  assert.strictEqual(s.prizes.filter((p) => p.kind === 'district-weekly-auto').length, 1, 'empty carried-player season creates no second weekly reward');
+  assert.strictEqual(s.players.a.walletMilli, carriedA, 'second weekly reset carries exact balance, no grant');
+  assert.strictEqual(s.players.b.walletMilli, carriedB, 'second weekly reset exact carry for b');
+  assert.ok(s.ledger.some((l) => l.userId === 'a' && l.reason === 'Harness grant'), 'point ledger history survives reset');
+  assert.strictEqual(game.scoreOf(s, a2), 0, 'season score resets while wallet carries');
+  const firstEver = game.ensurePlayer(s, { id: 'newbie', name: 'New', username: 'newbie' }, now);
+  assert.strictEqual(firstEver.walletMilli, 100000, 'genuine first-ever player still gets starting 100');
   // idempotent: second ensure does not re-finalize
   game.ensureSeason(s, now + 1000);
-  assert.strictEqual(s.hallOfFame.length, 1);
+  assert.strictEqual(s.hallOfFame.filter((h) => h.championName === 'Pa').length, 1, 'original champion recorded once');
 });
 
 test('insufficient balance and double-spend guard (price revalidated)', () => {
@@ -430,13 +447,13 @@ test('invalid/expired shield never shows in public state', () => {
   s.districts.dhaka.shieldType = '12h'; s.districts.dhaka.shieldExpiresAt = null;
   game.ensureSeason(s, now);
   let pub = game.buildPublicState(s, a.id, now, false);
-  assert.strictEqual(pub.districts.find((d) => d.id === 'dhaka').shield, null);
+  assert.ok(!pub.districts.find((d) => d.id === 'dhaka').shield, 'invalid shield omitted from sparse public state');
   assert.strictEqual(s.districts.dhaka.shieldType, null);
   s.districts.dhaka.shieldType = 'bogus'; s.districts.dhaka.shieldExpiresAt = now + 3600000;
   s.districts.dhaka.pendingShield = { type: 'bogus', startsAt: now };
   game.ensureSeason(s, now);
   pub = game.buildPublicState(s, a.id, now, false);
-  assert.strictEqual(pub.districts.find((d) => d.id === 'dhaka').shield, null);
+  assert.ok(!pub.districts.find((d) => d.id === 'dhaka').shield, 'invalid shield omitted from sparse public state');
   assert.strictEqual(s.districts.dhaka.pendingShield, null);
 });
 
@@ -447,7 +464,7 @@ test('income adds to balance: Tier3 fractional, repeated reads, exact display fi
   assert.strictEqual(a.walletMilli, 70000);
   // 10 min of 30s state reads: +0.5 pt in milli, integer still 70 —
   // this is why income looked frozen; exact fields must show it.
-  for (let i = 0; i < 20; i++) { now += 30000; game.buildPublicState(s, 'a', now); }
+  for (let i = 0; i < 20; i++) { now += 30000; game.recordIncomeActivity(a, now); game.buildPublicState(s, 'a', now); }
   let pub = game.buildPublicState(s, 'a', now);
   assert.strictEqual(a.walletMilli, 70500);
   assert.strictEqual(pub.me.walletPoints, 70);
@@ -459,9 +476,9 @@ test('income adds to balance: Tier3 fractional, repeated reads, exact display fi
   game.buildPublicState(s, 'a', now); game.buildPublicState(s, 'a', now);
   assert.strictEqual(a.walletMilli, 70500);
   // 60 min total from claim: +3 pts. 24h total: +72 pts (no midnight loss).
-  now += 50 * 60000; pub = game.buildPublicState(s, 'a', now);
+  const activeFrom = now; now += 50 * 60000; activeFor(a, activeFrom, now); pub = game.buildPublicState(s, 'a', now);
   assert.strictEqual(a.walletMilli, 73000);
-  now += 23 * 3600000; pub = game.buildPublicState(s, 'a', now);
+  const activeFrom2 = now; now += 23 * 3600000; activeFor(a, activeFrom2, now); pub = game.buildPublicState(s, 'a', now);
   assert.strictEqual(a.incomeMilli, 72000);
   assert.strictEqual(pub.me.incomeEarnedPoints, 72);
 });
@@ -470,7 +487,7 @@ test('accrued income is spendable; missing lastSettleAt heals', () => {
   const s = freshState(); const a = player(s, 'a');
   game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1, 70 left
   game.credit(s, a, -70, 'Harness spend', now, false, true); // spent everything via ledger; income must refill
-  now += 250 * 60000; // Tier1 0.20/min * 250 = 50 pts
+  const activeFrom = now; now += 250 * 60000; activeFor(a, activeFrom, now); // Tier1 0.20/min * 250 = 50 pts
   const r = game.performAction(s, a, 'shield12', 'dhaka', now); // costs 50
   assert.strictEqual(r.price, 50);
   assert.strictEqual(a.walletMilli, 0);
@@ -478,8 +495,8 @@ test('accrued income is spendable; missing lastSettleAt heals', () => {
   delete a.lastSettleAt; delete a.incomeMilli;
   game.ensureSeason(s, now);
   assert.ok(Number.isFinite(a.lastSettleAt));
-  now += 60 * 60000; game.settlePlayer(s, a, now);
-  assert.strictEqual(a.walletMilli, 12000); // Tier1 1h = 12
+  const activeFrom2 = now; now += 60 * 60000; activeFor(a, activeFrom2, now); game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, 12000); // Tier1 1h active = 12
 });
 
 test('route response keeps public me: hero = ledger = ranking player', () => {
@@ -496,7 +513,7 @@ test('route response keeps public me: hero = ledger = ranking player', () => {
   const q = s.quizBank.find((x) => x.id === a.quiz.questionIds[0]);
   const qr = game.answerQuiz(s, a, q.correctIndex, tick(2000));
   assert.strictEqual(qr.earned, 10); // Saturday, no 2X
-  now += 60 * 60000; // Tier1 income 1h = +12 spendable
+  const activeFrom = now; now += 60 * 60000; activeFor(a, activeFrom, now); // Tier1 active income 1h = +12 spendable
   const pub = game.buildPublicState(s, a.id, now, false);
   const body = route.shapeResponse(route.wrapResult(pub, s, a, { id: 'a' }));
   assert.ok(body.me, 'public me must reach the client');
@@ -643,7 +660,7 @@ test('console tamper has zero effect: price/balance/owner/score/quiz from client
   pub.districts.find((d) => d.id === 'dhaka').ownerId = 'a';
   const pub2 = game.buildPublicState(s, a.id, now, false);
   assert.strictEqual(pub2.me.walletMilli, a.walletMilli);
-  assert.strictEqual(pub2.districts.find((d) => d.id === 'dhaka').ownerId, null);
+  assert.ok(!pub2.districts.find((d) => d.id === 'dhaka').ownerId, 'tampered owner ignored; empty owner omitted');
   // Quiz: correct answer never in public payload, retry after finish blocked.
   const b = player(s, 'b', 2);
   game.startQuiz(s, b, tick());
@@ -724,6 +741,7 @@ test('1000 Bangladesh quiz questions: bank quality + merge preserves admin edits
   // Existing production state: old 36 seed, one admin-edited, one
   // disabled, one custom. Merge adds the rest, preserves all three.
   const s = freshState();
+  delete s.quizSeedVersion; // simulate a pre-1000 persisted state
   s.quizBank = bank.slice(0, 36).map((q) => ({ ...q, options: [...q.options] }));
   s.quizBank[0] = { ...s.quizBank[0], text: 'Admin edited question?', options: ['A', 'B', 'C', 'D'], correctIndex: 2 };
   s.quizBank[1] = { ...s.quizBank[1], active: false };
@@ -772,19 +790,23 @@ test('Daily Quiz: 1 minute deadline, stale answer guard and timeout skip', () =>
   const answered = game.answerQuiz(s, a, first.correctIndex, t0 + 31000, firstId, 0);
   assert.strictEqual(answered.ok, true);
   assert.strictEqual(a.quiz.answers.length, 1, 'next question is ready/re-enabled');
-  assert.strictEqual(a.quiz.questionStartedAt, t0 + 31000);
+  assert.strictEqual(a.quiz.questionStartedAt, t0 + 31000 + game.QUIZ_FEEDBACK_MS, 'next minute starts after brief feedback');
   pub = game.buildPublicState(s, a.id, t0 + 32000, false);
-  assert.strictEqual(pub.quiz.deadlineAt, t0 + 31000 + 60000);
+  assert.strictEqual(pub.quiz.startsAt, t0 + 31000 + game.QUIZ_FEEDBACK_MS);
+  assert.strictEqual(pub.quiz.deadlineAt, t0 + 31000 + game.QUIZ_FEEDBACK_MS + 60000, 'feedback does not eat next minute');
 
   // Explicit timeout skip is rejected before 60s and accepted at 60s.
   const secondId = a.quiz.questionIds[1];
   assert.throws(
-    () => game.answerQuiz(s, a, -1, t0 + 31000 + 59999, secondId, 1),
+    () => game.answerQuiz(s, a, -1, t0 + 31000 + game.QUIZ_FEEDBACK_MS + 59999, secondId, 1),
     (err) => /still has time left/.test(err.error),
   );
-  const skipped = game.answerQuiz(s, a, -1, t0 + 31000 + 60000, secondId, 1);
+  const skipped = game.answerQuiz(s, a, -1, t0 + 31000 + game.QUIZ_FEEDBACK_MS + 60000, secondId, 1);
   assert.strictEqual(skipped.correct, false);
   assert.strictEqual(skipped.timedOut, true);
+  assert.strictEqual(skipped.wrong, true, 'timeout counts as wrong');
+  assert.strictEqual(skipped.earned, 0);
+  assert.strictEqual(a.quiz.answers[1].wrong, true);
   assert.strictEqual(a.quiz.answers.length, 2, 'timeout advances to next question');
 
   // A tap just before the deadline may arrive inside the 5s grace;
@@ -801,6 +823,42 @@ test('Daily Quiz: 1 minute deadline, stale answer guard and timeout skip', () =>
   assert.strictEqual(late.correct, false, 'late real option does not score');
   assert.strictEqual(late.timedOut, true);
   assert.strictEqual(a.quiz.answers.length, 4, 'late option records that one question as timed out');
+});
+
+test('Daily Quiz: answer state advances once; slow-network abort guards in client/server', () => {
+  const s = freshState();
+  const a = player(s, 'quiznet', 9);
+  const t0 = tick();
+  game.startQuiz(s, a, t0);
+  const firstId = a.quiz.questionIds[0];
+  const first = s.quizBank.find((q) => q.id === firstId);
+  const answered = game.answerQuiz(s, a, first.correctIndex, t0 + 1000, firstId, 0);
+  const pub = game.buildPublicState(s, a.id, t0 + 1000, false);
+  assert.strictEqual(answered.correct, true);
+  assert.strictEqual(pub.quiz.currentIndex, 1, 'same-response state is already on the next question');
+  assert.strictEqual(pub.quiz.correct, 1);
+  assert.strictEqual(pub.quiz.earned, answered.earned);
+  assert.ok(pub.quiz.question && pub.quiz.question.id === a.quiz.questionIds[1], 'next question ready without a second fetch');
+  // A retry of the landed answer (lost response) cannot score twice.
+  assert.throws(
+    () => game.answerQuiz(s, a, first.correctIndex, t0 + 2000, firstId, 0),
+    (err) => err.status === 409 && /already moved on/.test(err.error),
+  );
+  assert.strictEqual(a.quiz.correct, 1, 'duplicate retry does not double-score');
+  assert.strictEqual(a.quiz.answers.length, 1);
+
+  const fs = require('fs'); const path = require('path');
+  const page = fs.readFileSync(path.join(__dirname, '../../pages/DistrictConquest.tsx'), 'utf8');
+  const route = fs.readFileSync(path.join(__dirname, '../routes/districtConquest.js'), 'utf8');
+  assert.ok(!/controller\.abort\(\), 15000/.test(page), 'no 15s abort that kills slow Render responses');
+  assert.ok((page.match(/controller\.abort\(\), (?:opts\.timeoutMs \|\| )?45000/g) || []).length >= 2, 'state load and POST allow 45s');
+  assert.ok(!/await fetchState\(true\)/.test(page), 'post never blocks Checking on a second state fetch');
+  assert.ok(/Network error\. Checking the latest game state/.test(page), 'network failure reconciles state with actionable retry text');
+  assert.ok(/signal is aborted/.test(page) === false, 'raw abort message is not shown');
+  assert.ok(/The game server took too long to respond/.test(page), 'abort maps to friendly retry error');
+  assert.ok(/fetchInFlightRef/.test(page) && /stateSeqRef/.test(page), 'state fetch deduped and stale GET cannot roll back answer state');
+  assert.ok(/patch: game\.buildQuizPatch\(state, me, now\)/.test(route), 'quiz start/answer return lightweight patch in same response');
+  assert.ok(!/quiz\/(?:start|answer)[\s\S]{0,500}buildPublicState/.test(route), 'quiz tap does not return full game state');
 });
 
 test('Weekly winner: pending auto-reward, duplicate finalize/reset, no winner', () => {
@@ -848,6 +906,221 @@ test('Weekly winner: pending auto-reward, duplicate finalize/reset, no winner', 
   assert.strictEqual(noWinner.effects.filter((e) => e.kind === 'district-weekly-reward').length, 0, 'no valid winner = no reward');
   assert.strictEqual(empty.prizes.length, 0);
 });
+
+test('economy: active earns, idle >5m/offline paused, resume no backfill', () => {
+  const s = freshState(); const a = player(s, 'activeincome');
+  game.performAction(s, a, 'claim', 'dhaka', tick()); // Tier1 0.20/min, 70 left
+  const claimAt = now;
+  // Active for 10 minutes (interaction at least every 5m): +2.0 pts.
+  activeFor(a, claimAt, claimAt + 10 * 60000);
+  now = claimAt + 10 * 60000;
+  game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, 72000, 'active 10m Tier1 earns 2 pts');
+  let pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.me.incomeActive, true);
+  assert.strictEqual(pub.me.incomePaused, false);
+  assert.strictEqual(pub.me.incomePerMinute, 0.2);
+
+  // Last interaction was at claim+10m, so earning window ends +15m.
+  // Settling at +30m pays only the final 5 active minutes (+1), never
+  // the 15 idle minutes after it.
+  now = claimAt + 30 * 60000;
+  game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, 73000, 'idle excess earns 0');
+  pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.me.incomePaused, true, 'UI state shows income paused');
+  assert.strictEqual(pub.me.incomePerMinute, 0, 'paused rate is not promised as current income');
+  assert.strictEqual(pub.me.incomeRatePerMinute, 0.2, 'potential active rate remains visible');
+
+  // Return active at +40m: resume from return only. Ten active minutes
+  // pays +2; the +30m..+40m offline/idle gap pays nothing.
+  const resumeAt = claimAt + 40 * 60000;
+  activeFor(a, resumeAt, resumeAt + 10 * 60000);
+  now = resumeAt + 10 * 60000;
+  game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, 75000, 'resume earns from return, no backfill');
+
+  // Explicit offline closes the window immediately, even inside 5m.
+  const offlineAt = now + 60000;
+  game.recordIncomeActivity(a, now);
+  game.recordIncomeOffline(a, offlineAt);
+  now = offlineAt + 10 * 60000;
+  game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, 75200, 'only 1m before explicit offline earns; offline gap earns 0');
+
+  // Heartbeat window helper: active extends, idle heartbeat does not,
+  // offline truncates. This is the server presence signal used site-wide.
+  const { districtIncomeWindowsForHeartbeat } = require('../utils/hourlyOnlineReward');
+  const t0 = claimAt;
+  let windows = districtIncomeWindowsForHeartbeat({}, t0, { activeInteraction: true });
+  assert.deepStrictEqual(windows, [{ from: t0, until: t0 + 5 * 60000 }]);
+  windows = districtIncomeWindowsForHeartbeat({ districtIncomeWindows: windows }, t0 + 4 * 60000, { activeInteraction: true });
+  assert.deepStrictEqual(windows, [{ from: t0, until: t0 + 9 * 60000 }], 'continued activity extends one merged window');
+  windows = districtIncomeWindowsForHeartbeat({ districtIncomeWindows: windows }, t0 + 8 * 60000, { activeInteraction: false });
+  assert.deepStrictEqual(windows, [{ from: t0, until: t0 + 9 * 60000 }], 'idle heartbeat does not extend income');
+  windows = districtIncomeWindowsForHeartbeat({ districtIncomeWindows: windows }, t0 + 6 * 60000, { offline: true });
+  assert.deepStrictEqual(windows, [{ from: t0, until: t0 + 6 * 60000 }], 'offline closes window immediately');
+
+  const fs = require('fs'); const path = require('path');
+  const page = fs.readFileSync(path.join(__dirname, '../../pages/DistrictConquest.tsx'), 'utf8');
+  const route = fs.readFileSync(path.join(__dirname, '../routes/districtConquest.js'), 'utf8');
+  assert.ok(page.includes('Income paused'), 'paused income state visible');
+  assert.ok(page.includes('idle for more than 5 minutes or offline, income pauses'), 'rules no longer promise offline income');
+  assert.ok(!page.includes('even while you are offline'), 'offline income copy removed');
+  assert.ok(page.includes('balance carries into the next week'), 'weekly carry copy visible');
+  assert.ok(route.includes('activity: false'), 'state poll does not count as activity');
+  assert.ok(route.includes('syncAllIncomeActivity'), 'finalize/admin settle syncs all active windows');
+});
+
+test('economy: captured defender pending income settles only from active windows', () => {
+  const s = freshState(); const a = player(s, 'defender'); const b = player(s, 'attacker', 2);
+  give(s, b, 500);
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  game.performAction(s, b, 'claim', 'gazipur', tick());
+  const claimAt = now;
+  // Defender active first 10m, then idle. Attacker captures at +30m.
+  activeFor(a, claimAt, claimAt + 10 * 60000);
+  now = claimAt + 30 * 60000;
+  game.recordIncomeActivity(b, now);
+  game.performAction(s, b, 'capture', 'dhaka', now);
+  assert.strictEqual(a.pendingIncomeSegments.length, 1, 'ownership segment preserved at capture');
+  const before = a.walletMilli;
+  game.settlePlayer(s, a, now);
+  // Active window: claim..+15m (last interaction +10m, +5m window).
+  // Tier1 15m * 0.20 = 3 pts, minus a few seconds before claimAt.
+  assert.ok(a.walletMilli - before >= 2900 && a.walletMilli - before <= 3010,
+    `pending active income only, got ${a.walletMilli - before}`);
+  assert.strictEqual(a.pendingIncomeSegments.length, 0, 'pending segment consumed once');
+  const once = a.walletMilli;
+  game.settlePlayer(s, a, now);
+  assert.strictEqual(a.walletMilli, once, 'pending income not double-paid');
+});
+
+test('quiz feedback: right/wrong/timeout/final timeout, early and duplicate guard', () => {
+  const s = freshState(); const a = player(s, 'quizfeedback');
+  const t0 = tick();
+  game.startQuiz(s, a, t0);
+  const q1 = s.quizBank.find((q) => q.id === a.quiz.questionIds[0]);
+  const right = game.answerQuiz(s, a, q1.correctIndex, t0 + 1000, q1.id, 0);
+  assert.deepStrictEqual([right.correct, right.wrong, right.timedOut, right.earned], [true, false, false, 10]);
+  let patch = game.buildQuizPatch(s, a, t0 + 1000);
+  assert.strictEqual(patch.quiz.currentIndex, 1, 'patch already carries next question');
+  assert.strictEqual(patch.quiz.lastAnswer.correct, true, 'right feedback in same response');
+  assert.strictEqual(patch.quiz.lastAnswer.question.id, q1.id, 'refresh feedback snapshot is answered question');
+  assert.strictEqual(patch.quiz.startsAt, t0 + 1000 + game.QUIZ_FEEDBACK_MS);
+  assert.throws(
+    () => game.answerQuiz(s, a, 0, t0 + 1100, a.quiz.questionIds[1], 1),
+    (err) => err.status === 409 && /wait for the answer feedback/.test(err.error),
+    'next question cannot be answered during feedback pause',
+  );
+  assert.throws(
+    () => game.answerQuiz(s, a, q1.correctIndex, t0 + 2000, q1.id, 0),
+    (err) => err.status === 409 && /already moved on/.test(err.error),
+    'lost-response duplicate cannot score again',
+  );
+
+  const q2Start = a.quiz.questionStartedAt;
+  const q2 = s.quizBank.find((q) => q.id === a.quiz.questionIds[1]);
+  const wrongPick = (q2.correctIndex + 1) % 4;
+  const wrong = game.answerQuiz(s, a, wrongPick, q2Start + 1000, q2.id, 1);
+  assert.deepStrictEqual([wrong.correct, wrong.wrong, wrong.timedOut, wrong.earned], [false, true, false, 0]);
+  patch = game.buildQuizPatch(s, a, q2Start + 1000);
+  assert.strictEqual(patch.quiz.correct, 1, 'wrong answer does not change correct count');
+  assert.strictEqual(patch.quiz.lastAnswer.wrong, true, 'wrong feedback in same response');
+  assert.strictEqual(patch.quiz.currentIndex, 2, 'wrong answer auto-advances in patch');
+
+  // Answer Q3..Q9 correctly, then let Q10 time out: quiz completes,
+  // final timeout is wrong, correct/earned unchanged by the timeout.
+  while (a.quiz.answers.length < 9) {
+    const idx = a.quiz.answers.length;
+    const q = s.quizBank.find((x) => x.id === a.quiz.questionIds[idx]);
+    game.answerQuiz(s, a, q.correctIndex, a.quiz.questionStartedAt + 1000, q.id, idx);
+  }
+  const correctBeforeFinal = a.quiz.correct;
+  const earnedBeforeFinal = a.quiz.earned;
+  const finalId = a.quiz.questionIds[9];
+  const finalStart = a.quiz.questionStartedAt;
+  const finalTimeout = game.answerQuiz(s, a, -1, finalStart + 60000, finalId, 9);
+  assert.deepStrictEqual(
+    [finalTimeout.correct, finalTimeout.wrong, finalTimeout.timedOut, finalTimeout.earned, finalTimeout.finished],
+    [false, true, true, 0, true],
+    'final timeout completes quiz as wrong',
+  );
+  assert.strictEqual(a.quiz.correct, correctBeforeFinal);
+  assert.strictEqual(a.quiz.earned, earnedBeforeFinal);
+  patch = game.buildQuizPatch(s, a, finalStart + 60000);
+  assert.strictEqual(patch.quiz.finished, true);
+  assert.strictEqual(patch.quiz.lastAnswer.timedOut, true, 'final feedback available before finished screen');
+
+  const fs = require('fs'); const path = require('path');
+  const page = fs.readFileSync(path.join(__dirname, '../../pages/DistrictConquest.tsx'), 'utf8');
+  assert.ok(page.includes("setPicked(optionIndex >= 0 ? optionIndex : null)"), 'click shows selected immediately');
+  assert.ok(page.includes('Checking your answer…'), 'checking state shown');
+  assert.ok(page.includes('dc-quiz-option-correct') && page.includes('dc-quiz-option-wrong'), 'right/wrong option feedback');
+  assert.ok(page.includes('Time up — counted as wrong.'), 'timeout feedback text');
+  assert.ok(page.includes('submitAnswer(-1)'), 'timeout auto-submits and advances');
+  assert.ok(page.includes('answering || picked !== null || waitingFeedback'), 'double-submit disabled');
+  assert.ok(page.includes('refreshFeedback'), 'refresh during feedback keeps answered snapshot');
+});
+
+test('performance: sparse state, lightweight quiz patch, poll/render guards', () => {
+  const s = freshState(); const a = player(s, 'perf');
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  const pub = game.buildPublicState(s, a.id, now, false);
+  const pubBytes = Buffer.byteLength(JSON.stringify(pub));
+  assert.ok(pubBytes < 20000, `fresh public state stays sparse (${pubBytes} bytes)`);
+  const dhaka = pub.districts.find((d) => d.id === 'dhaka');
+  assert.strictEqual(dhaka.neighbors, undefined, 'static neighbours not resent');
+  assert.strictEqual(dhaka.centroid, undefined, 'static centroid not resent');
+  assert.ok(!pub.districts.find((d) => !d.ownerId).shield, 'empty optional district fields omitted');
+
+  game.startQuiz(s, a, now);
+  const patch = game.buildQuizPatch(s, a, now);
+  const patchBytes = Buffer.byteLength(JSON.stringify(patch));
+  assert.ok(patchBytes < 3000, `quiz patch lightweight (${patchBytes} bytes)`);
+  assert.strictEqual(patch.districts, undefined, 'quiz patch has no districts');
+  assert.strictEqual(patch.players, undefined, 'quiz patch has no players');
+  assert.strictEqual(patch.warLog, undefined, 'quiz patch has no war log');
+
+  // Migration markers: a second shape pass must not rescan/rewrite the
+  // revenge inference or quiz seed merge.
+  assert.strictEqual(s.quizSeedVersion, 1);
+  assert.strictEqual(s.revengeMigrationVersion, 1);
+  const quizBankRef = s.quizBank;
+  game.ensureStateShape(s, now);
+  assert.strictEqual(s.quizBank, quizBankRef, 'quiz seed merge skipped after marker');
+
+  // Persisted state does not duplicate the 1,000-question seed bank.
+  const compactState = game.createState(now);
+  compactState.quizBank[0] = { ...compactState.quizBank[0], text: 'Admin edited?' };
+  compactState.quizBank[1] = { ...compactState.quizBank[1], active: false };
+  compactState.quizBank.push({ id: 'custom_perf', text: 'Custom?', options: ['A', 'B', 'C', 'D'], correctIndex: 0, category: 'Custom', difficulty: 'Easy', active: true });
+  const compact = game.compactStateForSave(compactState);
+  assert.strictEqual(compact.quizBank, undefined, 'seed bank not persisted');
+  assert.strictEqual(compact.quizBankOverrides.length, 3, 'only edit/disabled/custom persisted');
+  assert.ok(Buffer.byteLength(JSON.stringify(compact)) < 30000, 'compact fresh state document');
+  const expanded = game.expandQuizBank(JSON.parse(JSON.stringify(compact)));
+  assert.strictEqual(expanded.quizBank.length, 1001, 'seed + custom restored');
+  assert.strictEqual(expanded.quizBank[0].text, 'Admin edited?');
+  assert.strictEqual(expanded.quizBank[1].active, false);
+  assert.ok(expanded.quizBank.some((q) => q.id === 'custom_perf'));
+
+  const fs = require('fs'); const path = require('path');
+  const page = fs.readFileSync(path.join(__dirname, '../../pages/DistrictConquest.tsx'), 'utf8');
+  const route = fs.readFileSync(path.join(__dirname, '../routes/districtConquest.js'), 'utf8');
+  const util = fs.readFileSync(path.join(__dirname, '../utils/districtConquest.js'), 'utf8');
+  assert.ok(route.includes('compactStateForSave(state)'), 'route saves compact state');
+  assert.ok(page.includes('if (!document.hidden) fetchState(true); }, 60000'), '60s visible-only poll');
+  assert.ok(page.includes("document.addEventListener('visibilitychange'"), 'refresh on visibility return');
+  assert.ok(page.includes('setInterval(() => setNow(Date.now()), 15000)'), 'page clock is coarse, not 1s');
+  assert.ok(page.includes('const DistrictMap = React.memo'), 'map memoized');
+  assert.ok(page.includes('useEffect(() => { draw(); }, [draw, districts, me, selectedId, division, layer, attackFx])'), 'canvas redraw only on map inputs');
+  assert.ok(page.includes('loading="lazy"') || page.includes("loading='lazy'") || page.includes('loading: \'lazy\''), 'avatar lazy loading');
+  assert.ok(route.includes('skipSaveIfUnchanged: true'), 'unchanged poll skips whole-document rewrite');
+  assert.ok(util.includes('function ledgerIndex(state)'), 'anti-cheat uses one shared ledger index');
+  assert.ok(!util.includes('state.ledger.filter((l) => l.userId === player.id)'), 'no per-player ledger filter in sweep');
+});
+
 
 async function weeklyGrantTest() {
   const users = new Map([['winner1', {

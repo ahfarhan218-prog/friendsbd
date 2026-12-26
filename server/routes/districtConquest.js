@@ -22,7 +22,11 @@ const stateLimiter = rateLimit({ windowMs: 60 * 1000, max: 120, standardHeaders:
 const quizLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
 
 async function loadUser(req) {
-  return User.findOne({ id: req.user.id }).lean();
+  // Only fields District Conquest uses; the full user document carries
+  // unrelated profile/settings data on every game request.
+  return User.findOne({ id: req.user.id })
+    .select('id name username avatar userId role permissions trialModeratorUntil lastLoginIp deviceFingerprints lastInteractionAt districtIncomeWindows districtIncomeOfflineAt')
+    .lean();
 }
 // Mutate the season state atomically. fn(state, me, now) returns a
 // result object (may carry effects[] for notifications/shouts/push,
@@ -32,21 +36,44 @@ async function loadUser(req) {
 function wrapResult(result, state, me, user) {
   return { ...result, _state: state, _me: me, _user: user };
 }
-async function mutate(req, fn, idempotencyKey) {
+async function syncAllIncomeActivity(state, now) {
+  const ids = Object.keys(state.players || {});
+  if (!ids.length) return;
+  const users = await User.find({ id: { $in: ids } })
+    .select('id lastInteractionAt districtIncomeWindows districtIncomeOfflineAt')
+    .lean();
+  const byId = Object.fromEntries(users.map((u) => [u.id, u]));
+  for (const player of Object.values(state.players || {})) {
+    if (byId[player.id]) game.syncIncomeActivity(player, byId[player.id], now);
+  }
+}
+async function mutate(req, fn, idempotencyKey, opts = {}) {
   const user = await loadUser(req);
   if (!user) throw { status: 401, error: 'Account not found.' };
   for (let attempt = 0; attempt < 6; attempt++) {
     let doc = await DistrictConquest.findById(DOC_ID).lean();
     if (!doc) {
       try {
-        doc = await DistrictConquest.create({ _id: DOC_ID, version: 0, state: game.createState(Date.now()), updatedAt: Date.now() });
+        doc = await DistrictConquest.create({ _id: DOC_ID, version: 0, state: game.compactStateForSave(game.createState(Date.now())), updatedAt: Date.now() });
         doc = doc.toObject();
       } catch (_) { continue; }
     }
-    const state = doc.state;
+    const state = game.expandQuizBank(doc.state);
+    const beforeJson = opts.skipSaveIfUnchanged ? JSON.stringify(game.compactStateForSave(state)) : null;
     const now = Date.now();
+    // Season finalize/reset and Admin overview settle every player, so
+    // sync every player's server-stamped active windows first. Ordinary
+    // state polls/actions sync only the caller (plus pending segments
+    // for a captured defender), keeping the hot path light.
+    if (opts.syncAllIncomeActivity || (state.season && state.season.status === 'active' && now >= state.season.freezeAt)) {
+      await syncAllIncomeActivity(state, now);
+    }
     const seasonFx = game.ensureSeason(state, now);
-    const me = game.ensurePlayer(state, user, now);
+    const me = game.ensurePlayer(state, user, now, { syncIncome: !opts.deferIncomeSync });
+    // A real game interaction (action/quiz/mission/squad) is activity.
+    // A state poll is not: leaving the page open idle must pause income
+    // five minutes after the last interaction heartbeat.
+    if (opts.activity !== false) game.recordIncomeActivity(me, now);
     // Admin crown/frame is role-derived server-side, never client-sent.
     if (user.role === 'admin') {
       me.adminFrame = true;
@@ -59,7 +86,7 @@ async function mutate(req, fn, idempotencyKey) {
       const saved = state.idempotency[idempotencyKey];
       if (saved.userId === me.id) return wrapResult({ ...saved.result, effects: [], duplicate: true }, state, me, user);
     }
-    const result = fn(state, me, now) || { ok: true };
+    const result = fn(state, me, now, user) || { ok: true };
     result.effects = [...(seasonFx.effects || []), ...(result.effects || [])];
     // Retry a weekly winner auto-reward whose grant/history/state-mark
     // did not finish on an earlier request. The User claim key makes
@@ -74,9 +101,14 @@ async function mutate(req, fn, idempotencyKey) {
       const keys = Object.keys(state.idempotency);
       if (keys.length > 2000) for (const k of keys.slice(0, keys.length - 2000)) delete state.idempotency[k];
     }
+    // A plain state read/poll that changed nothing must not rewrite
+    // the whole season document (or CAS-conflict with real actions).
+    if (beforeJson !== null && !idempotencyKey && JSON.stringify(game.compactStateForSave(state)) === beforeJson) {
+      return wrapResult(result, state, me, user);
+    }
     const saved = await DistrictConquest.findOneAndUpdate(
       { _id: DOC_ID, version: doc.version },
-      { $set: { state, version: doc.version + 1, updatedAt: now } },
+      { $set: { state: game.compactStateForSave(state), version: doc.version + 1, updatedAt: now } },
       { new: true }
     ).lean();
     // Internal fields are _-prefixed: result.me is the PUBLIC player
@@ -160,19 +192,31 @@ function handle(res, promise) {
 }
 
 router.get('/state', authenticateToken, stateLimiter, (req, res) => {
-  handle(res, mutate(req, (state, me, now) => {
-    game.settlePlayer(state, me, now);
-    return game.buildPublicState(state, me.id, now, hasPermission(req._dcUser || {}, 'game.manage'));
-  }).then(async (r) => {
-    // canManage needs the fresh DB user; recompute flag on the way out.
-    // r.me is the public player view — this is what shows the Admin tab.
-    const user = await loadUser(req);
-    if (r.me) {
-      r.me.canManage = hasPermission(user || {}, 'game.manage');
-      r.me.isAdmin = !!(user && user.role === 'admin');
+  handle(res, mutate(req, (state, me, now, user) => {
+    const settleBefore = {
+      lastSettleAt: me.lastSettleAt, settleCarryMilli: me.settleCarryMilli,
+      walletMilli: me.walletMilli, ledgerLength: state.ledger.length,
+      incomeWindows: JSON.parse(JSON.stringify(me.incomeWindows || [])),
+      pendingIncomeSegments: JSON.parse(JSON.stringify(me.pendingIncomeSegments || [])),
+    };
+    game.syncIncomeActivity(me, user, now);
+    const gained = game.settlePlayer(state, me, now);
+    const pub = game.buildPublicState(state, me.id, now, hasPermission(user || {}, 'game.manage'));
+    pub.me.isAdmin = !!(user && user.role === 'admin');
+    // Fractional income below 1 milli-point is recomputed exactly on
+    // the next read from the old stamp; persisting only a new settle
+    // timestamp made every poll rewrite the whole state document.
+    if (!gained && me.walletMilli === settleBefore.walletMilli && state.ledger.length === settleBefore.ledgerLength) {
+      me.lastSettleAt = settleBefore.lastSettleAt;
+      me.settleCarryMilli = settleBefore.settleCarryMilli;
+      // Heartbeat windows live on the User document and are re-synced
+      // next request; persisting their extension on every poll would
+      // defeat the unchanged-poll no-write optimization.
+      me.incomeWindows = settleBefore.incomeWindows;
+      me.pendingIncomeSegments = settleBefore.pendingIncomeSegments;
     }
-    return r;
-  }));
+    return pub;
+  }, null, { skipSaveIfUnchanged: true, activity: false, deferIncomeSync: true }));
 });
 router.post('/action', authenticateToken, actionLimiter, (req, res) => {
   const { type, districtId, idempotencyKey } = req.body || {};
@@ -180,13 +224,22 @@ router.post('/action', authenticateToken, actionLimiter, (req, res) => {
     idempotencyKey ? `${req.user.id}:${String(idempotencyKey).slice(0, 80)}` : null));
 });
 router.post('/quiz/start', authenticateToken, (req, res) => {
-  handle(res, mutate(req, (state, me, now) => { game.startQuiz(state, me, now); return { ok: true, message: 'Quiz started. 1 minute per question.', effects: [] }; }));
+  handle(res, mutate(req, (state, me, now) => {
+    game.startQuiz(state, me, now);
+    // Lightweight same-response patch: no second /state fetch and no
+    // full districts/players payload before the first question unlocks.
+    return { ok: true, message: 'Quiz started. 1 minute per question.', effects: [], patch: game.buildQuizPatch(state, me, now) };
+  }));
 });
 router.post('/quiz/answer', authenticateToken, quizLimiter, (req, res) => {
   const body = req.body || {};
-  handle(res, mutate(req, (state, me, now) => game.answerQuiz(
-    state, me, body.optionIndex, now, body.questionId, body.currentIndex,
-  )));
+  handle(res, mutate(req, (state, me, now) => {
+    const result = game.answerQuiz(state, me, body.optionIndex, now, body.questionId, body.currentIndex);
+    // Same-response lightweight patch (next question / correct / earned)
+    // so the client never sits on "Checking your answer…" waiting for
+    // a second fetch or a full game-state payload.
+    return { ...result, patch: game.buildQuizPatch(state, me, now) };
+  }));
 });
 router.post('/missions/claim', authenticateToken, (req, res) => {
   handle(res, mutate(req, (state, me, now) => game.claimMission(state, me, String((req.body || {}).missionId || ''), now)));
@@ -276,7 +329,7 @@ router.post('/admin/freeze', ...adminGate, (req, res) => {
     state.audit.push({ by: me.id, action: 'season:freeze', at: now });
     logAdminAction({ byId: me.id, byName: me.name, action: 'district-conquest-freeze', targetType: 'game', details: entry.championName || '' });
     return { ok: true, message: `Season frozen. Champion: ${entry.championName || 'none'}. Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses.`, effects };
-  }));
+  }, null, { syncAllIncomeActivity: true }));
 });
 router.post('/admin/reset-season', ...adminGate, (req, res) => {
   handle(res, mutate(req, (state, me, now) => {
@@ -285,8 +338,8 @@ router.post('/admin/reset-season', ...adminGate, (req, res) => {
     const { effects } = game.resetSeason(state, now, true);
     state.audit.push({ by: me.id, action: 'season:reset', at: now });
     logAdminAction({ byId: me.id, byName: me.name, action: 'district-conquest-reset', targetType: 'game', details: state.season.name });
-    return { ok: true, message: `New season started: ${state.season.name}.`, effects };
-  }));
+    return { ok: true, message: `New season started: ${state.season.name}. Balances carried over; no weekly 100-point grant.`, effects };
+  }, null, { syncAllIncomeActivity: true }));
 });
 router.post('/admin/adjust', ...adminGate, (req, res) => {
   const { username, points, reason } = req.body || {};
@@ -310,7 +363,7 @@ router.post('/admin/adjust', ...adminGate, (req, res) => {
 // has no admin controls; it only renders player-facing effects.
 router.get('/admin/overview', ...adminGate, (req, res) => {
   handle(res, (async () => {
-    const r = await mutate(req, (state, me, now) => game.buildAdminOverview(state, now));
+    const r = await mutate(req, (state, me, now) => game.buildAdminOverview(state, now), null, { activity: false, syncAllIncomeActivity: true });
     const ids = (r.players || []).map((p) => p.id);
     const users = await User.find({ id: { $in: ids } })
       .select('id name username role lastLoginIp signupIp deviceFingerprints createdAt joinedAt').lean();
@@ -353,7 +406,7 @@ router.post('/admin/control', ...adminGate, (req, res) => {
       targetId: payload.targetId || '', targetType: payload.targetId ? 'user' : 'game',
       details: String(payload.reason || result.message || '').slice(0, 300) });
     return result;
-  }));
+  }, null, { syncAllIncomeActivity: ['season-freeze', 'season-reset', 'champion-ceremony'].includes(String(payload.action || '')) }));
 });
 router.get('/admin/flags', ...adminGate, async (req, res) => {
   try {
