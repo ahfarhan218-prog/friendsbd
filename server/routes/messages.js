@@ -322,13 +322,55 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
           verifiedTick: effectiveTick(u),
         };
       }
+      // Deleted/test/legacy participants have no User record. Resolve
+      // them from the stored sender name/avatar on their latest
+      // message, else "Deleted user" — never leave the client with a
+      // missing profile (it rendered "Member"/loading skeleton forever).
+      const missingIds = otherIds.filter(id => !profiles[id]);
+      if (missingIds.length) {
+        const stored = {};
+        const msgs = await Message.find({ senderId: { $in: missingIds } })
+          .sort({ timestamp: -1 }).limit(200).lean();
+        for (const m of msgs) {
+          if (!stored[m.senderId] && m.senderName && m.senderName !== 'Unknown') {
+            stored[m.senderId] = { name: m.senderName, avatar: m.senderAvatar || '' };
+          }
+        }
+        for (const id of missingIds) {
+          profiles[id] = {
+            id,
+            name: id === 'bot_chatgirl' ? 'Chatgirl' : (stored[id]?.name || 'Deleted user'),
+            username: id, avatar: stored[id]?.avatar || '', isDeleted: !stored[id],
+          };
+        }
+      }
     }
-    res.json(convs.map(c => ({
-      ...c,
-      participantProfiles: Object.fromEntries(
-        (c.participantIds || []).filter(id => id !== req.params.userId && profiles[id]).map(id => [id, profiles[id]])
-      ),
-    })));
+    // Effective unread is computed once, here: if I sent the last
+    // message the counter is stale (legacy rows predate the send-time
+    // clear, and some system conversations never stored lastSenderId —
+    // derive it from the latest message). Header/tab/badge/filter and
+    // the unread-count endpoint all read this same value.
+    const uid = req.params.userId;
+    const needSender = convs.filter(c => !c.lastSenderId).map(c => c.id);
+    const latestSender = {};
+    if (needSender.length) {
+      const msgs = await Message.find({ convId: { $in: needSender } })
+        .sort({ timestamp: -1 }).limit(500).lean();
+      for (const m of msgs) if (!latestSender[m.convId]) latestSender[m.convId] = m.senderId;
+    }
+    res.json(convs.map(c => {
+      const lastSenderId = c.lastSenderId || latestSender[c.id] || null;
+      const unreadCount = lastSenderId === uid ? 0 : (c[`unread_${uid}`] || 0);
+      return {
+        ...c,
+        lastSenderId,
+        unreadCount,
+        [`unread_${uid}`]: unreadCount,
+        participantProfiles: Object.fromEntries(
+          (c.participantIds || []).filter(id => id !== uid && profiles[id]).map(id => [id, profiles[id]])
+        ),
+      };
+    }));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -341,9 +383,21 @@ router.get('/conversations/:userId/unread-count', authenticateToken, async (req,
       return res.status(403).json({ error: 'Access denied.' });
     }
     const convs = await Conversation.find({ participantIds: req.params.userId }).lean();
+    // Same effective-unread rule as the conversation list: my own last
+    // message means the stored counter is stale and counts as 0.
+    const uid = req.params.userId;
+    const needSender = convs.filter(c => !c.lastSenderId && (c[`unread_${uid}`] || 0) > 0).map(c => c.id);
+    const latestSender = {};
+    if (needSender.length) {
+      const msgs = await Message.find({ convId: { $in: needSender } })
+        .sort({ timestamp: -1 }).limit(500).lean();
+      for (const m of msgs) if (!latestSender[m.convId]) latestSender[m.convId] = m.senderId;
+    }
     let count = 0;
-    const field = `unread_${req.params.userId}`;
-    convs.forEach(c => { count += (c[field] || 0); });
+    convs.forEach(c => {
+      const lastSenderId = c.lastSenderId || latestSender[c.id] || null;
+      if (lastSenderId !== uid) count += (c[`unread_${uid}`] || 0);
+    });
     res.json({ count });
   } catch (err) {
     res.status(500).json({ error: err.message });
