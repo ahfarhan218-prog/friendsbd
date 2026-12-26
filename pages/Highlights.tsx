@@ -88,6 +88,11 @@ const Highlights: React.FC = () => {
   const [newPhotoUrl, setNewPhotoUrl] = useState('');
   const [selectedPhoto, setSelectedPhoto] = useState<HighlightPhoto | null>(null);
   const [selectedShouter, setSelectedShouter] = useState<ShouterStat | null>(null);
+  // Server-authoritative today shout counts (all of today's shouts,
+  // not the latest-50 feed window). Null until loaded / on failure —
+  // local window count is only a deploy-gap fallback.
+  const [serverTop, setServerTop] = useState<{ total: number; shouters: ShouterStat[] } | null>(null);
+  const [shouterListLoading, setShouterListLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [tagUsername, setTagUsername] = useState('');
   const [tagBusy, setTagBusy] = useState(false);
@@ -164,11 +169,42 @@ const Highlights: React.FC = () => {
     };
   }, []);
 
+  // Refresh server Top Shouter counts on mount, every 30s, and when
+  // the feed head changes (socket create/delete landed in listenShouts).
+  const shoutHead = shouts.length ? `${shouts.length}:${shouts[0]?.id || ''}` : '';
+  useEffect(() => {
+    let alive = true;
+    const load = () => mongoService.getTodayTopShouters().then(d => { if (alive && d) setServerTop(d); });
+    load();
+    const t = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [shoutHead]);
+
   // "Today" = Asia/Dhaka calendar day, resets 11:59:59 PM Dhaka time.
   const todayShouts = useMemo(() => filterTodayDhaka(shouts, now), [shouts, now]);
   const todayPhotos = useMemo(() => filterTodayDhaka(photos, now), [photos, now]);
-  const shouters = useMemo(() => shouterStats(todayShouts), [todayShouts]);
-  const topMembers = useMemo(() => topMembersToday(users, todayShouts, todayPhotos, now), [users, todayShouts, todayPhotos, now]);
+  const localShouters = useMemo(() => shouterStats(todayShouts), [todayShouts]);
+  const shouters: ShouterStat[] = serverTop ? serverTop.shouters : localShouters;
+  const serverShoutCounts = useMemo(
+    () => (serverTop ? new Map(serverTop.shouters.map(sh => [sh.userId, sh.count])) : null),
+    [serverTop],
+  );
+  const shoutsTodayTotal = serverTop ? serverTop.total : memberShouts(todayShouts).length;
+
+  // Click count → fetch ALL of that member's shouts today so the
+  // sheet list length equals the count (local window may hold fewer).
+  const openShouter = async (sh: ShouterStat) => {
+    setSelectedShouter(sh);
+    setShouterListLoading(true);
+    const list = await mongoService.getTodayShoutsByUser(sh.userId);
+    setShouterListLoading(false);
+    if (list) {
+      setSelectedShouter(prev => (prev && prev.userId === sh.userId
+        ? { ...prev, shouts: list, count: list.length }
+        : prev));
+    }
+  };
+  const topMembers = useMemo(() => topMembersToday(users, todayShouts, todayPhotos, now, serverShoutCounts), [users, todayShouts, todayPhotos, now, serverShoutCounts]);
   const activeMembers = useMemo(() => activeTodayDhaka(users, now), [users, now]);
   const topOnline = useMemo(() => topOnlineToday(users, now), [users, now]);
   const onlineCount = activeMembers.filter(m => m.online).length;
@@ -305,7 +341,7 @@ const Highlights: React.FC = () => {
               <>{[0, 1, 2].map(i => <span key={i} aria-hidden="true" className="animate-pulse bg-white/25 rounded-full w-32 h-8" />)}</>
             ) : (
               <>
-                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📢 {memberShouts(todayShouts).length} shouts today</span>
+                <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📢 {shoutsTodayTotal} shouts today</span>
                 <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">🟢 {activeMembers.length} active today{onlineCount > 0 ? ` · ${onlineCount} online` : ''}</span>
                 <span className="bg-white/15 border border-white/25 rounded-full px-3 py-1.5 text-xs sm:text-sm font-black">📸 {todayPhotos.length} new photos</span>
               </>
@@ -401,7 +437,7 @@ const Highlights: React.FC = () => {
                           <p className="text-[11px] font-bold text-slate-400 mt-1">{sh.percent}% of today's shouts</p>
                         </div>
                         <button
-                          onClick={() => setSelectedShouter(sh)}
+                          onClick={() => openShouter(sh)}
                           title={`See all ${sh.count} shouts by ${sh.user} today`}
                           className={`shrink-0 min-w-[52px] px-3 py-2 rounded-2xl font-black text-base transition-all active:scale-95 shadow ${
                             idx === 0 ? 'bg-amber-400 text-amber-950 hover:bg-amber-300' : 'bg-[#2563eb] text-white hover:bg-blue-500'
@@ -624,6 +660,9 @@ const Highlights: React.FC = () => {
                 <button onClick={() => setSelectedShouter(null)} className="w-10 h-10 shrink-0 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center font-bold border border-white/25 transition-all active:scale-95">✕</button>
               </div>
               <div className="overflow-y-auto p-4 space-y-2.5">
+                {shouterListLoading && (
+                  <p className="text-center text-sm font-bold text-slate-400 py-2">Loading all shouts today…</p>
+                )}
                 {selectedShouter.shouts.map((s, i) => (
                   <div key={s.id} className="p-3.5 bg-[#f0f7ff] rounded-2xl border border-[#cfe0f5]">
                     <div className="flex items-center gap-2 mb-1">

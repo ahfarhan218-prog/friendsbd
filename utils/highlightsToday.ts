@@ -164,10 +164,18 @@ export function topMembersToday(
   todayShouts: ShoutEntry[],
   todayPhotos: { uploadedBy: string }[],
   now: number = Date.now(),
+  // Server-authoritative today shout counts by userId (GET
+  // /shouts/today-top). When present they replace counting the
+  // latest-50 feed window, which undercounts past 50 shouts today.
+  serverShoutCounts?: Map<string, number> | null,
 ): TopMemberToday[] {
   const key = dhakaDateKey(now);
   const shoutCount = new Map<string, number>();
-  for (const s of memberShouts(todayShouts || [])) shoutCount.set(s.userId, (shoutCount.get(s.userId) || 0) + 1);
+  if (serverShoutCounts) {
+    for (const [uid, n] of serverShoutCounts) shoutCount.set(uid, Number(n) || 0);
+  } else {
+    for (const s of memberShouts(todayShouts || [])) shoutCount.set(s.userId, (shoutCount.get(s.userId) || 0) + 1);
+  }
   const photoCount = new Map<string, number>();
   for (const p of todayPhotos) photoCount.set(p.uploadedBy, (photoCount.get(p.uploadedBy) || 0) + 1);
 

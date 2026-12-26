@@ -23,6 +23,9 @@ function authenticateTokenAllowBanned(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Authentication required. Please log in.' });
   jwt.verify(token, JWT_SECRET, async (err, decoded) => {
     if (err) return res.status(403).json({ error: 'Invalid authentication token.' });
+    if (decoded.purpose && decoded.purpose !== 'ban-appeal') {
+      return res.status(403).json({ error: 'Invalid authentication token.' });
+    }
     try {
       const dbUser = await User.findOne({ id: decoded.id }).lean();
       if (!dbUser) return res.status(401).json({ error: 'Account no longer exists. Please log in again.' });

@@ -47,7 +47,9 @@ const { isOnlineNow, socketOnlineIds } = require('../utils/presence');
 
 const SENSITIVE_FIELDS = ['passwordHash', 'verificationToken', 'verificationTokenExpiry', 'resetToken', 'resetTokenExpiry', 'sessionToken', 'sessionExpiry', 'tokenVersion', 'awardPointsDay', 'awardPointsToday', 'twoFactorSecret', 'twoFactorBackupCodes', 'staffPin',
 // Fake-ID detection: server-side only — never sent to any client.
-'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks'];
+'signupIp', 'lastLoginIp', 'deviceFingerprints', 'loginHistory', 'dismissedLinks',
+// District Conquest server-only state — never sent to any client.
+'districtIncomeWindows', 'districtIncomeOfflineAt', 'districtWeeklyRewardKeys'];
 
 // Password rules shared with the self-service routes (server/routes/auth.js):
 // bcryptjs, 12 salt rounds, minimum 6 characters.

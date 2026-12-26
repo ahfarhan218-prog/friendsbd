@@ -21,7 +21,12 @@ const COMPRESSIBLE = /^(application\/json|text\/|application\/javascript|image\/
 
 function acceptsGzip(req) {
   const header = String((req.headers && req.headers['accept-encoding']) || '');
-  return /(^|[\s,])gzip([\s,;]|$)/i.test(header);
+  // Honour an explicit refusal: "gzip;q=0" means do NOT gzip.
+  return header.split(',').some((part) => {
+    const [coding, ...params] = part.trim().toLowerCase().split(';').map((s) => s.trim());
+    if (coding !== 'gzip' && coding !== '*') return false;
+    return !params.some((p) => /^q=0(\.0+)?$/.test(p));
+  });
 }
 
 function shouldCompress(req, res, body) {

@@ -51,6 +51,11 @@ function authenticateToken(req, res, next) {
       }
       return res.status(403).json({ error: 'Invalid authentication token.' });
     }
+    // Purpose-scoped tokens (ban-appeal, 2fa) are NOT sessions: they may
+    // only be presented to their own flow, never as a login token.
+    if (decoded.purpose) {
+      return res.status(403).json({ error: 'Invalid authentication token.' });
+    }
     try {
       // H-2: a valid signature is not enough — the account must still
       // exist, must not be banned, and the token's version must match the
@@ -92,7 +97,7 @@ async function optionalAuth(req, res, next) {
   if (token) {
     try {
       const decoded = jwt.verify(token, JWT_SECRET);
-      req.user = decoded;
+      if (!decoded.purpose) req.user = decoded;
     } catch (_) {}
   }
   next();

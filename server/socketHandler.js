@@ -40,7 +40,7 @@ module.exports = function setupSocket(io) {
         || socket.handshake.query.userId;
       if (!token) return next(new Error('Authentication required: missing socket token'));
       const decoded = jwt.verify(token, JWT_SECRET);
-      if (!decoded || !decoded.id) return next(new Error('Invalid socket token'));
+      if (!decoded || !decoded.id || decoded.purpose) return next(new Error('Invalid socket token'));
       if (claimedUserId && String(decoded.id) !== String(claimedUserId)) {
         return next(new Error('Socket token does not match claimed userId'));
       }
@@ -95,6 +95,7 @@ module.exports = function setupSocket(io) {
     socket.join('shouts');
     socket.join('activities');
     socket.join('users');
+    socket.join('games'); // coin-dropped force-drop events (emitToAll('games', ...))
     socketCounts.set(userId, (socketCounts.get(userId) || 0) + 1);
 
     // Per-socket event rate limit: max ~30 events per 10 s, then events
