@@ -171,9 +171,15 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
     window.addEventListener('mousemove', handleActivity);
     window.addEventListener('keydown', handleActivity);
+    window.addEventListener('input', handleActivity);
     window.addEventListener('click', handleActivity);
-    window.addEventListener('scroll', handleActivity);
-    window.addEventListener('touchstart', handleActivity);
+    window.addEventListener('pointerdown', handleActivity);
+    window.addEventListener('wheel', handleActivity, { passive: true });
+    // Capture inner-container scroll too (element scroll does not
+    // reliably bubble to window); reading/scrolling is real activity.
+    window.addEventListener('scroll', handleActivity, true);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    window.addEventListener('touchmove', handleActivity, { passive: true });
 
     let accumulatedSeconds = 0;
 
@@ -213,7 +219,12 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           // updateUser call PATCHed { lastActiveTime, isOnline } too,
           // but the PATCH allow-list (C-3 / H-9) silently drops both —
           // only currentLocation (allow-listed) still goes via PATCH.
-          mongoService.heartbeat(user.id, document.visibilityState === 'visible' && Date.now() - lastActivityRef.current < 60_000);
+          // Only a real interaction since the previous 10s beat stamps
+          // lastInteractionAt / opens the District earning window.
+          // Page-open/poll heartbeats still credit online time, but
+          // they must not fake activity: Online/earning lasts 5
+          // minutes after the last real tap/click/scroll/key/touch.
+          mongoService.heartbeat(user.id, document.visibilityState === 'visible' && Date.now() - lastActivityRef.current < 15_000);
           mongoService.updateUser(user.id, {
             currentLocation: currentLoc
           });
@@ -225,9 +236,13 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
     return () => {
       window.removeEventListener('mousemove', handleActivity);
       window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('input', handleActivity);
       window.removeEventListener('click', handleActivity);
-      window.removeEventListener('scroll', handleActivity);
+      window.removeEventListener('pointerdown', handleActivity);
+      window.removeEventListener('wheel', handleActivity);
+      window.removeEventListener('scroll', handleActivity, true);
       window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('touchmove', handleActivity);
       clearInterval(interval);
 
       if (accumulatedSeconds > 0) {

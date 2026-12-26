@@ -35,25 +35,24 @@
 //     to a human user, and it fakes no timestamp or heartbeat.
 //   • Ghost mode (2026-12-16 rule) hides ONLY which page the user is
 //     visiting — online/offline/idle presence is real, like anyone else.
-//   • A user whose socket is currently connected to the server (the live
-//     set from GET /users/online) IS online.
-//   • Otherwise: stored isOnline must be true AND lastActiveTime must be
-//     a real timestamp within ONLINE_WINDOW_MS (5 min). The Home/Members
-//     heartbeat refreshes lastActiveTime every 60s, so a genuinely active
-//     user always stays inside the window; a missing, invalid or old
-//     timestamp means OFFLINE — never online by default.
+//   • Last real interaction <5 min = Online; 5–30 min = Idle;
+//     >30 min = Offline. A live socket alone does not fake interaction
+//     when a timestamp exists (it only covers a missing timestamp).
+//   • Heartbeat/poll refreshes lastActiveTime for online-time credit,
+//     but only real interaction refreshes lastInteractionAt.
 // Every consumer (Members filters, Online Now, card badges, Home count,
 // sidebar count, Admin metrics) must use this helper — or the
 // `isOnline` flag already normalised by mongoService.listenUsers —
 // never the raw stored flag on its own.
 import { User } from '../types';
 
-// 5 minutes. Heartbeat is every 60s, poll every 5s, so a live user is
-// always well inside the window; 5 min tolerates a missed beat / slow
-// poll without letting someone idle for half an hour count as online.
-export const ACTIVE_WINDOW_MS = 60 * 1000;
+// User rule 2026-12-26: Online for the first 5 minutes after the last
+// real interaction; Idle starts at 5 minutes and lasts through 30
+// minutes; Offline after 30 minutes. Heartbeat/poll alone must not
+// refresh lastInteractionAt.
+export const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
 export const IDLE_WINDOW_MS = 30 * 60 * 1000;
-// Present (online or idle) window for counts/filters.
+// Present (online or idle) window; online counts use ACTIVE_WINDOW_MS.
 export const ONLINE_WINDOW_MS = IDLE_WINDOW_MS;
 export type PresenceState = 'online' | 'idle' | 'offline';
 
@@ -115,6 +114,9 @@ export function presenceLabel(u: Partial<User> | any, now: number = Date.now(), 
   return state === 'online' ? 'Online now' : state === 'idle' ? 'Idle' : 'Offline';
 }
 export function isUserOnline(u: Partial<User> | any, now: number = Date.now(), socketOnlineIds?: Set<string> | null): boolean {
+  return presenceState(u, now, socketOnlineIds) === 'online';
+}
+export function isUserPresent(u: Partial<User> | any, now: number = Date.now(), socketOnlineIds?: Set<string> | null): boolean {
   return presenceState(u, now, socketOnlineIds) !== 'offline';
 }
 
@@ -123,7 +125,7 @@ export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()):
   const last = parseLastInteractionTime(u);
   if (last === null) return null;
   const s = Math.floor((now - last) / 1000);
-  if (s < 60) return 'Active now';
+  if (s < ACTIVE_WINDOW_MS / 1000) return 'Active now';
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
@@ -135,10 +137,9 @@ export function lastSeenLabel(u: Partial<User> | any, now: number = Date.now()):
 // how long since the member was last active, in words — "3 min ago",
 // "2 hours ago", "1 day ago". Ghost members show their real idle time
 // too (2026-12-16 rule: ghost hides only the visited page); the bot
-// is always online so it is never idle. A member who is online but has
-// not acted for a few minutes still shows those minutes ("3 min ago")
-// — that is the point of the row; only sub-minute activity (or a
-// future/clock-skewed timestamp) reads "Active now". No usable
+// is always online so it is never idle. Under the 2026-12-26 rule a
+// member is Online/Active now for 5 minutes after last interaction;
+// Idle minutes are shown from 5 minutes onward. No usable
 // timestamp → "—", nothing invented.
 export function idleTimeLabel(u: Partial<User> | any, now: number = Date.now()): string {
   if (!u) return '—';
@@ -146,7 +147,7 @@ export function idleTimeLabel(u: Partial<User> | any, now: number = Date.now()):
   const last = parseLastInteractionTime(u);
   if (last === null) return '—';
   const s = Math.floor((now - last) / 1000);
-  if (s < 60) return 'Active now';
+  if (s < ACTIVE_WINDOW_MS / 1000) return 'Active now';
   const m = Math.floor(s / 60);
   if (m < 60) return `${m} min ago`;
   const h = Math.floor(m / 60);

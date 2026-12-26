@@ -965,11 +965,29 @@ test('economy: active earns, idle >5m/offline paused, resume no backfill', () =>
   const page = fs.readFileSync(path.join(__dirname, '../../pages/DistrictConquest.tsx'), 'utf8');
   const route = fs.readFileSync(path.join(__dirname, '../routes/districtConquest.js'), 'utf8');
   assert.ok(page.includes('Income paused'), 'paused income state visible');
-  assert.ok(page.includes('idle for more than 5 minutes or offline, income pauses'), 'rules no longer promise offline income');
+  assert.ok(page.includes('at 5 minutes you become Idle and income pauses'), 'rules state 5-minute idle pause');
   assert.ok(!page.includes('even while you are offline'), 'offline income copy removed');
   assert.ok(page.includes('balance carries into the next week'), 'weekly carry copy visible');
   assert.ok(route.includes('activity: false'), 'state poll does not count as activity');
   assert.ok(route.includes('syncAllIncomeActivity'), 'finalize/admin settle syncs all active windows');
+  assert.ok(page.includes('recentPointRows'), 'same-minute income rows grouped for Recent points display');
+  assert.ok(page.includes('idle 5m+/offline'), 'paused copy states 5-minute idle threshold');
+});
+
+test('economy boundary: earning at 4:59, paused at 5:00 idle', () => {
+  const s = freshState(); const a = player(s, 'boundaryincome');
+  game.performAction(s, a, 'claim', 'dhaka', tick());
+  const claimAt = now;
+  game.recordIncomeActivity(a, claimAt); // route stamps real game action activity
+  now = claimAt + 5 * 60000 - 1000;
+  let pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.me.incomeActive, true, '4:59 after interaction still earning');
+  assert.strictEqual(pub.me.incomePaused, false);
+  now = claimAt + 5 * 60000;
+  pub = game.buildPublicState(s, a.id, now, false);
+  assert.strictEqual(pub.me.incomeActive, false, '5:00 idle pauses earning');
+  assert.strictEqual(pub.me.incomePaused, true);
+  assert.strictEqual(a.walletMilli, 71000, 'exactly 5 active minutes at 0.20/min earns 1 pt');
 });
 
 test('economy: captured defender pending income settles only from active windows', () => {

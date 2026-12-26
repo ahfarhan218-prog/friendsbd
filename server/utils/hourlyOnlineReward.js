@@ -188,31 +188,47 @@ async function grantEligibleBuckets(userId, now = Date.now()) {
 // for todayOnlineTime earned before this fix. Client-sent seconds/date
 // are never read.
 async function recordOnlineHeartbeat(userId, { now = Date.now(), offline = false, activeInteraction = false } = {}) {
-  const user = await User.findOne({ id: userId }).lean();
-  if (!user) return null;
   const day = dhakaDay(now);
-  const sameDay = user.lastOnlineDate === day;
-  const credit = offline || user.isBot ? 0 : creditSeconds(user.lastOnlineHeartbeatAt, now);
-  const todaySeconds = (sameDay ? Math.max(0, user.todayOnlineTime || 0) : 0) + credit;
-  const districtIncomeWindows = districtIncomeWindowsForHeartbeat(user, now, { offline, activeInteraction });
-  const stampFilter = Number.isFinite(user.lastOnlineHeartbeatAt)
-    ? { lastOnlineHeartbeatAt: user.lastOnlineHeartbeatAt }
-    : { $or: [{ lastOnlineHeartbeatAt: { $exists: false } }, { lastOnlineHeartbeatAt: null }] };
-  const updated = await User.findOneAndUpdate(
-    { id: userId, ...stampFilter },
-    [{ $set: {
-      todayOnlineTime: todaySeconds,
-      totalOnlineTime: { $add: [{ $ifNull: ['$totalOnlineTime', 0] }, credit] },
-      lastOnlineDate: day, lastOnlineHeartbeatAt: now,
-      lastActiveTime: now, isOnline: !offline,
-      districtIncomeWindows,
-      ...(offline ? { districtIncomeOfflineAt: now } : {}),
-      ...(activeInteraction && !offline ? { lastInteractionAt: now } : {}),
-    } }],
-    { new: true },
-  ).lean();
-  // Lost the CAS race: another tab/device just credited this gap.
+  let updated = null;
+  let credit = 0;
+  // Layout (10s, interaction-aware), App/Home/Members (60s, idle) and
+  // other tabs heartbeat concurrently. A lost CAS race must not drop
+  // a real interaction stamp / District earning window: re-read and
+  // retry, recomputing the capped online-time credit from the fresh
+  // stamp so the same gap is never credited twice.
+  for (let attempt = 0; attempt < 4 && !updated; attempt++) {
+    const user = await User.findOne({ id: userId }).lean();
+    if (!user) return null;
+    // A heartbeat that started before a newer heartbeat/offline stamp
+    // must never move stamps backwards or resurrect isOnline.
+    if (Number.isFinite(user.lastOnlineHeartbeatAt) && user.lastOnlineHeartbeatAt > now) { updated = user; credit = 0; break; }
+    const sameDay = user.lastOnlineDate === day;
+    credit = offline || user.isBot ? 0 : creditSeconds(user.lastOnlineHeartbeatAt, now);
+    const todaySeconds = (sameDay ? Math.max(0, user.todayOnlineTime || 0) : 0) + credit;
+    // An active beat that started before a later explicit offline
+    // stamp must not resurrect earning after that offline moment.
+    const effectiveActive = activeInteraction && !offline
+      && !(Number.isFinite(user.districtIncomeOfflineAt) && user.districtIncomeOfflineAt > now);
+    const districtIncomeWindows = districtIncomeWindowsForHeartbeat(user, now, { offline, activeInteraction: effectiveActive });
+    const stampFilter = Number.isFinite(user.lastOnlineHeartbeatAt)
+      ? { lastOnlineHeartbeatAt: user.lastOnlineHeartbeatAt }
+      : { $or: [{ lastOnlineHeartbeatAt: { $exists: false } }, { lastOnlineHeartbeatAt: null }] };
+    updated = await User.findOneAndUpdate(
+      { id: userId, ...stampFilter },
+      [{ $set: {
+        todayOnlineTime: todaySeconds,
+        totalOnlineTime: { $add: [{ $ifNull: ['$totalOnlineTime', 0] }, credit] },
+        lastOnlineDate: day, lastOnlineHeartbeatAt: now,
+        lastActiveTime: now, isOnline: !offline,
+        districtIncomeWindows,
+        ...(offline ? { districtIncomeOfflineAt: now } : {}),
+        ...(effectiveActive ? { lastInteractionAt: now } : {}),
+      } }],
+      { new: true },
+    ).lean();
+  }
   const current = updated || await User.findOne({ id: userId }).lean();
+  if (!current) return null;
   const grant = offline ? { granted: 0, reward: null } : await grantEligibleBuckets(userId, now);
   const finalUser = grant.user || current;
   return {

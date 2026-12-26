@@ -61,7 +61,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { forumService } from '../services/forumService';
 import { gameService } from '../services/gameService';
 import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService';
-import { isUserOnline, lastSeenLabel } from '../services/presence';
+import { isUserOnline, lastSeenLabel, presenceState, presenceLabel } from '../services/presence';
 import { hasPermission, hasAnyPermission, ADMIN_PANEL_TAB_POWER } from '../services/permissions';
 import { isStaffUser, isPremiumActive } from '../services/membership';
 import { formatAp, formatBalance } from '../utils/formatNumber';
@@ -1617,7 +1617,7 @@ const AdminPanel: React.FC = () => {
 
                 <div className="space-y-2">
                   {filteredUsers.map(u => {
-                    const online = isUserOnline(u, now);
+                    const online = isUserOnline(u, now); const presence = presenceState(u, now);
                     return (
                       <div key={u.id} className="bg-white border border-[#cfe0f5] rounded-2xl p-3 flex flex-wrap items-center gap-3 hover:border-[#2563eb]/40 transition-colors shadow-sm">
                         <input type="checkbox" checked={selectedUsers.has(u.id)} onChange={e => {
@@ -1627,7 +1627,7 @@ const AdminPanel: React.FC = () => {
                         }} className="w-4 h-4 accent-[#2563eb] shrink-0" aria-label={`Select ${u.username}`} />
                         <div className="relative shrink-0">
                           <Avatar src={u.avatar} name={u.name} className="w-11 h-11 rounded-xl object-cover border-2 border-[#cfe0f5]" />
-                          <div className={`absolute -bottom-1 -right-1 w-3 h-3 border-2 border-white rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-300'}`} title={online ? 'Online now (5-min rule)' : (lastSeenLabel(u) ? `Last seen ${lastSeenLabel(u)}` : 'Offline')} />
+                          <div className={`absolute -bottom-1 -right-1 w-3 h-3 border-2 border-white rounded-full ${presence === 'online' ? 'bg-emerald-500' : presence === 'idle' ? 'bg-amber-400' : 'bg-slate-300'}`} title={presenceLabel(u, now)} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1637,7 +1637,7 @@ const AdminPanel: React.FC = () => {
                             {(u as any).isBanned && <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full font-black">🚫 BANNED</span>}
                             {(u as any).isShadowBanned && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-black">👻 Shadow</span>}
                             {(u as any).strikes ? <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-black">⚠️ {(u as any).strikes} strike(s)</span> : null}
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${online ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{online ? 'Online' : (lastSeenLabel(u) || 'Offline')}</span>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${presence === 'online' ? 'bg-emerald-100 text-emerald-700' : presence === 'idle' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>{presence === 'offline' ? (lastSeenLabel(u) || 'Offline') : presenceLabel(u, now)}</span>
                           </div>
                           <p className="text-xs text-slate-500 font-bold mt-0.5">Rank #{leaderboardRanks[u.id] ?? '—'} · @{u.username} · {formatBalance(u.points || 0)} pts · {xpBadgeName(u.points)} · RP: {((u as any).reputation_points || 0) > 0 ? formatBalance((u as any).reputation_points) : '—'} · 🥇: {formatBalance((u as any).goldenCoins || 0)} · ৳{formatBalance((u as any).balance_taka || 0)}</p>
                         </div>
@@ -1672,7 +1672,7 @@ const AdminPanel: React.FC = () => {
                     <div className="py-16 text-center text-slate-500 text-sm font-bold bg-white border border-[#cfe0f5] rounded-2xl">No users found.</div>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Ranks match the public Leaderboard (same points source, ties share a rank) · Online = socket-connected or active within 5 minutes (shared presence rule) · Click a name for full history</p>
+                <p className="text-xs text-slate-500 font-medium text-center">Showing {filteredUsers.length} of {usersList.length} users · Ranks match the public Leaderboard (same points source, ties share a rank) · Online = interaction within 5 minutes · Idle 5–30 minutes · Offline after 30 minutes · Click a name for full history</p>
               </motion.div>
             )}
 
@@ -2447,7 +2447,7 @@ const AdminPanel: React.FC = () => {
                         <Avatar src={u.avatar} name={u.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-black text-slate-900 truncate">{u.name} <span className="text-slate-500 font-bold">@{u.username}</span></p>
-                          <p className="text-xs text-slate-500 font-medium">{(u as any).user_role || (u as any).role} · {isUserOnline(u, now) ? 'Online now' : (lastSeenLabel(u) || 'Offline')}</p>
+                          <p className="text-xs text-slate-500 font-medium">{(u as any).user_role || (u as any).role} · {presenceState(u, now) === 'offline' ? (lastSeenLabel(u) || 'Offline') : presenceLabel(u, now)}</p>
                         </div>
                         <select value={u.user_role || u.role || 'user'} disabled={busy === `role-${u.id}`} onChange={e => handleUpdateRole(u.id, e.target.value)} className="bg-white border border-[#cfe0f5] rounded-lg text-xs font-black text-slate-600 py-1.5 px-2 outline-none cursor-pointer">
                           {ROLES.map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
@@ -2695,7 +2695,7 @@ const AdminPanel: React.FC = () => {
                   <Avatar src={historyUser.avatar} name={historyUser.name} className="w-12 h-12 rounded-2xl object-cover border-2 border-[#2563eb]/30" />
                   <div className="flex-1 min-w-0">
                     <h3 className="text-base font-black text-[#1e3a8a]">{historyUser.name}</h3>
-                    <p className="text-xs text-[#2563eb] font-bold">@{historyUser.username} · {(historyUser as any).email || 'no email on file'} · {isUserOnline(historyUser, now) ? 'Online now' : (lastSeenLabel(historyUser) || 'Offline')}</p>
+                    <p className="text-xs text-[#2563eb] font-bold">@{historyUser.username} · {(historyUser as any).email || 'no email on file'} · {presenceState(historyUser, now) === 'offline' ? (lastSeenLabel(historyUser) || 'Offline') : presenceLabel(historyUser, now)}</p>
                   </div>
                   <button onClick={() => navigate(`/manage-user/${historyUser.id}`)} className={btnPrimary}>Manage User →</button>
                   <button onClick={() => { setHistoryUser(null); setHistoryData(null); }} className={btnGhost}>Close</button>

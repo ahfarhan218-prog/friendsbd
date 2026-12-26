@@ -241,8 +241,8 @@ function selectHolder(candidates, player, { mode = 'initial', previousHolderId =
   return from[randInt(from.length)];
 }
 
-// Online candidates for key holding: stored presence (isOnline +
-// lastActiveTime within 5m) union live socket ids, minus the player.
+// Online candidates for key holding: strict Online presence (<5m
+// since last interaction; Idle 5–30m does not count), minus player.
 async function onlineCandidates(playerId, now = Date.now()) {
   const socketIds = socketOnlineIds();
   const query = {
@@ -250,12 +250,13 @@ async function onlineCandidates(playerId, now = Date.now()) {
     isBot: { $ne: true },
     isBanned: { $ne: true },
     $or: [
-      { isOnline: true, lastActiveTime: { $gte: now - 5 * 60 * 1000 } },
+      { lastInteractionAt: { $gte: now - 5 * 60 * 1000 } },
+      { lastInteractionAt: { $exists: false }, lastActiveTime: { $gte: now - 5 * 60 * 1000 } },
       ...(socketIds.size ? [{ id: { $in: [...socketIds] } }] : []),
     ],
   };
   const users = await User.find(query)
-    .select('id name username avatar isOnline isBot isBanned lastActiveTime lastLoginIp deviceFingerprints')
+    .select('id name username avatar isOnline isBot isBanned lastActiveTime lastInteractionAt lastLoginIp deviceFingerprints')
     .lean();
   return users.filter((u) => u.id !== playerId && isOnlineNow(u, socketIds, now));
 }

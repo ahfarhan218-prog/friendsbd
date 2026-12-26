@@ -466,7 +466,8 @@ const Home: React.FC = () => {
       clearInterval(cleanupInterval);
       clearInterval(presenceInterval);
       clearInterval(onlineIdsTimer);
-      markOffline();
+      // Internal navigation is not offline: do not truncate presence
+      // or District income when leaving Home for another page.
     };
   }, []);
 
@@ -820,7 +821,7 @@ const Home: React.FC = () => {
   // count showed online users who were not online at all.
   // Stat tiles show ONLINE counts only — per category, using the ONE
   // shared presence rule (services/presence.ts: bot always online,
-  // humans socket-connected or active within 5 min). Premium / Staff
+  // humans with interaction within 5 min; Idle 5–30 min is not counted online). Premium / Staff
   // used to show TOTAL premium / staff members, including offline ones.
   const nowMs = currentTime.getTime();
   const onlineUsers = usersList.filter(u => isUserOnline(u, nowMs, socketOnlineIds));

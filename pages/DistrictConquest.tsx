@@ -89,6 +89,22 @@ const whenText = (at: Any) => {
   return isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Income settles on polls/actions, so one minute can contain several
+// tiny District income ledger rows. Group consecutive same-minute
+// income rows for display only; server ledger/balance are unchanged
+// and the grouped total is the exact sum of those rows.
+const recentPointRows = (ledger: Any[]) => {
+  const rows: Any[] = [];
+  for (const entry of Array.isArray(ledger) ? ledger : []) {
+    const last = rows[rows.length - 1];
+    const sameIncomeMinute = last && entry?.reason === 'District income' && last.reason === 'District income'
+      && Math.floor(Number(entry.at) / 60000) === Math.floor(Number(last.at) / 60000);
+    if (sameIncomeMinute) last.changeMilli += Number(entry.changeMilli) || 0;
+    else rows.push({ ...entry });
+    if (rows.length >= 6 && !sameIncomeMinute) break;
+  }
+  return rows.slice(0, 6);
+};
 
 function beep(kind: 'win' | 'tap' | 'error') {
   try {
@@ -798,7 +814,7 @@ export default function DistrictConquest() {
       {/* Colorful stat cards (live values only) */}
       <div className="dc-stats" aria-label="Your status">
         <div className="dc-stat dc-stat-gold"><div className="dc-stat-icon">💰</div><div className="dc-stat-value">{walletExact} pts</div><div className="dc-stat-label">Jela Points</div></div>
-        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">{incomePaused ? 'Paused' : `+${fmt(me.incomePerMinute ?? 0)}/min`}</div><div className="dc-stat-label">{incomePaused ? `Income paused · +${fmt(incomeRate)}/min while active` : `Income +${fmt(me.incomePerHour)}/hr${nextPointMins ? ` · next +1 in ~${nextPointMins}m` : ''}`}</div></div>
+        <div className="dc-stat dc-stat-green"><div className="dc-stat-icon">📈</div><div className="dc-stat-value">{incomePaused ? 'Paused' : `+${fmt(me.incomePerMinute ?? 0)}/min`}</div><div className="dc-stat-label">{incomePaused ? `Income paused · +${fmt(incomeRate)}/min while online` : `Income +${fmt(me.incomePerHour)}/hr${nextPointMins ? ` · next +1 in ~${nextPointMins}m` : ''}`}</div></div>
         <div className="dc-stat dc-stat-blue"><div className="dc-stat-icon">🏰</div><div className="dc-stat-value">{fmt((me.districts || []).length)}</div><div className="dc-stat-label">Districts</div></div>
         <div className="dc-stat dc-stat-violet"><div className="dc-stat-icon">⭐</div><div className="dc-stat-value">{fmt(me.score)}{me.rank ? ` · #${me.rank}` : ''}</div><div className="dc-stat-label">Score · Rank</div></div>
         <div className="dc-stat dc-stat-orange"><div className="dc-stat-icon">🔥</div><div className="dc-stat-value">{fmt(me.streak)}</div><div className="dc-stat-label">Day Streak</div></div>
@@ -930,7 +946,7 @@ export default function DistrictConquest() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 12, marginTop: 12 }}>
             <section className="dc-card dc-feature-card">
               <h3 style={{ marginTop: 0, color: NAVY }}>🏰 My Empire</h3>
-              <p style={{ margin: '4px 0' }}>Balance <b>{walletExact} pts</b> · Income <b>{incomePaused ? 'Paused' : `+${fmt(me.incomePerMinute ?? 0)}/min`}</b> {incomePaused ? `(idle/offline · +${fmt(incomeRate)}/min while active)` : `(+${fmt(me.incomePerHour)}/hr${nextPointMins ? `, next +1 in ~${nextPointMins}m` : ''})`} · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
+              <p style={{ margin: '4px 0' }}>Balance <b>{walletExact} pts</b> · Income <b>{incomePaused ? 'Paused' : `+${fmt(me.incomePerMinute ?? 0)}/min`}</b> {incomePaused ? `(idle 5m+/offline · +${fmt(incomeRate)}/min while online)` : `(+${fmt(me.incomePerHour)}/hr${nextPointMins ? `, next +1 in ~${nextPointMins}m` : ''})`} · Score <b>{fmt(me.score)}</b>{me.rank ? <> · Rank <b>#{me.rank}</b></> : null}</p>
               {(me.districts || []).length === 0
                 ? <p>{wallet < 30
                     ? <>Not enough Jela Points to claim yet — need 30, you have {fmt(wallet)}. Earn from the <b>Daily Quiz</b> and <b>Missions</b> tabs first.</>
@@ -946,7 +962,7 @@ export default function DistrictConquest() {
                   </div>}
               {(state?.ledger || []).length > 0 && <>
                 <h4 style={{ color: NAVY, marginBottom: 4 }}>Recent points</h4>
-                {(state.ledger || []).slice(0, 6).map((l: Any, i: number) => (
+                {recentPointRows(state.ledger || []).map((l: Any, i: number) => (
                   <div key={i} className="dc-row" style={{ fontSize: 14 }}>
                     <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{l.reason}</span>
                     <b style={{ color: l.changeMilli >= 0 ? '#059669' : '#dc2626' }}>{l.changeMilli >= 0 ? '+' : ''}{(l.changeMilli / 1000).toFixed(1)}</b>
@@ -1516,7 +1532,7 @@ function RulesTab({ prizeNote }: Any) {
       <ol style={{ paddingLeft: 22, lineHeight: 1.65, marginTop: 0 }}>
         <li>Claim an empty district for 30 points — always. Capturing a district someone else owns costs 60 points.</li>
         <li>If a whole division is completely empty, you can claim a district there with no border needed. Once anyone owns a district in that division, empty claims there must border your own district.</li>
-        <li>Districts earn income only while you are online and active: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. If you are idle for more than 5 minutes or offline, income pauses and that time is not paid later. During 2X windows active income doubles.</li>
+        <li>Districts earn income only while you are online and active: ★ Tier 1 pays 12 pts/hr, Tier 2 pays 6/hr, Tier 3 pays 3/hr. You stay Online for 5 minutes after your last activity; at 5 minutes you become Idle and income pauses, and offline time also earns nothing and that time is not paid later. During 2X windows active income doubles.</li>
         <li>Expand by capturing enemy districts that border your own. Shielded or locked districts must be sieged first.</li>
         <li>Only the player who first occupied a district this season can take revenge on it, and only once. If it is captured from them, they get a 24-hour window to reclaim it for 30 points from anywhere. After that revenge, the district has 12-hour protection — nobody can claim, capture, siege or revenge it back.</li>
         <li>Defend with Shields and Locks. A 24-hour Shield blocks everything; after it expires there is a short shield cooldown.</li>

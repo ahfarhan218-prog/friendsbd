@@ -1,7 +1,7 @@
 import React from 'react';
 import { presenceState, presenceLabel } from '../services/presence';
 
-// Shared presence indicator: 🟢 Online (<1 min) · 🟡 Idle (1–30 min) ·
+// Shared presence indicator: 🟢 Online (<5 min) · 🟡 Idle (5–30 min) ·
 // 🔴 Offline (>30 min). Dot sits on the avatar corner; label variant
 // shows the word beside the name.
 export function PresenceDot({ user, className = 'w-3.5 h-3.5' }: { user: any; className?: string }) {
