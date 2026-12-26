@@ -22,6 +22,7 @@ import { sidebarTplClass, mobileNavTplClass } from './TemplateStyles';
 // against the server-permitted tool list (permission-hidden).
 import { isPremiumActive } from '../services/membership';
 import { fetchModTools } from '../services/modTools';
+import Avatar from './Avatar';
 
 
 
@@ -422,6 +423,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
   }, [user.id, user.role]);
 
   const isActive = (path: string) => location.pathname === path || (path !== '/home' && location.pathname.startsWith(`${path}/`));
+  const hideCoinAlerts = /^\/(profile|user|conference|inbox|forum\/topic|topic)(\/|$)/.test(location.pathname);
 
   // Tools placement Option A (2026-12-23): the Home Elite banner and
   // Moderator Tools card are gone. Elite shows only for active Elite
@@ -463,7 +465,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         {!sidebarCollapsed && (
           <div className="sidebar-user-card" onClick={() => navigate('/profile')}>
             <div className="user-avatar-wrap">
-              <img src={user.avatar} alt="" className="user-avatar" />
+              <Avatar src={user.avatar} fallbackSrc={user.avatarThumb} fallbackSrcs={user.avatarCandidates} name={user.name} gender={user.gender} className="user-avatar" />
               <span className="user-online-dot" />
             </div>
             <div className="user-info">
@@ -484,7 +486,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         )}
         {sidebarCollapsed && (
           <div className="collapsed-avatar-wrap" onClick={() => navigate('/profile')}>
-            <img src={user.avatar} alt="" className="user-avatar" />
+            <Avatar src={user.avatar} fallbackSrc={user.avatarThumb} fallbackSrcs={user.avatarCandidates} name={user.name} gender={user.gender} className="user-avatar" />
             <span className="user-online-dot" />
           </div>
         )}
@@ -509,17 +511,11 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 {active && <span className="nav-active-bar" />}
                 <span className="nav-emoji">{item.emoji}</span>
                 {!sidebarCollapsed && <span className="nav-label">{item.label}</span>}
-                {!sidebarCollapsed && item.id === 'apps' && unreadMsgs > 0 && (
-                  <span key={msgBadgePulse} role="status" aria-label={`${unreadMsgs} unread messages`} className={`nav-badge ${msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>{formatUnreadBadge(unreadMsgs)}</span>
-                )}
                 {/* 2026-12-09 cleanup: the bottom "Notifications" button
                     (same /notifications destination) is removed, so the
                     unread count lives on this one nav entry instead. */}
                 {!sidebarCollapsed && item.id === 'notifications' && unreadNotifs > 0 && (
                   <span className="nav-badge">{unreadNotifs > 9 ? '9+' : unreadNotifs}</span>
-                )}
-                {sidebarCollapsed && item.id === 'apps' && unreadMsgs > 0 && (
-                  <span className="nav-badge-dot" />
                 )}
                 {sidebarCollapsed && item.id === 'notifications' && unreadNotifs > 0 && (
                   <span className="nav-badge-dot" />
@@ -665,17 +661,17 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           {/* Coin alerts */}
           <div className="coin-alerts">
             <AnimatePresence>
-              {goldActive && location.pathname !== '/coin-game' && (
+              {!hideCoinAlerts && goldActive && location.pathname !== '/coin-game' && (
                 <motion.div key="gold-anim" initial={{ scale: 0, x: 50 }} animate={{ scale: 1, x: 0 }} exit={{ scale: 0, x: 50 }}>
                   <Link to="/coin-game" className="coin-alert-btn coin-gold">💰</Link>
                 </motion.div>
               )}
-              {silverActive && location.pathname !== '/silver-game' && (
+              {!hideCoinAlerts && silverActive && location.pathname !== '/silver-game' && (
                 <motion.div key="silver-anim" initial={{ scale: 0, x: 50 }} animate={{ scale: 1, x: 0 }} exit={{ scale: 0, x: 50 }}>
                   <Link to="/silver-game" className="coin-alert-btn coin-silver">🔘</Link>
                 </motion.div>
               )}
-              {colorActive && location.pathname !== '/colorball' && (
+              {!hideCoinAlerts && colorActive && location.pathname !== '/colorball' && (
                 <motion.div key="color-anim" initial={{ scale: 0, x: 50 }} animate={{ scale: 1, x: 0 }} exit={{ scale: 0, x: 50 }}>
                   <Link to="/colorball" className="coin-alert-btn coin-color" aria-label="Color Ball is live — grab it" title="Color Ball is live — grab it">🎨</Link>
                 </motion.div>
@@ -891,8 +887,8 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         }
 
         /* Coin alerts */
-        .coin-alerts { position: fixed; bottom: 100px; right: 1.25rem; z-index: 100; pointer-events: none; display: flex; flex-direction: column; gap: 12px; }
-        @media (max-width: 767px) { .coin-alerts { bottom: 82px; right: 0.75rem; } }
+        .coin-alerts { position: fixed; bottom: 96px; right: 1rem; z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 10px; }
+        @media (max-width: 767px) { .coin-alerts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); right: 0.65rem; gap: 8px; } .coin-alert-btn { width: 44px !important; height: 44px !important; font-size: 1.15rem !important; border-width: 2px !important; } }
         .coin-alert-btn { pointer-events: auto; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; border: 3px solid #fff; box-shadow: 0 8px 25px rgba(0,0,0,0.25); text-decoration: none; animation: coinPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
         .coin-gold { background: linear-gradient(135deg, #f59e0b, #f97316); box-shadow: 0 8px 25px rgba(245,158,11,0.5); }
         .coin-silver { background: linear-gradient(135deg, #94a3b8, #64748b); box-shadow: 0 8px 25px rgba(100,116,139,0.5); }

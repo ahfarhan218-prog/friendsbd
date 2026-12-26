@@ -241,10 +241,10 @@ const Apps: React.FC = () => {
         .ac-app-tile { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
         .ac-app-tile:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(37, 99, 235, 0.14); }
         .animate-fade-in {
-          animation: fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+          animation: fadeIn 0.18s ease-out both; opacity: 1;
         }
         @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(15px); }
+          from { opacity: 0.92; transform: translateY(4px); }
           to { opacity: 1; transform: translateY(0); }
         }
       `}</style>

@@ -6,12 +6,13 @@
 // error telling the user Admin must add VITE_IMGBB_API_KEY.
 import React, { useEffect, useRef, useState } from 'react';
 import { uploadProfilePicToImgBB, hasImgBBKey, IMGBB_NOT_CONFIGURED } from '../utils/imgbb';
-import { defaultAvatarUrl, isPlaceholderAvatar, profileGenderTheme } from '../utils/defaultAvatar';
+import { avatarCandidates, defaultAvatarUrl, profileGenderTheme } from '../utils/defaultAvatar';
 
 interface Props {
   open: boolean;
   gender?: string | null;
   currentAvatar?: string | null;
+  fallbackAvatars?: Array<string | null | undefined>;
   onClose: () => void;
   /** Called with the saved ImgBB URLs after both uploads finish. */
   onSaved: (avatarUrl: string, thumbUrl: string) => Promise<void> | void;
@@ -21,7 +22,7 @@ interface Props {
 
 const VIEW = 260; // crop viewport px
 
-const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, onClose, onSaved, onRemoved }) => {
+const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, fallbackAvatars, onClose, onSaved, onRemoved }) => {
   const theme = profileGenderTheme(gender);
   const fileRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -44,23 +45,72 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, onC
   useEffect(() => () => { if (objectUrl) URL.revokeObjectURL(objectUrl); }, [objectUrl]);
 
   if (!open) return null;
-  const hasPhoto = !isPlaceholderAvatar(currentAvatar);
+  const realAvatars = avatarCandidates(currentAvatar || undefined, ...(fallbackAvatars || []));
+  const hasPhoto = realAvatars.length > 0;
+  const displayAvatar = realAvatars[0] || defaultAvatarUrl(gender);
 
-  const pick = (file?: File | null) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) { setError('Please choose an image file.'); return; }
-    if (file.size > 10 * 1024 * 1024) { setError('Photo is too large. Maximum 10MB.'); return; }
-    setError('');
-    const url = URL.createObjectURL(file);
+  const loadImage = (src: string): Promise<HTMLImageElement> => new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => {
+    img.onload = () => (img.naturalWidth && img.naturalHeight ? resolve(img) : reject(new Error('empty image')));
+    img.onerror = () => reject(new Error('image decode failed'));
+    img.src = src;
+    if (typeof img.decode === 'function') img.decode().catch(() => { /* onload/onerror decides */ });
+  });
+
+  // Robust decode chain (2026-12-26 live WebP failure): some mobile
+  // browsers reject a valid WebP through <img> + object URL yet decode
+  // it through createImageBitmap. Try bitmap → canvas-normalized
+  // WebP/PNG first, then object URL, then FileReader data URL.
+  const decodePhoto = async (file: File): Promise<{ img: HTMLImageElement; url: string }> => {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+        try {
+          const maxSide = 1600;
+          const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+          canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('canvas unavailable');
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92))
+            || await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+          if (!blob) throw new Error('canvas export failed');
+          const url = URL.createObjectURL(blob);
+          try { return { img: await loadImage(url), url }; }
+          catch (e) { URL.revokeObjectURL(url); throw e; }
+        } finally { bitmap.close?.(); }
+      } catch { /* fall through to the next decoder */ }
+    }
+    const objectUrl = URL.createObjectURL(file);
+    try { return { img: await loadImage(objectUrl), url: objectUrl }; }
+    catch { URL.revokeObjectURL(objectUrl); }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('file read failed'));
+      reader.readAsDataURL(file);
+    });
+    return { img: await loadImage(dataUrl), url: dataUrl };
+  };
+
+  const pick = async (file?: File | null) => {
+    if (!file || busy) return;
+    const supported = /^(image\/(jpeg|png|webp|gif|bmp|avif))$/i.test(file.type)
+      || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
+    if (!supported) { setError('Please choose a JPG, PNG, WebP, GIF, BMP or AVIF image.'); return; }
+    if (file.size > 10 * 1024 * 1024) { setError('Photo is too large. Maximum 10MB.'); return; }
+    setError(''); setBusy(true); setStage('Reading photo…');
+    try {
+      const { img, url } = await decodePhoto(file);
       imgRef.current = img;
       setNatural({ w: img.naturalWidth, h: img.naturalHeight });
       setZoom(1); setOffset({ x: 0, y: 0 });
       setObjectUrl(url);
-    };
-    img.onerror = () => setError('Could not read that photo. Try another one.');
-    img.src = url;
+    } catch {
+      setError('Could not read that photo. Please choose a JPG, PNG or WebP image and try again.');
+    } finally { setBusy(false); setStage(''); }
   };
 
   // Display scale: image covers the square viewport, then zoom.
@@ -86,10 +136,10 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, onC
     const srcX = -pos.x / scale;
     const srcY = -pos.y / scale;
     ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, size, size);
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Could not prepare the photo.'))),
-      'image/webp', 0.88,
-    );
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else canvas.toBlob((fallback) => (fallback ? resolve(fallback) : reject(new Error('Could not prepare the photo.'))), 'image/jpeg', 0.9);
+    }, 'image/webp', 0.88);
   });
 
   const save = async () => {
@@ -100,7 +150,7 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, onC
       setStage('Preparing photo…');
       const main = await renderBlob(512);
       const thumb = await renderBlob(128);
-      setStage('Uploading to ImgBB…');
+      setStage('Uploading photo…');
       const avatarUrl = await uploadProfilePicToImgBB(main, (p) => setProgress(Math.round(p * 0.85)));
       const thumbUrl = await uploadProfilePicToImgBB(thumb, (p) => setProgress(85 + Math.round(p * 0.15)));
       setStage('Saving…');
@@ -132,16 +182,16 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, onC
           <button onClick={onClose} disabled={busy} className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 font-black text-slate-600 disabled:opacity-50" aria-label="Close">✕</button>
         </div>
         <p className="mb-4 text-xs font-semibold text-slate-500">
-          Photo ImgBB-te save hobe, Gallery-teo jabe. Remove korle {theme.label} default avatar fire asbe.
+          Your photo will be added to the Gallery. Removing it restores the {theme.label} default avatar.
         </p>
 
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
 
         {!objectUrl ? (
           <div className="flex flex-col items-center gap-4 py-2">
-            <img src={hasPhoto ? String(currentAvatar) : defaultAvatarUrl(gender)} alt="" className="h-28 w-28 rounded-full object-cover shadow-lg" style={{ border: `3px solid ${theme.accent}` }} />
+            <img src={displayAvatar} alt="" className="h-28 w-28 rounded-full object-cover shadow-lg" style={{ border: `3px solid ${theme.accent}` }} />
             <button onClick={() => fileRef.current?.click()} disabled={busy} className="w-full rounded-2xl px-4 py-3 text-sm font-black text-white disabled:opacity-50" style={{ background: theme.accent }}>
-              🖼️ Choose Photo
+              {busy ? 'Reading photo…' : '🖼️ Choose Photo'}
             </button>
             {hasPhoto && (
               <button onClick={remove} disabled={busy} className="w-full rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-600 disabled:opacity-50">
@@ -165,7 +215,7 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, onC
               Zoom
               <input type="range" min={1} max={3} step={0.01} value={zoom} disabled={busy} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1" style={{ accentColor: theme.accent }} />
             </label>
-            <p className="text-[11px] font-semibold text-slate-400">Drag kore position thik koro</p>
+            <p className="text-[11px] font-semibold text-slate-400">Drag to position your photo</p>
             <div className="flex w-full gap-2">
               <button onClick={() => fileRef.current?.click()} disabled={busy} className="flex-1 rounded-2xl border px-4 py-3 text-sm font-black disabled:opacity-50" style={{ borderColor: theme.border, color: theme.accentDark, background: theme.soft }}>
                 Change
