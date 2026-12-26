@@ -7,7 +7,7 @@
 // endpoint only queries the User (name/username), Shout and ForumThread
 // collections, and never matches on email. Results link to the member's
 // profile, the Shouts page, or the forum thread.
-import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
+import Avatar from './Avatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/mongoService';
@@ -100,7 +100,7 @@ const GlobalSearch: React.FC = () => {
                   <p className="text-[11px] font-black uppercase tracking-widest text-[#2563eb] px-4 pt-3 pb-1">Members</p>
                   {results.users.map((u: any) => (
                     <button key={u.id} onClick={() => go(`/profile/${u.id}`)} className="w-full flex items-center gap-3 px-4 py-2 hover:bg-blue-50 text-left">
-                      <span className="relative shrink-0"><img src={avatarSrc(safeText(u.avatar), u.gender)} alt="" className="w-8 h-8 rounded-xl object-cover border border-[#cfe0f5]" /><PresenceDot user={u} className="w-3 h-3" /></span>
+                      <span className="relative shrink-0"><Avatar src={safeText(u.avatar)} fallbackSrc={safeText(u.avatarThumb)} gender={u.gender} name={safeText(u.name)} className="w-8 h-8 rounded-xl object-cover border border-[#cfe0f5]" /><PresenceDot user={u} className="w-3 h-3" /></span>
                       <span className="min-w-0">
                         <span className="block text-sm font-bold text-slate-900 truncate">{safeText(u.name) || safeText(u.username)}</span>
                         <span className="block text-xs text-slate-500 truncate">@{safeText(u.username)} · <PresenceLabel user={u} /></span>

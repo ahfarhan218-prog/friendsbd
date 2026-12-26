@@ -424,6 +424,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
   const isActive = (path: string) => location.pathname === path || (path !== '/home' && location.pathname.startsWith(`${path}/`));
   const hideCoinAlerts = /^\/(profile|user|conference|inbox|forum\/topic|topic)(\/|$)/.test(location.pathname);
+  const coinAlertsVisible = !hideCoinAlerts && location.pathname !== '/home' && ((goldActive && location.pathname !== '/coin-game') || (silverActive && location.pathname !== '/silver-game') || (colorActive && location.pathname !== '/colorball'));
 
   // Tools placement Option A (2026-12-23): the Home Elite banner and
   // Moderator Tools card are gone. Elite shows only for active Elite
@@ -623,7 +624,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           MAIN CONTENT
       ═══════════════════════════════════════════ */}
       <div className={`layout-main ${sidebarCollapsed ? 'main-collapsed' : ''}`}>
-        <main className="layout-content" ref={contentRef}>
+        <main className={`layout-content ${coinAlertsVisible ? 'layout-content-coin-alerts' : ''}`} ref={contentRef}>
           {/* FIX-20: one global search on every page (members, shouts,
               forum topics). It lives here, above the page content, so it
               is reachable on desktop and mobile without a separate route. */}
@@ -888,7 +889,15 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         /* Coin alerts */
         .coin-alerts { position: fixed; bottom: 96px; right: 1rem; z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 10px; }
-        @media (max-width: 767px) { .coin-alerts-home { display: none; } .coin-alerts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); right: 0.65rem; gap: 8px; } .coin-alert-btn { width: 44px !important; height: 44px !important; font-size: 1.15rem !important; border-width: 2px !important; } }
+        @media (max-width: 767px) {
+          /* Mobile: compact horizontal dock in the reserved zone above
+             the bottom nav (content gets matching bottom padding), so
+             the buttons never cover cards/text at the right edge. */
+          .coin-alerts-home { display: none; }
+          .coin-alerts { flex-direction: row; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); right: 0.75rem; gap: 8px; }
+          .coin-alert-btn { width: 40px !important; height: 40px !important; font-size: 1.05rem !important; border-width: 2px !important; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
+          .layout-content-coin-alerts { padding-bottom: max(132px, calc(122px + env(safe-area-inset-bottom, 12px))) !important; }
+        }
         .coin-alert-btn { pointer-events: auto; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; border: 3px solid #fff; box-shadow: 0 8px 25px rgba(0,0,0,0.25); text-decoration: none; animation: coinPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
         .coin-gold { background: linear-gradient(135deg, #f59e0b, #f97316); box-shadow: 0 8px 25px rgba(245,158,11,0.5); }
         .coin-silver { background: linear-gradient(135deg, #94a3b8, #64748b); box-shadow: 0 8px 25px rgba(100,116,139,0.5); }

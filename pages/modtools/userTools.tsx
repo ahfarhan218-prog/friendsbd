@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { btnDanger, btnGhost, btnPrimary, cardCls, fmtTime, inputCls, ToolDenied, ToolEmpty, ToolError, ToolLoading, ToolShell, useModList } from './common';
 import { modPost, searchUsersByName } from '../../services/modTools';
 import { formatSerialUserId } from '../../utils/serialUserId';
+import Avatar from '../../components/Avatar';
 
 export function BannedListTool() {
   const { items, loading, error, denied, reload } = useModList<any>('/mod-tools/banned-list', (b) => (Array.isArray(b?.users) ? b.users : []));
@@ -18,7 +19,7 @@ export function BannedListTool() {
       {!loading && !denied && !error && items.length === 0 ? <ToolEmpty message="No banned users right now." /> : null}
       {!loading && !denied && !error ? items.map((u: any) => (
         <div key={u.id} className={`${cardCls} flex flex-wrap items-center gap-3`}>
-          {u.avatar ? <img src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-black">{(u.name || u.username || '?')[0]}</span>}
+          <Avatar src={u.avatar} fallbackSrc={u.avatarThumb} gender={u.gender} name={u.name || u.username} className="w-10 h-10 rounded-full object-cover" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-black text-slate-900 truncate">{u.name || u.username}</span>
             <span className="block text-xs text-slate-500 font-medium">@{u.username} · {u.role}</span>
@@ -234,7 +235,7 @@ export function MemberJoinApprovalTool() {
       {!loading && !denied && !error && items.length === 0 ? <ToolEmpty message="No member requests waiting for approval." /> : null}
       {!loading && !denied && !error ? items.map((u: any) => (
         <div key={u.id} className={`${cardCls} flex flex-wrap items-center gap-3`}>
-          {u.avatar ? <img src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-black">{(u.name || u.username || '?')[0]}</span>}
+          <Avatar src={u.avatar} fallbackSrc={u.avatarThumb} gender={u.gender} name={u.name || u.username} className="w-10 h-10 rounded-full object-cover" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-black text-slate-900 truncate">{u.name || u.username}</span>
             <span className="block text-xs text-slate-500 font-medium">@{u.username} · User ID {formatSerialUserId(u.userId)} · {fmtTime(u.createdAt)}</span>
@@ -266,7 +267,7 @@ export function OnlineMembersTool() {
       {!loading && !denied && !error && items.length === 0 ? <ToolEmpty message="Nobody is online right now." /> : null}
       {!loading && !denied && !error ? items.map((m: any) => (
         <div key={m.id} className={`${cardCls} flex flex-wrap items-center gap-3`}>
-          {m.avatar ? <img src={m.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-black">{(m.name || m.username || '?')[0]}</span>}
+          <Avatar src={m.avatar} fallbackSrc={m.avatarThumb} gender={m.gender} name={m.name || m.username} className="w-10 h-10 rounded-full object-cover" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-black text-slate-900 truncate">{m.name || m.username}</span>
             <span className="block text-xs text-slate-500 font-medium">@{m.username} · {m.role} · last active {fmtTime(m.lastActiveTime)}</span>

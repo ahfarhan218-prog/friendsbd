@@ -66,7 +66,7 @@ export const modDelete = (path: string) => modFetch(path, { method: 'DELETE' });
 // Public user search (GET /api/search) for resolving a username to a
 // user id in the warn / bulk-action forms. Name/username only — the
 // server never matches or returns emails here.
-export async function searchUsersByName(q: string): Promise<Array<{ id: string; name: string; username: string; avatar?: string }>> {
+export async function searchUsersByName(q: string): Promise<Array<{ id: string; name: string; username: string; avatar?: string; avatarThumb?: string; gender?: string }>> {
   const data = await modGet(`/search?q=${encodeURIComponent(q)}&type=users`);
   return Array.isArray(data?.users) ? data.users : [];
 }
