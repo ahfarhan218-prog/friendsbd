@@ -1,108 +1,103 @@
-
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { SiteNotification } from '../types';
 import { safeText } from '../utils/safeProfile';
+import Avatar from './Avatar';
 
 export const triggerToast = (notif: SiteNotification) => {
-  const event = new CustomEvent('friends-bd-toast', { detail: notif });
-  window.dispatchEvent(event);
+  // New inbox messages have their own modern arrival toast
+  // (NewMessageArrivalToast). The old generic toast must never render
+  // a second copy for the same message.
+  if ((notif as any)?.type === 'MESSAGE') return;
+  window.dispatchEvent(new CustomEvent('friends-bd-toast', { detail: notif }));
 };
 
+// Modern clean toast (2026-12-26): replaces the old blue top banner.
+// Unrelated success/error/system toasts keep working through the same
+// triggerToast API; only the old UI and MESSAGE duplicates are gone.
 const NotificationToast: React.FC = () => {
   const [activeToast, setActiveToast] = useState<SiteNotification | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     const handleToast = (e: any) => {
+      if (!e.detail || e.detail.type === 'MESSAGE') return;
       setActiveToast(e.detail);
-      // Auto-clear toast after 5 seconds
-      setTimeout(() => setActiveToast(null), 5000);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setActiveToast(null), 5000);
     };
-
     window.addEventListener('friends-bd-toast', handleToast);
-    return () => window.removeEventListener('friends-bd-toast', handleToast);
+    return () => {
+      window.removeEventListener('friends-bd-toast', handleToast);
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
   if (!activeToast) return null;
 
-  // Round-3 crash fix: this component renders OUTSIDE every
-  // ErrorBoundary (AppContent mounts it next to <Routes/>), so any
-  // throw here unmounts the whole app (blank white page). The toast
-  // payload comes from socket / triggerToast callers with only `||`
-  // fallbacks, which pass objects through unchanged — an object
-  // senderName throws React #310 as a child, and an object message
-  // throws TypeError on .includes/.replace. Coerce once, render safe.
+  // This component renders outside every ErrorBoundary, so coerce all
+  // payload fields before rendering (object values must never throw).
   const toastMessage = safeText(activeToast.message);
-  const toastName = safeText(activeToast.senderName);
+  const toastName = safeText(activeToast.senderName) || 'FriendsBD';
   const toastAvatar = safeText(activeToast.senderAvatar);
   const toastKey = safeText(activeToast.id) || 'toast';
+  const isSystem = activeToast.type === 'SYSTEM' || activeToast.senderId === 'system';
+
+  const open = () => {
+    if (activeToast.shoutId) navigate(`/shouts?id=${activeToast.shoutId}`);
+    else if (activeToast.link) navigate(activeToast.link);
+    setActiveToast(null);
+  };
 
   return (
-    <div className="fixed top-6 left-0 right-0 z-[2000] flex justify-center px-4 pointer-events-none">
+    <div className="pointer-events-none fixed left-3 right-3 top-[76px] z-[110] flex justify-center sm:left-auto sm:right-5 sm:top-5 sm:w-[380px]">
       <AnimatePresence>
-        {activeToast && (
-          <motion.div
-            key={toastKey}
-            initial={{ opacity: 0, y: -50, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            onClick={() => {
-              if (activeToast.shoutId) {
-                navigate(`/shouts?id=${activeToast.shoutId}`);
-                setActiveToast(null);
-              } else if (activeToast.link) {
-                navigate(activeToast.link);
-                setActiveToast(null);
-              }
-            }}
-            className="pointer-events-auto cursor-pointer max-w-md w-full bg-blue-300 backdrop-blur-xl border border-blue-100 rounded-[2rem] p-4 shadow-[0_20px_40px_rgba(127,0,255,0.15)] flex flex-wrap items-center gap-4 relative overflow-hidden group"
-          >
-            {/* Progress Bar Timer */}
-            <motion.div 
-              initial={{ width: '100%' }}
-              animate={{ width: '0%' }}
-              transition={{ duration: 5, ease: 'linear' }}
-              className="absolute bottom-0 left-0 h-1 bg-[#2563eb]/30"
-            />
-
-            <div className="relative shrink-0">
-              {activeToast.type === 'SYSTEM' ? (
-                <div className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-xl">
-                  {toastMessage.includes('🏆') ? '🏆' : toastMessage.includes('💎') ? '💎' : toastMessage.includes('🥇') ? '🥇' : '✨'}
-                </div>
-              ) : (
-                <img
-                  src={toastAvatar}
-                  className="w-12 h-12 rounded-2xl shadow-sm border-2 border-white"
-                  alt=""
-                />
-              )}
-              <span className="absolute -bottom-1 -right-1 bg-[#2563eb] text-slate-900 text-xs sm:text-sm w-6 h-6 rounded-full flex items-center justify-center border-2 border-white shadow-lg">
-                {activeToast.type === 'REACTION' ? '🔥' : activeToast.type === 'SYSTEM' ? '🎯' : '🔔'}
+        <motion.div
+          key={toastKey}
+          initial={{ opacity: 0, y: -14, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -8, scale: 0.98 }}
+          transition={{ duration: 0.22 }}
+          onClick={open}
+          className="pointer-events-auto relative w-full cursor-pointer overflow-hidden rounded-[20px] border border-[#cfe0f5] bg-white p-3.5 shadow-[0_18px_45px_rgba(30,58,138,0.20)]"
+          role="status"
+        >
+          <div className="flex items-start gap-3">
+            {isSystem ? (
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1e3a8a] text-lg text-white" aria-hidden="true">
+                {toastMessage.includes('🏆') ? '🏆' : toastMessage.includes('💎') ? '💎' : '✨'}
               </span>
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <p className="text-[12px] text-slate-700 leading-tight">
-                <span className="font-black text-slate-900">{toastName}</span> {toastMessage.replace(/🏆|💎|🥇|✨/g, '')}
+            ) : (
+              <Avatar src={toastAvatar} name={toastName} className="h-11 w-11 shrink-0 rounded-full border border-blue-200 object-cover" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14.5px] font-black text-slate-900">{toastName}</p>
+              <p className="mt-0.5 line-clamp-3 text-[13px] font-semibold leading-snug text-slate-600">
+                {toastMessage.replace(/🏆|💎|🥇|✨/g, '').trim() || toastMessage}
               </p>
-              {activeToast.shoutId && <p className="text-sm font-black text-[#2563eb] uppercase tracking-[0.2em] mt-1">Tap to View</p>}
+              {(activeToast.shoutId || activeToast.link) && (
+                <p className="mt-1.5 text-[11px] font-black uppercase tracking-wider text-[#2563eb]">Tap to view</p>
+              )}
             </div>
-
-            <button 
+            <button
+              type="button"
+              aria-label="Dismiss notification"
               onClick={(e) => { e.stopPropagation(); setActiveToast(null); }}
-              className="w-8 h-8 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors"
-            >
-              ✕
-            </button>
-          </motion.div>
-        )}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-black text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+            >✕</button>
+          </div>
+          <motion.div
+            initial={{ scaleX: 1 }}
+            animate={{ scaleX: 0 }}
+            transition={{ duration: 5, ease: 'linear' }}
+            className="absolute bottom-0 left-0 h-[3px] w-full origin-left bg-[#2563eb]/35"
+          />
+        </motion.div>
       </AnimatePresence>
     </div>
   );
 };
 
 export default NotificationToast;
-

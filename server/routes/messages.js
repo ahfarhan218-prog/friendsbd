@@ -7,6 +7,31 @@ const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
 const { firePush } = require('../utils/pushSender');
 const { isPremiumActive } = require('../utils/membership');
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const InboxAttachment = require('../models/InboxAttachment');
+const { MAX_ATTACHMENT_SIZE, validateAttachment, attachmentPreview } = require('../utils/inboxAttachment');
+const { buildInboxArrival, emitInboxArrival } = require('../utils/inboxArrival');
+
+const privateUploadDir = process.env.VERCEL === '1'
+  ? path.join('/tmp', 'private-inbox-uploads')
+  : path.join(__dirname, '..', 'private-uploads', 'inbox');
+try { fs.mkdirSync(privateUploadDir, { recursive: true }); } catch (e) { console.warn('Private inbox upload dir unavailable:', e.message); }
+const attachmentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_ATTACHMENT_SIZE } });
+
+async function blockedBetween(convId, userId) {
+  const Block = require('../models/Block');
+  const conv = await Conversation.findOne({ id: convId }).lean();
+  const participants = conv ? (conv.participantIds || []) : (await derivePmParticipants(convId)) || [];
+  const otherId = participants.find(p => p !== userId);
+  if (!otherId) return false;
+  return !!(await Block.findOne({ $or: [
+    { userId, targetUserId: otherId, kind: 'block' },
+    { userId: otherId, targetUserId: userId, kind: 'block' },
+  ] }).lean());
+}
 
 // Allow-list helper: only the named fields from `source` are kept.
 function pick(source, keys) {
@@ -77,28 +102,69 @@ router.get('/conv/:convId/messages', authenticateToken, async (req, res) => {
   }
 });
 
+// POST private attachment upload for one conversation. Bytes are stored
+// outside public /uploads; only conversation participants can download.
+router.post('/conv/:convId/attachments', authenticateToken, async (req, res) => {
+  if (!(await isParticipant(req.params.convId, req.user.id))) return res.status(403).json({ error: 'Access denied.' });
+  if (await blockedBetween(req.params.convId, req.user.id)) return res.status(403).json({ error: 'Messaging is not available with this user.' });
+  attachmentUpload.single('file')(req, res, async (uploadErr) => {
+    try {
+      if (uploadErr) return res.status(uploadErr.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: uploadErr.code === 'LIMIT_FILE_SIZE' ? 'File too large. Maximum size is 5MB.' : 'Could not upload that file.' });
+      const checked = validateAttachment(req.file);
+      if (checked.error) return res.status(415).json({ error: checked.error });
+      const dayStart = Date.now() - 24 * 60 * 60 * 1000;
+      const todayCount = await InboxAttachment.countDocuments({ ownerId: req.user.id, createdAt: { $gte: dayStart } });
+      const caller = await User.findOne({ id: req.user.id }).lean();
+      const limit = isPremiumActive(caller) ? 50 : 20;
+      if (todayCount >= limit) return res.status(429).json({ error: `Daily attachment limit reached (${limit}/day).` });
+      // Opportunistic orphan cleanup: uploaded but never sent >24h.
+      const orphans = await InboxAttachment.find({ ownerId: req.user.id, messageId: { $exists: false }, createdAt: { $lt: dayStart } }).lean().catch(() => []);
+      for (const orphan of orphans) {
+        try { fs.unlinkSync(path.join(privateUploadDir, path.basename(orphan.filename))); } catch (_) {}
+        await InboxAttachment.deleteOne({ id: orphan.id }).catch(() => {});
+      }
+      const id = crypto.randomUUID();
+      const filename = `${id}${checked.ext}`;
+      fs.writeFileSync(path.join(privateUploadDir, filename), req.file.buffer);
+      const attachment = { id, convId: req.params.convId, ownerId: req.user.id, filename, originalName: checked.originalName, mimeType: checked.mimeType, size: checked.size, createdAt: Date.now() };
+      await InboxAttachment.findOneAndUpdate({ id }, { $setOnInsert: attachment }, { upsert: true, new: true });
+      res.json({ attachment: { id, name: checked.originalName, type: checked.mimeType, size: checked.size } });
+    } catch (err) { res.status(500).json({ error: 'Could not upload that file. Please try again.' }); }
+  });
+});
+
+// GET private attachment bytes — participant-only, never public static.
+router.get('/conv/:convId/messages/:msgId/attachment', authenticateToken, async (req, res) => {
+  try {
+    if (!(await isParticipant(req.params.convId, req.user.id))) return res.status(403).json({ error: 'Access denied.' });
+    const message = await Message.findOne({ convId: req.params.convId, id: req.params.msgId }).lean();
+    if (!message?.attachmentId) return res.status(404).json({ error: 'Attachment not found.' });
+    const attachment = await InboxAttachment.findOne({ id: message.attachmentId, convId: req.params.convId }).lean();
+    if (!attachment) return res.status(404).json({ error: 'Attachment not found.' });
+    const filePath = path.join(privateUploadDir, path.basename(attachment.filename));
+    if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Attachment not found.' });
+    const inline = attachment.mimeType?.startsWith('image/') || attachment.mimeType === 'application/pdf';
+    res.setHeader('Content-Type', attachment.mimeType || 'application/octet-stream');
+    res.setHeader('Content-Length', attachment.size || fs.statSync(filePath).size);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox");
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(attachment.originalName || 'attachment')}`);
+    fs.createReadStream(filePath).pipe(res);
+  } catch (err) { res.status(500).json({ error: 'Could not load that attachment.' }); }
+});
+
 // POST send message to a conversation — sender identity comes from the token.
 router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
   try {
     if (!(await isParticipant(req.params.convId, req.user.id))) {
       return res.status(403).json({ error: 'Access denied.' });
     }
-    // Block enforcement: a blocked user cannot DM the blocker (either
-    // direction — if either side blocked the other, messaging is closed).
-    const Block = require('../models/Block');
     const conv = await Conversation.findOne({ id: req.params.convId }).lean();
     const participants = conv ? (conv.participantIds || []) : (await derivePmParticipants(req.params.convId)) || [];
     const otherId = participants.find(p => p !== req.user.id);
-    if (otherId) {
-      const blocked = await Block.findOne({
-        $or: [
-          { userId: req.user.id, targetUserId: otherId, kind: 'block' },
-          { userId: otherId, targetUserId: req.user.id, kind: 'block' },
-        ],
-      }).lean();
-      if (blocked) {
-        return res.status(403).json({ error: 'Messaging is not available with this user.' });
-      }
+    if (await blockedBetween(req.params.convId, req.user.id)) {
+      return res.status(403).json({ error: 'Messaging is not available with this user.' });
     }
     const sender = await User.findOne({ id: req.user.id }).lean();
     const msg = {
@@ -111,11 +177,24 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
     };
     if (!msg.id) msg.id = 'M' + Date.now();
     if (!msg.timestamp) msg.timestamp = Date.now();
+    let attachment = null;
+    if (req.body?.attachmentId) {
+      attachment = await InboxAttachment.findOne({ id: String(req.body.attachmentId), convId: req.params.convId, ownerId: req.user.id }).lean();
+      if (!attachment || (attachment.messageId && attachment.messageId !== msg.id)) {
+        return res.status(400).json({ error: 'Please upload the attachment again.' });
+      }
+      msg.attachmentId = attachment.id;
+      msg.attachmentName = attachment.originalName;
+      msg.attachmentType = attachment.mimeType;
+      msg.attachmentSize = attachment.size;
+    }
+    if (!String(msg.text || '').trim() && !attachment) return res.status(400).json({ error: 'Write a message or add a file.' });
     await Message.findOneAndUpdate(
       { convId: req.params.convId, id: msg.id },
       { $set: msg },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    if (attachment) await InboxAttachment.updateOne({ id: attachment.id }, { $set: { messageId: msg.id } }).catch(() => {});
     // FIX-16: a sent message must create/update the chat-list entry for
     // BOTH sides. Previously only the Message row was saved (and the
     // Conversation row was only ever created bare, with no lastMessage /
@@ -130,7 +209,8 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
       const participants = conv ? (conv.participantIds || []) : (await derivePmParticipants(req.params.convId)) || [];
       if (participants.length > 0) {
         const preview = msg.isEncrypted
-          ? '🔒 Encrypted message'
+          ? (attachment ? attachmentPreview(attachment, '') : '🔒 Encrypted message')
+          : attachment ? attachmentPreview(attachment, msg.displayText || msg.text)
           : String(msg.displayText || msg.text || '').slice(0, 200);
         const inc = {};
         for (const p of participants) {
@@ -154,21 +234,25 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
     // Browser push to the OTHER participant only (never the sender's own
     // message). Fire-and-forget; the recipient's pref gates it.
     if (otherId) {
-      // Circular popup (2026-12-16): instant socket event to the
-      // recipient on any page — sender name/avatar only, NO message
-      // text in the payload by design.
-      try {
-        if (global.__socketEmitter) {
-          global.__socketEmitter.emitToUser(otherId, 'inbox:message', {
-            senderId: req.user.id,
-            senderName: msg.senderName,
-            senderAvatar: msg.senderAvatar,
-            convId: req.params.convId,
-            timestamp: msg.timestamp,
-          });
-        }
-      } catch (_) { /* popup is best-effort; badge poll still lands */ }
-      const preview = msg.isEncrypted
+      // Modern arrival toast: small socket payload with identity,
+      // tick/presence and a short plain preview. Encrypted text and
+      // attachment bytes never ride in the payload.
+      emitInboxArrival(otherId, buildInboxArrival({
+        messageId: msg.id,
+        sender,
+        senderId: req.user.id,
+        senderName: msg.senderName,
+        senderAvatar: msg.senderAvatar,
+        convId: req.params.convId,
+        timestamp: msg.timestamp,
+        text: msg.text,
+        displayText: msg.displayText,
+        isEncrypted: msg.isEncrypted,
+        attachment,
+      }));
+      const preview = attachment
+        ? attachmentPreview(attachment, msg.isEncrypted ? '' : (msg.displayText || msg.text))
+        : msg.isEncrypted
         ? '🔒 You received an encrypted message. Tap to read it in your inbox.'
         : String(msg.displayText || msg.text || '').slice(0, 200);
       firePush(otherId, 'inbox-message', {
@@ -345,7 +429,9 @@ router.post('/message-notification', authenticateToken, async (req, res) => {
       .sort({ timestamp: -1 }).lean();
     if (!latest) return res.status(400).json({ error: 'No message to notify about.' });
     const sender = await User.findOne({ id: req.user.id }).lean();
-    const preview = latest.isEncrypted
+    const preview = latest.attachmentId
+      ? attachmentPreview({ mimeType: latest.attachmentType, originalName: latest.attachmentName }, latest.isEncrypted ? '' : latest.text).slice(0, 50)
+      : latest.isEncrypted
       ? '🔒 Encrypted message'
       : String(latest.displayText || latest.text || '').slice(0, 50);
     const notif = {

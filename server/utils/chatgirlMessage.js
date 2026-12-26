@@ -12,8 +12,9 @@ const Conversation = require('../models/Conversation');
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
 const { CHATGIRL_AVATAR } = require('./chatgirlAvatar');
+const { buildInboxArrival, emitInboxArrival } = require('./inboxArrival');
 
-async function sendChatgirlInboxMessage(userId, text, dedupeKey, now = Date.now()) {
+async function sendChatgirlInboxMessage(userId, text, dedupeKey, now = Date.now(), arrivalOptions = {}) {
   if (!userId || userId === CHATGIRL_ID || !text || !dedupeKey) return null;
   const convId = `pm_${[CHATGIRL_ID, userId].sort().join('_')}`;
   const messageId = `M_${dedupeKey}`;
@@ -39,24 +40,24 @@ async function sendChatgirlInboxMessage(userId, text, dedupeKey, now = Date.now(
   if (created) convUpdate.$inc = { [`unread_${userId}`]: 1 };
   await Conversation.updateOne({ id: convId }, convUpdate, { upsert: true });
 
-  // Inbox circular popup parity with a normal DM (routes/messages.js):
-  // sender identity only, NO message text in the payload. This is the
-  // popup ONLY — no Notification row is created (so no alerts entry
-  // and no MESSAGE badge, both of which count Notification docs) and
-  // no browser push is fired. Only the attempt that created the
-  // message pops up; a retry of an already-sent message stays silent.
+  // Modern arrival toast parity with a normal DM. This is the toast
+  // ONLY — no Notification row is created (so no alerts entry and no
+  // MESSAGE badge, both of which count Notification docs) and no
+  // browser push is fired. Only the attempt that created the message
+  // pops up; a retry of an already-sent message stays silent.
   if (created) {
-    try {
-      if (global.__socketEmitter) {
-        global.__socketEmitter.emitToUser(userId, 'inbox:message', {
-          senderId: CHATGIRL_ID,
-          senderName: CHATGIRL_NAME,
-          senderAvatar: CHATGIRL_AVATAR,
-          convId,
-          timestamp: now,
-        });
-      }
-    } catch (_) { /* popup is best-effort; the inbox message already landed */ }
+    emitInboxArrival(userId, buildInboxArrival({
+      messageId,
+      senderId: CHATGIRL_ID,
+      senderName: arrivalOptions.senderName || CHATGIRL_NAME,
+      senderAvatar: CHATGIRL_AVATAR,
+      convId,
+      timestamp: now,
+      text,
+      systemKind: arrivalOptions.systemKind || 'chatgirl',
+      actionLink: arrivalOptions.actionLink,
+      ticketId: arrivalOptions.ticketId,
+    }));
   }
 
   return { convId, messageId, created };

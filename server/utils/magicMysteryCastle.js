@@ -36,6 +36,7 @@ const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000; // Asia/Dhaka = UTC+6, no DST
 const CHATGIRL_ID = 'bot_chatgirl';
 const CHATGIRL_NAME = 'Chatgirl';
 const { CHATGIRL_AVATAR } = require('./chatgirlAvatar');
+const { buildInboxArrival, emitInboxArrival } = require('./inboxArrival');
 
 const STATUSES = ['WAITING_FOR_TICKET', 'TICKET_WAITING_15M', 'TARGET_ACTIVE', 'ON_BUS_15M', 'WAITING_FOR_KEY', 'COMPLETED', 'EXPIRED'];
 const INCOMPLETE_STATUSES = ['WAITING_FOR_TICKET', 'TICKET_WAITING_15M', 'TARGET_ACTIVE', 'ON_BUS_15M', 'WAITING_FOR_KEY'];
@@ -495,14 +496,16 @@ async function sendChatgirlMessage(userId, text, now = Date.now(), { dedupeKey =
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
-  try {
-    if (global.__socketEmitter) {
-      global.__socketEmitter.emitToUser(userId, 'inbox:message', {
-        senderId: CHATGIRL_ID, senderName: CHATGIRL_NAME,
-        senderAvatar: CHATGIRL_AVATAR, convId, timestamp: now,
-      });
-    }
-  } catch (_) { /* popup is best-effort */ }
+  emitInboxArrival(userId, buildInboxArrival({
+    messageId,
+    senderId: CHATGIRL_ID,
+    senderName: CHATGIRL_NAME,
+    senderAvatar: CHATGIRL_AVATAR,
+    convId,
+    timestamp: now,
+    text,
+    systemKind: 'chatgirl',
+  }));
   return { convId, messageId, notificationId };
 }
 
