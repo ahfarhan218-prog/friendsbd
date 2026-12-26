@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { eventsApi, sfErr } from '../services/siteFeatures';
 import { triggerToast } from '../components/NotificationToast';
+import { GameClosedCard, GameClosedPage, formatCountdownMs, formatDhakaDateTime } from '../components/GameClosedCard';
 
 const toastMsg = (message: string) => triggerToast({ id: 'event-' + Date.now(), senderId: 'system', senderName: 'Tournaments', senderAvatar: '', type: 'SYSTEM', message, timestamp: Date.now(), isRead: false } as any);
 
@@ -46,6 +47,14 @@ const Tournament: React.FC = () => {
   const [entered, setEntered] = useState(false);
   const [enterBusy, setEnterBusy] = useState(false);
   const [ticketBusy, setTicketBusy] = useState(false);
+  const [eventLoaded, setEventLoaded] = useState(false);
+  const [eventLoadFailed, setEventLoadFailed] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     if (!event?.id) return;
@@ -95,8 +104,12 @@ const Tournament: React.FC = () => {
         // Prefer an upcoming/ongoing tournament, earliest first.
         tourneys.sort((a: any, b: any) => (a.date || 0) - (b.date || 0));
         setEvent(tourneys.find((e: any) => e.status !== 'completed') || tourneys[0] || null);
+        setEventLoadFailed(false);
+      } else {
+        setEventLoadFailed(true);
       }
-    } catch (e) { console.warn(e); }
+    } catch (e) { console.warn(e); setEventLoadFailed(true); }
+    setEventLoaded(true);
     try {
       const r = await fetch(`${API_BASE}/matches`);
       if (r.ok) setMatches(await r.json());
@@ -221,6 +234,23 @@ const Tournament: React.FC = () => {
     </div>
   );
 
+  const eventStartMs = event?.date ? new Date(event.date).getTime() : 0;
+  if (eventLoaded && !eventLoadFailed && (!event || event.status === 'completed')) {
+    return (
+      <GameClosedPage
+        icon="🏏"
+        name="Cricket Tournament"
+        pill={event ? 'Completed' : 'Closed'}
+        tone={event ? 'completed' : 'closed'}
+        meta={event
+          ? <>{event.title || 'Tournament'}<br />This tournament is completed.{eventStartMs ? ` Match time was ${formatDhakaDateTime(eventStartMs)}.` : ''}</>
+          : <>No cricket tournament is scheduled right now. Staff will announce the next tournament here.</>}
+        actionLabel="Back to Apps"
+        actionTo="/apps"
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-transparent pb-4 sm:pb-32 overflow-x-hidden">
       <header className="relative bg-[#f0f7ff]/80 backdrop-blur-xl border-b border-[#cfe0f5] p-4 sm:p-6 pt-6 pb-16 sm:pt-12 sm:pb-24 rounded-b-[4rem] shadow-xl overflow-hidden shrink-0">
@@ -242,6 +272,19 @@ const Tournament: React.FC = () => {
       </header>
 
       <div className="px-5 -mt-6 flex flex-col gap-6 mb-6 sm:mb-24 relative z-10 max-w-lg mx-auto">
+        {event?.status === 'upcoming' && eventStartMs > now && (
+          <GameClosedCard
+            icon="🏏"
+            name={event.title || 'Cricket Tournament'}
+            pill="Upcoming"
+            tone="waiting"
+            meta={<>Starts {formatDhakaDateTime(eventStartMs)}<br />{(event.participants || []).length}{event.maxParticipants ? ` / ${event.maxParticipants}` : ''} teams registered</>}
+            countdownLabel="Starts in"
+            countdown={formatCountdownMs(eventStartMs - now)}
+            actionLabel="Register / View Entry"
+            onAction={() => setTab('overview')}
+          />
+        )}
         {/* Promo Card */}
         <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-[3rem] p-4 sm:p-8 shadow-[0_0_30px_rgba(37, 99, 235,0.3)] text-center relative overflow-hidden border border-blue-500/30">
            <div className="absolute top-4 right-1/2 translate-x-1/2 flex flex-wrap items-center gap-2 bg-red-600/80 backdrop-blur-md px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-widest border border-red-400/50 shadow-[0_0_15px_rgba(220,38,38,0.5)]">

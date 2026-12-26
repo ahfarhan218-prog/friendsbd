@@ -8,6 +8,7 @@ import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
 import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
 import RevealRadar, { hasRevealOf } from '../components/RevealRadar';
+import { GameClosedPage, formatCountdownMs, formatDhakaDateTime, msUntilDhakaMidnight } from '../components/GameClosedCard';
 
 // Phase 3 (Elite economy): the daily grab limit is the viewer's own —
 // 7/day for active Elite, 5/day for everyone else — read from the fresh
@@ -187,6 +188,27 @@ const SilverCoinGame: React.FC = () => {
     const bd = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 3600000 * 6);
     return bd.getHours() >= 10 ? 'Tomorrow' : 'Today';
   })();
+
+  if (!isGameTime || todayCount >= dailyLimit) {
+    const limitReached = isGameTime && todayCount >= dailyLimit;
+    const resetMs = msUntilDhakaMidnight(now.getTime());
+    return (
+      <GameClosedPage
+        icon="🪙"
+        iconClassName="bg-gradient-to-br from-[#f1f5f9] to-[#cbd5e1]"
+        name="Silver Rush"
+        pill={limitReached ? 'Daily Limit' : 'Closed'}
+        tone={limitReached ? 'waiting' : 'closed'}
+        meta={limitReached
+          ? <>Daily 10:00 AM – 3:00 PM BDT<br />Today's limit reached ({todayCount}/{dailyLimit}). Resets {formatDhakaDateTime(now.getTime() + resetMs)}</>
+          : <>Daily 10:00 AM – 3:00 PM BDT<br />Next opening: {nextOpeningDay}, 10:00 AM BDT</>}
+        countdownLabel={limitReached ? 'Resets in' : 'Opens in'}
+        countdown={limitReached ? formatCountdownMs(resetMs) : nextOpening}
+        actionLabel="View Leaderboard"
+        actionTo="/silver-leaderboard"
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">

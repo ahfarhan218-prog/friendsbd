@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { useStaffPinAction, isStaffPinRequiredError } from '../components/StaffPinGate';
+import { GameClosedCard, formatDhakaDateTime } from '../components/GameClosedCard';
 
 // Manual Forum Quiz (2026-12-24): announcement board for forum-topic
 // quizzes. Tabs All · Upcoming · Running · Closed, last quiz first,
@@ -431,7 +432,32 @@ const ManualQuiz: React.FC = () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {quizzes.map(quiz => (
+          {quizzes.map(quiz => {
+            const needsStaffControls = quiz.canManage || quiz.canSelectWinners || (quiz.isAdmin && quiz.rewardStatus === 'pending');
+            if (quiz.status !== 'running' && !needsStaffControls) {
+              const winnerText = quiz.winners.length
+                ? [...quiz.winners].sort((a, b) => a.position - b.position).map(w => `${ordinal(w.position)} ${w.name} (${w.rpAmount} RP${w.plussesAmount ? ` + ${w.plussesAmount} Plusses` : ''})`).join(' · ')
+                : '';
+              return (
+                <GameClosedCard
+                  key={quiz.id}
+                  icon="🧠"
+                  name={quiz.topicTitle}
+                  pill={quiz.status}
+                  tone={quiz.status === 'upcoming' ? 'waiting' : 'closed'}
+                  meta={<>{quiz.quizCode} · Host {quiz.hostName} · {quiz.quizType === 'live' ? 'Live' : 'Non-Live'}<br />{quiz.status === 'upcoming'
+                    ? <>Starts {formatDhakaDateTime(quiz.startAt)}</>
+                    : quiz.status === 'closed'
+                      ? <>{winnerText || `Ended ${fmtTime(quiz.endAt)} · Participants ${quiz.participants ?? '—'}`}</>
+                      : <>This quiz was cancelled.</>}</>}
+                  countdownLabel={quiz.status === 'upcoming' ? 'Starts in' : undefined}
+                  countdown={quiz.status === 'upcoming' ? countdown(quiz.startAt, now) : undefined}
+                  actionLabel={quiz.status === 'closed' ? 'View Results' : 'Open Topic'}
+                  actionTo={quiz.topicLink}
+                />
+              );
+            }
+            return (
             <article key={quiz.id} className="bg-white border border-[#cfe0f5] rounded-3xl p-4 shadow-sm">
               <div className="flex items-start gap-2 flex-wrap">
                 <span className="px-2 py-0.5 rounded-full bg-[#1e3a8a] text-white text-[11px] font-black">{quiz.quizCode}</span>
@@ -531,7 +557,8 @@ const ManualQuiz: React.FC = () => {
                 )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       </div>
 

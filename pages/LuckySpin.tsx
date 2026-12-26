@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { spinApi, sfErr, sessionUser } from '../services/siteFeatures';
 import { mongoService } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
+import { GameClosedPage, formatCountdownMs, formatDhakaDateTime, msUntilDhakaMidnight } from '../components/GameClosedCard';
 
 // Lucky spin — 20 silver per spin, server-side weighted random prize.
 // The wheel is pure CSS (conic-gradient + a rotating pointer); the
@@ -24,6 +25,23 @@ const LuckySpin: React.FC = () => {
   const [result, setResult] = useState<string | null>(null);
   const [eliteDoubled, setEliteDoubled] = useState(false);
   const [spinsToday, setSpinsToday] = useState(0);
+  const [spinsLeft, setSpinsLeft] = useState<number | null>(null);
+  const [resetAt, setResetAt] = useState<number | null>(null);
+  const [statusLoaded, setStatusLoaded] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    spinApi.status()
+      .then((s) => {
+        setSpinsToday(s.spinsToday || 0);
+        setSpinsLeft(typeof s.spinsLeft === 'number' ? s.spinsLeft : null);
+        setResetAt(s.resetAt || null);
+      })
+      .catch(() => {})
+      .finally(() => setStatusLoaded(true));
+    return () => clearInterval(t);
+  }, []);
 
   const handleSpin = async () => {
     if (spinning) return;
@@ -40,6 +58,7 @@ const LuckySpin: React.FC = () => {
       // active Elite get x2 numeric prizes, server-side).
       const resp: any = await spinApi.spin();
       setSpinsToday(resp?.spinsToday ?? spinsToday + 1);
+      if (typeof resp?.spinsLeft === 'number') setSpinsLeft(resp.spinsLeft);
       const prize = resp?.prize || {};
       const label = typeof prize.label === 'string' ? prize.label : 'You won a prize!';
       setResult(label);
@@ -53,6 +72,12 @@ const LuckySpin: React.FC = () => {
         }
       }
     } catch (e: any) {
+      if (e?.status === 409 || /daily spin limit/i.test(sfErr(e))) {
+        setSpinsToday(10);
+        setSpinsLeft(0);
+        setResetAt(Date.now() + msUntilDhakaMidnight(Date.now()));
+        setStatusLoaded(true);
+      }
       triggerToast({ id: 'spin-fail-' + Date.now(), senderId: 'system', senderName: 'Lucky Spin', senderAvatar: '', type: 'SYSTEM', message: sfErr(e), timestamp: Date.now(), isRead: false } as any);
     } finally {
       // Let the wheel finish its CSS transition before re-enabling.
@@ -61,6 +86,25 @@ const LuckySpin: React.FC = () => {
   };
 
   const wheelBg = `conic-gradient(${SEGMENTS.map((s, i) => `${s.color} ${(i / SEGMENTS.length) * 360}deg ${((i + 1) / SEGMENTS.length) * 360}deg`).join(', ')})`;
+
+  const dailyLimitReached = statusLoaded && (spinsToday >= 10 || spinsLeft === 0);
+  if (dailyLimitReached) {
+    const resetMs = resetAt && resetAt > now ? resetAt - now : msUntilDhakaMidnight(now);
+    const resetTime = now + resetMs;
+    return (
+      <GameClosedPage
+        icon="🎡"
+        name="Lucky Spin"
+        pill="Daily Limit"
+        tone="waiting"
+        meta={<>Today's limit reached ({Math.min(spinsToday, 10)}/10).{result ? <><br />Last prize: {result}</> : null}<br />Resets {formatDhakaDateTime(resetTime)}</>}
+        countdownLabel="Resets in"
+        countdown={formatCountdownMs(resetMs)}
+        actionLabel="Back to Apps"
+        actionTo="/apps"
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-24 overflow-x-hidden">

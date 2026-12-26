@@ -43,9 +43,27 @@ function rollPrize(random = Math.random()) {
   return SPIN_PRIZES[SPIN_PRIZES.length - 1];
 }
 
+function dhakaTodayAndReset(now = new Date()) {
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+  const [y, m, d] = today.split('-').map(Number);
+  const resetAt = Date.UTC(y, m - 1, d + 1) - 6 * 60 * 60 * 1000;
+  return { today, resetAt };
+}
+
+router.get('/status', authenticateToken, async (req, res) => {
+  try {
+    const { today, resetAt } = dhakaTodayAndReset();
+    const user = await User.findOne({ id: req.user.id }).select('spinDay spinsToday').lean();
+    const spinsToday = user && user.spinDay === today ? Math.min(DAILY_CAP, Math.max(0, Number(user.spinsToday) || 0)) : 0;
+    res.json({ spinsToday, spinsLeft: DAILY_CAP - spinsToday, dailyCap: DAILY_CAP, resetAt });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.post('/', authenticateToken, async (req, res) => {
   try {
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+    const { today, resetAt } = dhakaTodayAndReset();
     // 1) Atomic deduct with balance guard.
     const paid = await User.findOneAndUpdate(
       { id: req.user.id, silverPoints: { $gte: SPIN_COST_SILVER } },
@@ -71,7 +89,7 @@ router.post('/', authenticateToken, async (req, res) => {
     if (!claimed) {
       // Cap reached — refund the spin cost.
       await User.findOneAndUpdate({ id: req.user.id }, { $inc: { silverPoints: SPIN_COST_SILVER } });
-      return res.status(409).json({ error: `Daily spin limit reached (${DAILY_CAP}/day).` });
+      return res.status(409).json({ error: `Daily spin limit reached (${DAILY_CAP}/day).`, spinsToday: DAILY_CAP, spinsLeft: 0, dailyCap: DAILY_CAP, resetAt });
     }
 
     // 3) Roll the prize server-side. Active Elite members get double
@@ -139,3 +157,4 @@ module.exports.rollPrize = rollPrize;
 module.exports.ELITE_SPIN_MULTIPLIER = ELITE_SPIN_MULTIPLIER;
 module.exports.SPIN_COST_SILVER = SPIN_COST_SILVER;
 module.exports.DAILY_CAP = DAILY_CAP;
+module.exports.dhakaTodayAndReset = dhakaTodayAndReset;
