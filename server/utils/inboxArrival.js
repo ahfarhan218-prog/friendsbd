@@ -50,7 +50,7 @@ function buildInboxArrival({
   return {
     messageId: messageId ? String(messageId) : undefined,
     senderId: id,
-    senderName: String(senderName || sender?.name || sender?.username || (system === 'support' ? 'Support' : system ? 'Chatgirl' : 'Member')),
+    senderName: String(senderName || sender?.name || sender?.username || (system === 'support' ? 'Support' : system ? 'Chatgirl' : 'FriendsBD')),
     senderAvatar: String(senderAvatar || sender?.avatar || ''),
     senderTick: sender ? effectiveTick(sender) : null,
     senderPresence: system ? 'online' : presenceState(sender || { id }, socketOnlineIds()),

@@ -53,7 +53,7 @@ export function normalizeArrival(raw: any, currentUserId: string): NewMessageArr
   return {
     messageId: raw.messageId ? String(raw.messageId) : undefined,
     senderId,
-    senderName: String(raw.senderName || (systemKind === 'support' ? 'Support' : systemKind ? 'Chatgirl' : 'Member')),
+    senderName: String(raw.senderName || (systemKind === 'support' ? 'Support' : systemKind ? 'Chatgirl' : 'New message')),
     senderAvatar: String(raw.senderAvatar || ''),
     senderTick: raw.senderTick === 'blue' || raw.senderTick === 'gold' ? raw.senderTick : null,
     senderPresence: systemKind ? 'online'

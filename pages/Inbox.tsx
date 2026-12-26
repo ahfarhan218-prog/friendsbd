@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Conversation } from '../types';
@@ -102,6 +102,12 @@ const dateLabel = (ts?: number) => {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 };
 const statusLabel = (u: any) => deriveAuthorStatus(u?.role, u?.user_role, u?.username)?.label || '';
+// Real display name or '' while unresolved — never generic "Member".
+// Chatgirl naming is consistent everywhere in Inbox.
+const displayName = (u: any) => u?.id === 'bot_chatgirl' ? 'Chatgirl' : (u?.name || '');
+const NameOrSkeleton: React.FC<{ name: string; className?: string }> = ({ name, className = '' }) =>
+  name ? <span className={`truncate ${className}`}>{name}</span>
+    : <span aria-label="Loading name" className="inline-block h-3.5 w-24 animate-pulse rounded bg-blue-100 align-middle" />;
 
 const AttachmentView: React.FC<{ chatId: string; msg: Message }> = ({ chatId, msg }) => {
   const [url, setUrl] = useState(msg.attachmentLocalUrl || '');
@@ -153,11 +159,12 @@ interface ChatPaneProps {
   showEmoji: boolean;
   setShowEmoji: (v: boolean) => void;
   typingName?: string | null;
+  loading?: boolean;
 }
 
 const ChatPane: React.FC<ChatPaneProps> = ({
   chat, messages, newMessageText, setNewMessageText, isSending, onSend, onSendText,
-  onBack, showEmoji, setShowEmoji, typingName,
+  onBack, showEmoji, setShowEmoji, typingName, loading,
 }) => {
   const navigate = useNavigate();
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
@@ -168,10 +175,13 @@ const ChatPane: React.FC<ChatPaneProps> = ({
   const [attachmentPreview, setAttachmentPreview] = useState('');
   const [attachmentError, setAttachmentError] = useState('');
   const [showOverflow, setShowOverflow] = useState(false);
-  useEffect(() => {
+  const growComposer = useCallback(() => {
     const el = inputRef.current; if (!el) return;
-    el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
-  }, [newMessageText]);
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    el.style.overflowY = el.scrollHeight > 120 ? 'auto' : 'hidden';
+  }, []);
+  useLayoutEffect(growComposer, [newMessageText, growComposer]);
   useEffect(() => () => { if (attachmentPreview) URL.revokeObjectURL(attachmentPreview); }, [attachmentPreview]);
   const pickAttachment = (file?: File) => {
     setAttachmentError('');
@@ -217,9 +227,9 @@ const ChatPane: React.FC<ChatPaneProps> = ({
     ['🖼️', 'img', 'https://'], ['❝', 'quote'], ['H', 'big'],
   ];
   const partner = !chat.isGroup ? chat.participants[0] : undefined;
-  const online = partner ? isUserOnline(partner) : false; const partnerPresence = partner ? presenceState(partner) : 'offline';
+  const online = partner?.id === 'bot_chatgirl' ? true : partner ? isUserOnline(partner) : false; const partnerPresence = partner?.id === 'bot_chatgirl' ? 'online' : partner ? presenceState(partner) : 'offline';
   const seen = partner ? lastSeenLabel(partner) : null;
-  const chatName = chat.isGroup ? (chat.groupName || 'Group Chat') : (partner?.name || 'Member');
+  const chatName = chat.isGroup ? (chat.groupName || 'Group Chat') : displayName(partner);
   const chatAvatar = chat.isGroup ? undefined : partner?.avatar;
   // ── 47 site features: game duel challenge from a 1:1 chat ──
   const [duelGame, setDuelGame] = useState<'ludo' | 'cricket' | 'colorball'>('ludo');
@@ -273,7 +283,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           )}
         </div>
         <button type="button" disabled={chat.isGroup || !partner?.id} onClick={() => partner?.id && navigate(`/profile/${partner.id}`)} className="flex-1 min-w-0 text-left">
-          <span className="flex items-center gap-1.5 min-w-0"><span className="font-bold text-[15px] text-slate-900 truncate">{chatName}</span><VerifiedTick tick={(partner as any)?.verifiedTick} size={15} /></span>
+          <span className="flex items-center gap-1.5 min-w-0"><span className="font-bold text-[15px] text-slate-900 truncate"><NameOrSkeleton name={chatName} /></span><VerifiedTick tick={(partner as any)?.verifiedTick} size={15} /></span>
           <span className="block text-xs font-semibold text-slate-500 truncate">
             {chat.isGroup
               ? `${chat.participants.length} members`
@@ -308,10 +318,18 @@ const ChatPane: React.FC<ChatPaneProps> = ({
       {/* Message list */}
       <div className="relative flex-1 min-h-0 flex flex-col">
       <div ref={messageListRef} onScroll={onMessageListScroll} className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 no-scrollbar">
-        {messages.length === 0 ? (
+        {messages.length === 0 && loading ? (
+          <div className="space-y-3 py-2" aria-label="Loading messages">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className={`flex ${i % 2 ? 'justify-end' : 'justify-start'}`}>
+                <div className={`h-11 animate-pulse rounded-[1.25rem] ${i % 2 ? 'w-44 bg-blue-200/70 rounded-br-md' : 'w-56 bg-white border border-[#cfe0f5] rounded-bl-md'}`} />
+              </div>
+            ))}
+          </div>
+        ) : messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <span className="text-5xl mb-3">👋</span>
-            <p className="font-bold text-slate-900 text-sm">Say hello to {chatName}!</p>
+            <p className="font-bold text-slate-900 text-sm">Say hello{chatName ? ` to ${chatName}` : ''}!</p>
             <p className="text-xs text-slate-500 font-medium mt-1">Messages are end-to-end encrypted.</p>
           </div>
         ) : (
@@ -413,10 +431,10 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           </button>
           <button onClick={() => setShowBBCode(v => !v)} aria-label="BBCode formatting" title="BBCode formatting" className={`w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center active:scale-95 transition-all text-xs font-black text-[#1e3a8a] ${showBBCode ? 'bg-blue-100 border-blue-300' : 'bg-[#f7fbff] border-[#d9e6f7] hover:bg-blue-50'}`}>[B]</button>
           <div className="flex-1 min-w-0 bg-[#f7fbff] border-[1.5px] border-[#d9e6f7] rounded-[21px] px-4 py-2.5 flex items-center focus-within:border-blue-400 focus-within:bg-white transition-all">
-            <textarea ref={inputRef} rows={1} value={newMessageText} onChange={(e) => setNewMessageText(e.target.value)}
+            <textarea ref={inputRef} rows={1} wrap="soft" value={newMessageText} onChange={(e) => { setNewMessageText(e.target.value); requestAnimationFrame(growComposer); }} onInput={growComposer}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submitMessage(); } }}
-              placeholder="Message..." aria-label={`Message ${chatName}`}
-              className="w-full min-w-0 max-h-[112px] resize-none bg-transparent outline-none text-sm font-medium leading-relaxed text-slate-900 placeholder:text-slate-400" />
+              placeholder="Message..." aria-label={chatName ? `Message ${chatName}` : 'Message'}
+              className="w-full min-w-0 min-h-[24px] max-h-[120px] resize-none overflow-x-hidden whitespace-pre-wrap break-words bg-transparent outline-none text-sm font-medium leading-relaxed text-slate-900 placeholder:text-slate-400" />
           </div>
           <button onClick={() => void submitMessage()} disabled={(!newMessageText.trim() && !attachmentFile) || isSending} aria-label="Send message"
             className="w-11 h-11 shrink-0 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white flex items-center justify-center shadow active:scale-90 disabled:opacity-50 transition-all">
@@ -460,6 +478,8 @@ const InboxInner: React.FC = () => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeChat, setActiveChat] = useState<Conversation | null>(null);
   const [chatMessages, setChatMessages] = useState<Message[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const threadCacheRef = useRef<Map<string, Message[]>>(new Map());
   const [newMessageText, setNewMessageText] = useState('');
   const [typingName, setTypingName] = useState<string | null>(null);
   const [pmFilter, setPmFilter] = useState<'all' | 'unread' | 'friends'>('all');
@@ -585,11 +605,12 @@ const InboxInner: React.FC = () => {
         const localById = new Map(prev.map(c => [c.id, c]));
         const merged: Conversation[] = (serverConvs || []).map((sc: any) => {
           const others = (sc.participantIds || []).filter((id: string) => id !== uid);
-          const participants = others.map((id: string) => {
-            const u = allUsers.find(x => x.id === id);
-            return u || ({ id, name: 'Member', username: id, avatar: `https://picsum.photos/seed/${id}/100` } as unknown as User);
-          });
           const local = localById.get(sc.id);
+          const participants = others.map((id: string) => {
+            const u = sc.participantProfiles?.[id] || allUsers.find(x => x.id === id)
+              || local?.participants?.find((x: any) => x.id === id && x.name && x.name !== 'Member');
+            return u || ({ id, name: '', username: id, avatar: '' } as unknown as User);
+          });
           // AUDIT-A: participants MUST never be empty — the list and the
           // chat header read participants[0].avatar/.name, and an empty
           // array (server conv with no other participant and no local
@@ -597,8 +618,7 @@ const InboxInner: React.FC = () => {
           const safeParticipants = participants.length > 0
             ? participants
             : (local?.participants?.length ? local.participants : [{
-                id: others[0] || sc.id, name: 'Member', username: others[0] || sc.id,
-                avatar: `https://picsum.photos/seed/${others[0] || sc.id}/100`,
+                id: others[0] || sc.id, name: '', username: others[0] || sc.id, avatar: '',
               } as unknown as User]);
           return {
             id: sc.id,
@@ -636,7 +656,7 @@ const InboxInner: React.FC = () => {
     let clearTimer: ReturnType<typeof setTimeout> | undefined;
     const onTyping = (payload: any) => {
       if (!payload || payload.userId === currentUser.id) return;
-      setTypingName(payload.userName || 'Member');
+      setTypingName(payload.userName || displayName(activeChat.participants[0]) || 'Someone');
       clearTimeout(clearTimer);
       clearTimer = setTimeout(() => setTypingName(null), 3000);
     };
@@ -657,9 +677,15 @@ const InboxInner: React.FC = () => {
   useEffect(() => {
     if (!activeChat || !currentUser) {
       setChatMessages([]);
+      setMessagesLoading(false);
       return;
     }
     const convId = activeChat.id;
+    // Cached thread paints instantly; otherwise skeleton — never the
+    // empty "Say hello" state before the first fetch completes.
+    const cachedThread = threadCacheRef.current.get(convId);
+    setChatMessages(cachedThread || []);
+    setMessagesLoading(!cachedThread);
     const myId = currentUser.id;
 
     const unsub = mongoService.listenMessages(convId, async (rawMsgs) => {
@@ -693,7 +719,9 @@ const InboxInner: React.FC = () => {
           };
         })
       );
+      threadCacheRef.current.set(convId, decrypted);
       setChatMessages(decrypted);
+      setMessagesLoading(false);
 
       // Mark incoming as read
       rawMsgs.forEach((m: any) => {
@@ -880,30 +908,35 @@ const InboxInner: React.FC = () => {
   }, [searchParams, currentUser?.id, conversations, allUsers]);
 
   // ── Messenger layout: derived values (UI only, no new data) ──
-  const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+  const effectiveUnread = (c: Conversation) =>
+    (c as any).lastSenderId && currentUser && (c as any).lastSenderId === currentUser.id ? 0 : (c.unreadCount || 0);
+  const totalUnread = conversations.reduce((sum, c) => sum + effectiveUnread(c), 0);
   const q = listSearch.trim().toLowerCase();
   const followingIds = new Set<string>((currentUser as any)?.following || []);
   const isChatgirlConv = (c: Conversation) => !c.isGroup && c.participants[0]?.id === 'bot_chatgirl';
-  const chatgirlUser = allUsers.find(u => u.id === 'bot_chatgirl');
+  const chatgirlUser = allUsers.find(u => u.id === 'bot_chatgirl') || ({ id: 'bot_chatgirl', name: 'Chatgirl', username: 'chatgirl', avatar: '', isBot: true } as unknown as User);
   const chatgirlConv = conversations.find(isChatgirlConv) || (chatgirlUser ? {
     id: currentUser ? getConvId(currentUser.id, chatgirlUser.id) : 'bot_chatgirl',
     participants: [chatgirlUser], lastMessage: 'System · Always online', timestamp: '', unreadCount: 0, isGroup: false,
   } as Conversation : null);
   const matchesSearch = (c: Conversation) => {
     if (!q) return true;
-    const name = c.isGroup ? (c.groupName || 'Group') : (c.participants[0]?.name || 'Member');
+    const name = c.isGroup ? (c.groupName || 'Group') : displayName(c.participants[0]);
     return name.toLowerCase().includes(q) || stripBBCode(c.lastMessage || '').toLowerCase().includes(q);
   };
   const filteredConversations = conversations.filter((c) => {
     if (isChatgirlConv(c)) return false;
-    if (pmFilter === 'unread' && !(c.unreadCount > 0)) return false;
+    if (pmFilter === 'unread' && !(effectiveUnread(c) > 0)) return false;
     if (pmFilter === 'friends' && (c.isGroup || !followingIds.has(c.participants[0]?.id))) return false;
     return matchesSearch(c);
   });
-  const showPinned = pmFilter === 'all' && (!q || 'chatgirl support'.includes(q) || (chatgirlConv ? matchesSearch(chatgirlConv) : false));
+  const showChatgirlPinned = pmFilter === 'all' && !!chatgirlConv && (!q || 'chatgirl'.includes(q) || matchesSearch(chatgirlConv));
+  const showSupportPinned = pmFilter === 'all' && (!q || 'support'.includes(q) || 'need help open a support ticket'.includes(q));
+  const showPinned = showChatgirlPinned || showSupportPinned;
   const showChatMobile = activeChat !== null;
   const renderConvRow = (conv: Conversation, pinned = false) => {
-    const isUnread = conv.unreadCount > 0;
+    const unread = effectiveUnread(conv);
+    const isUnread = unread > 0;
     const other = !conv.isGroup ? conv.participants[0] : undefined;
     const otherPresence = other?.id === 'bot_chatgirl' ? 'online' : other ? presenceState(other) : 'offline';
     const isActive = activeChat?.id === conv.id;
@@ -913,12 +946,12 @@ const InboxInner: React.FC = () => {
         className={`w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left transition-colors ${highlightConvId === conv.id ? 'bg-[#bfdbfe] ring-2 ring-inset ring-[#2563eb]/40' : isActive ? 'bg-[#d9e8ff]' : isUnread ? 'bg-[#eaf2ff] hover:bg-[#d9e8ff]/70' : 'hover:bg-[#f7fbff]'}`}>
         <div className="relative shrink-0">
           {conv.isGroup ? <div className="w-[46px] h-[46px] rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-xl">{conv.icon || '👥'}</div>
-            : <Avatar src={other?.avatar} name={other?.name || 'Member'} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
+            : <Avatar src={other?.avatar} name={displayName(other)} className="w-[46px] h-[46px] rounded-full object-cover border border-blue-200" />}
           {!conv.isGroup && otherPresence !== 'offline' && <span className={`absolute bottom-0 right-0 w-[13px] h-[13px] border-2 border-white rounded-full ${otherPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h4 className={`text-[14.5px] truncate ${isUnread ? 'font-black text-[#1e3a8a]' : 'font-bold text-slate-900'}`}>{conv.isGroup ? (conv.groupName || 'Group Chat') : (other?.name || 'Member')}</h4>
+            <h4 className={`text-[14.5px] truncate ${isUnread ? 'font-black text-[#1e3a8a]' : 'font-bold text-slate-900'}`}>{conv.isGroup ? (conv.groupName || 'Group Chat') : <NameOrSkeleton name={displayName(other)} />}</h4>
             <VerifiedTick tick={(other as any)?.verifiedTick} size={14} />
             {pinned && <span className="shrink-0 text-[10px]">📌</span>}
           </div>
@@ -927,7 +960,7 @@ const InboxInner: React.FC = () => {
         </div>
         <div className="shrink-0 flex flex-col items-end gap-1.5">
           <span className={`text-[11px] font-bold ${isUnread ? 'text-blue-600' : 'text-slate-400'}`}>{conv.timestamp}</span>
-          {isUnread ? <span className="min-w-5 h-5 px-1.5 bg-[#2563eb] text-white text-[11px] font-black rounded-full flex items-center justify-center">{conv.unreadCount}</span>
+          {isUnread ? <span className="min-w-5 h-5 px-1.5 bg-[#2563eb] text-white text-[11px] font-black rounded-full flex items-center justify-center">{unread}</span>
             : ownLast ? <span className="text-blue-600 text-xs font-black" title="Sent">✓✓</span> : <span className="h-5" />}
         </div>
       </button>
@@ -968,15 +1001,15 @@ const InboxInner: React.FC = () => {
             {showPinned && (
               <>
                 <p className="px-4 pt-2 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">📌 Pinned</p>
-                {chatgirlConv && renderConvRow(chatgirlConv, true)}
-                <button onClick={() => navigate('/support')} className="w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
+                {showChatgirlPinned && chatgirlConv && renderConvRow(chatgirlConv, true)}
+                {showSupportPinned && <button onClick={() => navigate('/support')} className="w-full flex items-center gap-3 px-4 py-2.5 min-h-[64px] text-left hover:bg-[#f7fbff] transition-colors">
                   <span className="w-[46px] h-[46px] shrink-0 rounded-full bg-[#1e3a8a] text-white flex items-center justify-center text-xl">🎧</span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5"><span className="text-[14.5px] font-bold text-slate-900">Support</span><span className="text-[10px]">📌</span></span>
                     <span className="block text-[11px] font-bold text-slate-400">Support · Help desk</span>
                     <span className="block text-[12.5px] font-medium text-slate-500 truncate">Need help? Open a support ticket.</span>
                   </span>
-                </button>
+                </button>}
               </>
             )}
             {filteredConversations.length > 0 && <p className="px-4 pt-3 pb-1 text-[10.5px] font-black uppercase tracking-widest text-slate-400">Recent</p>}
@@ -995,7 +1028,7 @@ const InboxInner: React.FC = () => {
           {activeChat ? (
             <ChatPane key={activeChat.id} chat={activeChat} messages={chatMessages} newMessageText={newMessageText}
               setNewMessageText={handleTextChange} typingName={typingName} isSending={isSending}
-              onSend={handleSendMessage} onSendText={handleSendText} showEmoji={showEmoji} setShowEmoji={setShowEmoji} />
+              onSend={handleSendMessage} onSendText={handleSendText} showEmoji={showEmoji} setShowEmoji={setShowEmoji} loading={messagesLoading} />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
               <span className="text-6xl mb-4">💬</span>
@@ -1012,7 +1045,7 @@ const InboxInner: React.FC = () => {
           <ChatPane key={activeChat.id} chat={activeChat} messages={chatMessages} newMessageText={newMessageText}
             setNewMessageText={handleTextChange} typingName={typingName} isSending={isSending}
             onSend={handleSendMessage} onSendText={handleSendText} onBack={() => setActiveChat(null)}
-            showEmoji={showEmoji} setShowEmoji={setShowEmoji} />
+            showEmoji={showEmoji} setShowEmoji={setShowEmoji} loading={messagesLoading} />
         </div>
       )}
 
