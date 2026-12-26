@@ -343,7 +343,8 @@ const CommunityMembers: React.FC = () => {
     return () => {
       window.removeEventListener('beforeunload', markOffline);
       clearInterval(presenceInterval);
-      markOffline();
+      // Internal navigation is not offline: do not truncate presence
+      // or District income when leaving Members for another page.
     };
   }, [activeUser?.id]);
 

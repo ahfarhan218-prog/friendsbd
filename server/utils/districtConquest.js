@@ -553,7 +553,7 @@ function settlePlayer(state, player, now) {
         if (to > from) exact += incomeMilliExact(seg.tier, from, to, state);
       }
     }
-    gained = Math.floor(exact);
+    gained = Math.floor(exact + 1e-9); // epsilon: exact minute boundaries must not lose 1 milli to float error
     player.settleCarryMilli = exact - gained;
     player.lastSettleAt = now;
     player.pendingIncomeSegments = player.pendingIncomeSegments

@@ -124,7 +124,8 @@ router.get('/content-search', authenticateToken, requireModTool('content-search'
 // GET /api/mod-tools/online-members — who is online right now.
 // Ghost members show real presence everywhere (2026-12-16 rule; only
 // their visited page is hidden) and are flagged ghost:true here for
-// staff. Socket presence + 5-minute lastActiveTime recency decide.
+// staff. Online is <5m since interaction; Idle 5–30m stays listed
+// for staff with presence:"idle" and isOnline:false.
 router.get('/online-members', authenticateToken, requireModTool('online-members'), async (req, res) => {
   try {
     const now = Date.now();
@@ -146,8 +147,8 @@ router.get('/online-members', authenticateToken, requireModTool('online-members'
       seen.add(u.id);
       const ghost = u.ghostMode === true;
       const presence = presenceState(u, new Set(socketIds), now);
-      const online = presence !== 'offline';
-      if (!online) continue;
+      const online = presence === 'online';
+      if (presence === 'offline') continue;
       out.push({ id: u.id, name: u.name || u.username || '', username: u.username || '', avatar: u.avatar || '', role: u.role || 'user', isOnline: online, presence, ghost, lastActiveTime: u.lastActiveTime || null });
     }
     out.sort((a, b) => Number(a.ghost) - Number(b.ghost) || (b.lastActiveTime || 0) - (a.lastActiveTime || 0));

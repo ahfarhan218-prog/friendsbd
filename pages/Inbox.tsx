@@ -9,7 +9,7 @@ import { ensureKeyPair, getStoredPublicKeyJwk, encryptMessage, decryptMessage } 
 import { getConvId } from '../utils/convId';
 import Avatar from '../components/Avatar';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { isUserOnline, lastSeenLabel } from '../services/presence';
+import { isUserOnline, lastSeenLabel, presenceState } from '../services/presence';
 import { SmileyText } from '../components/SmileyText';
 import { SmileyPicker, SmileySuggest } from '../components/SmileyPicker';
 import { extractSmileyCodes, recordUsage } from '../services/smileyService';
@@ -136,7 +136,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
     ['🖼️', 'img', 'https://'], ['❝', 'quote'], ['H', 'big'],
   ];
   const partner = !chat.isGroup ? chat.participants[0] : undefined;
-  const online = partner ? isUserOnline(partner) : false;
+  const online = partner ? isUserOnline(partner) : false; const partnerPresence = partner ? presenceState(partner) : 'offline';
   const seen = partner ? lastSeenLabel(partner) : null;
   const chatName = chat.isGroup ? (chat.groupName || 'Group Chat') : (partner?.name || 'Member');
   const chatAvatar = chat.isGroup ? undefined : partner?.avatar;
@@ -187,8 +187,8 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           ) : (
             <Avatar src={chatAvatar} name={chatName} className="w-11 h-11 rounded-full object-cover border border-blue-200" />
           )}
-          {!chat.isGroup && online && (
-            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+          {!chat.isGroup && partnerPresence !== 'offline' && (
+            <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 border-2 border-white rounded-full ${partnerPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />
           )}
         </div>
         <div className="flex-1 min-w-0">
@@ -196,7 +196,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           <p className="text-xs font-semibold text-slate-500 truncate">
             {chat.isGroup
               ? `${chat.participants.length} members`
-              : online ? 'Active now' : seen ? `Active ${seen}` : 'Secure PM'}
+              : online ? 'Online now' : partnerPresence === 'idle' ? '🟡 Idle' : seen ? `Active ${seen}` : 'Secure PM'}
           </p>
         </div>
         <button
@@ -1076,7 +1076,7 @@ const InboxInner: React.FC = () => {
                   {filteredConversations.map((conv) => {
                     const isUnread = conv.unreadCount > 0;
                     const other = !conv.isGroup ? conv.participants[0] : undefined;
-                    const online = other ? isUserOnline(other) : false;
+                    const online = other ? isUserOnline(other) : false; const otherPresence = other ? presenceState(other) : 'offline';
                     const isActive = activeChat?.id === conv.id;
                     return (
                       <button
@@ -1098,8 +1098,8 @@ const InboxInner: React.FC = () => {
                               className="w-12 h-12 rounded-full object-cover border border-blue-200"
                             />
                           )}
-                          {!conv.isGroup && online && (
-                            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+                          {!conv.isGroup && otherPresence !== 'offline' && (
+                            <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 border-2 border-white rounded-full ${otherPresence === 'idle' ? 'bg-amber-400' : 'bg-emerald-500'}`} />
                           )}
                           {isUnread && (
                             <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-blue-600 text-white text-[11px] font-black rounded-full flex items-center justify-center border-2 border-white">

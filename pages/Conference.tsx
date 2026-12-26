@@ -222,7 +222,7 @@ const Conference: React.FC = () => {
   const userById = (id: string) => [...allUsers, activeUser].find(u => u?.id === id);
   const onlineCount = room.members.filter(id => {
     const u: any = userById(id);
-    return u && presenceState(u) !== 'offline';
+    return u && presenceState(u) === 'online';
   }).length;
   const addCandidates = allUsers.filter(u =>
     u.id && !room.members.includes(u.id) &&
@@ -374,7 +374,7 @@ const Conference: React.FC = () => {
             <div className="border-t border-[#cfe0f5] divide-y divide-blue-50">
               {room.members.map(mid => {
                 const mUser: any = userById(mid);
-                const presence = mUser ? presenceState(mUser) : 'offline'; const online = presence !== 'offline';
+                const presence = mUser ? presenceState(mUser) : 'offline'; const online = presence === 'online';
                 return (
                   <div key={mid} className="flex items-center gap-3 px-4 sm:px-5 py-3">
                     <div className="relative shrink-0">

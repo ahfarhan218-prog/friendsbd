@@ -33,7 +33,7 @@ const BAR = [
 const RING = ['ring-amber-300', 'ring-slate-300', 'ring-orange-300'];
 
 export function onlineCount(rows: RankingRowData[]): number {
-  return rows.filter((r) => presenceState(r.presenceUser ?? r) !== 'offline').length;
+  return rows.filter((r) => presenceState(r.presenceUser ?? r) === 'online').length;
 }
 
 export const RankingPodium: React.FC<{ rows: RankingRowData[] }> = ({ rows }) => {
@@ -113,7 +113,7 @@ export const RankingListRow: React.FC<{ row: RankingRowData }> = ({ row }) => {
   );
 };
 
-/** Compact header online chip: 🟢 N online (online + idle present). */
+/** Compact header online chip: 🟢 N online (Idle 5–30m is not counted online). */
 export const RankingOnlineChip: React.FC<{ rows: RankingRowData[] }> = ({ rows }) => (
   <span className="shrink-0 bg-white/15 border border-white/25 rounded-full px-2.5 py-1 text-[11px] font-black tabular-nums">
     🟢 {onlineCount(rows)} online

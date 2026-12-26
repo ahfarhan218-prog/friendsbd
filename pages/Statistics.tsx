@@ -135,7 +135,7 @@ const Statistics: React.FC = () => {
 
   // Online-now count, refreshed every 30s while the page is open.
   // Same presence rule as Home (services/presence.ts countOnline):
-  // socket-connected OR isOnline + lastActiveTime within 5 min, and
+  // interaction within 5 min for Online; Idle 5–30 min is not counted online, and
   // the Chatgirl bot is always online. Previously this page counted
   // GET /users/online only (the socket set), which disagreed with Home
   // (live: stats strip 0 while sidebar/home said 2) and fluctuated as
