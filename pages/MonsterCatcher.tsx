@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { triggerToast } from '../components/NotificationToast';
 import { API_BASE, mongoService, getAuthHeaders } from '../services/mongoService';
 import { User } from '../types';
+import { GameClosedCard } from '../components/GameClosedCard';
 
 const RARITY_COLORS = {
   Common: 'text-slate-600 bg-slate-100 border-[#cfe0f5]',
@@ -392,26 +393,25 @@ const MonsterCatcher: React.FC = () => {
         {activeTab === 'hunt' && (
           <div className="space-y-4">
             {activeSession ? (
-              <div className="bg-slate-100 border border-[#cfe0f5] rounded-2xl p-4 sm:p-6 text-center shadow-xl">
-                <div className="text-6xl mb-4 animate-bounce">🏃💨</div>
-                <h3 className="text-lg font-black text-slate-900 mb-2">Hunting in {activeSession.zoneName}...</h3>
-                <p className="text-sm text-slate-500 mb-6">Your monster catcher is searching the area.</p>
-                
-                <div className="w-full bg-white rounded-full h-4 mb-4 overflow-hidden border border-[#cfe0f5]">
-                  <div 
-                    className="bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] h-full transition-all duration-1000 ease-linear"
-                    style={{ width: `${Math.max(0, Math.min(100, 100 - (timeLeft / (activeSession.endTime - activeSession.startTime)) * 100))}%` }}
-                  ></div>
+              <GameClosedCard
+                icon="🐾"
+                name="Monster Catcher"
+                pill={timeLeft > 0 ? 'Waiting' : 'Ready'}
+                tone={timeLeft > 0 ? 'waiting' : 'live'}
+                meta={<>Hunting in {activeSession.zoneName}<br />{timeLeft > 0 ? 'Your monster catcher is searching the area.' : 'Your hunt is finished. Claim your reward.'}</>}
+                countdownLabel={timeLeft > 0 ? 'Ready in' : undefined}
+                countdown={timeLeft > 0 ? formatTime(timeLeft) : undefined}
+                actionLabel={timeLeft > 0 ? 'View Collection' : 'Claim Reward'}
+                onAction={timeLeft > 0 ? () => setActiveTab('collection') : handleClaim}
+                actionSolid={timeLeft <= 0}
+              >
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full border border-[#d7e5fb] bg-white">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#2563eb] to-[#1e3a8a] transition-all duration-1000 ease-linear"
+                    style={{ width: `${Math.max(0, Math.min(100, 100 - (timeLeft / Math.max(1, activeSession.endTime - activeSession.startTime)) * 100))}%` }}
+                  />
                 </div>
-                
-                {timeLeft > 0 ? (
-                  <p className="text-2xl font-black text-emerald-700 font-mono tracking-widest">{formatTime(timeLeft)}</p>
-                ) : (
-                  <button onClick={handleClaim} className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-700 text-white font-black uppercase tracking-widest text-lg shadow-[0_0_20px_rgba(16,185,129,0.4)] active:scale-95 transition-transform">
-                    Claim Reward
-                  </button>
-                )}
-              </div>
+              </GameClosedCard>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4">
                 {ZONES.map(z => (

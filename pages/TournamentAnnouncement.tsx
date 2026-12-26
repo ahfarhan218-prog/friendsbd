@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
 import { triggerToast } from '../components/NotificationToast';
 import { useStaffPinAction, isStaffPinRequiredError } from '../components/StaffPinGate';
+import { GameClosedCard, formatDhakaDateTime } from '../components/GameClosedCard';
 
 // Tournament Announcement (2026-12-25): match schedule board.
 // Staff create a tournament (teams, captain/vice, player lists), then
@@ -671,7 +672,29 @@ const TournamentAnnouncement: React.FC = () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {matches.map(m => (
+          {matches.map(m => {
+            const needsStaffControls = m.canManage || m.canClose || m.canSelectWinner;
+            if (m.status !== 'running' && !needsStaffControls) {
+              return (
+                <GameClosedCard
+                  key={m.id}
+                  icon="🏆"
+                  name={`${m.team1.name} vs ${m.team2.name}`}
+                  pill={m.status}
+                  tone={m.status === 'upcoming' ? 'waiting' : 'closed'}
+                  meta={<>{m.tournamentShortName} · Season {m.season} · Match {m.matchNo}<br />{m.status === 'upcoming'
+                    ? <>Match time {formatDhakaDateTime(m.startAt)}</>
+                    : m.status === 'closed'
+                      ? <>{m.winnerTeamName ? `🏆 Winner: ${m.winnerTeamName}` : 'Winner not selected yet'}</>
+                      : <>This match was cancelled.</>}</>}
+                  countdownLabel={m.status === 'upcoming' ? 'Starts in' : undefined}
+                  countdown={m.status === 'upcoming' ? countdown(m.startAt, now) : undefined}
+                  actionLabel={m.status === 'closed' ? 'View Result' : 'Open Match Topic'}
+                  actionTo={m.topicLink}
+                />
+              );
+            }
+            return (
             <article key={m.id} className="bg-white border border-[#cfe0f5] rounded-3xl p-4 shadow-sm">
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
@@ -726,7 +749,8 @@ const TournamentAnnouncement: React.FC = () => {
                 )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
 
         {tournaments.length > 0 && (

@@ -9,6 +9,7 @@ import { checkMissionCompletion } from '../utils/missions';
 import { unlockAchievement } from '../utils/achievements';
 import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
 import RevealRadar, { hasRevealOf } from '../components/RevealRadar';
+import { GameClosedPage, formatCountdownMs, formatDhakaDateTime, msUntilDhakaMidnight } from '../components/GameClosedCard';
 
 // Phase 3 (Elite economy): the daily grab limit is the viewer's own —
 // 7/day for active Elite, 5/day for everyone else — read from the fresh
@@ -43,7 +44,7 @@ const GoldenCoinGame: React.FC = () => {
   const [isClaiming, setIsClaiming] = useState(false);
   const [serverTime, setServerTime] = useState(new Date());
   const [status, setStatus] = useState<'IDLE' | 'SEARCHING'>('IDLE');
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(() => { const h = getDhakaDate().getHours(); return h >= 17 && h < 24; });
   const [forceExpiresAt, setForceExpiresAt] = useState<number | null>(null);
   const [nextSpawn, setNextSpawn] = useState<number | null>(null);
   const [isPremium, setIsPremium] = useState(false);
@@ -321,6 +322,26 @@ const GoldenCoinGame: React.FC = () => {
 
   const remaining = dailyLimit - todayGrabs;
   const limitReached = todayGrabs >= dailyLimit;
+  if (!eventOpen || limitReached) {
+    const resetMs = msUntilDhakaMidnight(serverTime.getTime());
+    return (
+      <GameClosedPage
+        icon="🪙"
+        iconClassName="bg-gradient-to-br from-[#fde68a] to-[#f59e0b]"
+        name="Golden Coin"
+        pill={limitReached && eventOpen ? 'Daily Limit' : 'Closed'}
+        tone={limitReached && eventOpen ? 'waiting' : 'closed'}
+        meta={limitReached && eventOpen
+          ? <>Daily 5:00 PM – 12:00 AM BDT<br />Today's limit reached ({todayGrabs}/{dailyLimit}). Resets {formatDhakaDateTime(serverTime.getTime() + resetMs)}</>
+          : <>Daily 5:00 PM – 12:00 AM BDT<br />Next opening: {nextOpeningLabel}</>}
+        countdownLabel={limitReached && eventOpen ? 'Resets in' : 'Opens in'}
+        countdown={limitReached && eventOpen ? formatCountdownMs(resetMs) : opensIn}
+        actionLabel="View Leaderboard"
+        actionTo="/coin-leaderboard"
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-transparent font-inter pb-4 sm:pb-32 overflow-x-hidden">
       {/* HEADER SECTION — dark golden arena */}

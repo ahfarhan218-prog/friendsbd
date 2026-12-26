@@ -7,6 +7,7 @@
 import { BBCodeParser } from '../components/BBCodeParser';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE, getAuthHeaders } from '../services/mongoService';
+import { GameClosedPage } from '../components/GameClosedCard';
 // @ts-ignore - JSON module; Vite resolves it, tsconfig has no resolveJsonModule yet
 import mapData from '../shared/districtConquest.json';
 
@@ -770,6 +771,22 @@ export default function DistrictConquest() {
     ['squad', '👥 Squad'], ['rankings', '🏆 Rankings'], ['warlog', '⚔ War Log'], ['rules', '📜 Rules'],
   ];
 
+  if (state && ['frozen', 'archived', 'paused'].includes(String(season.status || '').toLowerCase())) {
+    const seasonStatus = String(season.status).toLowerCase();
+    return (
+      <GameClosedPage
+        icon="🗺️"
+        name="District Conquest BD"
+        pill={seasonStatus === 'paused' ? 'Season Paused' : seasonStatus === 'archived' ? 'Season Archived' : 'Season Freeze'}
+        tone={seasonStatus === 'paused' ? 'waiting' : 'closed'}
+        meta={<>{season.name || 'Current season'}<br />{seasonStatus === 'paused'
+          ? 'The season is paused by Admin. Actions are blocked until it resumes.'
+          : 'The season is frozen and resetting. Districts will reopen with the new season.'}</>}
+        actionLabel="Back to Apps"
+        actionTo="/apps"
+      />
+    );
+  }
   if (loading && !state) return (
     <div className="dc-root"><style>{CSS}</style><div className="dc-wrap">
       <div className="dc-card dc-statecard" style={{ padding: 40 }}>

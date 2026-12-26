@@ -8,6 +8,7 @@ import { isPremiumActive } from '../services/membership';
 import { checkMissionCompletion } from '../utils/missions';
 import { CoinArena, SchedulePill, InitialAvatar } from '../components/CoinArena';
 import RevealRadar, { hasRevealOf } from '../components/RevealRadar';
+import { GameClosedPage, formatCountdownMs, formatDhakaDateTime, msUntilDhakaMidnight } from '../components/GameClosedCard';
 
 // Phase 3 (Elite economy): the daily grab limit is the viewer's own —
 // 7/day for active Elite, 5/day for everyone else — read from the fresh
@@ -216,6 +217,27 @@ const ColorBallGame: React.FC = () => {
     setIsClaiming(false);
     setIsActive(false);
   };
+
+  if (!eventOpen || todayCount >= dailyLimit) {
+    const limitReached = eventOpen && todayCount >= dailyLimit;
+    const resetMs = msUntilDhakaMidnight(now.getTime());
+    return (
+      <GameClosedPage
+        icon="🌈"
+        iconClassName="bg-gradient-to-br from-[#fecdd3] via-[#fde68a] to-[#93c5fd]"
+        name="Color Ball"
+        pill={limitReached ? 'Daily Limit' : 'Closed'}
+        tone={limitReached ? 'waiting' : 'closed'}
+        meta={limitReached
+          ? <>Daily 5:00 PM – 12:00 AM BDT<br />Today's limit reached ({todayCount}/{dailyLimit}). Resets {formatDhakaDateTime(now.getTime() + resetMs)}</>
+          : <>Daily 5:00 PM – 12:00 AM BDT<br />{nextOpeningLabel()}</>}
+        countdownLabel={limitReached ? 'Resets in' : 'Opens in'}
+        countdown={limitReached ? formatCountdownMs(resetMs) : nextOpeningCountdown}
+        actionLabel="View Leaderboard"
+        actionTo="/color-ball-leaderboard"
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] pb-4 sm:pb-32 overflow-x-hidden">

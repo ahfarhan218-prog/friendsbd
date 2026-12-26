@@ -5,6 +5,7 @@ import { mongoService, API_BASE, getAuthHeaders } from '../services/mongoService
 import { triggerToast } from '../components/NotificationToast';
 import LottoGiftModule from '../components/LottoGiftModule';
 import { User } from '../types';
+import { GameClosedCard, formatCountdownMs, formatDhakaDateTime } from '../components/GameClosedCard';
 
 interface Winner {
   id: string;
@@ -23,6 +24,12 @@ const LottoService: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'subscribe' | 'gift'>('subscribe');
   const [winners, setWinners] = useState<Winner[]>([]);
   const [subLoading, setSubLoading] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
   const activeRef = useRef(true);
 
   useEffect(() => {
@@ -150,6 +157,13 @@ const LottoService: React.FC = () => {
     return `Active until ${new Date(time).toLocaleDateString()}`;
   };
 
+  const lottoActiveUntilMs = !activeUser?.lotto_active_until
+    ? 0
+    : typeof activeUser.lotto_active_until === 'number'
+      ? activeUser.lotto_active_until
+      : new Date(activeUser.lotto_active_until).getTime();
+  const lottoActive = lottoActiveUntilMs > now;
+
   return (
     <div className="min-h-screen bg-transparent font-sans pb-4 sm:pb-32 overflow-x-hidden">
       <div className="max-w-md mx-auto px-4 pt-6 flex justify-between items-center">
@@ -169,7 +183,7 @@ const LottoService: React.FC = () => {
       </div>
 
       <div className="max-w-md mx-auto px-4 mt-6 space-y-3 sm:space-y-6">
-        <div className="overflow-hidden w-full relative whitespace-nowrap bg-[#2563eb]/10 text-[#2563eb] border border-[#2563eb]/20 py-2.5 px-4 rounded-xl font-bold text-sm flex flex-wrap items-center gap-4">
+        <div className={`${lottoActive ? 'hidden' : ''} overflow-hidden w-full relative whitespace-nowrap bg-[#2563eb]/10 text-[#2563eb] border border-[#2563eb]/20 py-2.5 px-4 rounded-xl font-bold text-sm flex flex-wrap items-center gap-4`}>
           <span className="shrink-0 font-bold bg-[#2563eb] text-white px-2.5 py-1 rounded-lg uppercase tracking-wider text-sm z-10">
             Live Winners
           </span>
@@ -219,6 +233,20 @@ const LottoService: React.FC = () => {
               transition={{ duration: 0.2 }}
               className="space-y-3 sm:space-y-6"
             >
+              {lottoActive ? (
+                <GameClosedCard
+                  icon="🎫"
+                  name="Golden Lotto"
+                  pill="Waiting"
+                  tone="waiting"
+                  meta={<>Your lotto subscription is active.<br />Active until {formatDhakaDateTime(lottoActiveUntilMs)}</>}
+                  countdownLabel="Subscription ends in"
+                  countdown={formatCountdownMs(lottoActiveUntilMs - now)}
+                  actionLabel="Gift Lotto"
+                  onAction={() => setActiveTab('gift')}
+                />
+              ) : (
+              <>
               <div className="bg-white border border-[#cfe0f5] rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
                 <h3 className="font-black text-slate-900 uppercase tracking-wider text-sm">✨ Subscription Perks</h3>
                 <ul className="space-y-3.5 text-sm text-slate-600 font-medium">
@@ -275,6 +303,8 @@ const LottoService: React.FC = () => {
                   {subLoading ? 'PROCESSING...' : activeUser.goldenCoins < 15 ? 'INSUFFICIENT GOLDEN COINS' : 'SUBSCRIBE & OPEN MAGIC BOX'}
                 </button>
               </div>
+              </>
+              )}
             </motion.div>
           ) : (
             <motion.div

@@ -10,6 +10,7 @@ import {
   fetchMmcStatus, mmcAction, fmtCountdown, fmtMinutes, msUntil, formatReward,
   type MmcStatus,
 } from '../services/mmc';
+import { GameClosedPage, formatDhakaDateTime } from '../components/GameClosedCard';
 
 const NAVY = '#1e3a8a';
 const BLUE = '#2563eb';
@@ -192,6 +193,66 @@ const MagicMysteryCastle: React.FC = () => {
       <div style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b', marginTop: 4 }}>{label}</div>
     </div>
   );
+
+  if (data && (status === 'COMPLETED' || status === 'EXPIRED' || !open)) {
+    const opensAtMs = data.opensAt ? new Date(data.opensAt).getTime() : 0;
+    const nextJourneyAt = opensAtMs ? (now < opensAtMs ? opensAtMs : opensAtMs + 24 * 60 * 60 * 1000) : 0;
+    const nextMs = nextJourneyAt ? Math.max(0, nextJourneyAt - now) : opensMs;
+    if (status === 'COMPLETED') {
+      let playerName = 'Member';
+      try {
+        const saved = JSON.parse(localStorage.getItem('user_session') || 'null');
+        playerName = saved?.name || saved?.username || playerName;
+      } catch { /* keep fallback */ }
+      const reward = formatReward(session?.reward) || 'your reward';
+      return (
+        <GameClosedPage
+          icon="🏰"
+          name="Magic Mystery Castle"
+          pill="Completed"
+          tone="completed"
+          meta={<>
+            <span className="block text-[15px] font-black text-[#16294f]">🎉 Congratulations, {playerName}!</span>
+            <span className="mt-1 block font-black text-[#15803d]">🏆 Today's Target Completed</span>
+            <span className="mt-1 block">You have completed today's Magic Mystery Castle journey and claimed your reward: {reward}.</span>
+            <span className="mt-1 block">Come back tomorrow at 10:00 AM BDT for a new target.</span>
+          </>}
+          countdownLabel="Next journey in"
+          countdown={fmtCountdown(nextMs)}
+          actionLabel="🏠 Back to Home"
+          actionTo="/"
+          actionSolid
+        />
+      );
+    }
+    if (status === 'EXPIRED') {
+      return (
+        <GameClosedPage
+          icon="🏰"
+          name="Magic Mystery Castle"
+          pill="Expired"
+          tone="waiting"
+          meta={<>Daily 10:00 AM – 8:00 PM BDT<br />Today's journey expired unfinished. Next journey: {nextJourneyAt ? formatDhakaDateTime(nextJourneyAt) : 'Tomorrow, 10:00 AM BDT'}</>}
+          countdownLabel="Next journey in"
+          countdown={fmtCountdown(nextMs)}
+          actionLabel="Back to Apps"
+          actionTo="/apps"
+        />
+      );
+    }
+    return (
+      <GameClosedPage
+        icon="🏰"
+        name="Magic Mystery Castle"
+        pill="Closed"
+        meta={<>Daily 10:00 AM – 8:00 PM BDT<br />Next opening: {nextJourneyAt ? formatDhakaDateTime(nextJourneyAt) : 'Tomorrow, 10:00 AM BDT'}</>}
+        countdownLabel="Opens in"
+        countdown={fmtCountdown(nextMs)}
+        actionLabel="Back to Apps"
+        actionTo="/apps"
+      />
+    );
+  }
 
   let actionArea: React.ReactNode = null;
   if (data && !open && status !== 'COMPLETED') {

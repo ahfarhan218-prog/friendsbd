@@ -520,7 +520,9 @@ export const smileysApi = {
 };
 
 // ── Lucky spin ───────────────────────────────────────────────────────────────
+export interface SpinStatus { spinsToday: number; spinsLeft: number; dailyCap: number; resetAt: number; }
 export const spinApi = {
+  status: () => get<SpinStatus>('/spin/status'),
   spin: () => post<SpinPrize>('/spin', {}),
 };
 

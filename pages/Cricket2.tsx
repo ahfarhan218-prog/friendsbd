@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { COMMENTARY_MATRIX } from '../utils/commentary';
+import { GameClosedPage } from '../components/GameClosedCard';
 
 // Cricket2 — honest LOCAL host tool (Apps partial fixes, Group D).
 // This is a device-only score/BBCode helper for the match host: state
@@ -262,6 +263,31 @@ Commentary: [clr=F39C12]${comment}[/clr]`;
       alert('Copy failed — select the BBCode text and copy it manually.');
     }
   };
+
+  if (phase === 'playing' && gameState.finished) {
+    return (
+      <GameClosedPage
+        icon="🏏"
+        name="Cricket 2"
+        pill="Completed"
+        tone="completed"
+        meta={<>
+          <span className="block font-black text-[#15803d]">🏆 {gameState.result || 'Match completed'}</span>
+          <span className="mt-1 block">{battingTeamOf(gameState)}: {gameState.runs}/{gameState.wickets} · Overs {formatOvers(gameState.balls)}{gameState.target ? ` · Target ${gameState.target}` : ''}</span>
+        </>}
+        actionLabel="Copy Result & New Match"
+        onAction={async () => { await copyBBCode(); newMatch(); }}
+        actionSolid
+      >
+        <textarea
+          readOnly
+          value={gameState.bbcode}
+          aria-label="Final BBCode result"
+          className="mt-3 max-h-40 w-full resize-y rounded-xl border border-[#d7e5fb] bg-white/80 p-3 font-mono text-xs leading-relaxed text-[#1e3a8a] outline-none"
+        />
+      </GameClosedPage>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-transparent p-5 md:p-8 font-sans pb-4 sm:pb-32 max-w-5xl mx-auto px-4 sm:px-6 overflow-x-hidden">

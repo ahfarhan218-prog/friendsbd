@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { duelsApi, sfErr, Duel, sessionUser } from '../services/siteFeatures';
 import { isPremiumActive } from '../services/membership';
 import { triggerToast } from '../components/NotificationToast';
+import { GameClosedCard, formatDhakaDateTime } from '../components/GameClosedCard';
 
 const GAME_LABEL: Record<string, string> = { ludo: '🎲 Ludo', cricket: '🏏 Cricket', colorball: '🎨 Color Ball' };
 const STATUS_LABEL: Record<string, string> = {
@@ -91,14 +92,45 @@ const Duels: React.FC = () => {
             <button onClick={() => load()} className="mt-3 bg-[#2563eb] text-white font-bold text-sm px-6 py-2.5 min-h-[44px] rounded-xl">Retry</button>
           </div>
         ) : duels.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[#cfe0f5] p-12 text-center">
-            <p className="text-4xl mb-3">⚔️</p>
-            <p className="text-sm font-black text-slate-500 uppercase tracking-widest">No duels yet</p>
-            <p className="text-sm text-slate-500 mt-1">Challenge someone from their profile or inbox to start a duel.</p>
-            <button onClick={() => navigate('/members')} className="mt-4 bg-[#2563eb] text-white font-black text-sm px-6 py-3 min-h-[44px] rounded-xl">Find Members</button>
-          </div>
+          <GameClosedCard
+            icon="⚔️"
+            name="Duels"
+            pill="Waiting"
+            tone="waiting"
+            meta={<>No duels yet.<br />Challenge someone from their profile or inbox to start a duel.</>}
+            actionLabel="Find Members"
+            actionTo="/members"
+          />
         ) : (
-          duels.map(d => (
+          duels.map(d => {
+            const waitingOnOpponentItem = d.status === 'accepted' && d.gameState?.enabled && d.gameState.myMoveSubmitted && !d.gameState.opponentMoveSubmitted;
+            const compactStatus = waitingOnOpponentItem || ['completed', 'disputed', 'declined', 'cancelled', 'expired'].includes(d.status);
+            if (compactStatus) {
+              const g = d.gameState;
+              const scoreText = g?.enabled
+                ? `Round ${g.round} · You ${isChallenger(d) ? g.challengerWins : g.opponentWins} — ${isChallenger(d) ? g.opponentWins : g.challengerWins} ${otherName(d)}`
+                : '';
+              const resultText = d.status === 'completed' && d.winnerId
+                ? `🏆 Winner: ${String(d.winnerId) === String(me?.id) ? `You! +${d.eliteOnly ? 40 : 20} RP + ${d.eliteOnly ? 20 : 10} golden` : otherName(d)}`
+                : d.status === 'disputed'
+                  ? 'Both players reported different winners — an admin will decide.'
+                  : waitingOnOpponentItem
+                    ? `🔒 Your number is locked in. Waiting for ${otherName(d)} to pick…`
+                    : STATUS_LABEL[d.status] || d.status;
+              return (
+                <GameClosedCard
+                  key={d.id}
+                  icon="⚔️"
+                  name={`${GAME_LABEL[d.game] || d.game} vs ${otherName(d)}`}
+                  pill={waitingOnOpponentItem ? 'Waiting' : d.status}
+                  tone={d.status === 'completed' ? 'completed' : waitingOnOpponentItem || d.status === 'disputed' ? 'waiting' : 'closed'}
+                  meta={<>{resultText}{scoreText ? <><br />{scoreText}</> : null}{d.expiresAt && d.status === 'pending' ? <><br />Expires {formatDhakaDateTime(d.expiresAt)}</> : null}</>}
+                  actionLabel="Find Members"
+                  actionTo="/members"
+                />
+              );
+            }
+            return (
             <div key={d.id} className="bg-white rounded-2xl border border-[#cfe0f5] p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -189,7 +221,8 @@ const Duels: React.FC = () => {
                 <p className="text-sm font-bold text-amber-700 mt-3">Both players reported different winners — an admin will decide.</p>
               )}
             </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
