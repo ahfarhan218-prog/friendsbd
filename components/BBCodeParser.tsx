@@ -12,18 +12,21 @@ interface BBCodeParserProps {
       round frame with ring + shadow; tap opens it full size. Default false —
       every other caller keeps the full-width [img] render below. */
   profilePicFrame?: boolean;
+  /** Blue/dark message bubble (own Inbox/Chat/Support message): links and
+      formatted text render white/underlined instead of blue-on-blue. */
+  inverse?: boolean;
 }
 
 
 // [fbdmember] / [fbdmeber]: the VIEWER's own name as a profile link
 // (2026-12-24 user rule) — never an all-members list. Each person who
 // sees the content sees their own name, linked to their own profile.
-const FbdMemberViewer: React.FC<{ user: any }> = ({ user }) => {
+const FbdMemberViewer: React.FC<{ user: any; inverse?: boolean }> = ({ user, inverse = false }) => {
   const name = user?.name || user?.username;
-  if (!name) return <span className="font-extrabold text-blue-700">Guest</span>;
+  if (!name) return <span className={`font-extrabold ${inverse ? 'text-white underline decoration-white/80 decoration-2 underline-offset-2' : 'text-blue-700'}`}>Guest</span>;
   return (
     <Link to={`/profile/${encodeURIComponent(user.username || user.id)}`}
-      className="font-extrabold text-blue-600 hover:underline transition-colors">{name}</Link>
+      className={inverse ? 'font-extrabold text-white underline decoration-white/80 decoration-2 underline-offset-2 hover:text-blue-50 transition-colors' : 'font-extrabold text-blue-600 hover:underline transition-colors'}>{name}</Link>
   );
 };
 
@@ -31,7 +34,7 @@ const FbdMemberViewer: React.FC<{ user: any }> = ({ user }) => {
 // Inside a forum topic it soft-refreshes thread + replies without a
 // full page reload (TopicThreadDetails listens for the event and calls
 // preventDefault); anywhere else it falls back to a page reload.
-const RefreshQzButton: React.FC<{ label?: string }> = ({ label }) => {
+const RefreshQzButton: React.FC<{ label?: string; inverse?: boolean }> = ({ label, inverse = false }) => {
   const [spinning, setSpinning] = useState(false);
   const onClick = () => {
     if (spinning) return;
@@ -47,14 +50,20 @@ const RefreshQzButton: React.FC<{ label?: string }> = ({ label }) => {
   return (
     <button type="button" onClick={onClick} disabled={spinning}
       aria-label="Refresh quiz topic"
-      className="inline-flex items-center gap-[7px] mt-3 min-h-[40px] px-[18px] py-2 rounded-full bg-[#2563eb] text-white font-extrabold text-sm active:scale-[0.98] transition-all disabled:opacity-80">
+      className={`inline-flex items-center gap-[7px] mt-3 min-h-[40px] px-[18px] py-2 rounded-full font-extrabold text-sm active:scale-[0.98] transition-all disabled:opacity-80 ${inverse ? 'bg-white text-[#1d4ed8] shadow-sm' : 'bg-[#2563eb] text-white'}`}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={spinning ? 'animate-spin' : ''}><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
       {label?.trim() || 'Refresh'}
     </button>
   );
 };
 
-export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicFrame = false }) => {
+export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicFrame = false, inverse = false }) => {
+  const linkClass = inverse
+    ? 'text-white font-extrabold underline decoration-white/80 decoration-2 underline-offset-2 hover:text-blue-50 transition-colors'
+    : 'text-blue-600 font-bold hover:underline hover:text-blue-700 transition-all';
+  const mentionClass = inverse
+    ? 'text-white font-extrabold underline decoration-white/80 decoration-2 underline-offset-2 hover:text-blue-50 transition-colors'
+    : 'text-blue-600 font-extrabold hover:underline transition-colors';
   // Internal-link policy: only FriendsBD links are clickable. External
   // links render as plain text for everyone (anti-spam), Admin included.
   const isSafeExternalUrl = (url: string): boolean => {
@@ -144,11 +153,11 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
 
     const refreshQzMatch = token.match(/^\[\s*(?:refresh|refreshqz)\s*(?:\/\s*\]|\]([^\[]*?)\[\s*\/(?:refresh|refreshqz)\s*\]|\])$/i);
     if (refreshQzMatch) {
-      return <RefreshQzButton key={index} label={refreshQzMatch[1]} />;
+      return <RefreshQzButton key={index} label={refreshQzMatch[1]} inverse={inverse} />;
     }
 
     if (lower === '[fbdmember]' || lower === '[fbdmeber]') {
-      return <FbdMemberViewer key={index} user={currentUser} />;
+      return <FbdMemberViewer key={index} user={currentUser} inverse={inverse} />;
     }
 
     // [user]User Name[/user] — profile link by name/username (no =id).
@@ -160,14 +169,14 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const target = matched ? (matched.username || matched.id) : name;
       return (
         <Link key={index} to={`/profile/${encodeURIComponent(target)}`}
-          className="text-blue-600 font-extrabold hover:underline transition-colors">{name}</Link>
+          className={mentionClass}>{name}</Link>
       );
     }
 
     // Category A: Viewer Context Aware Tags (Dynamic Real-time)
     if (lower === '[member]') {
       const name = currentUser?.username || currentUser?.name || 'Guest';
-      return <span key={index} className="font-extrabold text-blue-700">{name}</span>;
+      return <span key={index} className={`font-extrabold ${inverse ? 'text-white underline decoration-white/80 decoration-2 underline-offset-2' : 'text-blue-700'}`}>{name}</span>;
     }
 
     if (lower === '[/user]' || lower === '[user]') {
@@ -177,7 +186,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
         <Link
           key={index}
           to={`/profile/${uid}`}
-          className="font-extrabold text-blue-600 hover:underline hover:text-blue-700 transition-colors"
+          className={mentionClass}
         >
           {name}
         </Link>
@@ -197,7 +206,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
           linkUrl,
           <>🔗 {linkText}</>,
           index,
-          'text-blue-600 font-bold hover:underline transition-all inline-flex flex-wrap items-center gap-1 bg-white/30 px-2 py-0.5 rounded-lg border border-[#cfe0f5]'
+          inverse ? 'text-white font-extrabold underline decoration-white/80 decoration-2 underline-offset-2 transition-all inline-flex flex-wrap items-center gap-1 bg-white/15 px-2 py-0.5 rounded-lg border border-white/40' : 'text-blue-600 font-bold hover:underline transition-all inline-flex flex-wrap items-center gap-1 bg-white/30 px-2 py-0.5 rounded-lg border border-[#cfe0f5]'
         );
       }
     }
@@ -215,7 +224,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
         <Link
           key={index}
           to={`/profile/${uid}`}
-          className="text-blue-600 font-extrabold hover:underline transition-colors"
+          className={mentionClass}
         >
           @{username}
         </Link>
@@ -229,7 +238,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
         <Link
           key={index}
           to={`/search?q=%23${tag}`}
-          className="text-sky-600 font-bold hover:underline transition-colors"
+          className={inverse ? 'text-white font-extrabold underline decoration-white/80 decoration-2 underline-offset-2 hover:text-blue-50 transition-colors' : 'text-sky-600 font-bold hover:underline transition-colors'}
         >
           #{tag}
         </Link>
@@ -249,7 +258,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
         <Link
           key={index}
           to={`/profile/${uid}`}
-          className="text-blue-600 font-extrabold hover:underline transition-colors"
+          className={mentionClass}
         >
           @{username}
         </Link>
@@ -389,27 +398,27 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
 
     const boldMatch = token.match(/^\[b\]([\s\S]*?)\[\/b\]$/i);
     if (boldMatch) {
-      return <strong key={index} className="font-extrabold text-slate-900">{renderRecursive(boldMatch[1])}</strong>;
+      return <strong key={index} className={`font-extrabold ${inverse ? 'text-white' : 'text-slate-900'}`}>{renderRecursive(boldMatch[1])}</strong>;
     }
 
     const underlineMatch = token.match(/^\[u\]([\s\S]*?)\[\/u\]$/i);
     if (underlineMatch) {
-      return <span key={index} className="underline decoration-indigo-500/50 decoration-2 underline-offset-2">{renderRecursive(underlineMatch[1])}</span>;
+      return <span key={index} className={`underline decoration-2 underline-offset-2 ${inverse ? 'decoration-white/80' : 'decoration-indigo-500/50'}`}>{renderRecursive(underlineMatch[1])}</span>;
     }
 
     const italicMatch = token.match(/^\[i\]([\s\S]*?)\[\/i\]$/i);
     if (italicMatch) {
-      return <em key={index} className="italic text-slate-600">{renderRecursive(italicMatch[1])}</em>;
+      return <em key={index} className={`italic ${inverse ? 'text-blue-50' : 'text-slate-600'}`}>{renderRecursive(italicMatch[1])}</em>;
     }
 
     const bigMatch = token.match(/^\[big\]([\s\S]*?)\[\/big\]$/i);
     if (bigMatch) {
-      return <span key={index} className="text-xl font-bold tracking-tight text-slate-900">{renderRecursive(bigMatch[1])}</span>;
+      return <span key={index} className={`text-xl font-bold tracking-tight ${inverse ? 'text-white' : 'text-slate-900'}`}>{renderRecursive(bigMatch[1])}</span>;
     }
 
     const smallMatch = token.match(/^\[small\]([\s\S]*?)\[\/small\]$/i);
     if (smallMatch) {
-      return <span key={index} className="text-sm text-slate-400 font-medium">{renderRecursive(smallMatch[1])}</span>;
+      return <span key={index} className={`text-sm font-medium ${inverse ? 'text-blue-100' : 'text-slate-400'}`}>{renderRecursive(smallMatch[1])}</span>;
     }
 
     const centerMatch = token.match(/^\[center\]([\s\S]*?)\[\/center\]$/i);
@@ -442,14 +451,14 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const tab = (rulesMatch[1] || '').trim().toLowerCase();
       const text = rulesMatch[2].trim() || '📜 FriendsBD Rules';
       const to = ['site', 'quiz', 'winner', 'newbie'].includes(tab) ? `/rules?tab=${tab}` : '/rules';
-      return <Link key={index} to={to} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
+      return <Link key={index} to={to} className={linkClass}>{renderRecursive(text)}</Link>;
     }
     const ruleMatch = token.match(/^\[rule=([^\]]+)\]([\s\S]*?)\[\/rule\]$/i);
     if (ruleMatch) {
       const slug = resolveRuleSlug(ruleMatch[1]);
       const text = ruleMatch[2].trim() || '📜 FriendsBD Rules';
       const to = slug ? `/rules?rule=${encodeURIComponent(slug)}` : '/rules';
-      return <Link key={index} to={to} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
+      return <Link key={index} to={to} className={linkClass}>{renderRecursive(text)}</Link>;
     }
 
     const urlMatch = token.match(/^\[url(?:=([^\]]+))?\]([\s\S]*?)\[\/url\]$/i);
@@ -457,7 +466,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const url = (urlMatch[1] || urlMatch[2]).trim();
       const text = urlMatch[2] || urlMatch[1];
       const internal = normalizeInternalLink(url);
-      if (internal) return <Link key={index} to={internal} className="text-blue-600 hover:underline font-bold transition-all">{renderRecursive(text)}</Link>;
+      if (internal) return <Link key={index} to={internal} className={linkClass}>{renderRecursive(text)}</Link>;
       return <span key={index}>{renderRecursive(redactExternalLinks(text))}</span>;
     }
 
@@ -528,7 +537,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const topicId = topicMatch[1];
       const text = topicMatch[2];
       return (
-        <Link key={index} to={`/forum/thread/${topicId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/forum/thread/${topicId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -539,7 +548,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const archiveId = archiveMatch[1];
       const text = archiveMatch[2];
       return (
-        <Link key={index} to={`/timeline?archiveId=${archiveId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/timeline?archiveId=${archiveId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -550,7 +559,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const blogId = blogMatch[1];
       const text = blogMatch[2];
       return (
-        <Link key={index} to={`/blog/${blogId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/blog/${blogId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -561,7 +570,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const clubId = clubMatch[1];
       const text = clubMatch[2];
       return (
-        <Link key={index} to={`/club/${clubId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/club/${clubId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -572,7 +581,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const userId = userMatch[1];
       const text = userMatch[2];
       return (
-        <Link key={index} to={`/profile/${userId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/profile/${userId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -583,7 +592,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const gbId = gbMatch[1];
       const text = gbMatch[2];
       return (
-        <Link key={index} to={`/profile/${gbId}?tab=Guestbook`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/profile/${gbId}?tab=Guestbook`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -594,7 +603,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const pollId = pollMatch[1];
       const text = pollMatch[2];
       return (
-        <Link key={index} to={`/poll/${pollId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/poll/${pollId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -605,7 +614,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const pollId = pollMatchShort[1];
       const text = pollMatchShort[2];
       return (
-        <Link key={index} to={`/poll/${pollId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/poll/${pollId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -616,7 +625,7 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const roomId = roomMatch[1];
       const text = roomMatch[2];
       return (
-        <Link key={index} to={`/conference/${roomId}`} className="text-blue-600 hover:underline hover:text-blue-700 font-bold transition-all">
+        <Link key={index} to={`/conference/${roomId}`} className={linkClass}>
           {renderRecursive(text)}
         </Link>
       );
@@ -711,13 +720,13 @@ export const BBCodeParser: React.FC<BBCodeParserProps> = ({ rawText, profilePicF
       const target = matched ? (matched.username || matched.id) : name;
       return (
         <Link key={index} to={`/profile/${encodeURIComponent(target)}`}
-          className="text-blue-600 font-extrabold hover:underline transition-colors">@{label.replace(/^@/, '')}</Link>
+          className={mentionClass}>@{label.replace(/^@/, '')}</Link>
       );
     }
     if ((m = simple(/^\[topic\]([\s\S]*?)\[\/topic\]$/i))) {
       const id = m[1].trim();
       if (!/^\d+$/.test(id)) return <span key={index}>{renderRecursive(m[1])}</span>;
-      return <Link key={index} to={`/forum/thread/${id}`} className="text-blue-600 hover:underline font-bold">📝 Topic #{id}</Link>;
+      return <Link key={index} to={`/forum/thread/${id}`} className={linkClass}>📝 Topic #{id}</Link>;
     }
     if ((m = simple(/^\[rainbow\]([\s\S]*?)\[\/rainbow\]$/i)))
       return (

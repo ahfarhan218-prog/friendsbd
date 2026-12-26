@@ -1742,7 +1742,7 @@ const AdminPanel: React.FC = () => {
                         <div key={m.id} className={`flex ${m.senderRole === 'staff' ? 'justify-end' : 'justify-start'}`}>
                           <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${m.senderRole === 'staff' ? 'bg-[#2563eb] text-white rounded-br-none' : 'bg-[#f0f7ff] text-slate-700 border border-[#cfe0f5] rounded-bl-none'}`}>
                             <p className="text-[11px] font-black opacity-70">{m.senderRole === 'staff' ? `🛡️ ${m.senderName || 'Support'}` : `@${supportActive.username || 'member'}`} · {fmtDateTime(m.timestamp)}</p>
-                            <div className="break-words bbcode-render"><BBCodeParser rawText={m.text} /></div>
+                            <div className="break-words bbcode-render"><BBCodeParser rawText={m.text} inverse={m.senderRole === 'staff'} /></div>
                             {m.attachmentUrl && <img src={m.attachmentUrl} alt="Attachment" className="mt-2 max-h-48 rounded-xl" />}
                           </div>
                         </div>

@@ -18,13 +18,14 @@ import { isPremiumActive } from '../services/membership';
 import { xpBadgeName } from '../utils/xpBadge';
 import { BBCodeParser } from '../components/BBCodeParser';
 import { getSocket, subscribeToConv, sendTyping } from '../services/socketService';
+import { useMessageScroll } from '../utils/messageScroll';
 
 // BBCode in chat bubbles: only messages that actually contain a BBCode
 // tag go through BBCodeParser (it subscribes to the user list for
 // mentions, heavy per-bubble); plain messages keep the light SmileyText.
 // BBCodeParser renders React nodes (no dangerouslySetInnerHTML) with
 // link/image/color allow-lists, so raw HTML in a message stays inert text.
-const BBCODE_RE = /\[(b|i|u|big|small|center|quote|url|img|clr|color|size)(=[^\]]+)?\]/i;
+const BBCODE_RE = /\[(b|i|u|big|small|center|quote|url|img|clr|color|size|rules|rule|user|mention|topic|fbdmember|fbdmeber|refresh|refreshqz)(=[^\]]+)?\]/i;
 const stripBBCode = (t: string) => (t || '').replace(/\[\s*(?:refresh|refreshqz)\s*\]([^[]*?)\[\s*\/(?:refresh|refreshqz)\s*\]/gi, '$1').replace(/\[\s*(?:refresh|refreshqz)\s*\/?\s*\]/gi, '🔄 Refresh').replace(/\[\s*\/?\s*[a-z]+(=[^\]]+)?\s*\/?\s*\]/gi, '');
 
 
@@ -107,7 +108,6 @@ interface ChatPaneProps {
   onSend: () => void;
   onSendText: (text: string) => void;
   onBack?: () => void;
-  messagesEndRef: React.RefObject<HTMLDivElement | null>;
   showEmoji: boolean;
   setShowEmoji: (v: boolean) => void;
   typingName?: string | null;
@@ -115,12 +115,13 @@ interface ChatPaneProps {
 
 const ChatPane: React.FC<ChatPaneProps> = ({
   chat, messages, newMessageText, setNewMessageText, isSending, onSend, onSendText,
-  onBack, messagesEndRef, showEmoji, setShowEmoji, typingName,
+  onBack, showEmoji, setShowEmoji, typingName,
 }) => {
   const navigate = useNavigate();
   const [showSmileyPicker, setShowSmileyPicker] = useState(false);
   const [showBBCode, setShowBBCode] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { containerRef: messageListRef, onScroll: onMessageListScroll } = useMessageScroll(chat.id, messages);
   const insertBBCode = (tag: string, placeholder = '') => {
     const el = inputRef.current;
     const start = el?.selectionStart ?? newMessageText.length;
@@ -242,7 +243,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
       </header>
 
       {/* Message list */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 no-scrollbar">
+      <div ref={messageListRef} onScroll={onMessageListScroll} className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 no-scrollbar">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <span className="text-5xl mb-3">👋</span>
@@ -251,7 +252,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
           </div>
         ) : (
           messages.map((msg, index) => (
-            <div key={`${msg.id}-${index}`} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
+            <div key={`${msg.id}-${index}`} data-message-id={msg.id} className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[75%] px-3.5 py-2.5 rounded-[1.25rem] text-sm shadow-sm leading-relaxed break-words ${
                 msg.isMe
                   ? 'bg-blue-600 text-white rounded-br-md'
@@ -261,7 +262,7 @@ const ChatPane: React.FC<ChatPaneProps> = ({
                   <p className="font-bold text-xs text-blue-600 mb-0.5">{msg.sender}</p>
                 )}
                 {BBCODE_RE.test(msg.displayText || msg.text) ? (
-                  <div className="font-medium text-[14px] leading-snug break-words"><BBCodeParser rawText={msg.displayText || msg.text} /></div>
+                  <div className="font-medium text-[14px] leading-snug break-words"><BBCodeParser rawText={msg.displayText || msg.text} inverse={msg.isMe} /></div>
                 ) : (
                   <p className="font-medium text-[14px] leading-snug break-words"><SmileyText text={msg.displayText || msg.text} /></p>
                 )}
@@ -301,7 +302,6 @@ const ChatPane: React.FC<ChatPaneProps> = ({
             </div>
           </div>
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Composer */}
@@ -481,7 +481,6 @@ const InboxInner: React.FC = () => {
   const [showEmoji, setShowEmoji] = useState(false);
   const [myPublicKey, setMyPublicKey] = useState<JsonWebKey | null>(null);
   const [isSending, setIsSending] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Official Letter States
   const [letters, setLetters] = useState<InboxLetter[]>([]);
@@ -638,11 +637,6 @@ const InboxInner: React.FC = () => {
     });
     return () => unsub();
   }, [currentUser?.id]);
-
-  // Sync scroll for chats
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatMessages]);
 
   // Typing indicator: join the conv room and listen for chat:typing
   // (server verifies membership + stamps sender). Emit throttled below.
@@ -1243,6 +1237,7 @@ const InboxInner: React.FC = () => {
         <main className="hidden md:flex flex-1 flex-col min-w-0 bg-[#f0f7ff]">
           {activeTab === 'pms' && activeChat ? (
             <ChatPane
+              key={activeChat.id}
               chat={activeChat}
               messages={chatMessages}
               newMessageText={newMessageText}
@@ -1251,7 +1246,6 @@ const InboxInner: React.FC = () => {
               isSending={isSending}
               onSend={handleSendMessage}
               onSendText={handleSendText}
-              messagesEndRef={messagesEndRef}
               showEmoji={showEmoji}
               setShowEmoji={setShowEmoji}
             />
@@ -1308,6 +1302,7 @@ const InboxInner: React.FC = () => {
       {showChatMobile && activeChat && (
         <div className="fixed inset-0 z-[60] bg-[#f0f7ff] flex flex-col md:hidden">
           <ChatPane
+            key={activeChat.id}
             chat={activeChat}
             messages={chatMessages}
             newMessageText={newMessageText}
@@ -1317,7 +1312,6 @@ const InboxInner: React.FC = () => {
             onSend={handleSendMessage}
             onSendText={handleSendText}
             onBack={() => setActiveChat(null)}
-            messagesEndRef={messagesEndRef}
             showEmoji={showEmoji}
             setShowEmoji={setShowEmoji}
           />

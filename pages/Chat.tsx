@@ -17,6 +17,7 @@ import { getConvId } from '../utils/convId';
 import { BBCodeParser } from '../components/BBCodeParser';
 import { PresenceDot } from '../components/PresenceDot';
 import { stripBBCode } from '../utils/textUtils';
+import { useMessageScroll } from '../utils/messageScroll';
 
 interface Message {
   id: string;
@@ -49,7 +50,7 @@ const Chat: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [myPublicKey, setMyPublicKey] = useState<JsonWebKey | null>(null);
   const [isSending, setIsSending] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const { containerRef: messageListRef, onScroll: onMessageListScroll } = useMessageScroll(activeChat?.id, messages);
   const activeChatRef = useRef<Conversation | null>(null);
   const currentUserRef = useRef<User | null>(null);
   activeChatRef.current = activeChat;
@@ -206,13 +207,6 @@ const Chat: React.FC = () => {
 
     return () => unsub();
   }, [activeChat?.id]);
-
-  // 4. Scroll to bottom when messages change
-  useEffect(() => {
-    setTimeout(() => {
-      scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 80);
-  }, [messages]);
 
   // 5. Send message (encrypted, real user-to-user)
   const handleSendMessage = useCallback(async (textToSend?: string) => {
@@ -545,7 +539,7 @@ const Chat: React.FC = () => {
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
+            <div key={activeChat.id} ref={messageListRef} onScroll={onMessageListScroll} className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
               {messages.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-full opacity-30 gap-3">
                   <span className="text-4xl">🔒</span>
@@ -554,7 +548,7 @@ const Chat: React.FC = () => {
                 </div>
               )}
               {messages.map((m, index) => (
-                <div key={`${m.id}-${index}`} className={`flex ${m.isMe ? 'justify-end' : 'justify-start'}`}>
+                <div key={`${m.id}-${index}`} data-message-id={m.id} className={`flex ${m.isMe ? 'justify-end' : 'justify-start'}`}>
                   <div className="flex flex-wrap items-end gap-2.5 max-w-[75%]">
                     {!m.isMe && (
                       <img
@@ -571,7 +565,7 @@ const Chat: React.FC = () => {
                       }`}
                     >
                       <div className="font-medium leading-relaxed whitespace-pre-wrap">
-                        <BBCodeParser rawText={m.displayText || m.text} />
+                        <BBCodeParser rawText={m.displayText || m.text} inverse={m.isMe} />
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-1 mt-1.5">
                         {m.isEncrypted && (
@@ -586,7 +580,6 @@ const Chat: React.FC = () => {
                   </div>
                 </div>
               ))}
-              <div ref={scrollRef} />
             </div>
 
             {/* Quick Emoji Bar */}

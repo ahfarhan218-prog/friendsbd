@@ -154,7 +154,7 @@ const StaffForum: React.FC = () => {
                     isMe ? 'bg-[#2563eb] border-[#2563eb] text-white' : 
                     'bg-white border-[#cfe0f5] text-slate-700'
                   }`}>
-                    <BBCodeParser rawText={post.content} />
+                    <BBCodeParser rawText={post.content} inverse={isMe && !post.is_deleted} />
                     
                     {/* Hover Options */}
                     {!post.is_deleted && (isMe || currentUser.role === 'admin') && (
