@@ -31,6 +31,14 @@ export function avatarSrc(src?: string | null, gender?: string | null): string {
   return isPlaceholderAvatar(src) ? defaultAvatarUrl(gender) : String(src);
 }
 
+// Real uploaded photo wins over a placeholder/empty server value.
+// ImgBB (i.ibb.co) and any other non-placeholder URL is preserved.
+export function preferRealAvatar(primary?: string | null, fallback?: string | null): string {
+  if (!isPlaceholderAvatar(primary)) return String(primary);
+  if (!isPlaceholderAvatar(fallback)) return String(fallback);
+  return primary ? String(primary) : (fallback ? String(fallback) : '');
+}
+
 // Gender accent identity. Layout/structure is identical for everyone;
 // only the accent + default cover gradient differ.
 export interface ProfileGenderTheme {

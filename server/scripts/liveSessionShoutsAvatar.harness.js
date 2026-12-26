@@ -1,0 +1,16 @@
+const fs=require('fs');let pass=0,fail=0;const ck=(n,c)=>{c?pass++:fail++;console.log((c?'PASS ':'FAIL ')+n)};
+const read=f=>fs.readFileSync(f,'utf8');
+const mongo=read('services/mongoService.ts'),sf=read('services/siteFeatures.ts'),sess=read('services/sessionService.ts'),auth=read('server/routes/auth.js'),users=read('server/routes/users.js'),prof=read('pages/Profile.tsx'),home=read('pages/Home.tsx'),av=read('components/Avatar.tsx'),def=read('utils/defaultAvatar.ts');
+ck('shared authoritative 401 handler',mongo.includes('export async function handleUnauthorized')&&mongo.includes("verdict !== 'dead'"));
+ck('sfFetch fail-open 401',sf.includes('await handleUnauthorized(path)')&&!sf.includes("localStorage.removeItem('user_session')"));
+ck('hash login redirect',mongo.includes("window.location.hash = '#/login'"));
+ck('sliding refresh server',auth.includes('refreshedToken')&&auth.includes('15 * 60 * 1000'));
+ck('sliding refresh client',sess.includes('data.refreshedToken')&&sess.includes('data.sessionExpiry'));
+ck('shouts 30s deadline',mongo.includes('timeoutMs: 30000'));
+ck('home shout error retry in place',home.includes('Could not load shouts')&&home.includes('setShoutRetryKey')&&!home.includes('window.location.reload()'));
+ck('placeholder upsert guard',users.includes('isPlaceholder(safeData.avatar)')&&users.includes('delete safeData.avatar'));
+ck('prefer real avatar',def.includes('preferRealAvatar')&&prof.includes('preferRealAvatar(userData.avatar, session?.avatar)'));
+ck('session preserved profile',prof.includes('merged.sessionExpiry = session.sessionExpiry'));
+ck('avatar thumb fallback',av.includes('fallbackSrc')&&prof.includes('fallbackSrc={profile.avatarThumb}'));
+ck('imgbb not placeholder',!/i\\.ibb/.test(def.split('isPlaceholderAvatar')[1].split('preferRealAvatar')[0]));
+console.log(`\n${pass}/${pass+fail}`);process.exit(fail?1:0);

@@ -539,6 +539,16 @@ router.get('/me', async (req, res) => {
   safeUser.mustChangePassword = !!user.mustChangePassword;
   // Effective premium (ONE shared definition — utils/membership).
   safeUser.isPremium = isPremiumActive(user);
+  // Sliding session: active users get a fresh 1h token before the
+  // current one expires (validateSession calls /me every 30s), so
+  // normal browsing never hits a surprise hourly login bounce.
+  // Revocation still applies: tokenVersion is unchanged and checked
+  // above; logout/password change still kills every token.
+  const expiresAt = decoded.exp ? decoded.exp * 1000 : 0;
+  if (!expiresAt || expiresAt - Date.now() < 15 * 60 * 1000) {
+    safeUser.refreshedToken = generateToken(user);
+    safeUser.sessionExpiry = Date.now() + 60 * 60 * 1000;
+  }
   res.json(safeUser);
 });
 

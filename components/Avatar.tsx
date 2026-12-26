@@ -7,10 +7,12 @@
 // Real uploaded photos render as-is; if one fails to load the
 // gender default takes its place (never a broken-image icon).
 import React, { useEffect, useState } from 'react';
-import { avatarSrc, defaultAvatarUrl } from '../utils/defaultAvatar';
+import { avatarSrc, defaultAvatarUrl, isPlaceholderAvatar } from '../utils/defaultAvatar';
 
 interface AvatarProps {
   src?: string | null;
+  /** Real-photo fallback (e.g. avatarThumb) tried before gender default. */
+  fallbackSrc?: string | null;
   name?: string | null;
   /** Stored gender value; picks the fixed Male/Female/neutral default. */
   gender?: string | null;
@@ -23,17 +25,18 @@ interface AvatarProps {
 
 const Avatar: React.FC<AvatarProps> = ({
   src,
+  fallbackSrc,
   name,
   gender,
   className = '',
   alt,
   style,
 }) => {
-  const resolved = avatarSrc(src, gender);
+  const resolved = isPlaceholderAvatar(src) && !isPlaceholderAvatar(fallbackSrc) ? String(fallbackSrc) : avatarSrc(src, gender);
   const [current, setCurrent] = useState(resolved);
   useEffect(() => {
-    setCurrent(avatarSrc(src, gender));
-  }, [src, gender]);
+    setCurrent(isPlaceholderAvatar(src) && !isPlaceholderAvatar(fallbackSrc) ? String(fallbackSrc) : avatarSrc(src, gender));
+  }, [src, fallbackSrc, gender]);
 
   return (
     <img
@@ -44,6 +47,13 @@ const Avatar: React.FC<AvatarProps> = ({
       loading="lazy"
       decoding="async"
       onError={() => {
+        // Real photo first: try the thumbnail before the gender
+        // default, so a transient ImgBB load failure does not turn
+        // an uploaded profile into the silhouette.
+        if (fallbackSrc && !isPlaceholderAvatar(fallbackSrc) && current !== fallbackSrc) {
+          setCurrent(String(fallbackSrc));
+          return;
+        }
         const fallback = defaultAvatarUrl(gender);
         if (current !== fallback) setCurrent(fallback);
       }}
