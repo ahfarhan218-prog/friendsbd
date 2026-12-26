@@ -9,6 +9,7 @@ import { isUserOnline, presenceState } from './presence';
 import { formatShoutTime } from '../utils/formatTime';
 import { API_TIMEOUT_MS } from '../utils/loadTimeout';
 import { readSiteCache, writeSiteCache, clearSiteCache, dedupeInFlight } from './siteCache';
+import { getSocket } from './socketService';
 
 // ── Configuration ──────────────────────────────────────────────────────────────
 // Priority order for API base URL:
@@ -214,28 +215,92 @@ export interface LoginHistoryEntry {
 // ── Polling Helper ────────────────────────────────────────────────────────────
 // Returns an "unsubscribe" function similar to Firebase's onSnapshot
 
+// Bandwidth Phase 1 (2026-12-26): pollers pause while the tab is
+// hidden (background tabs / screen-off were burning Render bandwidth
+// for nobody) and fetch immediately when the tab becomes visible
+// again, so returning to the page always shows fresh data. Optional
+// socketEvents trigger an immediate debounced refresh, letting the
+// reconcile interval stay long without losing live updates.
 function createPoller<T>(
   fetchFn: () => Promise<T>,
   callback: (data: T) => void,
-  intervalMs: number
+  intervalMs: number,
+  opts?: { socketEvents?: string[] }
 ): () => void {
   let active = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let running = false;
+  let rerunQueued = false;
+  let socketAttached: any = null;
+  const isHidden = () => typeof document !== 'undefined' && document.hidden;
+
+  const schedule = () => {
+    if (!active || isHidden()) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(run, intervalMs);
+  };
+
+  const attachSocket = () => {
+    if (!opts?.socketEvents?.length || socketAttached) return;
+    try {
+      const socket = getSocket();
+      if (!socket) return;
+      socketAttached = socket;
+      for (const ev of opts.socketEvents) socket.on(ev, onSocketEvent);
+    } catch { /* socket is an optimisation; polling still works */ }
+  };
+
+  const onSocketEvent = () => {
+    if (!active || isHidden()) return;
+    if (timer) { clearTimeout(timer); timer = null; }
+    // Small debounce: a burst of socket events = one refresh.
+    timer = setTimeout(run, 250);
+  };
+
+  const onVisibility = () => {
+    if (!active) return;
+    if (isHidden()) {
+      if (timer) { clearTimeout(timer); timer = null; }
+    } else {
+      if (timer) { clearTimeout(timer); timer = null; }
+      run(); // fresh data the moment the user returns
+    }
+  };
 
   const run = async () => {
-    if (!active) return;
+    if (!active || isHidden()) return;
+    if (running) { rerunQueued = true; return; }
+    running = true;
+    attachSocket();
     try {
       const data = await fetchFn();
       if (active) callback(data);
     } catch (err) {
       // non-fatal — just retry next interval
+    } finally {
+      running = false;
     }
-    if (active) {
-      setTimeout(run, intervalMs);
-    }
+    if (!active) return;
+    if (rerunQueued) { rerunQueued = false; run(); return; }
+    schedule();
   };
 
-  run(); // immediate first call
-  return () => { active = false; };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+  run(); // immediate first call (no-op while hidden; visibility resumes)
+  return () => {
+    active = false;
+    if (timer) clearTimeout(timer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+    if (socketAttached && opts?.socketEvents) {
+      for (const ev of opts.socketEvents) {
+        try { socketAttached.off(ev, onSocketEvent); } catch { /* ignore */ }
+      }
+    }
+  };
 }
 
 
@@ -259,6 +324,7 @@ function createCachedPoller<T>(
   intervalMs: number,
   transform: (data: any) => T = (d) => d as T,
   allowPaint: () => boolean = cachePaintAllowed,
+  socketEvents?: string[],
 ): () => void {
   if (allowPaint()) {
     const cached = readSiteCache<any>(path, ttlMs);
@@ -274,6 +340,7 @@ function createCachedPoller<T>(
     },
     (data) => callback(transform(data)),
     intervalMs,
+    socketEvents ? { socketEvents } : undefined,
   );
 }
 
@@ -347,15 +414,28 @@ export const mongoService = {
   //     Human users are still subject to the strict 5-minute rule.
   // Consumers (Home, Members, leaderboards, Inbox, Profile) all read
   // this normalised flag, so every filter/count in the app agrees.
+  // Bandwidth Phase 1: lite projection + 15s reconcile (was full
+  // ~65-field list every 5s). Presence stays live via the socket set
+  // (Home/Members) and the 5-minute rule tolerates 15s easily.
   listenUsers: (callback: (users: User[]) => void): (() => void) => {
-    return createCachedPoller<User[]>('/users', CACHE_TTL.users, callback, 5000, normalizeUsers);
+    return createCachedPoller<User[]>('/users?lite=1', CACHE_TTL.users, callback, 15000, normalizeUsers);
+  },
+
+  // Full user list for the Admin Panel only (ban/premium/balance
+  // fields the lite projection drops). Still 15s + hidden-tab pause.
+  listenUsersFull: (callback: (users: User[]) => void): (() => void) => {
+    return createPoller(
+      async () => normalizeUsers(await get<any[]>('/users')),
+      callback,
+      15000
+    );
   },
 
   // Instant-paint snapshot for one-shot pages (Apps header counts).
   // Sanitized public data only; the caller still fetches fresh.
   peekCachedUsers: (): User[] | null => {
     if (!cachePaintAllowed()) return null;
-    const cached = readSiteCache<any>('/users', CACHE_TTL.users);
+    const cached = readSiteCache<any>('/users?lite=1', CACHE_TTL.users);
     return cached == null ? null : normalizeUsers(cached);
   },
 
@@ -404,12 +484,28 @@ export const mongoService = {
   // the sidebar count was always 0.
   getUsers: async (): Promise<User[]> => {
     try {
-      const users = await get<User[]>('/users');
-      writeSiteCache('/users', users);
+      const users = await get<User[]>('/users?lite=1');
+      writeSiteCache('/users?lite=1', users);
       const now = Date.now();
       return (Array.isArray(users) ? users : []).map((u: User) => ({ ...u, isOnline: isUserOnline(u, now), presenceState: presenceState(u, now) }));
     } catch {
       return [];
+    }
+  },
+
+  // Bandwidth Phase 1: head counts without the full user list
+  // (Layout sidebar, Apps + Statistics headers).
+  getOnlineCount: async (): Promise<{ online: number; total: number; onlineFriends: number; following: number }> => {
+    try {
+      const data = await get<any>('/users/online-count');
+      return {
+        online: Number(data?.online) || 0,
+        total: Number(data?.total) || 0,
+        onlineFriends: Number(data?.onlineFriends) || 0,
+        following: Number(data?.following) || 0,
+      };
+    } catch {
+      return { online: 0, total: 0, onlineFriends: 0, following: 0 };
     }
   },
 
@@ -456,13 +552,13 @@ export const mongoService = {
       return createPoller(
         () => get<User>(path).catch(() => null as any),
         (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()), presenceState: presenceState(user, Date.now()) } : null),
-        5000
+        15000
       );
     }
     return createCachedPoller<User | null>(
       path, CACHE_TTL.profile,
       (user) => callback(user ? { ...user, isOnline: isUserOnline(user, Date.now()), presenceState: presenceState(user, Date.now()) } : null),
-      5000,
+      15000,
       (user) => user ?? null,
     );
   },
@@ -483,17 +579,21 @@ export const mongoService = {
   // the label from `timestamp` ("Xm ago" under an hour, real date/time
   // after that), so the label stays correct as a shout ages and every
   // consumer (Home, Highlights, ShoutHistory, Admin) agrees.
+  // Bandwidth Phase 1: socket events refresh instantly; the poll is
+  // only a 30s reconcile (was a full latest-50 fetch every 3s).
   listenShouts: (callback: (shouts: ShoutEntry[]) => void): (() => void) => {
-    return createCachedPoller<ShoutEntry[]>('/shouts', CACHE_TTL.shouts, callback, 3000, normalizeShouts);
+    return createCachedPoller<ShoutEntry[]>('/shouts', CACHE_TTL.shouts, callback, 30000, normalizeShouts,
+      cachePaintAllowed,
+      ['shout:updated', 'shout:deleted', 'shout:reacted', 'shout:reply-reacted', 'shout:created']);
   },
 
   listenPhotos: (callback: (photos: HighlightPhoto[]) => void): (() => void) => {
-    return createCachedPoller<HighlightPhoto[]>('/photos', CACHE_TTL.photos, callback, 10000,
+    return createCachedPoller<HighlightPhoto[]>('/photos', CACHE_TTL.photos, callback, 30000,
       (photos) => (Array.isArray(photos) ? photos : []));
   },
 
   listenActivities: (callback: (activities: any[]) => void): (() => void) => {
-    return createCachedPoller<any[]>('/activities', CACHE_TTL.activities, callback, 5000,
+    return createCachedPoller<any[]>('/activities', CACHE_TTL.activities, callback, 15000,
       (acts) => (Array.isArray(acts) ? acts : []));
   },
 
@@ -633,7 +733,23 @@ export const mongoService = {
     return createPoller(
       () => get<any[]>(`/notifications/${userId}`),
       callback,
-      5000
+      15000,
+      { socketEvents: ['notification:new', 'notification:removed'] }
+    );
+  },
+
+  // Bandwidth Phase 1: badge counts only (~40 bytes) for Layout/Apps.
+  // Socket notification:new refreshes instantly (toast unchanged);
+  // 15s poll reconciles read-state changes made elsewhere.
+  listenNotificationCounts: (userId: string, callback: (counts: { unread: number; unreadMsg: number }) => void): (() => void) => {
+    return createPoller(
+      async () => {
+        const data = await get<any>(`/notifications/${userId}/counts`);
+        return { unread: Number(data?.unread) || 0, unreadMsg: Number(data?.unreadMsg) || 0 };
+      },
+      callback,
+      15000,
+      { socketEvents: ['notification:new', 'notification:removed'] }
     );
   },
 

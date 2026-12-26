@@ -350,6 +350,11 @@ router.get('/threads', optionalAuth, async (req, res) => {
     const filter = { status: { $ne: 'pending' }, id: { $ne: STAFF_THREAD_ID } };
     if (req.query.categoryId) filter.categoryId = req.query.categoryId;
     if (req.query.type) filter.type = req.query.type;
+    // Bandwidth Phase 1: ?count=1 returns just the number (Apps header
+    // polled the full thread list every 30s to read .length).
+    if (req.query.count === '1') {
+      return res.json({ count: await ForumThread.countDocuments(filter) });
+    }
     const threads = await ForumThread.find(filter).lean();
     const staffViewer = await isStaffDb(req.user?.id);
     res.json(threads.map(t => threadForViewer(t, !t.repliesHidden || staffViewer || t.authorId === req.user?.id)));

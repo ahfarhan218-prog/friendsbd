@@ -2,6 +2,7 @@ import { triggerToast } from '../components/NotificationToast';
 import { GameLog, CoinStats } from '../types';
 import { mongoService, API_BASE, getAuthHeaders } from './mongoService';
 import { isPremiumActive } from './membership';
+import { getSocket } from './socketService';
 
 /**
  * Real-time Multi-Tier Coin Service (v4.0 — MongoDB Backend)
@@ -226,9 +227,53 @@ export const gameService = {
       }
     };
 
-    // Start polling game states every 1.5s
-    setInterval(pollGameStates, 1500);
-    pollGameStates();
+    // Bandwidth Phase 1 (2026-12-26): smart poll cadence instead of a
+    // flat 1.5s on every page, window or not.
+    //  - Coin page + window open / coin live: 2s (claim fairness).
+    //  - Any window open or coin live, other pages: 5s.
+    //  - All windows closed: 60s (force drops still arrive instantly
+    //    via the server 'coin-dropped' socket event below).
+    //  - Hidden tab: paused; visible again = immediate fresh poll.
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let socketAttached: any = null;
+    const isHidden = () => typeof document !== 'undefined' && document.hidden;
+    const onCoinPage = () => /coin-game|silver-game|colorball/.test(`${window.location.pathname}${window.location.hash}`);
+    const anyWindowOpen = () => {
+      const hour = getDhakaDate().getHours();
+      return (hour >= 10 && hour < 15) || (hour >= 17 && hour < 24);
+    };
+    const anyCoinLive = () => [STORAGE_COIN_ID, STORAGE_SILVER_ID, STORAGE_COLOR_ID]
+      .some((key) => safeParse(key, null)?.active);
+    const nextDelay = () => {
+      if (anyCoinLive() || anyWindowOpen()) return onCoinPage() ? 2000 : 5000;
+      return 60000;
+    };
+    const attachSocket = () => {
+      if (socketAttached) return;
+      try {
+        const socket = getSocket();
+        if (!socket) return;
+        socketAttached = socket;
+        socket.on('coin-dropped', () => { if (!isHidden()) runPoll(); });
+      } catch { /* polling fallback remains */ }
+    };
+    const runPoll = async () => {
+      if (isHidden()) return;
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      attachSocket();
+      await pollGameStates();
+      if (!isHidden()) pollTimer = setTimeout(runPoll, nextDelay());
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (isHidden()) {
+          if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+        } else {
+          runPoll();
+        }
+      });
+    }
+    runPoll();
 
     // Phase 1: the client-side spawn loops are RETIRED. Coin drops and
     // spawn timing are now owned by the server-side timer in

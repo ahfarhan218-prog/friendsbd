@@ -61,7 +61,7 @@ t('bot-only list = null', selectNewestMember([bot]) === null);
 
 t('home uses selector + derived label, no permanent Just joined', home.includes('selectNewestMember(usersList)') && home.includes('joinedAgoLabel(newestUser.createdAt, nowMs)') && !home.includes("sub: 'Just joined!'"));
 t('home newest avatar + profile click preserved', home.includes('avatar: newestUser.avatar') && home.includes('encodeURIComponent(newestUser.username || newestUser.id)'));
-t('users poll 5s fresh replaces cache paint', mongo.includes("createCachedPoller<User[]>('/users', CACHE_TTL.users, callback, 5000, normalizeUsers)") && mongo.includes('const fresh = await get<any>(path);'));
+t('users poll 15s lite fresh replaces cache paint', mongo.includes("createCachedPoller<User[]>('/users?lite=1', CACHE_TTL.users, callback, 15000, normalizeUsers)") && mongo.includes('const fresh = await get<any>(path);'));
 t('label clock ticks every second', home.includes('setInterval(() => setCurrentTime(new Date()), 1000)'));
 
 console.log(`\n${pass}/${pass + fail} pass`);

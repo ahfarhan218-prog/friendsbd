@@ -43,7 +43,7 @@ ok('chatgirl popup only when created', cg.includes('if (created) {') && cg.index
 const messagesRoute = read('server/routes/messages.js');
 ok('normal DM unchanged: popup + push + notification endpoint', messagesRoute.includes("emitToUser(otherId, 'inbox:message'") && messagesRoute.includes("firePush(otherId, 'inbox-message'") && messagesRoute.includes("type: 'MESSAGE'"));
 const layout = read('components/Layout.tsx');
-ok('alerts/inbox badges count Notification docs only', layout.includes("n.type === 'MESSAGE'") && layout.includes("n.type !== 'MESSAGE'"));
+ok('alerts/inbox badges count Notification docs only', layout.includes('listenNotificationCounts') && read('server/routes/notifications.js').includes("type: 'MESSAGE'") && read('server/routes/notifications.js').includes("type: { $ne: 'MESSAGE' }"));
 const users = read('server/routes/users.js');
 ok('client seconds ignored', users.includes('client-sent') && users.includes('recordOnlineHeartbeat(req.params.userId)'));
 const app = read('App.tsx');
