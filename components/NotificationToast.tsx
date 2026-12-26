@@ -44,6 +44,7 @@ const NotificationToast: React.FC = () => {
   const toastAvatar = safeText(activeToast.senderAvatar);
   const toastKey = safeText(activeToast.id) || 'toast';
   const isSystem = activeToast.type === 'SYSTEM' || activeToast.senderId === 'system';
+  const isSecurity = toastName === 'Security' || /new login/i.test(toastMessage);
 
   const open = () => {
     if (activeToast.shoutId) navigate(`/shouts?id=${activeToast.shoutId}`);
@@ -52,33 +53,33 @@ const NotificationToast: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-none fixed left-3 right-3 top-[76px] z-[110] flex justify-center sm:left-auto sm:right-5 sm:top-5 sm:w-[380px]">
+    <div className="pointer-events-none fixed left-3 right-3 top-[76px] z-[110] flex justify-center sm:left-auto sm:right-5 sm:top-auto sm:bottom-5 sm:w-[380px]">
       <AnimatePresence>
         <motion.div
           key={toastKey}
-          initial={{ opacity: 0, y: -14, scale: 0.98 }}
+          initial={{ opacity: 0, y: 14, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -8, scale: 0.98 }}
+          exit={{ opacity: 0, y: 8, scale: 0.98 }}
           transition={{ duration: 0.22 }}
           onClick={open}
-          className="pointer-events-auto relative w-full cursor-pointer overflow-hidden rounded-[20px] border border-[#cfe0f5] bg-white p-3.5 shadow-[0_18px_45px_rgba(30,58,138,0.20)]"
+          className={`pointer-events-auto relative w-full cursor-pointer overflow-hidden rounded-[20px] border p-3.5 shadow-[0_18px_45px_rgba(30,58,138,0.20)] ${isSecurity ? 'border-[#1e3a8a] bg-[#1e3a8a] text-white' : 'border-[#cfe0f5] bg-white'}`}
           role="status"
         >
           <div className="flex items-start gap-3">
             {isSystem ? (
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1e3a8a] text-lg text-white" aria-hidden="true">
-                {toastMessage.includes('🏆') ? '🏆' : toastMessage.includes('💎') ? '💎' : '✨'}
+                {isSecurity ? '🛡️' : toastMessage.includes('🏆') ? '🏆' : toastMessage.includes('💎') ? '💎' : '✨'}
               </span>
             ) : (
               <Avatar src={toastAvatar} name={toastName} className="h-11 w-11 shrink-0 rounded-full border border-blue-200 object-cover" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[14.5px] font-black text-slate-900">{toastName}</p>
-              <p className="mt-0.5 line-clamp-3 text-[13px] font-semibold leading-snug text-slate-600">
-                {toastMessage.replace(/🏆|💎|🥇|✨/g, '').trim() || toastMessage}
+              <p className={`truncate text-[14.5px] font-black ${isSecurity ? 'text-white' : 'text-slate-900'}`}>{toastName}</p>
+              <p className={`mt-0.5 line-clamp-3 text-[13px] font-semibold leading-snug ${isSecurity ? 'text-blue-100' : 'text-slate-600'}`}>
+                {toastMessage.replace(/🏆|💎|🥇|✨|🚨/g, '').trim() || toastMessage}
               </p>
               {(activeToast.shoutId || activeToast.link) && (
-                <p className="mt-1.5 text-[11px] font-black uppercase tracking-wider text-[#2563eb]">Tap to view</p>
+                <p className={`mt-1.5 text-[11px] font-black uppercase tracking-wider ${isSecurity ? 'text-blue-200' : 'text-[#2563eb]'}`}>{isSecurity ? 'Tap to check Security' : 'Tap to view'}</p>
               )}
             </div>
             <button

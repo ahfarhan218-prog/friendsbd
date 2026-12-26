@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const InboxAttachment = require('../models/InboxAttachment');
 const { MAX_ATTACHMENT_SIZE, validateAttachment, attachmentPreview } = require('../utils/inboxAttachment');
 const { buildInboxArrival, emitInboxArrival } = require('../utils/inboxArrival');
+const { effectiveTick } = require('../utils/verifiedTick');
 
 const privateUploadDir = process.env.VERCEL === '1'
   ? path.join('/tmp', 'private-inbox-uploads')
@@ -217,7 +218,7 @@ router.post('/conv/:convId/messages', authenticateToken, async (req, res) => {
           if (p !== req.user.id) inc[`unread_${p}`] = 1;
         }
         const convUpdate = {
-          $set: { lastMessage: preview, lastTimestamp: msg.timestamp, lastSenderId: req.user.id },
+          $set: { lastMessage: preview, lastTimestamp: msg.timestamp, lastSenderId: req.user.id, [`unread_${req.user.id}`]: 0 },
         };
         // An empty $inc object is rejected by MongoDB, so only add it when
         // there is another participant to count unread for.
@@ -303,7 +304,31 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
     const limit = isPremiumActive(caller) ? 200 : 50;
     const convs = await Conversation.find({ participantIds: req.params.userId })
       .sort({ lastTimestamp: -1 }).limit(limit).lean();
-    res.json(convs);
+    // Participant profiles ride with the list so real names/avatars
+    // render immediately — the client used to resolve ids against the
+    // 15s lite user poll and showed generic "Member" rows until it
+    // landed (and forever for anyone missing from that list).
+    const otherIds = [...new Set(convs.flatMap(c => (c.participantIds || []).filter(id => id !== req.params.userId)))];
+    const profiles = {};
+    if (otherIds.length) {
+      const users = await User.find({ id: { $in: otherIds } }).lean();
+      for (const u of users) {
+        profiles[u.id] = {
+          id: u.id,
+          name: u.id === 'bot_chatgirl' ? 'Chatgirl' : u.name,
+          username: u.username, avatar: u.avatar, role: u.role, user_role: u.user_role,
+          isPremium: u.isPremium, premiumExpiry: u.premiumExpiry, premiumUntil: u.premiumUntil,
+          isBot: u.isBot, lastInteractionAt: u.lastInteractionAt, lastActiveTime: u.lastActiveTime,
+          verifiedTick: effectiveTick(u),
+        };
+      }
+    }
+    res.json(convs.map(c => ({
+      ...c,
+      participantProfiles: Object.fromEntries(
+        (c.participantIds || []).filter(id => id !== req.params.userId && profiles[id]).map(id => [id, profiles[id]])
+      ),
+    })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

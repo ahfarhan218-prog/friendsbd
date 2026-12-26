@@ -84,7 +84,8 @@ const Auth: React.FC<AuthProps> = ({ mode, onAuth }) => {
         senderName: 'Security',
         senderAvatar: user.avatar || 'https://picsum.photos/seed/admin/200',
         type: 'SYSTEM',
-        message: `🚨 New login from a device we haven't seen before. Was this you? Check Settings → Security → Login Alerts.`,
+        message: `New login from a device we haven't seen before. Was this you? Check Settings → Security → Login Alerts.`,
+        link: '/settings',
         timestamp: Date.now(),
         isRead: false
       } as any);

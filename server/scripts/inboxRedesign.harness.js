@@ -24,7 +24,7 @@ ok('thread overflow duel inside', inbox.includes('aria-label="Chat options"') &&
 ok('no fake call buttons', !inbox.includes('Voice calls') && !inbox.includes('Video calls') && !inbox.includes('coming soon'));
 ok('date separators', inbox.includes('dateLabel(msg.timestamp)') && inbox.includes("'Today'") && inbox.includes("'Yesterday'"));
 ok('typing seen sent', inbox.includes('is typing…') && inbox.includes('✓✓ Seen') && inbox.includes('✓ Sent'));
-ok('composer emoji attach B textarea send', inbox.includes('aria-label="Emoji"') && inbox.includes('aria-label="Attach a file"') && inbox.includes('[B]') && inbox.includes('<textarea') && inbox.includes('max-h-[112px]') && inbox.includes('aria-label="Send message"'));
+ok('composer emoji attach B textarea send', inbox.includes('aria-label="Emoji"') && inbox.includes('aria-label="Attach a file"') && inbox.includes('[B]') && inbox.includes('<textarea') && inbox.includes('max-h-[120px]') && inbox.includes('aria-label="Send message"'));
 ok('enter send shift newline', inbox.includes("e.key === 'Enter' && !e.shiftKey"));
 ok('attachment preview remove error', inbox.includes('Attachment preview') && inbox.includes('Remove attachment') && inbox.includes('attachmentError'));
 ok('image resize bandwidth', inbox.includes('prepareAttachment') && inbox.includes('1600') && inbox.includes("image/webp"));
