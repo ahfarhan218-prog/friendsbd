@@ -13,7 +13,7 @@ ck('remove from any real candidate',up.includes('avatarCandidates(currentAvatar'
 ck('profile passes candidates to dialog',profile.includes('fallbackAvatars={profile.avatarCandidates}'));
 ck('userprofile passes session to dialog',userProfile.includes('viewerSession?.avatar')&&userProfile.includes('fallbackAvatars='));
 ck('no visible provider in dialog',!up.includes('saved to ImgBB')&&!up.includes('Uploading to ImgBB'));
-ck('generic upload errors',img.includes('Profile photo upload is not available right now')&&!img.includes('VITE_IMGBB_API_KEY.\'')&&img.includes('Network error while uploading your photo'));
+ck('generic upload errors',img.includes('Could not save your photo right now')&&!img.includes('VITE_IMGBB_API_KEY.\'')&&img.includes('Network error while saving your photo'));
 // 2 avatar one source
 ck('shared candidate helper',av.includes('export function avatarCandidates'));
 ck('shared merge helper',av.includes('export function mergeAvatarFields'));

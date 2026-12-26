@@ -40,6 +40,8 @@ const { effectiveTick, goldDiscountedPrice } = require('../utils/verifiedTick');
 const { REVEAL_GAMES, resolveRevealPlan, effectiveRevealUntil, overlappingActiveReveal, revealPrice } = require('../utils/revealSubscription');
 const { recordRewardHistory } = require('../utils/rewardHistory');
 const Photo = require('../models/Photo');
+const AvatarPhoto = require('../models/AvatarPhoto');
+const multer = require('multer');
 const AccountDeleteRequest = require('../models/AccountDeleteRequest');
 const { validDeactivateDays, deactivatedUntil } = require('../utils/accountLifecycle');
 const { checkStaffPinUnlock } = require('../utils/staffPin');
@@ -1001,6 +1003,95 @@ router.get('/by-username/:username', authenticateToken, async (req, res) => {
   }
 });
 
+
+// ── Durable profile photo (2026-12-26 save-network fix) ─────────────
+// The browser first tries its direct photo route; when that network
+// path fails (or is not configured) the cropped JPEG lands here and
+// the bytes live in MongoDB — never on the host's ephemeral disk.
+// The public serving URL is versioned, so it can cache immutably and
+// a new photo busts the cache by changing ?v=.
+const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1024 * 1024, files: 2 } });
+function sniffImageType(buffer) {
+  if (!buffer || buffer.length < 12) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png';
+  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+router.post('/me/avatar-photo', authenticateToken,
+  avatarUpload.fields([{ name: 'main', maxCount: 1 }, { name: 'thumb', maxCount: 1 }]),
+  async (req, res) => {
+    try {
+      const mainFile = req.files?.main?.[0];
+      const thumbFile = req.files?.thumb?.[0];
+      const mainType = mainFile && sniffImageType(mainFile.buffer);
+      if (!mainFile || !mainType) {
+        return res.status(415).json({ success: false, message: 'Please choose a JPG, PNG or WebP photo.' });
+      }
+      const thumbType = thumbFile ? sniffImageType(thumbFile.buffer) : null;
+      const now = Date.now();
+      await AvatarPhoto.findOneAndUpdate(
+        { userId: req.user.id },
+        { $set: {
+          main: mainFile.buffer,
+          thumb: thumbType ? thumbFile.buffer : mainFile.buffer,
+          contentType: mainType,
+          thumbContentType: thumbType || mainType,
+          updatedAt: now,
+        } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      const host = req.get('host');
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+      const base = `${protocol}://${host}/api/users/${encodeURIComponent(req.user.id)}/avatar-photo`;
+      const avatarUrl = `${base}?v=${now}`;
+      const thumbUrl = `${base}?size=thumb&v=${now}`;
+      const before = await User.findOne({ id: req.user.id }).select('avatar').lean();
+      const updated = await User.findOneAndUpdate(
+        { id: req.user.id },
+        { $set: { avatar: avatarUrl, avatarThumb: thumbUrl } },
+        { new: true }
+      ).lean();
+      if (!updated) return res.status(404).json({ success: false, message: 'User not found' });
+      if (!before || before.avatar !== avatarUrl) {
+        try {
+          const exists = await Photo.findOne({ uploadedBy: req.user.id, url: avatarUrl, kind: 'profile' }).lean();
+          if (!exists) {
+            const photoId = 'ph_' + now + '_' + Math.random().toString(36).substr(2, 6);
+            await Photo.findOneAndUpdate(
+              { id: photoId },
+              { $set: { id: photoId, url: avatarUrl, caption: '', uploadedBy: req.user.id, privacy: 'public', kind: 'profile', timestamp: now },
+                $setOnInsert: { likes: 0, lovedBy: [], comments: [], downloads: 0 } },
+              { upsert: true, new: true, setDefaultsOnInsert: true }
+            );
+          }
+        } catch (e) { console.warn('Gallery profile-photo auto-post failed (non-fatal):', e.message); }
+      }
+      res.json({ success: true, data: { avatarUrl, thumbUrl } });
+    } catch (err) {
+      console.error('avatar-photo save failed:', err.message);
+      res.status(500).json({ success: false, message: 'Could not save your photo. Please try again.' });
+    }
+  });
+
+router.get('/:userId/avatar-photo', async (req, res) => {
+  try {
+    const photo = await AvatarPhoto.findOne({ userId: req.params.userId }).lean();
+    if (!photo || !photo.main) return res.status(404).json({ error: 'Photo not found' });
+    const thumb = req.query.size === 'thumb' && photo.thumb;
+    const body = thumb ? photo.thumb : photo.main;
+    const etag = `"avatar-${req.params.userId}-${photo.updatedAt}-${thumb ? 't' : 'm'}"`;
+    res.set('Content-Type', thumb ? (photo.thumbContentType || photo.contentType) : photo.contentType);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('ETag', etag);
+    res.set('X-Content-Type-Options', 'nosniff');
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.send(Buffer.isBuffer(body) ? body : Buffer.from(body.buffer || body));
+  } catch (err) {
+    res.status(500).json({ error: 'Could not load photo' });
+  }
+});
+
 // POST create/upsert user (authenticated users only)
 router.post('/', authenticateToken, async (req, res) => {
   try {
@@ -1126,6 +1217,9 @@ router.patch('/:userId', authenticateToken, async (req, res) => {
       { new: true }
     ).lean();
     if (!updated) return res.status(404).json({ error: 'User not found' });
+    if (safeData.avatar === '') {
+      try { await AvatarPhoto.deleteOne({ userId: req.params.userId }); } catch { /* best effort */ }
+    }
     // Gallery (2026-12-14): a new profile picture auto-posts to the
     // Gallery as a public 'profile' photo. Only on an actual change to
     // a non-empty URL, deduped by (user, url, kind) so session restores

@@ -5,7 +5,7 @@
 // carries no image bytes/bandwidth. Missing ImgBB key = friendly
 // error telling the user Admin must add VITE_IMGBB_API_KEY.
 import React, { useEffect, useRef, useState } from 'react';
-import { uploadProfilePicToImgBB, hasImgBBKey, IMGBB_NOT_CONFIGURED } from '../utils/imgbb';
+import { saveProfilePhoto } from '../utils/imgbb';
 import { avatarCandidates, defaultAvatarUrl, profileGenderTheme } from '../utils/defaultAvatar';
 
 interface Props {
@@ -135,26 +135,30 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, fal
     const srcSize = VIEW / scale;
     const srcX = -pos.x / scale;
     const srcY = -pos.y / scale;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
     ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, size, size);
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else canvas.toBlob((fallback) => (fallback ? resolve(fallback) : reject(new Error('Could not prepare the photo.'))), 'image/jpeg', 0.9);
-    }, 'image/webp', 0.88);
+      else canvas.toBlob((fallback) => (fallback ? resolve(fallback) : reject(new Error('Could not prepare the photo.'))), 'image/png');
+    }, 'image/jpeg', 0.88);
   });
 
   const save = async () => {
     if (!objectUrl || busy) return;
-    if (!hasImgBBKey()) { setError(IMGBB_NOT_CONFIGURED); return; }
-    setBusy(true); setError(''); setProgress(0);
+    setBusy(true); setError(''); setProgress(5);
     try {
       setStage('Preparing photo…');
       const main = await renderBlob(512);
-      const thumb = await renderBlob(128);
+      const thumb = await renderBlob(128).catch(() => null);
+      setProgress(12);
       setStage('Uploading photo…');
-      const avatarUrl = await uploadProfilePicToImgBB(main, (p) => setProgress(Math.round(p * 0.85)));
-      const thumbUrl = await uploadProfilePicToImgBB(thumb, (p) => setProgress(85 + Math.round(p * 0.15)));
+      const { avatarUrl, thumbUrl } = await saveProfilePhoto(main, thumb,
+        (p) => setProgress(Math.max(12, Math.min(95, 12 + Math.round(p * 0.83)))));
+      setProgress(97);
       setStage('Saving…');
       await onSaved(avatarUrl, thumbUrl);
+      setProgress(100);
       onClose();
     } catch (err: any) {
       setError(err?.message || 'Upload failed. Please try again.');
@@ -233,9 +237,6 @@ const ProfileAvatarUpload: React.FC<Props> = ({ open, gender, currentAvatar, fal
         )}
 
         {error && <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600">{error}</p>}
-        {!hasImgBBKey() && !error && (
-          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">{IMGBB_NOT_CONFIGURED}</p>
-        )}
       </div>
     </div>
   );

@@ -659,7 +659,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           </PageWrapper>
 
           {/* Coin alerts */}
-          <div className="coin-alerts">
+          <div className={`coin-alerts ${location.pathname === '/home' ? 'coin-alerts-home' : ''}`}>
             <AnimatePresence>
               {!hideCoinAlerts && goldActive && location.pathname !== '/coin-game' && (
                 <motion.div key="gold-anim" initial={{ scale: 0, x: 50 }} animate={{ scale: 1, x: 0 }} exit={{ scale: 0, x: 50 }}>
@@ -691,7 +691,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
                 <button
                   key={item.id}
                   onClick={() => navigate(item.path)}
-                  className={`mobile-nav-item ${active ? 'mobile-item-active' : ''} ${item.id === 'apps' ? 'mobile-nav-centre' : ''}`}
+                  aria-current={active ? 'page' : undefined} className={`mobile-nav-item ${active ? 'mobile-item-active' : ''} ${item.id === 'apps' ? 'mobile-nav-centre' : ''}`}
                 >
                   {active && (
                     <motion.div
@@ -842,7 +842,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
           text-align: left; width: 100%; white-space: nowrap; overflow: hidden;
         }
         .sidebar-nav-item:hover { background: #eff6ff; color: #1d4ed8; }
-        .nav-item-active { background: #dbeafe !important; color: #1d4ed8 !important; border: 1px solid #bfdbfe; }
+        .nav-item-active { background: linear-gradient(135deg,#2563eb,#1e3a8a) !important; color: #fff !important; border: 1px solid #1e3a8a; box-shadow: 0 8px 20px rgba(37,99,235,.35); font-weight: 900; }
         .nav-item-collapsed { justify-content: center; padding: 10px; }
         .nav-active-bar { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 60%; border-radius: 0 4px 4px 0; background: #2563eb; }
         .nav-emoji { font-size: 1.1rem; flex-shrink: 0; }
@@ -888,7 +888,7 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
 
         /* Coin alerts */
         .coin-alerts { position: fixed; bottom: 96px; right: 1rem; z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 10px; }
-        @media (max-width: 767px) { .coin-alerts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); right: 0.65rem; gap: 8px; } .coin-alert-btn { width: 44px !important; height: 44px !important; font-size: 1.15rem !important; border-width: 2px !important; } }
+        @media (max-width: 767px) { .coin-alerts-home { display: none; } .coin-alerts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); right: 0.65rem; gap: 8px; } .coin-alert-btn { width: 44px !important; height: 44px !important; font-size: 1.15rem !important; border-width: 2px !important; } }
         .coin-alert-btn { pointer-events: auto; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; border: 3px solid #fff; box-shadow: 0 8px 25px rgba(0,0,0,0.25); text-decoration: none; animation: coinPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
         .coin-gold { background: linear-gradient(135deg, #f59e0b, #f97316); box-shadow: 0 8px 25px rgba(245,158,11,0.5); }
         .coin-silver { background: linear-gradient(135deg, #94a3b8, #64748b); box-shadow: 0 8px 25px rgba(100,116,139,0.5); }
@@ -911,11 +911,11 @@ const LayoutInner: React.FC<LayoutProps> = ({ user, onLogout }) => {
         }
 
         .mobile-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border: none; background: transparent; cursor: pointer; position: relative; border-radius: 999px; transition: all 0.2s; }
-        .mobile-active-bg { position: absolute; inset: 0; background: #dbeafe; border-radius: 999px; }
+        .mobile-active-bg { position: absolute; inset: 0; background: linear-gradient(135deg,#2563eb,#1e3a8a); border: 2px solid #93c5fd; border-radius: 999px; box-shadow: 0 8px 20px rgba(37,99,235,.4); }
         .mobile-icon-wrap { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; }
         .mobile-emoji { font-size: 1.2rem; filter: grayscale(0); transition: transform 0.2s; }
         .mobile-nav-item:not(.mobile-item-active) .mobile-emoji { filter: grayscale(0.5) opacity(0.6); }
-        .mobile-item-active .mobile-emoji { transform: scale(1.1); }
+        .mobile-item-active .mobile-emoji { transform: scale(1.18); filter: none; } .mobile-item-active .mobile-label { color: #fff; font-weight: 900; }
         .mobile-badge { position: absolute; top: -6px; right: -8px; background: #2563eb; color: #fff; font-size: 0.55rem; font-weight: 900; min-width: 16px; height: 16px; border-radius: 999px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; padding: 0 3px; }
         .mobile-label { position: relative; z-index: 1; font-size: 0.55rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; transition: color 0.2s; white-space: nowrap; }
         .mobile-label-active { color: #1d4ed8; }

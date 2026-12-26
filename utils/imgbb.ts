@@ -92,37 +92,142 @@ export async function uploadImageToImgBB(file: File): Promise<string> {
   return uploadToBackend(file);
 }
 
-// ── Profile picture: ImgBB ONLY (2026-12-26 user rule) ─────────────
-// Profile pics must never land on Render's ephemeral disk. When the
-// ImgBB API key is not configured this throws a clear, friendly
-// error instead of silently falling back to the backend.
-export const IMGBB_NOT_CONFIGURED =
-  'Profile photo upload is not available right now. Please try again later.';
+// ── Profile picture save (2026-12-26 network fix) ──────────────────
+// Live failure: crop worked, Save twice hit XHR onerror ("Network
+// error") with no progress and nothing persisted. Root causes fixed:
+//  1. The cropped Blob was appended UNNAMED (filename "blob", no
+//     extension) as WebP — the direct route can reject/drop that.
+//     Now the component renders a named JPEG and we always send a
+//     real filename.
+//  2. No timeout/retry: a hung or dropped request surfaced raw.
+//     Now 45s timeout + one retry on network/5xx.
+//  3. No fallback: when the direct route is unreachable or not
+//     configured, the photo saves through our own authenticated
+//     endpoint, which stores the bytes durably in the database and
+//     returns a versioned URL. No API key is ever asked for, and no
+//     destination/provider name is shown to the user.
+export const PROFILE_PHOTO_UNAVAILABLE =
+  'Could not save your photo right now. Please try again.';
 
-export function hasImgBBKey(): boolean {
-  return !!IMGBB_API_KEY;
+function namedPhoto(file: File | Blob, name: string): File {
+  if (file instanceof File && /\.(jpe?g|png|webp)$/i.test(file.name)) return file;
+  const type = file.type || 'image/jpeg';
+  const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
+  return new File([file], `${name}.${ext}`, { type });
 }
 
-export function uploadProfilePicToImgBB(
-  file: File | Blob,
+function xhrUpload(
+  url: string,
+  formData: FormData,
+  headers: Record<string, string>,
   onProgress?: (percent: number) => void,
-): Promise<string> {
-  if (!IMGBB_API_KEY) return Promise.reject(new Error(IMGBB_NOT_CONFIGURED));
+): Promise<{ status: number; data: any }> {
   return new Promise((resolve, reject) => {
-    const formData = new FormData();
-    formData.append('image', file);
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.imgbb.com/1/upload?key=${encodeURIComponent(IMGBB_API_KEY)}`);
+    xhr.open('POST', url);
+    xhr.timeout = 45000;
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
     };
     xhr.onload = () => {
       let data: any = null;
       try { data = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
-      if (data?.success && data?.data?.url) { resolve(data.data.url as string); return; }
-      reject(new Error(`Photo upload failed (HTTP ${xhr.status}). Please try again.`));
+      resolve({ status: xhr.status, data });
     };
-    xhr.onerror = () => reject(new Error('Network error while uploading your photo. Please try again.'));
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.ontimeout = () => reject(new Error('timeout'));
     xhr.send(formData);
   });
+}
+
+async function directUpload(file: File | Blob, onProgress?: (percent: number) => void): Promise<string> {
+  if (!IMGBB_API_KEY) throw new Error('not-configured');
+  let lastError: Error = new Error('network');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const formData = new FormData();
+      formData.append('image', namedPhoto(file, 'profile-photo'));
+      const { status, data } = await xhrUpload(
+        `https://api.imgbb.com/1/upload?key=${encodeURIComponent(IMGBB_API_KEY)}`,
+        formData, {}, onProgress,
+      );
+      if (data?.success && data?.data?.url) return data.data.url as string;
+      if (status >= 500) { lastError = new Error('server'); continue; }
+      throw new Error('rejected');
+    } catch (err: any) {
+      lastError = err;
+      if (err?.message === 'rejected') throw err;
+    }
+  }
+  throw lastError;
+}
+
+async function backendSave(
+  main: File | Blob,
+  thumb: File | Blob | null,
+  onProgress?: (percent: number) => void,
+): Promise<{ avatarUrl: string; thumbUrl: string }> {
+  const formData = new FormData();
+  formData.append('main', namedPhoto(main, 'profile-photo'));
+  if (thumb) formData.append('thumb', namedPhoto(thumb, 'profile-thumb'));
+  const headers: Record<string, string> = {};
+  const token = authToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  let lastError: Error = new Error('network');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { status, data } = await xhrUpload(`${API_BASE}/users/me/avatar-photo`, formData, headers, onProgress);
+      if (status >= 200 && status < 300 && data?.success && data?.data?.avatarUrl) {
+        return { avatarUrl: data.data.avatarUrl, thumbUrl: data.data.thumbUrl || data.data.avatarUrl };
+      }
+      if (status >= 500) { lastError = new Error('server'); continue; }
+      throw new Error(data?.message || PROFILE_PHOTO_UNAVAILABLE);
+    } catch (err: any) {
+      lastError = err;
+      if (err?.message && err.message !== 'network' && err.message !== 'timeout' && err.message !== 'server') throw err;
+    }
+  }
+  throw lastError;
+}
+
+/** Save a cropped profile photo. Direct route first, durable own
+ *  endpoint as fallback. Thumbnail failure never blocks the save. */
+export async function saveProfilePhoto(
+  main: File | Blob,
+  thumb: File | Blob | null,
+  onProgress?: (percent: number) => void,
+): Promise<{ avatarUrl: string; thumbUrl: string }> {
+  try {
+    const avatarUrl = await directUpload(main, (p) => onProgress?.(Math.round(p * 0.8)));
+    let thumbUrl = avatarUrl;
+    if (thumb) {
+      try {
+        thumbUrl = await directUpload(thumb, (p) => onProgress?.(80 + Math.round(p * 0.15)));
+      } catch { thumbUrl = avatarUrl; }
+    }
+    onProgress?.(100);
+    return { avatarUrl, thumbUrl };
+  } catch {
+    try {
+      const saved = await backendSave(main, thumb, onProgress);
+      onProgress?.(100);
+      return saved;
+    } catch (err: any) {
+      if (err?.message && err.message !== 'network' && err.message !== 'timeout' && err.message !== 'server') throw err;
+      throw new Error('Network error while saving your photo. Please check your connection and try again.');
+    }
+  }
+}
+
+export function hasImgBBKey(): boolean {
+  return !!IMGBB_API_KEY;
+}
+
+export async function uploadProfilePicToImgBB(
+  file: File | Blob,
+  onProgress?: (percent: number) => void,
+): Promise<string> {
+  const saved = await saveProfilePhoto(file, null, onProgress);
+  return saved.avatarUrl;
 }
