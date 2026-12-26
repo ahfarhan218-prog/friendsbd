@@ -9,6 +9,7 @@ let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL', name); } };
 const inbox = read('pages/Inbox.tsx');
 const messages = read('server/routes/messages.js');
+const helper = read('server/utils/effectiveUnread.js');
 
 // 1. Server resolves EVERY participant profile, deleted included
 ok('missing ids resolved', messages.includes('missingIds') && messages.includes("profiles[id] = {"));
@@ -18,8 +19,8 @@ ok('profiles for all others', messages.includes('filter(id => id !== uid && prof
 
 // 2. Client terminal fallback + cache invalidation
 ok('client deleted fallback', inbox.includes("name: id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user'"));
-ok('fallback after sync or users loaded', inbox.includes('sc.participantProfiles || allUsers.length > 0'));
-ok('cache v2 key', inbox.includes('friends_bd_conversations:v2:${uid}'));
+ok('fallback unconditional after sync', !inbox.includes('sc.participantProfiles || allUsers.length > 0'));
+ok('cache v3 key', inbox.includes('friends_bd_conversations:v3:${uid}'));
 ok('old cache purged', inbox.includes('localStorage.removeItem(`friends_bd_conversations:${user.id}`)'));
 ok('no Member render fallback', !inbox.includes("|| 'Member'"));
 
@@ -29,8 +30,8 @@ ok('own last zero', eff({ lastSenderId: 'me', unread_me: 1 }, 'me') === 0);
 ok('legacy no lastSender own zero', eff({ unread_me: 1 }, 'me', 'me') === 0);
 ok('incoming hourly kept', eff({ lastSenderId: 'bot_chatgirl', unread_me: 1 }, 'me') === 1);
 ok('server unreadCount field', messages.includes('unreadCount,') && messages.includes('[`unread_${uid}`]: unreadCount'));
-ok('server derives lastSender', messages.includes('latestSender[c.id]'));
-ok('count endpoint same rule', messages.includes('lastSenderId !== uid) count +='));
+ok('server derives lastSender', helper.includes('latestSender[c.id]'));
+ok('count endpoint same rule', messages.includes('total: count } = await effectiveUnreadByConv') && helper.includes('lastSenderId === uid ? 0'));
 ok('client reads server unreadCount', inbox.includes("typeof sc.unreadCount === 'number'"));
 
 // 4. Pinned Chatgirl in Unread filter only with real unread
