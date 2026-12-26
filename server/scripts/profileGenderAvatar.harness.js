@@ -15,6 +15,10 @@ ok('female rose theme', def.includes('#db2777'));
 ok('male navy theme', def.includes('#1e3a8a'));
 for (const f of ['public/avatars/default-male.svg','public/avatars/default-female.svg','public/avatars/default-neutral.svg'])
   ok('asset '+f, fs.existsSync(path.join(root,f)));
+const femaleAvatar = read('public/avatars/default-female.svg');
+ok('female avatar rose purple gradients', femaleAvatar.includes('id="hijab"') && femaleAvatar.includes('#e11d63') && femaleAvatar.includes('#7e22ce'));
+ok('female avatar flower sparkle accents', femaleAvatar.includes('flower accent') && femaleAvatar.includes('sparkles'));
+ok('female avatar no visible text', !/<text\b/i.test(femaleAvatar));
 
 const avatar = read('components/Avatar.tsx');
 ok('avatar no hash palette', !avatar.includes('PALETTE') && !avatar.includes('colorFor'));
