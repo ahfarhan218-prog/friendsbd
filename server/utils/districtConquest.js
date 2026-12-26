@@ -2,9 +2,11 @@
 // Pure state-in/state-out functions: the route persists the whole season
 // state as one document with a version CAS, so every action is atomic
 // and idempotent, and this file is harness-testable without a database.
-// Jela Points are a season-only currency (milli-points internally) and
-// never convert to RP/AP/coins. RP prizes stay manual/admin-approved,
-// except the user-approved weekly champion auto-reward below.
+// Jela Points are a persistent game currency (milli-points internally):
+// the balance and point ledger carry across weekly seasons, while
+// districts and season score reset. They never convert to RP/AP/coins.
+// RP prizes stay manual/admin-approved, except the user-approved weekly
+// champion auto-reward below.
 // Backend deploys server/ only (Render root/Docker COPY server/), so the
 // district data must live inside server/ — requiring ../../shared crashes
 // startup with MODULE_NOT_FOUND on Render. Slim copy without polygons;
@@ -24,10 +26,22 @@ const DISTRICT_VALUE = { 1: 100, 2: 60, 3: 40 };
 // visible countdown or allow a fresh answer to be chosen late.
 const QUIZ_QUESTION_MS = 60 * 1000;
 const QUIZ_ANSWER_GRACE_MS = 5 * 1000;
+// Brief right/wrong feedback before the next question becomes tappable.
+// The next server deadline starts after this pause, so feedback never
+// eats into that question's full visible minute.
+const QUIZ_FEEDBACK_MS = 900;
 // User rule 2026-12-26: weekly/season winner auto-reward. This is the
 // only automatic District Conquest RP grant; extra season prizes remain
 // manual/admin-approved.
 const WEEKLY_WINNER_REWARD = { rp: 2, goldenBalls: 2, plusses: 10 };
+// User rule 2026-12-26: district income earns only while the member is
+// online/active. A server-stamped interaction opens a five-minute
+// earning window; continued interaction extends it. More than five
+// minutes idle, or an explicit offline heartbeat, pauses income with no
+// backfill for the gap. The 100-point grant is first-ever-player only:
+// weekly reset carries the existing balance and grants no new 100.
+const INCOME_IDLE_MS = 5 * 60 * 1000;
+const STARTING_WALLET_MILLI = 100000;
 
 const LEGACY_QUIZ_SEED = [
   ['What is the capital of Bangladesh?', ['Dhaka', 'Chattogram', 'Khulna', 'Rajshahi'], 0, 'Bangladesh'],
@@ -77,10 +91,16 @@ const quizTextKey = (text) => String(text || '').trim().toLowerCase().replace(/\
 // Merge newly shipped seed questions into a persisted bank without
 // touching admin edits, disabled questions, or custom additions.
 function mergeQuizSeed(state) {
+  // Once the shipped 1,000-question seed has been merged, do not rebuild
+  // id/text sets for all 1,000 questions on every state load/answer.
+  // Admin edits/custom questions already in the bank are preserved.
+  if (state.quizSeedVersion >= 1 && Array.isArray(state.quizBank) && state.quizBank.length) return state.quizBank;
   if (!Array.isArray(state.quizBank) || !state.quizBank.length) {
     state.quizBank = cloneQuizSeed();
+    state.quizSeedVersion = 1;
     return state.quizBank;
   }
+  for (const q of state.quizBank) if (q && !q.difficulty) q.difficulty = 'Normal';
   const ids = new Set(state.quizBank.map((q) => q && q.id).filter(Boolean));
   const texts = new Set(state.quizBank.map((q) => quizTextKey(q && q.text)).filter(Boolean));
   for (const q of QUIZ_SEED) {
@@ -88,7 +108,48 @@ function mergeQuizSeed(state) {
     state.quizBank.push({ ...q, options: [...q.options] });
     ids.add(q.id); texts.add(quizTextKey(q.text));
   }
+  state.quizSeedVersion = 1;
   return state.quizBank;
+}
+
+function sameQuizQuestion(a, b) {
+  return !!a && !!b && a.id === b.id && a.text === b.text
+    && JSON.stringify(a.options || []) === JSON.stringify(b.options || [])
+    && Number(a.correctIndex) === Number(b.correctIndex)
+    && (a.category || '') === (b.category || '')
+    && (a.difficulty || 'Normal') === (b.difficulty || 'Normal')
+    && (a.active !== false) === (b.active !== false);
+}
+// The 1,000-question seed already ships in server code. Persisting a
+// second copy inside the single game-state document made every load and
+// CAS save carry ~241KB before any player data. Persist only admin
+// edits, disabled seed questions and custom questions; expand the full
+// bank in memory for the rules engine/admin overview.
+function expandQuizBank(state) {
+  if (!state || (Array.isArray(state.quizBank) && state.quizBank.length)) return state;
+  if (!Array.isArray(state.quizBankOverrides) && !(state.quizSeedVersion >= 1)) return state;
+  const overrides = new Map((state.quizBankOverrides || []).filter((q) => q && q.id).map((q) => [q.id, q]));
+  const bank = QUIZ_SEED.map((seed) => {
+    const override = overrides.get(seed.id);
+    overrides.delete(seed.id);
+    const q = override || seed;
+    return { ...q, options: [...(q.options || [])] };
+  });
+  for (const q of overrides.values()) bank.push({ ...q, options: [...(q.options || [])] });
+  state.quizBank = bank;
+  delete state.quizBankOverrides;
+  state.quizSeedVersion = 1;
+  return state;
+}
+function compactStateForSave(state) {
+  if (!state || !Array.isArray(state.quizBank)) return state;
+  const seedById = new Map(QUIZ_SEED.map((q) => [q.id, q]));
+  const overrides = state.quizBank.filter((q) => {
+    const seed = q && seedById.get(q.id);
+    return !seed || !sameQuizQuestion(q, seed);
+  }).map((q) => ({ ...q, options: [...(q.options || [])] }));
+  const { quizBank, ...rest } = state;
+  return { ...rest, quizBankOverrides: overrides, quizSeedVersion: 1 };
 }
 
 function dhakaParts(ts) {
@@ -136,7 +197,8 @@ function newPlayer(user, now) {
   return {
     id: user.id, name: user.name || user.username || 'Member', username: user.username || '', avatar: user.avatar || '',
     serial: Number(user.userId) || 999999,
-    walletMilli: 100000, incomeMilli: 0, bonusMilli: 0, firstPickUsed: false, lastSettleAt: now,
+    walletMilli: STARTING_WALLET_MILLI, incomeMilli: 0, bonusMilli: 0, firstPickUsed: false, lastSettleAt: now,
+    incomeWindows: [{ from: now, until: now + INCOME_IDLE_MS }], pendingIncomeSegments: [],
     streak: 0, lastActiveDate: null, streak3Paid: false, streak7Paid: false,
     underdogChoice: null, underdogDiscountPending: false,
     borderTrioPaid: false, holdingPaid: {}, divisionPaid: {},
@@ -158,6 +220,7 @@ function createState(now) {
     // only; these are the player-facing effects shown in the game.
     announcement: null, boss: null, giftDrop: null, divisionWar: null,
     prizes: [], schedules: [], adminIds: [], suppress2xUntil: 0,
+    quizSeedVersion: 1, revengeMigrationVersion: 1,
     economy: { treasureBonus: 30, supplyBonus: 25, bossBonus: 100, giftBonus: 50 },
   };
 }
@@ -187,16 +250,30 @@ function ensureStateShape(state, now) {
   }
   // Revenge-once migration (user rule 2026-12-23): only the season's
   // first occupier may revenge, and only once. Infer both from war log
-  // for districts occupied before these fields existed.
-  for (const d of DISTRICTS) {
-    const ds = state.districts[d.id];
-    const history = state.warLog.filter((w) => w.districtId === d.id && ['claim', 'capture', 'revenge'].includes(w.type) && w.actorId)
-      .sort((x, y) => (x.at || 0) - (y.at || 0));
-    if (!ds.firstOwnerId) ds.firstOwnerId = history.length ? history[0].actorId : (ds.ownerId || null);
-    if (!ds.firstOwnerAt && history.length) ds.firstOwnerAt = history[0].at || null;
-    const priorRevenge = history.find((w) => w.type === 'revenge');
-    if (priorRevenge) { ds.revengeUsed = true; ds.revengeUsedAt = ds.revengeUsedAt || priorRevenge.at || null; ds.revengeUsedBy = ds.revengeUsedBy || priorRevenge.actorId; }
-    ds.revengeUsed = !!ds.revengeUsed;
+  // once for legacy states; new actions maintain these fields directly.
+  // The old code filtered/sorted the whole war log 64 times per request.
+  if (!(state.revengeMigrationVersion >= 1)) {
+    const firstByDistrict = {};
+    const revengeByDistrict = {};
+    for (const w of state.warLog) {
+      if (!w.districtId || !w.actorId || !['claim', 'capture', 'revenge'].includes(w.type)) continue;
+      const first = firstByDistrict[w.districtId];
+      if (!first || (w.at || 0) < (first.at || 0)) firstByDistrict[w.districtId] = w;
+      if (w.type === 'revenge') {
+        const prior = revengeByDistrict[w.districtId];
+        if (!prior || (w.at || 0) < (prior.at || 0)) revengeByDistrict[w.districtId] = w;
+      }
+    }
+    for (const d of DISTRICTS) {
+      const ds = state.districts[d.id];
+      const first = firstByDistrict[d.id];
+      const priorRevenge = revengeByDistrict[d.id];
+      if (!ds.firstOwnerId) ds.firstOwnerId = first ? first.actorId : (ds.ownerId || null);
+      if (!ds.firstOwnerAt && first) ds.firstOwnerAt = first.at || null;
+      if (priorRevenge) { ds.revengeUsed = true; ds.revengeUsedAt = ds.revengeUsedAt || priorRevenge.at || null; ds.revengeUsedBy = ds.revengeUsedBy || priorRevenge.actorId; }
+      ds.revengeUsed = !!ds.revengeUsed;
+    }
+    state.revengeMigrationVersion = 1;
   }
   state.revengeRights = state.revengeRights.filter((r) => {
     const ds = state.districts[r.districtId];
@@ -205,11 +282,13 @@ function ensureStateShape(state, now) {
   mergeQuizSeed(state);
   if (!state.season) state.season = createState(now || Date.now()).season;
   if (!state.economy) state.economy = { treasureBonus: 30, supplyBonus: 25, bossBonus: 100, giftBonus: 50 };
-  for (const q of state.quizBank || []) if (!q.difficulty) q.difficulty = 'Normal';
+  if (!(state.quizSeedVersion >= 1)) for (const q of state.quizBank || []) if (!q.difficulty) q.difficulty = 'Normal';
   for (const p of Object.values(state.players)) {
     // Income silently never accrues if these are missing/NaN (wholeMinutes
     // becomes NaN) — heal them so settle always works.
-    if (!Number.isFinite(p.walletMilli)) p.walletMilli = 100000;
+    if (!Number.isFinite(p.walletMilli)) p.walletMilli = 0; // never mint a fresh 100 while healing an existing player
+    p.incomeWindows = normalizeIncomeWindows(p.incomeWindows);
+    if (!Array.isArray(p.pendingIncomeSegments)) p.pendingIncomeSegments = [];
     if (!Number.isFinite(p.incomeMilli)) p.incomeMilli = 0;
     if (!Number.isFinite(p.bonusMilli)) p.bonusMilli = 0;
     if (!Number.isFinite(p.lastSettleAt) || !p.lastSettleAt) p.lastSettleAt = now || Date.now();
@@ -231,10 +310,65 @@ function ensureStateShape(state, now) {
   }
   return state;
 }
-function ensurePlayer(state, user, now) {
+
+function normalizeIncomeWindows(windows) {
+  const list = (Array.isArray(windows) ? windows : [])
+    .map((w) => ({ from: Number(w && w.from), until: Number(w && w.until) }))
+    .filter((w) => Number.isFinite(w.from) && Number.isFinite(w.until) && w.until > w.from)
+    .sort((a, b) => a.from - b.from || a.until - b.until);
+  const merged = [];
+  for (const w of list) {
+    const last = merged[merged.length - 1];
+    if (last && w.from <= last.until) last.until = Math.max(last.until, w.until);
+    else merged.push({ ...w });
+  }
+  // Bound persisted activity history. Fourteen days covers a weekly
+  // season plus a delayed finalize; older unsettled windows cannot be
+  // reconstructed safely and are not backfilled.
+  return merged.slice(-500);
+}
+function recordIncomeActivity(player, at) {
+  if (!player || !Number.isFinite(at)) return player;
+  player.incomeWindows = normalizeIncomeWindows([
+    ...(player.incomeWindows || []),
+    { from: at, until: at + INCOME_IDLE_MS },
+  ]);
+  return player;
+}
+function recordIncomeOffline(player, at) {
+  if (!player || !Number.isFinite(at)) return player;
+  player.incomeWindows = normalizeIncomeWindows((player.incomeWindows || [])
+    .map((w) => ({ from: w.from, until: Math.min(w.until, at) })));
+  return player;
+}
+function incomeActiveUntil(player, now) {
+  const windows = normalizeIncomeWindows(player && player.incomeWindows);
+  const active = windows.find((w) => w.from <= now && w.until > now);
+  return active ? active.until : null;
+}
+function syncIncomeActivity(player, user, now) {
+  if (!player || !user) return player;
+  const windows = [...(player.incomeWindows || []), ...(user.districtIncomeWindows || [])];
+  // Legacy users have no stored windows yet. Their latest server
+  // interaction proves activity only from that instant, never before it;
+  // an explicit offline stamp after it closes the window immediately.
+  if (Number.isFinite(user.lastInteractionAt)
+    && !(Number.isFinite(user.districtIncomeOfflineAt) && user.districtIncomeOfflineAt >= user.lastInteractionAt)) {
+    windows.push({ from: user.lastInteractionAt, until: user.lastInteractionAt + INCOME_IDLE_MS });
+  }
+  player.incomeWindows = normalizeIncomeWindows(windows);
+  if (Number.isFinite(user.districtIncomeOfflineAt)) {
+    const offlineAt = user.districtIncomeOfflineAt;
+    const laterActivity = player.incomeWindows.some((w) => w.from > offlineAt);
+    if (!laterActivity) recordIncomeOffline(player, offlineAt);
+  }
+  return player;
+}
+function ensurePlayer(state, user, now, opts = {}) {
   let p = state.players[user.id];
   if (!p) { p = newPlayer(user, now); state.players[user.id] = p; }
   else { p.name = user.name || p.name; p.username = user.username || p.username; p.avatar = user.avatar || p.avatar; if (user.userId) p.serial = Number(user.userId); }
+  if (opts.syncIncome !== false) syncIncomeActivity(p, user, now);
   return p;
 }
 function ownedIds(state, userId) {
@@ -381,33 +515,70 @@ function settlePlayer(state, player, now) {
   if (!player) return 0;
   if (player.frozen) { player.lastSettleAt = now; player.settleCarryMilli = 0; return 0; }
   if (!Number.isFinite(player.lastSettleAt) || !player.lastSettleAt) player.lastSettleAt = now;
+  player.incomeWindows = normalizeIncomeWindows(player.incomeWindows);
+  if (!Array.isArray(player.pendingIncomeSegments)) player.pendingIncomeSegments = [];
   let gained = 0;
   if (now > player.lastSettleAt) {
-    // Exact accrual to `now` (not whole minutes): the first partial
-    // minute after a claim counts, and a fractional milli carry means
-    // frequent state reads neither lose nor invent income.
+    // Exact accrual only inside server-stamped active windows. Idle
+    // time after the five-minute window and offline time earn zero and
+    // are never backfilled when the member returns. A fractional milli
+    // carry means frequent reads neither lose nor invent income.
     let exact = Number.isFinite(player.settleCarryMilli) ? player.settleCarryMilli : 0;
+    const segments = [];
     for (const id of ownedIds(state, player.id)) {
       const st = state.districts[id];
-      const from = Math.max(player.lastSettleAt, st.heldSince || player.lastSettleAt);
-      if (from < now) exact += incomeMilliExact(BY_ID[id].tier, from, now, state);
+      segments.push({
+        tier: BY_ID[id].tier,
+        from: Math.max(player.lastSettleAt, st.heldSince || player.lastSettleAt),
+        to: now,
+      });
+    }
+    // A district captured while its owner was away leaves a pending
+    // ownership segment. It settles later from that owner's real active
+    // windows, so capture never credits offline time or erases active
+    // income earned before the transfer.
+    for (const seg of player.pendingIncomeSegments) {
+      if (!seg || !RATE_MILLI_PER_MIN[seg.tier]) continue;
+      segments.push({
+        tier: seg.tier,
+        from: Math.max(player.lastSettleAt, Number(seg.from) || player.lastSettleAt),
+        to: Math.min(now, Number(seg.to) || now),
+      });
+    }
+    for (const seg of segments) {
+      if (!(seg.to > seg.from)) continue;
+      for (const w of player.incomeWindows) {
+        const from = Math.max(seg.from, w.from);
+        const to = Math.min(seg.to, w.until);
+        if (to > from) exact += incomeMilliExact(seg.tier, from, to, state);
+      }
     }
     gained = Math.floor(exact);
     player.settleCarryMilli = exact - gained;
     player.lastSettleAt = now;
+    player.pendingIncomeSegments = player.pendingIncomeSegments
+      .filter((seg) => seg && Number(seg.to) > now);
+    // Keep a window ending exactly at the settle stamp: a no-gain state
+    // poll restores the old stamp/carry to avoid rewriting the document,
+    // and that fractional segment must remain computable.
+    player.incomeWindows = player.incomeWindows.filter((w) => w.until >= now);
     if (gained > 0) {
       player.incomeMilli += gained;
       ledger(state, player, gained, 'District income', now);
       player.scoreReachedAt = now;
     }
   }
-  // 24h holding bonus, Tier 1/2, once per district per season.
-  for (const id of ownedIds(state, player.id)) {
-    const s = state.districts[id];
-    if (BY_ID[id].tier <= 2 && s.heldSince && now - s.heldSince >= DAY && !player.holdingPaid[id]) {
-      player.holdingPaid[id] = true;
-      credit(state, player, 10, `Holding bonus: ${BY_ID[id].name}`, now);
-      war(state, 'holding-bonus', player, null, BY_ID[id], 10, `${player.name} held ${BY_ID[id].name} for 24 hours (+10).`, now);
+  // 24h holding bonus, Tier 1/2, once per district per season. It is
+  // Jela income, so it pays only on an active settle; returning later
+  // can collect it, but it is not credited during idle/offline time.
+  if (incomeActiveUntil(player, now)) {
+    for (const id of ownedIds(state, player.id)) {
+      const s = state.districts[id];
+      if (BY_ID[id].tier <= 2 && s.heldSince && now - s.heldSince >= DAY && !player.holdingPaid[id]) {
+        player.holdingPaid[id] = true;
+        credit(state, player, 10, `Holding bonus: ${BY_ID[id].name}`, now);
+        war(state, 'holding-bonus', player, null, BY_ID[id], 10, `${player.name} held ${BY_ID[id].name} for 24 hours (+10).`, now);
+      }
     }
   }
   return gained;
@@ -620,7 +791,6 @@ function performAction(state, player, type, districtId, now) {
   const s = state.districts[districtId];
   const effects = [...normalizeFx];
   const defender = s.ownerId ? state.players[s.ownerId] : null;
-  if (defender && defender.id !== player.id) settlePlayer(state, defender, now);
   ledger(state, player, -price * 1000, `${ACTION_LABELS[type]}: ${district.name}`, now);
   if (player.underdogDiscountPending && ['claim', 'capture', 'revenge', 'siege'].includes(type)) player.underdogDiscountPending = false;
   player.lastPaidActionAt = now;
@@ -659,6 +829,12 @@ function performAction(state, player, type, districtId, now) {
     if (type === 'claim') player.firstPickUsed = true;
     if (!s.firstOwnerId) { s.firstOwnerId = player.id; s.firstOwnerAt = now; }
     if (defender) {
+      if (!Array.isArray(defender.pendingIncomeSegments)) defender.pendingIncomeSegments = [];
+      defender.pendingIncomeSegments.push({
+        districtId, tier: district.tier,
+        from: Math.max(defender.lastSettleAt || now, s.heldSince || defender.lastSettleAt || now),
+        to: now,
+      });
       const canRevenge = type !== 'revenge' && !s.revengeUsed && defender.id === s.firstOwnerId;
       if (canRevenge) {
         state.revengeRights = state.revengeRights.filter((r) => r.districtId !== districtId);
@@ -791,7 +967,7 @@ function startQuiz(state, player, now) {
   const shuffled = [...bank].sort((a, b) => hashStr(seed + a.id) - hashStr(seed + b.id));
   player.quiz = {
     date: today, questionIds: shuffled.slice(0, 10).map((q) => q.id), answers: [],
-    correct: 0, earned: 0, startedAt: now, questionStartedAt: now, finished: false,
+    correct: 0, earned: 0, startedAt: now, questionStartedAt: now, finished: false, lastAnswer: null,
   };
   return player.quiz;
 }
@@ -811,6 +987,9 @@ function answerQuiz(state, player, optionIndex, now, expectedQuestionId, expecte
   const question = state.quizBank.find((q) => q.id === qid);
   if (!question) throw { status: 400, error: 'Quiz question missing.' };
   const picked = Number(optionIndex);
+  if (now < quiz.questionStartedAt) {
+    throw { status: 409, error: 'Please wait for the answer feedback before answering the next question.' };
+  }
   const elapsed = now - quiz.questionStartedAt;
   // -1 is the client's explicit no-answer timeout skip. It is accepted
   // only after the visible minute has ended; a real option gets the
@@ -832,12 +1011,24 @@ function answerQuiz(state, player, optionIndex, now, expectedQuestionId, expecte
     credit(state, player, earned, 'Daily quiz', now);
     missionCounter(state, player, 'quizCorrect', now);
   }
-  quiz.answers.push({ qid, optionIndex: timeoutSkip ? null : picked, correct, timedOut, at: now });
-  quiz.questionStartedAt = now;
+  const wrong = !correct;
+  quiz.answers.push({ qid, optionIndex: timeoutSkip ? null : picked, correct, wrong, timedOut, at: now });
+  quiz.lastAnswer = {
+    questionId: qid, optionIndex: timeoutSkip ? null : picked,
+    correct, wrong, timedOut, earned, at: now,
+    currentIndex,
+    // Snapshot so a refresh during the feedback pause shows the answered
+    // question, not the next question painted with the previous result.
+    question: { id: question.id, text: question.text, options: [...(question.options || [])], category: question.category },
+  };
   if (quiz.answers.length >= quiz.questionIds.length) quiz.finished = true;
+  // Next question starts after the brief feedback pause. A refresh in
+  // that pause shows the feedback state and cannot answer early or
+  // extend the next question beyond its own full minute.
+  quiz.questionStartedAt = quiz.finished ? now : now + QUIZ_FEEDBACK_MS;
   markActive(state, player, now);
   missionCounter(state, player, 'actions', now);
-  return { ok: true, correct, timedOut, earned, finished: quiz.finished, message: timedOut ? 'Time up for that question.' : correct ? `Correct! +${earned} Jela Points.` : 'Wrong answer.', effects: [] };
+  return { ok: true, correct, wrong, timedOut, earned, finished: quiz.finished, feedbackMs: QUIZ_FEEDBACK_MS, message: timedOut ? 'Time up — counted as wrong.' : correct ? `Correct! +${earned} Jela Points.` : 'Wrong answer.', effects: [] };
 }
 function claimUnderdog(state, player, choice, now) {
   assertNotFrozen(player);
@@ -970,7 +1161,10 @@ function finalizeSeason(state, now) {
   }
   for (const p of Object.values(state.players)) settlePlayer(state, p, Math.min(now, state.season.freezeAt));
   const rows = leaderboard(state);
-  const champion = rows[0] || null;
+  // Carried balances keep existing players in the next season. A player
+  // with zero season score is not a valid winner, so an immediate or
+  // duplicate reset of an empty season cannot mint the weekly reward.
+  const champion = rows[0] && rows[0].score > 0 ? rows[0] : null;
   const mostDistricts = [...rows].sort((a, b) => b.districts - a.districts)[0] || null;
   const quizMaster = [...Object.values(state.players)].sort((a, b) => b.quizCorrectTotal - a.quizCorrectTotal)[0] || null;
   const bestRevenge = [...Object.values(state.players)].sort((a, b) => b.revengeCount - a.revengeCount)[0] || null;
@@ -1042,16 +1236,49 @@ function resetSeason(state, now, immediate = false) {
   for (const p of Object.values(state.players)) if (p.championFrame) championFrames[p.id] = true;
   const fresh = createState(w.startsAt);
   fresh.season = { id: `season_${w.startsAt}`, name: `Season of ${dhakaDateStr(w.startsAt)}`, startsAt: w.startsAt, freezeAt: w.freezeAt, status: 'active' };
+  // Weekly competition resets; earned Jela Points do not. Existing
+  // players carry their exact wallet and point ledger into the new
+  // season and receive no weekly +100. Only a genuinely first-ever
+  // player created later by ensurePlayer receives the 100 starting grant.
+  fresh.players = Object.fromEntries(Object.values(state.players).map((p) => [p.id, {
+    ...p,
+    incomeMilli: 0,
+    bonusMilli: 0,
+    firstPickUsed: false,
+    lastSettleAt: now,
+    incomeWindows: normalizeIncomeWindows(p.incomeWindows).filter((win) => win.until > now),
+    pendingIncomeSegments: [],
+    underdogChoice: null,
+    underdogDiscountPending: false,
+    borderTrioPaid: false,
+    holdingPaid: {},
+    divisionPaid: {},
+    quizCorrectTotal: 0,
+    revengeCount: 0,
+    captureCount: 0,
+    supplyClaimed: {},
+    squadId: null,
+    lastPaidActionAt: 0,
+    scoreReachedAt: now,
+  }]));
   fresh.hallOfFame = state.hallOfFame;
   fresh.quizBank = state.quizBank;
   fresh.prizes = state.prizes || [];
   fresh.adminIds = state.adminIds || [];
   fresh.economy = state.economy || fresh.economy;
+  fresh.quizSeedVersion = state.quizSeedVersion || 1;
+  fresh.revengeMigrationVersion = state.revengeMigrationVersion || 1;
   fresh.audit = state.audit || [];
+  fresh.flags = state.flags || [];
+  fresh.ledger = state.ledger || [];
+  fresh.ledgerHash = state.ledgerHash;
+  fresh.warLog = state.warLog || [];
+  fresh.idempotency = state.idempotency || {};
   fresh.announcement = state.announcement || null;
   fresh.championFrames = championFrames;
+  fresh.suppress2xUntil = state.suppress2xUntil || 0;
   Object.assign(state, fresh);
-  war(state, 'season', null, null, null, 0, `${state.season.name} has started. Empty districts claim for 30 points, occupied capture is 60.`, now);
+  war(state, 'season', null, null, null, 0, `${state.season.name} has started. Jela Point balances carried over with no weekly grant. Empty districts claim for 30 points, occupied capture is 60.`, now);
   return { effects };
 }
 // Auto-rollover when the freeze time passes; safe to call on every load.
@@ -1073,35 +1300,57 @@ function auditLog(state, admin, action, now, extra = {}) {
   state.audit.push({ id: uid('audit'), by: admin.id, byName: admin.name, action, at: now, ...extra });
   if (state.audit.length > 1000) state.audit = state.audit.slice(-1000);
 }
-function hardIntegrityFlags(state, player, now) {
+// One ledger pass shared by every player in a sweep. The old sweep
+// filtered the ledger and re-walked the whole hash chain once per
+// player (O(players x ledger)) on every game load/answer.
+function ledgerIndex(state) {
+  const entriesByUser = new Map();
+  const sumByUser = new Map();
+  const hashFlagsByUser = new Map();
+  let prev = null;
+  for (const e of state.ledger || []) {
+    if (!entriesByUser.has(e.userId)) entriesByUser.set(e.userId, []);
+    entriesByUser.get(e.userId).push(e);
+    sumByUser.set(e.userId, (sumByUser.get(e.userId) || 0) + e.changeMilli);
+    if (!e.hash || hashFlagsByUser.has('__stopped')) continue;
+    if (prev && e.prevHash !== prev) {
+      hashFlagsByUser.set(e.userId, 'Ledger hash chain broken (impossible)');
+      hashFlagsByUser.set('__stopped', true);
+      continue;
+    }
+    const expect = hashStr(`${e.prevHash}|${e.userId}|${e.changeMilli}|${e.balanceMilli}|${e.reason}|${e.at}`).toString(16);
+    if (expect !== e.hash) {
+      hashFlagsByUser.set(e.userId, 'Ledger entry hash mismatch (impossible)');
+      hashFlagsByUser.set('__stopped', true);
+      continue;
+    }
+    prev = e.hash;
+  }
+  return { entriesByUser, sumByUser, hashFlagsByUser };
+}
+function hardIntegrityFlags(state, player, now, index = ledgerIndex(state)) {
   const flags = [];
-  const entries = state.ledger.filter((l) => l.userId === player.id);
+  const entries = index.entriesByUser.get(player.id) || [];
   const last = entries[entries.length - 1];
   if (player.walletMilli < 0) flags.push('Negative wallet balance (impossible)');
   if (last && last.balanceMilli !== player.walletMilli) flags.push(`Ledger balance mismatch: ledger ${last.balanceMilli} vs wallet ${player.walletMilli} (impossible)`);
-  // Hash chain segment check (entries written before hashing have no hash).
-  let prev = null;
-  for (const e of state.ledger) {
-    if (!e.hash) continue;
-    if (prev && e.prevHash !== prev) { if (e.userId === player.id) flags.push('Ledger hash chain broken (impossible)'); break; }
-    const expect = hashStr(`${e.prevHash}|${e.userId}|${e.changeMilli}|${e.balanceMilli}|${e.reason}|${e.at}`).toString(16);
-    if (expect !== e.hash && e.userId === player.id) { flags.push('Ledger entry hash mismatch (impossible)'); break; }
-    prev = e.hash;
-  }
+  const hashFlag = index.hashFlagsByUser.get(player.id);
+  if (hashFlag) flags.push(hashFlag);
   const elapsedMin = Math.max(0, (now - state.season.startsAt) / 60000);
   const maxIncomeMilli = DISTRICTS.reduce((sum, d) => sum + RATE_MILLI_PER_MIN[d.tier], 0) * elapsedMin * 2;
   if (player.incomeMilli > maxIncomeMilli + 10000) flags.push('Income exceeds theoretical maximum for all 64 districts at 2X (impossible)');
   return flags;
 }
 function auditPlayers(state, now) {
+  const index = ledgerIndex(state);
   const flags = [];
   const push = (p, reason, severity = 'review') => flags.push({ userId: p.id, name: p.name, username: p.username, reason, severity });
   for (const p of Object.values(state.players)) {
-    for (const f of hardIntegrityFlags(state, p, now)) push(p, f, 'impossible');
-    const entries = state.ledger.filter((l) => l.userId === p.id);
+    for (const f of hardIntegrityFlags(state, p, now, index)) push(p, f, 'impossible');
+    const entries = index.entriesByUser.get(p.id) || [];
     if (state.ledger.length < 5000 && entries.length) {
-      const expected = 100000 + entries.reduce((sum, l) => sum + l.changeMilli, 0);
-      if (expected !== p.walletMilli) push(p, `Reconciliation mismatch: start 100 + ledger = ${expected / 1000}, wallet = ${p.walletMilli / 1000}`, 'impossible');
+      const expected = STARTING_WALLET_MILLI + (index.sumByUser.get(p.id) || 0);
+      if (expected !== p.walletMilli) push(p, `Reconciliation mismatch: first-ever start 100 + carried ledger = ${expected / 1000}, wallet = ${p.walletMilli / 1000}`, 'impossible');
     }
     if (p.quiz && p.quiz.finished && p.quiz.correct === 10 && p.quiz.answers.length === 10) {
       const dur = p.quiz.answers[9].at - p.quiz.startedAt;
@@ -1131,13 +1380,14 @@ function auditPlayers(state, now) {
 // Auto-freeze ONLY on impossible integrity mismatch, alert admins.
 function securitySweep(state, now) {
   const effects = [];
+  const index = ledgerIndex(state);
   for (const p of Object.values(state.players)) {
     if (p.frozen) continue;
-    const hard = hardIntegrityFlags(state, p, now);
+    const hard = hardIntegrityFlags(state, p, now, index);
     // Reconciliation is hard only when ledger is untrimmed.
-    const entries = state.ledger.filter((l) => l.userId === p.id);
+    const entries = index.entriesByUser.get(p.id) || [];
     if (state.ledger.length < 5000 && entries.length) {
-      const expected = 100000 + entries.reduce((sum, l) => sum + l.changeMilli, 0);
+      const expected = STARTING_WALLET_MILLI + (index.sumByUser.get(p.id) || 0);
       if (expected !== p.walletMilli) hard.push('Ledger reconciliation mismatch (impossible)');
     }
     if (hard.length) {
@@ -1344,6 +1594,40 @@ function adminControl(state, admin, payload, now) {
 }
 
 // ── Public view ─────────────────────────────────────────────────────
+function buildPublicQuiz(state, me, now) {
+  const quizToday = me.quiz && me.quiz.date === dhakaDateStr(now) ? me.quiz : null;
+  const currentQuestion = quizToday && !quizToday.finished
+    ? state.quizBank.find((q) => q.id === quizToday.questionIds[quizToday.answers.length]) : null;
+  return {
+    date: dhakaDateStr(now), attempted: !!quizToday, finished: !!(quizToday && quizToday.finished),
+    correct: quizToday ? quizToday.correct : 0, total: 10, earned: quizToday ? quizToday.earned : 0,
+    currentIndex: quizToday ? quizToday.answers.length : 0,
+    question: currentQuestion ? { id: currentQuestion.id, text: currentQuestion.text, options: currentQuestion.options, category: currentQuestion.category } : null,
+    questionTimeMs: QUIZ_QUESTION_MS,
+    feedbackMs: QUIZ_FEEDBACK_MS,
+    startsAt: quizToday && !quizToday.finished ? quizToday.questionStartedAt : null,
+    deadlineAt: quizToday && !quizToday.finished ? quizToday.questionStartedAt + QUIZ_QUESTION_MS : null,
+    lastAnswer: quizToday && quizToday.lastAnswer ? { ...quizToday.lastAnswer } : null,
+  };
+}
+// Quiz start/answer only needs the quiz, wallet/streak and mission
+// progress to unlock the next question. Returning all districts,
+// players, squads and war log made every tap wait on a ~47KB+ payload
+// and a full-page re-render; this patch is about 1KB.
+function buildQuizPatch(state, me, now) {
+  settlePlayer(state, me, now);
+  return {
+    serverNow: now,
+    quiz: buildPublicQuiz(state, me, now),
+    missions: missionsFor(me, now),
+    me: {
+      walletMilli: me.walletMilli,
+      walletPoints: Math.floor(me.walletMilli / 1000),
+      walletPointsExact: Math.round(me.walletMilli) / 1000,
+      streak: me.streak,
+    },
+  };
+}
 function buildPublicState(state, meId, now, canManage = false) {
   const me = state.players[meId];
   settlePlayer(state, me, now);
@@ -1391,18 +1675,21 @@ function buildPublicState(state, meId, now, canManage = false) {
       squadCount: list.filter((d) => mySquadMembers.has(state.districts[d.id].ownerId)).length,
     };
   });
-  const quizToday = me.quiz && me.quiz.date === dhakaDateStr(now) ? me.quiz : null;
-  const currentQuestion = quizToday && !quizToday.finished
-    ? state.quizBank.find((q) => q.id === quizToday.questionIds[quizToday.answers.length]) : null;
-  const rateMilliPerMin = me.frozen ? 0 : ownedIds(state, meId).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier], 0) * (is2xAt(state, now) ? 2 : 1);
+  const potentialRateMilliPerMin = me.frozen ? 0 : ownedIds(state, meId).reduce((sum, id) => sum + RATE_MILLI_PER_MIN[BY_ID[id].tier], 0) * (is2xAt(state, now) ? 2 : 1);
+  const activeUntil = me.frozen ? null : incomeActiveUntil(me, now);
+  const incomeActive = !!activeUntil && potentialRateMilliPerMin > 0;
+  const rateMilliPerMin = incomeActive ? potentialRateMilliPerMin : 0;
   const incomePerHour = rateMilliPerMin * 60 / 1000;
   // Income accrues in milli-points (Tier 3 = +0.05/min, so the integer
   // balance only ticks +1 every 20 min). Expose the exact fractional
   // balance + next-point ETA so players can SEE income adding.
   const milliToNextPoint = 1000 - (Math.abs(me.walletMilli) % 1000);
-  const nextPointAt = rateMilliPerMin > 0
+  const nextPointCandidate = rateMilliPerMin > 0
     ? now + Math.ceil((milliToNextPoint / rateMilliPerMin) * 60000)
     : null;
+  // ETA assumes the member stays active; once idle/offline the public
+  // state flips to Paused and this ETA disappears.
+  const nextPointAt = nextPointCandidate;
   return {
     serverNow: now,
     season: {
@@ -1416,6 +1703,10 @@ function buildPublicState(state, meId, now, canManage = false) {
       walletMilli: me.walletMilli, walletPoints: Math.floor(me.walletMilli / 1000),
       walletPointsExact: Math.round(me.walletMilli) / 1000,
       incomePerMinute: rateMilliPerMin / 1000,
+      incomeRatePerMinute: potentialRateMilliPerMin / 1000,
+      incomeActive,
+      incomePaused: potentialRateMilliPerMin > 0 && !incomeActive,
+      incomeActiveUntil: activeUntil,
       incomePerHour: Math.round(incomePerHour * 10) / 10,
       incomeEarnedPoints: Math.round(me.incomeMilli) / 1000,
       nextPointAt,
@@ -1429,40 +1720,45 @@ function buildPublicState(state, meId, now, canManage = false) {
       const s = state.districts[d.id];
       const owner = s.ownerId ? state.players[s.ownerId] : null;
       const revenge = myRevenge(state, meId, d.id, now);
-      return {
-        id: d.id, name: d.name, division: d.division, tier: d.tier, neighbors: d.neighbors, centroid: d.centroid,
-        ownerId: s.ownerId, ownerName: owner ? owner.name : null, ownerAvatar: owner ? owner.avatar : null,
-        firstOwnerId: s.firstOwnerId || null, firstOwnerName: s.firstOwnerId && state.players[s.firstOwnerId] ? state.players[s.firstOwnerId].name : null,
-        firstOwnerAvatar: s.firstOwnerId && state.players[s.firstOwnerId] ? state.players[s.firstOwnerId].avatar : null,
-        revengeUsed: !!s.revengeUsed, revengeUsedAt: s.revengeUsedAt || null,
-        lockLevel: s.lockLevel,
-        shield: s.shieldExpiresAt && s.shieldExpiresAt > now && ['12h', '24h'].includes(s.shieldType) ? { type: s.shieldType, expiresAt: s.shieldExpiresAt } : null,
-        pendingShield: s.pendingShield || null,
-        shieldCooldownUntil: s.shieldCooldownUntil || 0,
-        siege: s.siegeUntil > now ? { byId: s.siegeBy, byName: state.players[s.siegeBy] ? state.players[s.siegeBy].name : '', until: s.siegeUntil } : null,
-        heldSince: s.heldSince, revengeProtectedUntil: s.revengeProtectedUntil && s.revengeProtectedUntil > now ? s.revengeProtectedUntil : null, treasure: d.id === treasureId,
-        boss: !!(state.boss && state.boss.districtId === d.id),
-        bossBonus: state.boss && state.boss.districtId === d.id ? state.boss.bonus : 0,
-        gift: !!(state.giftDrop && state.giftDrop.districtId === d.id && !state.giftDrop.claimedBy),
-        giftBonus: state.giftDrop && state.giftDrop.districtId === d.id ? state.giftDrop.bonus : 0,
-        giftStartsAt: state.giftDrop && state.giftDrop.districtId === d.id ? state.giftDrop.startsAt : null,
-        ownerIsAdmin: !!(s.ownerId && (state.adminIds || []).includes(s.ownerId)),
-        myRevengeExpiresAt: revenge ? revenge.expiresAt : null,
+      // Sparse payload: static neighbours/centroid already ship with
+      // the frontend map, and empty optional fields are omitted.
+      const out = {
+        id: d.id, name: d.name, division: d.division, tier: d.tier,
+        lockLevel: s.lockLevel || 0,
         actions: actionsFor(state, me, d, now),
       };
+      if (s.ownerId) {
+        out.ownerId = s.ownerId;
+        out.ownerName = owner ? owner.name : null;
+        if (owner && owner.avatar) out.ownerAvatar = owner.avatar;
+        if ((state.adminIds || []).includes(s.ownerId)) out.ownerIsAdmin = true;
+      }
+      if (s.firstOwnerId) {
+        out.firstOwnerId = s.firstOwnerId;
+        out.firstOwnerName = state.players[s.firstOwnerId] ? state.players[s.firstOwnerId].name : null;
+      }
+      if (s.revengeUsed) { out.revengeUsed = true; out.revengeUsedAt = s.revengeUsedAt || null; }
+      if (s.shieldExpiresAt && s.shieldExpiresAt > now && ['12h', '24h'].includes(s.shieldType)) {
+        out.shield = { type: s.shieldType, expiresAt: s.shieldExpiresAt };
+      }
+      if (s.pendingShield) out.pendingShield = s.pendingShield;
+      if (s.shieldCooldownUntil) out.shieldCooldownUntil = s.shieldCooldownUntil;
+      if (s.siegeUntil > now) out.siege = { byId: s.siegeBy, byName: state.players[s.siegeBy] ? state.players[s.siegeBy].name : '', until: s.siegeUntil };
+      if (s.heldSince) out.heldSince = s.heldSince;
+      if (s.revengeProtectedUntil && s.revengeProtectedUntil > now) out.revengeProtectedUntil = s.revengeProtectedUntil;
+      if (d.id === treasureId) out.treasure = true;
+      if (state.boss && state.boss.districtId === d.id) { out.boss = true; out.bossBonus = state.boss.bonus; }
+      if (state.giftDrop && state.giftDrop.districtId === d.id && !state.giftDrop.claimedBy) {
+        out.gift = true; out.giftBonus = state.giftDrop.bonus; out.giftStartsAt = state.giftDrop.startsAt;
+      }
+      if (revenge) out.myRevengeExpiresAt = revenge.expiresAt;
+      return out;
     }),
     players, squads, mySquad, divisions,
     warLog: [...state.warLog].slice(-120).reverse(),
     events: state.events.filter((e) => e.endsAt > now).map((e) => ({ ...e, active: e.startsAt <= now && now < e.endsAt })),
     treasure: { districtId: treasureId, districtName: BY_ID[treasureId].name, bonus: 30, claimed: state.treasureClaimedDate === dhakaDateStr(now) },
-    quiz: {
-      date: dhakaDateStr(now), attempted: !!quizToday, finished: !!(quizToday && quizToday.finished),
-      correct: quizToday ? quizToday.correct : 0, total: 10, earned: quizToday ? quizToday.earned : 0,
-      currentIndex: quizToday ? quizToday.answers.length : 0,
-      question: currentQuestion ? { id: currentQuestion.id, text: currentQuestion.text, options: currentQuestion.options, category: currentQuestion.category } : null,
-      questionTimeMs: QUIZ_QUESTION_MS,
-      deadlineAt: quizToday && !quizToday.finished ? quizToday.questionStartedAt + QUIZ_QUESTION_MS : null,
-    },
+    quiz: buildPublicQuiz(state, me, now),
     missions: missionsFor(me, now),
     hallOfFame: state.hallOfFame.slice(0, 10),
     prizeNote: 'Weekly winner auto-reward: +2 RP, +2 Golden Balls and +10 Plusses. Extra season prizes are manual by Admin. Jela Points never convert to RP/AP/coins.',
@@ -1475,10 +1771,10 @@ function buildPublicState(state, meId, now, canManage = false) {
   };
 }
 module.exports = {
-  DISTRICTS, BY_ID, QUIZ_SEED, QUIZ_QUESTION_MS, QUIZ_ANSWER_GRACE_MS, WEEKLY_WINNER_REWARD, mergeQuizSeed, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
+  DISTRICTS, BY_ID, QUIZ_SEED, QUIZ_QUESTION_MS, QUIZ_ANSWER_GRACE_MS, QUIZ_FEEDBACK_MS, WEEKLY_WINNER_REWARD, INCOME_IDLE_MS, STARTING_WALLET_MILLI, normalizeIncomeWindows, recordIncomeActivity, recordIncomeOffline, incomeActiveUntil, syncIncomeActivity, mergeQuizSeed, expandQuizBank, compactStateForSave, createState, ensureStateShape, ensurePlayer, ensureSeason, normalize, settlePlayer,
   performAction, claimMission, startQuiz, answerQuiz, claimUnderdog, pendingWeeklyRewardEffects,
   createSquad, inviteSquad, respondSquad, leaveSquad, removeFromSquad, squadChat, squadAlliance,
-  finalizeSeason, resetSeason, buildPublicState, leaderboard, scoreOf, ownedIds,
+  finalizeSeason, resetSeason, buildPublicState, buildPublicQuiz, buildQuizPatch, leaderboard, scoreOf, ownedIds,
   dhakaDateStr, dhakaMidnight, is2x, is2xAt, seasonWindow, incomeMilli, treasureDistrictId, war, credit,
   adminControl, buildAdminOverview, auditPlayers, hardIntegrityFlags, securitySweep, divisionWarScores, finalizeDivisionWar, EVENT_LABELS,
 };

@@ -111,6 +111,12 @@ const userSchema = new mongoose.Schema({
   currentLocation: String,
   lastActiveTime: Number,
   lastInteractionAt: Number,
+  // District Conquest income activity (2026-12-26): server-stamped
+  // active windows from the presence heartbeat. District income earns
+  // only inside a window (last interaction + 5 minutes); explicit
+  // offline truncates it. Never client-set or exposed publicly.
+  districtIncomeWindows: [{ from: Number, until: Number, _id: false }],
+  districtIncomeOfflineAt: Number,
   bio: String,
   customStatus: String,
   ghostMode: { type: Boolean, default: false },
