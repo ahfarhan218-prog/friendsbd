@@ -28,6 +28,8 @@ const Apps: React.FC = () => {
   // Zero-flash fix: header Online/Members are skeleton until the
   // first counts fetch settles; a real 0 shows only after that.
   const [countsLoaded, setCountsLoaded] = useState(false);
+  const [countsError, setCountsError] = useState(false);
+  const [countsRetry, setCountsRetry] = useState(0);
 
   // AUDIT-B: the old fetch called GET /users with NO auth header, but
   // that route requires authenticateToken (H-7) — it always 401'd, so
@@ -58,7 +60,8 @@ const Apps: React.FC = () => {
         setOnlineUsers(counts.online);
         setFollowingCount(counts.following);
         setOnlineFriendsCount(counts.onlineFriends);
-      } catch {} finally { setCountsLoaded(true); }
+        setCountsError(false);
+      } catch { setCountsError(true); } finally { setCountsLoaded(true); }
       try {
         const tRes = await fetch(`${API_BASE}/forum/threads?count=1`);
         if (tRes.ok) { const t = await tRes.json(); setForumCount(Number(t?.count) || 0); }
@@ -77,7 +80,7 @@ const Apps: React.FC = () => {
     fetchCounts();
     const interval = setInterval(fetchCounts, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [countsRetry]);
 
   const VALID_ROUTES = new Set([
     'tournament',
@@ -246,62 +249,46 @@ const Apps: React.FC = () => {
         }
       `}</style>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-4">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 space-y-3">
         {/* Header — clean white card (replaces the old gradient title) */}
-        <header className="ac-card p-5 sm:p-6">
-          <div className="flex items-start gap-4">
+        <header className="rounded-2xl border border-[#1e3a8a] bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white p-3.5 sm:p-5 shadow-sm">
+          <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/home')}
-              className="p-2 bg-blue-50 border border-[#cfe0f5] rounded-full text-[#1e3a8a] active:scale-90 transition-transform shrink-0"
+              className="p-1.5 bg-white/15 border border-white/25 rounded-full text-white active:scale-90 transition-transform shrink-0"
               aria-label="Back to Home"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             </button>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#2563eb]">FriendsBD · All apps</p>
-              <div className="flex items-center gap-2 flex-wrap mt-1">
-                <h2 className="text-xl sm:text-3xl font-black text-[#1e3a8a] tracking-tight">Apps Center</h2>
-                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">Apps Center</h2>
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-100 bg-white/15 border border-white/25 px-2 py-0.5 rounded-full flex items-center gap-1">
                   <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" style={{ animation: 'pulse-dot 2s infinite' }} /> Live
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-relaxed">
-                Browse and launch all community modules, interactive games, and social tools.
-              </p>
             </div>
           </div>
 
-          {/* Stats row */}
-          <div className="flex items-stretch divide-x divide-[#cfe0f5] mt-5 -mb-1">
-            <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{totalApps}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Apps</p>
-            </div>
-            <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{drawerData.length}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Categories</p>
-            </div>
-            <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-emerald-600 tabular-nums">{countsLoaded ? onlineUsers : <NumberSkeleton className="h-5 w-10" label="Loading online count" />}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Online now</p>
-            </div>
-            <div className="flex-1 text-center px-2">
-              <p className="text-lg sm:text-xl font-black text-[#1e3a8a] tabular-nums">{countsLoaded ? totalUsers : <NumberSkeleton className="h-5 w-12" label="Loading members count" />}</p>
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">Members</p>
-            </div>
+          <div className="mt-2.5 flex items-center gap-x-2 gap-y-1 flex-wrap text-[11px] sm:text-xs font-bold text-blue-100" aria-label="Apps Center statistics">
+            <span><b className="text-white tabular-nums">{totalApps}</b> Apps</span><span aria-hidden="true">·</span>
+            <span><b className="text-white tabular-nums">{drawerData.length}</b> Categories</span><span aria-hidden="true">·</span>
+            <span>{countsLoaded ? <><b className="text-emerald-200 tabular-nums">{countsError ? '—' : onlineUsers}</b> Online</> : <NumberSkeleton className="h-4 w-14" label="Loading online count" />}</span><span aria-hidden="true">·</span>
+            <span>{countsLoaded ? <><b className="text-white tabular-nums">{countsError ? '—' : totalUsers}</b> Members</> : <NumberSkeleton className="h-4 w-16" label="Loading members count" />}</span>
+            {countsError && <button onClick={() => { setCountsLoaded(false); setCountsRetry((n) => n + 1); }} className="ml-1 rounded-full bg-white/15 border border-white/30 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">Retry</button>}
           </div>
         </header>
 
         {/* Sticky search + category filter bar */}
-        <div className="sticky top-0 z-30 ac-card p-3 space-y-3 shadow-sm">
-          <div className="group flex items-center gap-3 bg-white border border-[#cfe0f5] focus-within:border-[#2563eb] rounded-xl px-4 transition-all">
+        <div className="sticky top-0 z-30 ac-card p-2.5 space-y-2 shadow-sm">
+          <div className="group flex items-center gap-2 bg-white border border-[#cfe0f5] focus-within:border-[#2563eb] rounded-xl px-3 transition-all">
             <svg className="w-5 h-5 shrink-0 text-slate-500 group-focus-within:text-[#2563eb] transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search apps or categories..."
-              className="flex-1 min-w-0 bg-transparent py-3 text-sm text-slate-900 font-medium outline-none placeholder:text-slate-500"
+              className="flex-1 min-w-0 bg-transparent py-2 text-sm text-slate-900 font-medium outline-none placeholder:text-slate-500"
             />
             {searchQuery && (
               <button
@@ -316,8 +303,8 @@ const Apps: React.FC = () => {
           {/* Category filters */}
           <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
-              onClick={() => setActiveCategory('all')}
-              className={`flex items-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 ${
+              onClick={(e) => { setActiveCategory('all'); e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }}
+              className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-full text-[11px] font-black tracking-wide whitespace-nowrap transition-all shrink-0 ${
                 activeCategory === 'all'
                   ? 'bg-[#2563eb] text-white shadow-md shadow-blue-900/20'
                   : 'text-slate-500 hover:text-[#1e3a8a] hover:bg-blue-50 border border-[#cfe0f5]'
@@ -331,8 +318,8 @@ const Apps: React.FC = () => {
               return (
                 <button
                   key={section.id}
-                  onClick={() => setActiveCategory(section.id)}
-                  className={`flex items-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all shrink-0 ${
+                  onClick={(e) => { setActiveCategory(section.id); e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }}
+                  className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-full text-[11px] font-black tracking-wide whitespace-nowrap transition-all shrink-0 ${
                     isActive
                       ? 'bg-[#2563eb] text-white shadow-md shadow-blue-900/20'
                       : 'text-slate-500 hover:text-[#1e3a8a] hover:bg-blue-50 border border-[#cfe0f5]'
@@ -346,10 +333,12 @@ const Apps: React.FC = () => {
           </div>
         </div>
 
+        <p className="text-[11px] font-extrabold text-slate-500 px-1 -mb-1">Showing <span className="text-[#2563eb]">{visibleApps}</span> of {totalApps} apps{searchQuery ? <> for &quot;{searchQuery}&quot;</> : null}</p>
+
         {/* Categories / Grid Lists */}
         {filteredSections.length === 0 ? (
-          <div className="ac-card p-4 sm:p-12 text-center space-y-3 max-w-md mx-auto animate-fade-in">
-            <span className="text-5xl block">🔍</span>
+          <div className="ac-card p-5 sm:p-8 text-center space-y-2 max-w-md mx-auto animate-fade-in">
+            <span className="text-3xl block">🔍</span>
             <h4 className="font-black text-sm text-[#1e3a8a]">No Apps Match Your Search</h4>
             <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed max-w-xs mx-auto">
               We couldn&apos;t find any tools matching &quot;{searchQuery}&quot;
@@ -364,38 +353,37 @@ const Apps: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-3">
             {filteredSections.map((section) => (
               <section
                 key={section.id}
-                className="ac-card p-4 sm:p-5 animate-fade-in"
+                className="ac-card p-3 sm:p-4 animate-fade-in"
               >
                 {/* Category Header */}
-                <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#cfe0f5]">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-2xl shrink-0">
+                <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#cfe0f5]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 border border-[#cfe0f5] flex items-center justify-center text-xl shrink-0">
                       {section.icon || '✨'}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-black text-base text-[#1e3a8a] tracking-tight truncate">{section.name}</h3>
-                      <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">{section.desc}</p>
+                      <h3 className="font-black text-[15px] sm:text-base text-[#1e3a8a] tracking-tight truncate">{section.name}</h3>
                     </div>
                   </div>
-                  <span className="text-xs font-black text-[#2563eb] bg-blue-50 border border-[#cfe0f5] px-3 py-1 rounded-full whitespace-nowrap shrink-0">
+                  <span className="text-[11px] font-black text-[#2563eb] bg-blue-50 border border-[#cfe0f5] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
                     {section.apps.length} {section.apps.length === 1 ? 'App' : 'Apps'}
                   </span>
                 </div>
 
                 {/* Apps Grid Layout */}
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-2 gap-y-5 sm:gap-x-3 pt-5">
+                <div className="grid grid-cols-4 force-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-1.5 gap-y-3 sm:gap-x-3 sm:gap-y-4 pt-3">
                   {section.apps.map((app) => (
                     <button
                       key={app.id}
                       onClick={() => handleAppClick(app.id, app.name)}
-                      className="ac-app-tile flex flex-col items-center group/app active:scale-95 select-none cursor-pointer outline-none rounded-2xl py-2"
+                      className="ac-app-tile flex flex-col items-center group/app active:scale-95 select-none cursor-pointer outline-none rounded-2xl py-1"
                     >
                       <div className="relative">
-                        <div className={`${app.color} w-14 h-14 sm:w-16 sm:h-16 rounded-[1.25rem] flex items-center justify-center text-3xl shadow-sm border transition-all duration-300 group-hover/app:scale-110 group-hover/app:shadow-md`}>
+                        <div className={`${app.color} w-[46px] h-[46px] sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-2xl sm:text-[28px] shadow-sm border transition-all duration-300 group-hover/app:scale-110 group-hover/app:shadow-md`}>
                           <span className="drop-shadow-sm select-none">{app.icon}</span>
                         </div>
 
@@ -430,14 +418,14 @@ const Apps: React.FC = () => {
                           const showBadge = realBadge !== undefined ? (realBadge !== '0' && realBadge !== '0/0') : !!(app as any).badge;
                           if (!showBadge) return null;
                           return (
-                            <span key={app.id === 'inbox' ? msgBadgePulse : undefined} role={app.id === 'inbox' ? 'status' : undefined} aria-label={app.id === 'inbox' ? `${unreadMsgs} unread messages` : undefined} className={`absolute -top-2 -right-2 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-md z-10 whitespace-nowrap ${app.id === 'inbox' && msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>
+                            <span key={app.id === 'inbox' ? msgBadgePulse : undefined} role={app.id === 'inbox' ? 'status' : undefined} aria-label={app.id === 'inbox' ? `${unreadMsgs} unread messages` : undefined} className={`absolute -top-1.5 -right-1.5 bg-gradient-to-r from-rose-500 to-blue-500 text-white text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border border-rose-400 shadow-md z-10 whitespace-nowrap ${app.id === 'inbox' && msgBadgePulse ? 'animate-[fbd-badge-pulse_0.7s_ease-out]' : ''}`}>
                               {realBadge !== undefined ? realBadge : (app as any).badge}
                             </span>
                           );
                         })()}
                       </div>
 
-                      <span className="text-[11px] sm:text-xs font-bold text-slate-600 mt-2.5 text-center leading-tight w-full px-1 group-hover/app:text-[#2563eb] transition-colors duration-300">
+                      <span className="text-[11px] font-bold text-slate-600 mt-1.5 min-h-[26px] text-center leading-tight w-full px-1 group-hover/app:text-[#2563eb] transition-colors duration-300">
                         {app.name}
                       </span>
                     </button>
