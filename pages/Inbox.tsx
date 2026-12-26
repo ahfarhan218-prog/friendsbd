@@ -38,7 +38,9 @@ const stripBBCode = (t: string) => (t || '').replace(/\[\s*(?:refresh|refreshqz)
 // the legacy global key is purged unread (its owner is unknown), and a
 // cached row is only shown when it provably belongs to the signed-in
 // user (pm id encodes them, or a group row stamped with their ownerId).
-const convCacheKey = (uid: string) => `friends_bd_conversations:${uid}`;
+// v2: pre-fix caches hold generic "Member"/empty participant names and
+// stale unread counters — never paint those again.
+const convCacheKey = (uid: string) => `friends_bd_conversations:v2:${uid}`;
 const msgDisplayKey = (uid: string, msgId: string) => `msg_display_${uid}_${msgId}`;
 function convBelongsToUser(c: any, uid: string): boolean {
   if (!c || !uid) return false;
@@ -547,6 +549,7 @@ const InboxInner: React.FC = () => {
     // global key and legacy plaintext display copies unread.
     try {
       localStorage.removeItem('friends_bd_conversations');
+      if (user?.id) localStorage.removeItem(`friends_bd_conversations:${user.id}`);
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
         if (k && k.startsWith('msg_display_') && user?.id && !k.startsWith(`msg_display_${user.id}_`)) {
@@ -609,7 +612,15 @@ const InboxInner: React.FC = () => {
           const participants = others.map((id: string) => {
             const u = sc.participantProfiles?.[id] || allUsers.find(x => x.id === id)
               || local?.participants?.find((x: any) => x.id === id && x.name && x.name !== 'Member');
-            return u || ({ id, name: '', username: id, avatar: '' } as unknown as User);
+            if (u) return u;
+            // Server sync landed (profiles ride with the list) or the
+            // member list loaded and this id is in neither: deleted/
+            // legacy participant. Resolve terminally — no eternal
+            // "Member"/loading skeleton.
+            if (sc.participantProfiles || allUsers.length > 0) {
+              return { id, name: id === 'bot_chatgirl' ? 'Chatgirl' : 'Deleted user', username: id, avatar: '', isDeleted: true } as unknown as User;
+            }
+            return { id, name: '', username: id, avatar: '' } as unknown as User;
           });
           // AUDIT-A: participants MUST never be empty — the list and the
           // chat header read participants[0].avatar/.name, and an empty
@@ -625,7 +636,9 @@ const InboxInner: React.FC = () => {
             participants: safeParticipants,
             lastMessage: sc.lastMessage || local?.lastMessage || 'Say hello! 👋',
             timestamp: sc.lastTimestamp ? formatConvTime(sc.lastTimestamp) : (local?.timestamp || 'Just now'),
-            unreadCount: sc[`unread_${uid}`] || 0,
+            // Server effective unread (own-last already zeroed there);
+            // fall back to the raw counter only on old backends.
+            unreadCount: typeof sc.unreadCount === 'number' ? sc.unreadCount : (sc[`unread_${uid}`] || 0),
             isGroup: !!sc.isGroup,
             groupName: sc.groupName,
             icon: sc.icon,
@@ -930,7 +943,13 @@ const InboxInner: React.FC = () => {
     if (pmFilter === 'friends' && (c.isGroup || !followingIds.has(c.participants[0]?.id))) return false;
     return matchesSearch(c);
   });
-  const showChatgirlPinned = pmFilter === 'all' && !!chatgirlConv && (!q || 'chatgirl'.includes(q) || matchesSearch(chatgirlConv));
+  // Pinned Chatgirl follows the same filter rules as every row: in
+  // Unread it shows only with a real effective unread (header/tab/
+  // badge/filter one source), so an incoming hourly message is
+  // findable there and an own-last chat never appears as unread.
+  const showChatgirlPinned = !!chatgirlConv
+    && (pmFilter === 'all' || (pmFilter === 'unread' && effectiveUnread(chatgirlConv) > 0))
+    && (!q || 'chatgirl'.includes(q) || matchesSearch(chatgirlConv));
   const showSupportPinned = pmFilter === 'all' && (!q || 'support'.includes(q) || 'need help open a support ticket'.includes(q));
   const showPinned = showChatgirlPinned || showSupportPinned;
   const showChatMobile = activeChat !== null;
