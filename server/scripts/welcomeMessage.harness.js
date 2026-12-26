@@ -40,7 +40,7 @@ ok('register-only trigger', (auth.match(/await sendWelcomeAutomation\(newUser\)/
 ok('sender preserved', auth.includes("senderId: adminId, senderName: 'System Admin'"));
 
 const inbox = read('pages/Inbox.tsx');
-ok('inbox renders bbcode', inbox.includes('<BBCodeParser rawText={msg.displayText || msg.text} />'));
+ok('inbox renders bbcode', inbox.includes('<BBCodeParser rawText={msg.displayText || msg.text} inverse={msg.isMe} />'));
 ok('inbox preview strips bbcode', inbox.includes('{stripBBCode(conv.lastMessage)}'));
 const chat = read('pages/Chat.tsx');
 ok('chat preview strips bbcode', chat.includes("import { stripBBCode } from '../utils/textUtils';") && chat.includes("stripBBCode(conv.lastMessage?.replace('🔒 ', '') || '')"));

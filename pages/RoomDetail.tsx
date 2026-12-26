@@ -152,7 +152,7 @@ const RoomDetail: React.FC = () => {
                   <Avatar src={m.avatar} name={m.userName || m.username} className="w-8 h-8 rounded-lg object-cover border border-blue-100 shrink-0" />
                   <div className={`max-w-[75%] rounded-2xl px-3.5 py-2.5 ${mine ? 'bg-[#2563eb] text-white' : 'bg-white border border-[#cfe0f5] text-slate-800'}`}>
                     <p className={`text-xs font-black ${mine ? 'text-blue-100' : 'text-blue-700'}`}>{m.userName || m.username || 'Member'}</p>
-                    <div className="text-sm leading-relaxed break-words bbcode-render"><BBCodeParser rawText={m.text} /></div>
+                    <div className="text-sm leading-relaxed break-words bbcode-render"><BBCodeParser rawText={m.text} inverse={mine} /></div>
                     <p className={`text-[11px] mt-0.5 ${mine ? 'text-blue-200' : 'text-slate-400'}`}>{m.timestamp ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</p>
                   </div>
                 </div>
