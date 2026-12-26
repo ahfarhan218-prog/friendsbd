@@ -32,21 +32,21 @@ const TopOnlineToday: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f0f7ff] flex flex-col pb-4 sm:pb-24 font-inter overflow-x-hidden">
-      <header className="relative bg-gradient-to-br from-[#065f46] via-[#059669] to-[#10b981] text-white p-4 pb-10 shrink-0 overflow-hidden">
+      <header className="relative bg-gradient-to-br from-[#065f46] via-[#059669] to-[#10b981] text-white px-3 pt-3 pb-9 sm:p-5 sm:pb-10 shrink-0 overflow-hidden">
         <div className="absolute -top-10 -right-10 w-56 h-56 bg-white/10 rounded-full blur-3xl" />
-        <div className="relative z-10">
-          <div className="flex items-center gap-3">
-            <button onClick={() => navigate('/highlights')} className="w-10 h-10 shrink-0 bg-white/15 hover:bg-white/25 rounded-xl flex items-center justify-center border border-white/25 transition-all active:scale-95" title="Back to Highlights">
+        <div className="relative z-10 max-w-4xl mx-auto w-full flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button onClick={() => navigate('/highlights')} aria-label="Back to Highlights" className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 bg-white/15 hover:bg-white/25 rounded-xl flex items-center justify-center border border-white/25 transition-all active:scale-95" title="Back to Highlights">
               ⬅️
             </button>
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-2xl font-black tracking-tight">🕐 Top Online Today</h1>
-              <p className="text-xs sm:text-sm font-bold text-emerald-100">{dhakaDateLabel(now)} · Ranking by online time today</p>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg sm:text-2xl font-black tracking-tight leading-tight">🕐 Top Online Today</h1>
+              <p className="text-[11px] sm:text-sm font-bold text-emerald-100 leading-snug">{dhakaDateLabel(now)} · Ranking by online time today</p>
             </div>
-            <span className="ml-auto flex shrink-0 items-center gap-1.5">
-              <RankingOnlineChip rows={rankingRows} />
-              <span className="bg-white/15 border border-white/25 rounded-full px-2.5 py-1 text-[11px] font-black">⏳ {resetCountdownLabel(now)}</span>
-            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 pl-[46px] sm:pl-0 sm:ml-auto sm:shrink-0">
+            <RankingOnlineChip rows={rankingRows} />
+            <span className="shrink-0 bg-white/15 border border-white/25 rounded-full px-2.5 py-1 text-[11px] font-black whitespace-nowrap">⏳ {resetCountdownLabel(now)}</span>
           </div>
         </div>
       </header>
@@ -69,19 +69,8 @@ const TopOnlineToday: React.FC = () => {
               </div>
             </>
           )}
-          <button onClick={() => navigate('/highlights')} className="w-10 h-10 shrink-0 bg-white/15 hover:bg-white/25 rounded-xl flex items-center justify-center border border-white/25 transition-all active:scale-95" title="Back to Highlights">
-              ⬅️
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-2xl font-black tracking-tight">🕐 Top Online Today</h1>
-              <p className="text-xs sm:text-sm font-bold text-emerald-100">{dhakaDateLabel(now)} · Ranking by online time today</p>
-            </div>
-            <span className="ml-auto flex shrink-0 items-center gap-1.5">
-              <RankingOnlineChip rows={rankingRows} />
-              <span className="bg-white/15 border border-white/25 rounded-full px-2.5 py-1 text-[11px] font-black">⏳ {resetCountdownLabel(now)}</span>
-            </span>
-          </div>
         </div>
+      </div>
     </div>
   );
 };

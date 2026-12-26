@@ -60,11 +60,11 @@ const APLeaderboard: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f0f7ff] overflow-x-hidden font-sans pb-4 sm:pb-24">
       <header className="relative bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#1d4ed8] text-white p-4 pb-10 rounded-b-[2rem] shadow-lg overflow-hidden">
-        <div className="relative z-10 flex items-center gap-3">
+        <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-2">
           <button onClick={() => navigate(-1)} className="p-2 bg-white/15 hover:bg-white/25 rounded-full transition-all shrink-0" aria-label="Back">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7"/></svg>
           </button>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[180px] flex-1">
             <h2 className="text-lg sm:text-2xl font-black tracking-tight">AP Board ⚡</h2>
             <p className="text-[11px] sm:text-xs font-medium opacity-90">Top community contributors</p>
           </div>
